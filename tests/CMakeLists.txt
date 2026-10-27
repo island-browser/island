@@ -74,6 +74,7 @@ add_executable(island_tests
     dev_capture_test.cpp
     island_app_test.cpp
     relaunch_args_test.cpp
+    remote_debugging_test.cpp
     icon_catalog_test.cpp
     tab_sleep_policy_test.cpp
     tab_test.cpp
