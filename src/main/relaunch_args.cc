@@ -1,5 +1,7 @@
 #include "relaunch_args.h"
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <string_view>
 
@@ -18,6 +20,26 @@ bool StartsWithIgnoreCase(std::string_view text, std::string_view prefix) {
     return true;
 }
 
+// Last labels that name file types rather than top-level domains. `notes.txt` from a shell is a
+// file, so it must not become https://notes.txt. Top-level domains that look like extensions
+// (.zip, .mov, .py, .sh, .md) are not listed, so those addresses still open.
+constexpr std::array<std::string_view, 14> kFileExtensions = {
+    "csv", "doc", "docx", "exe", "gif", "htm", "html", "jpeg", "jpg", "json", "pdf", "png", "txt",
+    "xml"};
+
+bool HasFileExtension(std::string_view host) {
+    const std::size_t dot = host.rfind('.');
+    if (dot == std::string_view::npos) {
+        return false;
+    }
+    std::string extension;
+    for (const char c : host.substr(dot + 1)) {
+        extension.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    return std::find(kFileExtensions.begin(), kFileExtensions.end(), extension) !=
+           kFileExtensions.end();
+}
+
 // `host[:port][/path...]` with a dotted or `localhost` host.
 bool LooksLikeBareHost(std::string_view text) {
     const std::size_t end = text.find_first_of(":/?#");
@@ -29,6 +51,9 @@ bool LooksLikeBareHost(std::string_view text) {
         if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '.' && c != '-') {
             return false;
         }
+    }
+    if (HasFileExtension(host)) {
+        return false;
     }
     if (end != std::string_view::npos && text[end] == ':') {
         const std::size_t port_end = text.find_first_of("/?#", end);
