@@ -5876,15 +5876,17 @@ void BrowserWindow::OnSpaceContextReady(CefRefPtr<CefRequestContext> context) {
     if (closing_) {
         return;
     }
-    const auto current = active_space().existing_request_context();
-    if (!current || !current->IsSame(context)) {
-        return;
-    }
     if (window_ == nullptr) {
-        CefWindow::CreateTopLevelWindow(this);
+        // A relaunch URL can select another space while the startup profile opens.
+        if (ReadyActiveSpaceContext()) {
+            CefWindow::CreateTopLevelWindow(this);
+        }
         return;
     }
-    RequestViewSwap();
+    const auto current = active_space().existing_request_context();
+    if (current && current->IsSame(context)) {
+        RequestViewSwap();
+    }
 }
 
 bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
