@@ -589,7 +589,15 @@ TEST(BrowserWindowPagesTest, ArcFileImportMergesAndPreservesRenamedSpaces) {
     EXPECT_EQ(window->spaces()[1].tab_count(), first.spaces[1].tabs.size());
     EXPECT_EQ(window->bookmarks().state().bookmarks.size(), bookmark_count);
     EXPECT_EQ(window->bookmarks().state().global_favorite_ids.size(), favorite_count);
-    EXPECT_NE(window->SettingsStateJson().find("already there were skipped"), std::string::npos);
+    const auto state = json::Parser(window->SettingsStateJson()).Parse();
+    ASSERT_TRUE(state);
+    const auto* settings = state->FindMember("settings");
+    ASSERT_NE(settings, nullptr);
+    const auto* imports = settings->FindMember("import");
+    ASSERT_NE(imports, nullptr);
+    EXPECT_NE(imports->StringOr("status", "").find("already there were skipped"),
+              std::string::npos);
+    EXPECT_TRUE(settings->StringOr("message", "").empty());
 }
 
 TEST(BrowserWindowPagesTest, ArcImportDisabledWhileRestorePending) {

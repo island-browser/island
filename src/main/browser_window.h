@@ -1750,6 +1750,7 @@ class BrowserWindow : public CefClient,
     bool show_internal_page_ = false;
     // A one-shot notice for the Settings page (import results, errors).
     std::string settings_message_;
+    std::string import_status_;
     std::function<std::optional<std::filesystem::path>()> arc_file_chooser_for_test_;
     // A recorded chord that is already taken, waiting for Replace or Cancel
     // in Settings → Shortcuts.

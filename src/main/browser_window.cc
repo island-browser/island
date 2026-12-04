@@ -1900,6 +1900,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("reports", ReportsListJson())
             .Set("import", Value::MakeObject()
                                .Set("sources", std::move(sources))
+                               .Set("status", Value::String(import_status_))
                                .Set("blocked", Value::Bool(BrowserImportBlocked())))
             .Set("about", Value::MakeObject().Set("rows", std::move(about_rows)))
             .Set("backup", BackupSettingsJson())
@@ -2575,7 +2576,7 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
     } else if (type == "remove_site_route") {
         static_cast<void>(StopRoutingHost(message.StringOr("host", "")));
     } else if (type == "import") {
-        settings_message_ = ImportFromBrowser(message.StringOr("source", ""));
+        import_status_ = ImportFromBrowser(message.StringOr("source", ""));
     } else if (type == "backup_now") {
         ChooseBackupPath(false);
     } else if (type == "restore_choose") {

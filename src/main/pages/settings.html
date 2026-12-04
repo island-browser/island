@@ -126,6 +126,7 @@ input.field::placeholder { color: var(--text-3); }
 .inline { display: flex; gap: 8px; align-items: center; }
 .inline input { flex: 1; }
 .note { color: var(--text-2); font-size: 12px; margin: 6px 0 0; min-width: 0; overflow-wrap: anywhere; }
+#import-status:empty { margin: 0; }
 .note code, .pane-lead code { font: 11.5px var(--mono); background: var(--fill); border-radius: 4px; padding: 0 4px; }
 pre.code { margin: 10px 0 0; background: var(--fill); border-radius: 6px; padding: 12px 14px; font: 12px/1.6 var(--mono);
   overflow-x: auto; white-space: pre; }
@@ -304,6 +305,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
               <button class="btn" id="import-arc-file" type="button">Choose Arc sidebar file&hellip;</button>
               <span class="note" id="arc-import-blocked" hidden>Finish restoring your backup before importing.</span>
             </div>
+            <p class="note" id="import-status" role="status"></p>
           </div>
           <div class="group">
             <h3 class="group-title">Backup</h3>
@@ -980,6 +982,9 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     var grid = $("sources");
     grid.textContent = "";
     var imports = state.settings.import || {};
+    var status = $("import-status");
+    var message = imports.status || "";
+    if (status.textContent !== message) status.textContent = message;
     $("import-arc-file").disabled = !!imports.blocked;
     $("arc-import-blocked").hidden = !imports.blocked;
     (imports.sources || []).forEach(function (source) {

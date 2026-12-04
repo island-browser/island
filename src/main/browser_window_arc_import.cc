@@ -201,8 +201,11 @@ std::string BrowserWindow::ArcImportStatusText(const ArcImportCounts& counts) {
 
 void BrowserWindow::ChooseArcSidebarFile() {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || BrowserImportBlocked()) {
-        settings_message_ = kRestoreBlocksImport;
+    if (closing_) {
+        return;
+    }
+    if (BrowserImportBlocked()) {
+        import_status_ = kRestoreBlocksImport;
         return;
     }
     if (arc_file_chooser_for_test_) {
@@ -228,11 +231,11 @@ void BrowserWindow::FinishArcSidebarFileImport(const std::filesystem::path& path
         return;
     }
     if (BrowserImportBlocked()) {
-        settings_message_ = kRestoreBlocksImport;
+        import_status_ = kRestoreBlocksImport;
     } else {
         const auto imported = ImportArcFile(path);
-        settings_message_ = imported ? ArcImportStatusText(ImportArc(*imported))
-                                     : "Could not read Arc's sidebar file.";
+        import_status_ = imported ? ArcImportStatusText(ImportArc(*imported))
+                                  : "Could not read Arc's sidebar file.";
     }
     ScheduleLocalPagesRender();
 }
