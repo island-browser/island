@@ -4,10 +4,12 @@
 #include <cstdlib>
 #include <string>
 
+#include "data_paths.h"
 #include "font_registry.h"
 #include "island_app.h"
 #include "lifecycle_config.h"
 #include "remote_debugging.h"
+#include "web_data.h"
 
 namespace island {
 
@@ -24,22 +26,14 @@ int RunIslandMainProcess(const CefMainArgs& main_args, CefRefPtr<IslandApp>&& ap
         std::fprintf(stderr, std::string(kRemoteDebuggingWarningFormat).append("\n").c_str(),
                      *remote_debugging_port);
     }
-    // Test-friendly isolated cache root: never touch the OS keychain via the
-    // Chromium Safe Storage helper. Pointing root_cache_path at a dedicated
-    // per-process directory keeps CEF state out of the user's profile and stops
-    // the "wants to use your confidential information stored in Chromium Safe
-    // Storage" prompt from firing during tests and smoke runs.
-    CefString(&settings.root_cache_path) = "/tmp/island_cef_cache";
-    // Developer runs (screenshots, debugging) may use their own cache root so
-    // they start alongside an already running Island instead of handing off
-    // to it ("Opening in existing browser session").
-    if (const char* dev_cache = std::getenv("ISLAND_DEV_CACHE_DIR");
-        dev_cache != nullptr && *dev_cache != '\0') {
-        CefString(&settings.root_cache_path) = dev_cache;
+    const auto web_data_root = IslandWebDataRoot();
+    if (!EnsurePrivateDirectory(web_data_root)) {
+        std::fputs("Island could not create a private web-data directory.\n", stderr);
+        font_registry.Unregister();
+        return EXIT_FAILURE;
     }
-    // Disable session-cookie persistence so CEF never encrypts cookies to disk
-    // through Chromium Safe Storage; this is the macOS keychain popup users hit
-    // during tests.
+    CefString(&settings.root_cache_path) = web_data_root.u16string();
+    // Ordinary spaces opt in per context. The global context used by local pages stays in memory.
     settings.persist_session_cookies = false;
 #if !defined(CEF_USE_SANDBOX) && !defined(CEF_USE_BOOTSTRAP)
     settings.no_sandbox = true;

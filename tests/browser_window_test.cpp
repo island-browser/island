@@ -37,6 +37,7 @@
 #include "support/scoped_data_home.h"
 #include "tab.h"
 #include "tab_id.h"
+#include "web_data.h"
 #include "zoom_policy.h"
 
 // Headless BrowserWindow coverage for the Phase 3 window logic that needs no
@@ -2518,6 +2519,33 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsN
     ASSERT_NE(space, nullptr);
     EXPECT_EQ(space->color(), red.color);
     EXPECT_EQ(window->SessionSaveRequestsForTest(), saves_before);
+}
+
+TEST(BrowserWindowTest, RestoredSpaceWithoutKeyGetsOneAndMarksDirty) {
+    const island::testing::ScopedDataHome home;
+    const auto path = SessionStore::DefaultSessionFilePath();
+    const auto initial = MakeWindow();
+    ASSERT_EQ(SessionStore::Save(path, initial->BuildSessionState()), SessionError::kNone);
+    const auto restored = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    const Space& space = restored->spaces().front();
+    EXPECT_TRUE(IsValidWebDataKey(space.web_data_key()));
+    EXPECT_TRUE(std::filesystem::is_directory(space.web_data_path()));
+    EXPECT_GT(restored->SessionDirtyMarksForTest(), 0U);
+    EXPECT_TRUE(initial->spaces().front().web_data_path().empty());
+}
+
+TEST(BrowserWindowTest, SweepSkippedAfterSessionLoadError) {
+    const island::testing::ScopedDataHome home;
+    const auto path = SessionStore::DefaultSessionFilePath();
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary) << "{not json";
+    const auto root = path.parent_path() / "scratch-web";
+    const auto key = NewWebDataKey();
+    ASSERT_TRUE(WriteWebDataTombstone(root, key));
+    island::testing::ScopedDataHome::SetEnv("ISLAND_DEV_CACHE_DIR", root.string());
+    const auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    EXPECT_TRUE(std::filesystem::exists(SpaceWebDataPath(root, key) / ".island-delete"));
+    EXPECT_NE(window->spaces().front().web_data_key(), key);
 }
 
 TEST(BrowserWindowTest, SpaceIconChangeInSmokeShapeWritesNoSession) {

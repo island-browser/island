@@ -22,6 +22,12 @@ CefRefPtr<BrowserWindow> BrowserWindow::CreatePersistingForTest(
 
 bool BrowserWindow::RestoreSession() {
     const LoadResult loaded = SessionStore::Load(session_path_);
+    if (loaded.error != SessionError::kNone) {
+        std::error_code error;
+        const bool exists = std::filesystem::exists(session_path_, error);
+        session_loaded_for_web_data_ =
+            loaded.error == SessionError::kFileReadError && !exists && !error;
+    }
     if (loaded.error == SessionError::kParseError || loaded.error == SessionError::kSchemaError ||
         loaded.error == SessionError::kVersionMismatch) {
         session_load_error_ = loaded.error;

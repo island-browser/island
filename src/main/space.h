@@ -1,6 +1,7 @@
 #ifndef ISLAND_SPACE_H_
 #define ISLAND_SPACE_H_
 
+#include <filesystem>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -115,6 +116,15 @@ class Space {
     bool SetSplit(SplitPairing pairing);
     void ClearSplit();
 
+    [[nodiscard]] const std::string& web_data_key() const noexcept { return web_data_key_; }
+    void SetWebDataKey(std::string key);
+    void SetWebDataPath(std::filesystem::path path);
+    [[nodiscard]] const std::filesystem::path& web_data_path() const noexcept {
+        return web_data_path_;
+    }
+    [[nodiscard]] static CefRequestContextSettings ContextSettingsFor(
+        const std::filesystem::path& path);
+
     // U2: returns the space's CefRequestContext, creating it lazily on first access.
     [[nodiscard]] CefRefPtr<CefRequestContext> request_context() const noexcept;
 
@@ -123,7 +133,7 @@ class Space {
     void SetWebColorScheme(cef_color_variant_t scheme);
 
   private:
-    void CreateRequestContextIfNeeded(const std::string& cache_path) const;
+    void CreateRequestContextIfNeeded() const;
     void MaintainActiveIndexAfterRemoval(std::size_t removed_index);
 
     SpaceId id_;
@@ -134,6 +144,8 @@ class Space {
     std::vector<Tab> tabs_;
     std::size_t active_tab_index_ = 0;
     std::optional<SplitPairing> split_;
+    std::string web_data_key_;
+    std::filesystem::path web_data_path_;
     mutable CefRefPtr<CefRequestContext> request_context_;
     cef_color_variant_t web_color_scheme_ = CEF_COLOR_VARIANT_SYSTEM;
 };

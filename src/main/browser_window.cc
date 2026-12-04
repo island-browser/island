@@ -315,6 +315,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
         // CreateDefaultSpace already appends the space's single starting tab.
         spaces_.push_back(CreateDefaultSpace());
     }
+    InitializeSpaceWebData();
     UpdateDisplayedOrdinaryLayout();
     if (persist_session_) {
         HistoryRecorder::Options history_options;
@@ -355,6 +356,7 @@ BrowserWindow::~BrowserWindow() = default;
 Space BrowserWindow::CreateDefaultSpace() {
     Space space{SpaceId{NextSpaceId()}, std::string(kDefaultSpaceName), kDefaultSpaceColor};
     space.AppendTab(Tab{NextTabId()});
+    AssignWebData(space);
     return space;
 }
 
@@ -404,6 +406,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
         }
         Space space{SpaceId{space_state.id.value}, space_state.name,
                     ArgbColor{space_state.color_argb}, space_state.icon_id};
+        space.SetWebDataKey(space_state.web_data_key);
         std::set<TabId> restored_ids;
         for (const TabState& tab_state : space_state.tabs) {
             if (!IsSessionInternalTabUrl(tab_state.url)) {
@@ -496,6 +499,7 @@ SessionState BrowserWindow::BuildSessionState() const {
         space_state.name = space.name();
         space_state.color_argb = space.color().argb;
         space_state.icon_id = space.icon_id();
+        space_state.web_data_key = space.web_data_key();
         std::set<TabId> saved_ids;
         for (const Tab& tab : space.tabs()) {
             const std::string url = EffectiveUrl(tab);
@@ -827,6 +831,7 @@ Space& BrowserWindow::AppendSpace(std::string name) {
     Space& created =
         spaces_.emplace_back(SpaceId{NextSpaceId()}, std::move(name),
                              kSpaceColorPalette[spaces_.size() % kSpaceColorPalette.size()]);
+    AssignWebData(created);
     created.SetWebColorScheme(WebColorSchemeFor(prefs_.theme));
     return created;
 }
@@ -2858,6 +2863,7 @@ std::size_t BrowserWindow::AddImportedSpaces(const std::vector<ImportedSpace>& i
         if (tab_count != nullptr) {
             *tab_count += space.tab_count();
         }
+        AssignWebData(space);
         spaces_.push_back(std::move(space));
         ++added;
     }
@@ -5884,6 +5890,7 @@ void BrowserWindow::CloseSpaceBrowsers(Space& space) {
             tab.browser()->GetHost()->CloseBrowser(true);
         }
     }
+    TombstoneWebData(space);
 }
 
 BookmarkResult BrowserWindow::AddFavoriteByUrl(FavoriteScope scope, std::string_view title,

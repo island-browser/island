@@ -316,20 +316,30 @@ bool Space::SetSplit(SplitPairing pairing) {
 
 void Space::ClearSplit() { split_.reset(); }
 
-void Space::CreateRequestContextIfNeeded(const std::string& cache_path) const {
+void Space::SetWebDataKey(std::string key) { web_data_key_ = std::move(key); }
+
+void Space::SetWebDataPath(std::filesystem::path path) { web_data_path_ = std::move(path); }
+
+CefRequestContextSettings Space::ContextSettingsFor(const std::filesystem::path& path) {
+    CefRequestContextSettings settings;
+    if (!path.empty()) {
+        CefString(&settings.cache_path) = path.u16string();
+        settings.persist_session_cookies = true;
+    }
+    return settings;
+}
+
+void Space::CreateRequestContextIfNeeded() const {
     if (request_context_) {
         return;
     }
-    CefRequestContextSettings settings;
-    if (!cache_path.empty()) {
-        CefString(&settings.cache_path) = cache_path;
-    }
+    const CefRequestContextSettings settings = ContextSettingsFor(web_data_path_);
     // Always create a fresh per-space context. Using the global CEF request
     // context (via CreateContext(GetGlobalContext(), ...)) segfaults when CEF
     // is not yet initialized (e.g. in tests) because it dereferences a null
     // global context reference.
     request_context_ = CefRequestContext::CreateContext(settings, nullptr);
-    if (web_color_scheme_ != CEF_COLOR_VARIANT_SYSTEM) {
+    if (request_context_ && web_color_scheme_ != CEF_COLOR_VARIANT_SYSTEM) {
         request_context_->SetChromeColorScheme(web_color_scheme_, 0);
     }
 }
@@ -344,7 +354,7 @@ void Space::SetWebColorScheme(cef_color_variant_t scheme) {
 }
 
 CefRefPtr<CefRequestContext> Space::request_context() const noexcept {
-    CreateRequestContextIfNeeded("");
+    CreateRequestContextIfNeeded();
     return request_context_;
 }
 

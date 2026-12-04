@@ -19,6 +19,7 @@ add_library(island_browser_core STATIC
     browser_chrome.cc
     browser_window.cc
     browser_window_session.cc
+    browser_window_web_data.cc
     browser_window_research.cc
     cef_address_parser.cc
     cef_content_blocker.cc

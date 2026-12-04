@@ -1169,7 +1169,7 @@ class BrowserWindow : public CefClient,
     void SelectTabWithOneAttach(std::size_t space, std::size_t tab);
     void AttachActiveTabBrowserView();
     void UpdateChromeCollections();
-    [[nodiscard]] static Space CreateDefaultSpace();
+    [[nodiscard]] Space CreateDefaultSpace();
     // Appends a tab to the active space with `startup_url` (empty = the
     // startup page) and makes it active; kNewTab and OpenNewTab share it.
     // `opened_by_agent` marks the tab as one the agent opened (see Tab::opened_by_agent).
@@ -1374,6 +1374,9 @@ class BrowserWindow : public CefClient,
     // Writes BuildSessionState() after a change burst and once on clean quit.
     bool SaveSession();
     void MarkSessionDirty();
+    void InitializeSpaceWebData();
+    void AssignWebData(Space& space);
+    void TombstoneWebData(const Space& space);
     void ScheduleSessionSave();
     void RunSessionSave();
     // The URL a restored tab's browser view loads: the tab's validated startup
@@ -1619,6 +1622,8 @@ class BrowserWindow : public CefClient,
     // neither read at startup nor written on clean quit.
     bool persist_session_ = true;
     std::filesystem::path session_path_;
+    std::filesystem::path web_data_root_;
+    bool session_loaded_for_web_data_ = true;
     SessionSaveScheduler session_save_scheduler_;
     std::optional<SessionError> session_load_error_;
     std::optional<SessionSaveScheduler::Clock::time_point> session_save_time_for_test_;

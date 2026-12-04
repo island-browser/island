@@ -16,11 +16,12 @@ inline constexpr int kRemoteDebuggingPort = 0;  // closed unless --island-dev-re
 // use-mock-keychain (macOS): Chromium keeps the key that encrypts its stored
 // data in the login keychain as "Chromium Safe Storage", and reaching it raises
 // system dialogs ("Keychain Not Found" when no keychain is available, an access
-// prompt otherwise). Island keeps its CEF state under a /tmp cache root and does
-// not persist session cookies (app_runtime.cc), so it uses Chromium's
-// in-process mock keychain and never touches the user's keychain.
+// prompt otherwise). Island keeps site data in owner-only directories and uses
+// Chromium's mock keychain on macOS and basic password store on Linux.
 #if defined(__APPLE__)
 inline constexpr std::array<std::string_view, 1> kBrowserProcessSwitches = {"use-mock-keychain"};
+#elif defined(__linux__)
+inline constexpr std::array<std::string_view, 1> kBrowserProcessSwitches = {"password-store=basic"};
 #else
 inline constexpr std::array<std::string_view, 0> kBrowserProcessSwitches = {};
 #endif

@@ -28,7 +28,13 @@ void IslandApp::OnBeforeCommandLineProcessing(const CefString& process_type,
         return;
     }
     for (const std::string_view name : kBrowserProcessSwitches) {
-        command_line->AppendSwitch(std::string(name));
+        const auto separator = name.find('=');
+        if (separator == std::string_view::npos) {
+            command_line->AppendSwitch(std::string(name));
+        } else {
+            command_line->AppendSwitchWithValue(std::string(name.substr(0, separator)),
+                                               std::string(name.substr(separator + 1)));
+        }
     }
     ApplyRemoteDebuggingPlan(PlanRemoteDebuggingSwitches(remote_debugging_port_), *command_line);
 }

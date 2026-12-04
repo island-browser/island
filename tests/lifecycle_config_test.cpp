@@ -30,3 +30,15 @@ TEST(WindowConfiguration, NeverReachesTheMacOSKeychain) {
     EXPECT_FALSE(mock_keychain);
 #endif
 }
+
+TEST(WindowConfiguration, LinuxUsesBasicPasswordStore) {
+    const bool uses_basic = std::find(island::kBrowserProcessSwitches.begin(),
+                                      island::kBrowserProcessSwitches.end(),
+                                      "password-store=basic") !=
+                            island::kBrowserProcessSwitches.end();
+#if defined(__linux__)
+    EXPECT_TRUE(uses_basic);
+#else
+    EXPECT_FALSE(uses_basic);
+#endif
+}
