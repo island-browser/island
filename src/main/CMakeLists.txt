@@ -35,6 +35,7 @@ add_library(island_browser_core STATIC
     download_path.cc
     icon_catalog.cc
     history_recorder.cc
+    backup.cc
     island_app.cc
     remote_debugging.cc
     relaunch_args.cc

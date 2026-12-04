@@ -42,6 +42,7 @@ add_executable(island_tests
     download_path_test.cpp
     favicon_policy_test.cpp
     history_recorder_test.cpp
+    backup_test.cpp
     find_bar_model_test.cpp
     agent_context_test.cpp
     keymap_test.cpp
@@ -113,6 +114,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/download_path.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
     "${CMAKE_SOURCE_DIR}/src/main/history_recorder.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/keymap.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_model.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cheatsheet_overlay.cc"
