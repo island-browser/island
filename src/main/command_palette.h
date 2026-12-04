@@ -101,6 +101,9 @@ struct PaletteCommandEntry {
     // Bookmark and favorite commands sit in the "Bookmarks" group, before the bookmark rows, and
     // not in the general "Commands" group. They still run through the command dispatch.
     bool bookmark_group = false;
+    std::string group_title;
+    std::string detail;
+    bool destructive = false;
 
     bool operator==(const PaletteCommandEntry&) const = default;
 };

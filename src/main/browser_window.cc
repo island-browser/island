@@ -792,14 +792,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             AttachActiveTabObservers();
             return;
         }
-        case BrowserCommand::kCloseSpace: {
-            // RemoveSpaceAtIndex returns the removed space so its browsers are
-            // closed after the model mutation, exactly like the tab-close path.
-            Space removed = RemoveSpaceAtIndex(active_space_index_);
-            AttachActiveTabObservers();
-            CloseSpaceBrowsers(removed);
+        case BrowserCommand::kCloseSpace:
+            RequestDeleteSpace(active_space_index_);
             return;
-        }
     }
 }
 
@@ -2733,12 +2728,7 @@ bool BrowserWindow::CloseTabAt(std::size_t space_index, std::size_t tab) {
             keep_internal_page_ = false;
             return false;
         }
-        // The space's last tab: the space goes with it, like in the rail.
-        RememberClosedTab(spaces_[space_index].tabs()[tab]);
-        ForgetPlanTabMapping(closed_id);
-        Space removed = RemoveSpaceAtIndex(space_index);
-        AttachActiveTabObservers();
-        CloseSpaceBrowsers(removed);
+        ReplaceLastTabWithStartTab(space_index);
     } else {
         Space& space = spaces_[space_index];
         const TabId closed_id = space.tabs()[tab].id();
@@ -3911,18 +3901,12 @@ bool BrowserWindow::CloseActiveSpaceTabIndex(std::size_t index) {
         return false;
     }
 
-    RememberClosedTab(space.tabs()[index]);
     if (space.tab_count() == 1) {
-        // Encoded fallback: closing the last tab of a space closes that space,
-        // which may in turn recreate a fresh default space when it was the
-        // last remaining one. The model is mutated before any CEF teardown.
-        ForgetPlanTabMapping(closed_id);
-        Space removed = RemoveSpaceAtIndex(active_space_index_);
-        AttachActiveTabObservers();
-        CloseSpaceBrowsers(removed);
+        ReplaceLastTabWithStartTab(active_space_index_);
         return true;
     }
 
+    RememberClosedTab(space.tabs()[index]);
     DetachActiveTabObservers();
     const std::optional<Tab> removed = active_space().RemoveTab(closed_id);
     ForgetPlanTabMapping(closed_id);
@@ -6895,6 +6879,7 @@ void BrowserWindow::ShowSearchPalette() {
 
 void BrowserWindow::ShowCommandPalette() {
     CEF_REQUIRE_UI_THREAD();
+    pending_space_delete_.reset();
     // The palette opens in its ordinary mode. A flag left over from the icon picker or the space
     // menu would make the next submit act on that old listing and drop a normal command.
     space_icon_picker_open_ = false;
@@ -7064,6 +7049,7 @@ void BrowserWindow::ShowSpaceMenu(std::size_t index) {
 
 void BrowserWindow::OpenSpaceMenu() {
     CEF_REQUIRE_UI_THREAD();
+    pending_space_delete_.reset();
     ++space_menu_shows_;
     if (closing_ || window_ == nullptr) {
         return;
@@ -7215,6 +7201,14 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
     if (closing_) {
         return;
     }
+    if (const auto pending = std::exchange(pending_space_delete_, std::nullopt)) {
+        if (selection.kind == PaletteEntryKind::kCommand &&
+            selection.command.id == kConfirmDeleteSpaceCommand) {
+            CompleteDeleteSpace(*pending);
+        }
+        FocusBrowserView();
+        return;
+    }
     const bool was_space_menu = std::exchange(space_menu_open_, false);
     if (was_space_menu) {
         if (selection.kind == PaletteEntryKind::kCommand) {
@@ -7271,6 +7265,7 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
 
 void BrowserWindow::OnCommandPaletteDismissed() {
     CEF_REQUIRE_UI_THREAD();
+    pending_space_delete_.reset();
     space_icon_picker_open_ = false;
     space_menu_open_ = false;
     // Escape restores focus to the invocation point, which is the browser view

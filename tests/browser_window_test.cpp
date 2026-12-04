@@ -611,48 +611,53 @@ TEST(BrowserWindowTest, ClosingThePlanTabConfirmsWhetherResearchStops) {
     EXPECT_FALSE(window->research_running());
 }
 
-TEST(BrowserWindowTest,
-     GivenTheLastTabOfASpaceWhenCloseTabExecutesThenTheSpaceClosesAndThePreviousNeighborActivates) {
-    const CefRefPtr<BrowserWindow> window = MakeWindow();
-    const SpaceId default_space_id = window->active_space_id();
+TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceWithStartTab) {
+    const auto window = MakeWindow();
+    const SpaceId front = window->active_space_id();
+    const TabId front_tab = window->active_tab_id();
     window->ExecuteCommand(BrowserCommand::kNewSpace);
+    const SpaceId back = window->active_space_id();
+    const TabId back_tab = window->active_tab_id();
+
+    ASSERT_TRUE(window->CloseTabAt(0, 0));
     ASSERT_EQ(window->space_count(), 2U);
-    const SpaceId created_space_id = window->active_space_id();
-    ASSERT_NE(created_space_id, default_space_id);
+    EXPECT_EQ(window->active_space_id(), back);
+    ASSERT_EQ(window->FindSpace(front)->tab_count(), 1U);
+    EXPECT_NE(window->FindSpace(front)->active_tab_id(), front_tab);
 
     window->ExecuteCommand(BrowserCommand::kCloseTab);
-    EXPECT_EQ(window->space_count(), 1U);
-    EXPECT_EQ(window->active_space_index(), 0U);
-    EXPECT_EQ(window->active_space_id(), default_space_id);
-    EXPECT_EQ(window->FindSpace(created_space_id), nullptr);
-
-    // Closing the only tab of the front space hands over to the next space
-    // (now at index 0), since no previous neighbor exists.
-    window->ExecuteCommand(BrowserCommand::kNewSpace);
-    ASSERT_TRUE(window->SelectSpaceIndex(0));
-    const SpaceId front_space_id = window->active_space_id();
-    window->ExecuteCommand(BrowserCommand::kCloseTab);
-    EXPECT_EQ(window->space_count(), 1U);
-    EXPECT_EQ(window->active_space_index(), 0U);
-    EXPECT_NE(window->active_space_id(), front_space_id);
-    EXPECT_NE(window->FindSpace(window->active_space_id()), nullptr);
+    ASSERT_EQ(window->space_count(), 2U);
+    EXPECT_EQ(window->active_space_id(), back);
+    ASSERT_EQ(window->FindSpace(back)->tab_count(), 1U);
+    EXPECT_NE(window->active_tab_id(), back_tab);
+    EXPECT_TRUE(window->FindSpace(back)->tabs().front().startup_url().empty());
 }
 
-TEST(BrowserWindowTest,
-     GivenTheLastRemainingSpaceWhenItsOnlyTabClosesThenAFreshDefaultSpaceIsRecreated) {
-    const CefRefPtr<BrowserWindow> window = MakeWindow();
-    const SpaceId original_space_id = window->active_space_id();
-
+TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceFavorites) {
+    const auto window = MakeWindow();
+    const SpaceId id = window->active_space_id();
+    ASSERT_TRUE(window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example",
+                                         "https://example.test/").ok());
     window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(window->active_space_id(), id);
+    EXPECT_EQ(window->bookmarks().state().space_favorite_ids.at(id.value).size(), 1U);
+}
+
+TEST(BrowserWindowTest, CloseSpaceCommandRequiresConfirmation) {
+    const auto window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    const SpaceId id = window->active_space_id();
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view title) {
+        EXPECT_EQ(title, "Delete Space 2?");
+        return false;
+    });
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
+    ASSERT_EQ(window->space_count(), 2U);
+    EXPECT_EQ(window->active_space_id(), id);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
     EXPECT_EQ(window->space_count(), 1U);
-    EXPECT_EQ(window->active_space_index(), 0U);
-    const Space* recreated = window->FindSpace(window->active_space_id());
-    ASSERT_NE(recreated, nullptr);
-    EXPECT_NE(window->active_space_id(), original_space_id);
-    EXPECT_EQ(recreated->name(), kDefaultSpaceName);
-    EXPECT_EQ(recreated->color(), kDefaultSpaceColor);
-    ASSERT_EQ(recreated->tab_count(), 1U);
-    EXPECT_EQ(window->active_tab_id(), recreated->active_tab_id());
+    EXPECT_EQ(window->FindSpace(id), nullptr);
 }
 
 TEST(BrowserWindowTest, GivenMultipleTabsWhenNextOrPreviousTabExecutesThenTheSelectionWraps) {
@@ -796,6 +801,7 @@ TEST(BrowserWindowTest, GivenSpacesWhenSwitchedThenEachSpaceKeepsItsOwnActiveTab
 TEST(BrowserWindowTest,
      GivenCloseSpaceWhenExecutedThenThePreviousNeighborBecomesActiveOrTheNextOneAtTheFront) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     window->ExecuteCommand(BrowserCommand::kNewSpace);
     window->ExecuteCommand(BrowserCommand::kNewSpace);
     ASSERT_EQ(window->space_count(), 3U);
@@ -824,6 +830,7 @@ TEST(BrowserWindowTest,
 TEST(BrowserWindowTest,
      GivenTheLastRemainingSpaceWhenCloseSpaceExecutesThenAFreshDefaultSpaceIsRecreated) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     const SpaceId original_space_id = window->active_space_id();
 
     window->ExecuteCommand(BrowserCommand::kCloseSpace);
@@ -945,6 +952,7 @@ TEST(BrowserWindowTest,
     ASSERT_EQ(observer.snapshots().size(), 5U);
     EXPECT_TRUE(window->SelectSpaceIndex(0));
     ASSERT_EQ(observer.snapshots().size(), 6U);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     window->ExecuteCommand(BrowserCommand::kCloseSpace);
     ASSERT_EQ(observer.snapshots().size(), 7U);
 
@@ -1402,10 +1410,9 @@ TEST(BrowserWindowTest, GivenAFavoriteSpaceWhenItIsDeletedThenOnlyItsListAndVirt
     ASSERT_NE(window->FavoriteTabRecordFor(FavoriteTabKey{FavoriteScope{second.value}, docs.id}),
               nullptr);
 
-    // Cmd+W closes the shown favorite first; the space's only ordinary tab then goes, and with it
-    // the space, for real.
     window->CloseFavoriteTab();
-    window->ExecuteCommand(BrowserCommand::kCloseTab);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
     ASSERT_EQ(window->FindSpace(second), nullptr);
     const BookmarkState& state = window->bookmarks().state();
     EXPECT_EQ(state.space_favorite_ids.count(second.value), 0U);
@@ -2622,6 +2629,7 @@ TEST(BrowserWindowTest, GivenOneSpaceWhenTheMenuDeletesItThenTheSameSpaceStays) 
 
 TEST(BrowserWindowTest, GivenTwoSpacesWhenTheMenuDeletesTheActiveOneThenItIsRemoved) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     window->ExecuteCommand(BrowserCommand::kNewSpace);
     ASSERT_EQ(window->space_count(), 2U);
 

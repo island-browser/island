@@ -413,6 +413,9 @@ class BrowserWindow : public CefClient,
     // Space menu: opens are counted before the palette guard, so headless tests see them. Headless
     // windows have no palette, so a test sets the palette's mode flag to model a showing menu.
     [[nodiscard]] std::size_t SpaceMenuShowsForTest() const noexcept { return space_menu_shows_; }
+    void SetDeleteSpaceConfirmationForTest(std::function<bool(std::string_view)> confirm) {
+        delete_space_confirmation_for_test_ = std::move(confirm);
+    }
     void SetSpaceMenuOpenForTest(bool open) { space_menu_open_ = open; }
     static CefRefPtr<BrowserWindow> CreatePersistingForTest(std::string initial_url,
                                                             std::filesystem::path session_path);
@@ -1374,6 +1377,9 @@ class BrowserWindow : public CefClient,
     // Writes BuildSessionState() after a change burst and once on clean quit.
     bool SaveSession();
     void MarkSessionDirty();
+    void RequestDeleteSpace(std::size_t index);
+    void CompleteDeleteSpace(SpaceId id);
+    void ReplaceLastTabWithStartTab(std::size_t index);
     void InitializeSpaceWebData();
     void AssignWebData(Space& space);
     void TombstoneWebData(const Space& space);
@@ -1515,6 +1521,8 @@ class BrowserWindow : public CefClient,
     bool space_icon_picker_open_ = false;
     // True while the command palette is the active space's menu (space_menu.h).
     bool space_menu_open_ = false;
+    std::optional<SpaceId> pending_space_delete_;
+    std::function<bool(std::string_view)> delete_space_confirmation_for_test_;
     // True from a completed fullscreen transition until the window leaves fullscreen.
     bool fullscreen_ = false;
     // The agent's most recent page during a research (runtime only; never persisted).

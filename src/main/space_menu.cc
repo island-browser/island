@@ -30,6 +30,17 @@ std::vector<PaletteCommandEntry> SpaceMenuPaletteCommands(bool can_delete) {
     return commands;
 }
 
+std::vector<PaletteCommandEntry> DeleteSpacePaletteCommands(std::string title) {
+    return {
+        {.id = "space_delete:cancel", .title = "Cancel", .group_title = title},
+        {.id = std::string(kConfirmDeleteSpaceCommand),
+         .title = "Delete space",
+         .group_title = title,
+         .detail = "  —  Its tabs and its sign-ins are removed.",
+         .destructive = true},
+    };
+}
+
 std::optional<SpaceMenuCommand> ParseSpaceMenuCommandId(std::string_view command_id) {
     if (!command_id.starts_with(kSpaceMenuPrefix)) {
         return std::nullopt;

@@ -3,6 +3,14 @@
 #include "browser_window.h"
 
 #include <cstdio>
+#include <memory>
+#include <utility>
+
+#include "cef_address_parser.h"
+#include "command_palette_view.h"
+#include "include/cef_browser.h"
+#include "include/wrapper/cef_helpers.h"
+#include "space_menu.h"
 #include <set>
 #include <string>
 
@@ -10,6 +18,65 @@
 #include "web_data.h"
 
 namespace island {
+
+void BrowserWindow::RequestDeleteSpace(std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || index >= spaces_.size()) {
+        return;
+    }
+    const SpaceId id = spaces_[index].id();
+    const std::string title = "Delete " + spaces_[index].name() + "?";
+    if (delete_space_confirmation_for_test_) {
+        if (delete_space_confirmation_for_test_(title)) {
+            CompleteDeleteSpace(id);
+        }
+        return;
+    }
+    if (window_ == nullptr) {
+        return;
+    }
+    if (command_palette_ == nullptr) {
+        command_palette_ = std::make_unique<CommandPaletteView>(
+            *this, window_, ResolvedTokens(ResolvedChromeTheme()), &ParseAndValidate,
+            icon_resource_root_);
+    }
+    space_icon_picker_open_ = false;
+    space_menu_open_ = false;
+    pending_space_delete_ = id;
+    command_palette_->Show({}, {}, {}, DeleteSpacePaletteCommands(title), {});
+}
+
+void BrowserWindow::CompleteDeleteSpace(SpaceId id) {
+    for (std::size_t index = 0; index < spaces_.size(); ++index) {
+        if (spaces_[index].id() == id) {
+            Space removed = RemoveSpaceAtIndex(index);
+            AttachActiveTabObservers();
+            CloseSpaceBrowsers(removed);
+            return;
+        }
+    }
+}
+
+void BrowserWindow::ReplaceLastTabWithStartTab(std::size_t index) {
+    Space& space = spaces_[index];
+    const TabId id = space.tabs().front().id();
+    RememberClosedTab(space.tabs().front());
+    const bool active = index == active_space_index_;
+    if (active) {
+        DetachActiveTabObservers();
+    }
+    const auto removed = space.RemoveTab(id);
+    ForgetPlanTabMapping(id);
+    space.AppendTab(Tab{NextTabId()});
+    if (active) {
+        AttachActiveTabObservers();
+    } else {
+        UpdateChromeCollections();
+    }
+    if (removed && removed->browser() != nullptr) {
+        removed->browser()->GetHost()->CloseBrowser(true);
+    }
+}
 
 void BrowserWindow::InitializeSpaceWebData() {
     if (!persist_session_) {

@@ -2225,6 +2225,7 @@ TEST(BrowserWindowPagesTest, DeletingThePlansSpaceStopsTheResearch) {
     window->ExecuteCommand(BrowserCommand::kNewSpace);
     ASSERT_TRUE(window->SelectSpaceIndex(0));
 
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     window->ExecuteCommand(BrowserCommand::kCloseSpace);
 
     EXPECT_FALSE(window->research_running());

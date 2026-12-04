@@ -71,7 +71,7 @@ DevCaptureOptions DevCaptureOptions::Parse(std::span<const std::string_view> arg
 }
 
 std::string_view DevActionSelectorName(std::string_view action) {
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 20> kActions = {{
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 21> kActions = {{
         {"welcome", "showWelcome:"},
         {"theme:system", "useSystemTheme:"},
         {"theme:light", "useLightTheme:"},
@@ -89,6 +89,7 @@ std::string_view DevActionSelectorName(std::string_view action) {
         {"previous_tab", "selectPreviousTab:"},
         {"toggle_split", "toggleSplit:"},
         {"new_space", "newSpace:"},
+        {"confirm_delete_space", "closeSpace:"},
         {"rename_space", "beginSpaceRenaming:"},
         {"space_menu", "openSpaceMenu:"},
         {"cheatsheet", "showCheatsheet:"},

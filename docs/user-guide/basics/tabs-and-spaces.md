@@ -43,7 +43,7 @@ In the Native look, the switcher is a segmented control with one segment per spa
 
 * To rename the active space, press F2. On macOS, you can also use **Browser > Rename Space…**. Type the new name and press Enter. Esc cancels.
 * To move the active space, use **Browser > Move Space Left** or **Move Space Right** (macOS only).
-* To close the active space, use **Browser > Close Space** (macOS only).
+* To delete a space, use **Delete space** in its menu or **Browser > Close Space** on macOS. Confirm to remove its tabs and sign-ins. Closing its last tab leaves the space open on a fresh start page.
 * To give the active space an icon, open the command palette (⌘K / Ctrl+K) and choose **Change
   space icon…**, or use **Browser > Icon** on macOS. Choose **None** to remove it.
 
