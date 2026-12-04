@@ -320,6 +320,8 @@ void Space::SetWebDataKey(std::string key) { web_data_key_ = std::move(key); }
 
 void Space::SetWebDataPath(std::filesystem::path path) { web_data_path_ = std::move(path); }
 
+void Space::ResetRequestContext() { request_context_ = nullptr; }
+
 CefRequestContextSettings Space::ContextSettingsFor(const std::filesystem::path& path) {
     CefRequestContextSettings settings;
     if (!path.empty()) {

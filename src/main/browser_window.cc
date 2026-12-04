@@ -1889,6 +1889,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("import", Value::MakeObject().Set("sources", std::move(sources)))
             .Set("about", Value::MakeObject().Set("rows", std::move(about_rows)))
             .Set("privacy", ContentBlockerStateJson())
+            .Set("web_data", WebDataSettingsJson())
             .Set("update", UpdateStateJson())
             .Set("message", Value::String(settings_message_))
             .Set("focus", Value::String(settings_focus_.section()))
@@ -2455,6 +2456,22 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         }
     } else if (type == "open_agent") {
         SetAgentPanelOpen(true);
+    } else if (type == "reset_space_web_data") {
+        const auto index = message.IntOr("index", -1);
+        if (index >= 0 && static_cast<std::uint64_t>(index) < spaces_.size()) {
+            const auto space_index = static_cast<std::size_t>(index);
+            const auto expected = std::to_string(spaces_[space_index].id().value);
+            const auto id = message.StringOr("id", expected);
+            if (id == expected && !ResetSpaceWebData(space_index)) {
+                const auto browser = ActiveBrowser();
+                const auto frame = browser != nullptr ? browser->GetMainFrame() : nullptr;
+                if (frame != nullptr) {
+                    frame->ExecuteJavaScript(
+                        "window.islandWebDataError && window.islandWebDataError()",
+                        SettingsPageUrl(), 0);
+                }
+            }
+        }
     } else if (type == "set_content_blocker_pref") {
         const json::Value* value = message.FindMember("value");
         if (value == nullptr || !value->IsBool()) {

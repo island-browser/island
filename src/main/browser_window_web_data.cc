@@ -78,6 +78,81 @@ void BrowserWindow::ReplaceLastTabWithStartTab(std::size_t index) {
     }
 }
 
+json::Value BrowserWindow::WebDataSettingsJson() const {
+    json::Value spaces = json::Value::MakeArray();
+    for (const Space& space : spaces_) {
+        spaces.Push(json::Value::MakeObject()
+                        .Set("id", json::Value::String(std::to_string(space.id().value)))
+                        .Set("name", json::Value::String(space.name()))
+                        .Set("available", json::Value::Bool(!space.web_data_path().empty())));
+    }
+    return spaces;
+}
+
+bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || index >= spaces_.size() || spaces_[index].web_data_path().empty()) {
+        return false;
+    }
+    auto& space = spaces_[index];
+    const auto key = NewWebDataKey();
+    const auto path = SpaceWebDataPath(web_data_root_, key);
+    if (!EnsurePrivateDirectory(path)) {
+        return false;
+    }
+    if (!WriteWebDataTombstone(web_data_root_, space.web_data_key())) {
+        std::error_code error;
+        std::filesystem::remove(path, error);
+        return false;
+    }
+
+    const bool active = index == active_space_index_;
+    const auto old_context = chrome_ != nullptr ? space.request_context() : nullptr;
+    const auto in_space_context = [&old_context](CefRefPtr<CefBrowser> browser) {
+        return old_context != nullptr && browser != nullptr &&
+               old_context->IsSame(browser->GetHost()->GetRequestContext());
+    };
+    if (peek_ != nullptr && (active || in_space_context(peek_->browser()))) {
+        ClosePeek();
+    }
+    if (active) {
+        DetachActiveTabObservers();
+    }
+    std::vector<CefRefPtr<CefBrowser>> closing;
+    const auto detach_browser = [this, &closing](Tab& tab) {
+        tab.SetStartupUrl(EffectiveUrl(tab));
+        if (const auto browser = tab.browser()) {
+            sleep_closing_browser_ids_.insert(browser->GetIdentifier());
+            closing.push_back(browser);
+        }
+        tab.SetBrowser(nullptr);
+        tab.SetBrowserView(nullptr);
+    };
+    for (Tab& tab : space.tabs()) {
+        detach_browser(tab);
+    }
+    for (auto& [favorite, tab] : virtual_tabs_) {
+        if (favorite.scope == FavoriteScope{space.id().value} ||
+            in_space_context(tab.browser()) || (active && !favorite.scope && !tab.browser())) {
+            detach_browser(tab);
+        }
+    }
+
+    space.ResetRequestContext();
+    space.SetWebDataKey(key);
+    space.SetWebDataPath(path);
+    if (active) {
+        AttachActiveTabObservers();
+    } else {
+        UpdateChromeCollections();
+    }
+    for (const auto& browser : closing) {
+        browser->GetHost()->CloseBrowser(true);
+    }
+    ScheduleLocalPagesRender();
+    return true;
+}
+
 void BrowserWindow::InitializeSpaceWebData() {
     if (!persist_session_) {
         return;

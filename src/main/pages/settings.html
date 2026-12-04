@@ -430,6 +430,19 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
         </div></header>
         <div class="stack">
           <div class="group">
+            <h3 class="group-title">Site data</h3>
+            <div class="card">
+              <div class="row">
+                <label class="label" for="web-data-space">Sign out of all sites in
+                  <small>Tabs and favorites are kept. Cookies and other site data are cleared for this space.</small>
+                </label>
+                <span class="popup"><select id="web-data-space"></select><span class="chev" aria-hidden="true">⌄</span></span>
+                <button class="btn" id="web-data-reset" type="button">Sign out</button>
+              </div>
+            </div>
+            <p class="status error" id="web-data-status" role="status" hidden></p>
+          </div>
+          <div class="group">
             <h3 class="group-title">Blocking</h3>
             <div class="card">
               <div class="row">
@@ -1038,7 +1051,30 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     $("update-note").hidden = !note;
   }
 
+  function renderWebData() {
+    var spaces = state.settings.web_data || [];
+    var select = $("web-data-space");
+    var previous = select.value;
+    var signature = JSON.stringify(spaces);
+    if (select.dataset.signature !== signature) {
+      select.dataset.signature = signature;
+      select.textContent = "";
+      spaces.forEach(function (space, index) {
+        var option = el("option", "", space.name);
+        option.value = space.id;
+        option.dataset.index = index;
+        option.disabled = !space.available;
+        select.appendChild(option);
+      });
+      if (spaces.some(function (space) { return space.id === previous && space.available; })) {
+        select.value = previous;
+      }
+    }
+    $("web-data-reset").disabled = !select.value;
+  }
+
   function renderPrivacy() {
+    renderWebData();
     var privacy = state.settings.privacy || {};
     $("privacy-ads").checked = !!privacy.block_ads;
     $("privacy-trackers").checked = !!privacy.block_trackers;
@@ -1306,6 +1342,21 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
   $("key-filter").addEventListener("input", renderShortcuts);
   $("settings-search").addEventListener("input", applySearch);
   $("close").addEventListener("click", function () { post({ type: "close" }); });
+  window.islandWebDataError = function () {
+    var status = $("web-data-status");
+    status.textContent = "Island could not reset the site data for this space.";
+    status.hidden = false;
+  };
+  $("web-data-space").addEventListener("change", renderWebData);
+  $("web-data-reset").addEventListener("click", function () {
+    var select = $("web-data-space");
+    var option = select.selectedOptions[0];
+    if (!option || option.disabled) return;
+    if (window.confirm("Sign out of all sites in " + option.textContent + "? You will need to sign in again.")) {
+      $("web-data-status").hidden = true;
+      post({ type: "reset_space_web_data", index: Number(option.dataset.index), id: option.value });
+    }
+  });
   $("privacy-ads").addEventListener("change", function () {
     post({ type: "set_content_blocker_pref", key: "ads", value: $("privacy-ads").checked });
   });

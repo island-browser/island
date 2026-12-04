@@ -119,6 +119,7 @@ class Space {
     [[nodiscard]] const std::string& web_data_key() const noexcept { return web_data_key_; }
     void SetWebDataKey(std::string key);
     void SetWebDataPath(std::filesystem::path path);
+    void ResetRequestContext();
     [[nodiscard]] const std::filesystem::path& web_data_path() const noexcept {
         return web_data_path_;
     }

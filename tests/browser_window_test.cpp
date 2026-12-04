@@ -2528,6 +2528,23 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsN
     EXPECT_EQ(window->SessionSaveRequestsForTest(), saves_before);
 }
 
+TEST(BrowserWindowTest, ResetSpaceWebDataRotatesKeyAndTombstonesOld) {
+    const island::testing::ScopedDataHome home;
+    const auto window = BrowserWindow::CreatePersistingForTest(
+        "data:text/html,Island", SessionStore::DefaultSessionFilePath());
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    const auto old_key = window->spaces()[0].web_data_key();
+    const auto old_path = window->spaces()[0].web_data_path();
+    const auto other_key = window->spaces()[1].web_data_key();
+    const auto marks = window->SessionDirtyMarksForTest();
+    ASSERT_TRUE(window->ResetSpaceWebData(0));
+    EXPECT_TRUE(IsValidWebDataKey(window->spaces()[0].web_data_key()));
+    EXPECT_NE(window->spaces()[0].web_data_key(), old_key);
+    EXPECT_EQ(window->spaces()[1].web_data_key(), other_key);
+    EXPECT_TRUE(std::filesystem::exists(old_path / ".island-delete"));
+    EXPECT_GT(window->SessionDirtyMarksForTest(), marks);
+}
+
 TEST(BrowserWindowTest, RestoredSpaceWithoutKeyGetsOneAndMarksDirty) {
     const island::testing::ScopedDataHome home;
     const auto path = SessionStore::DefaultSessionFilePath();

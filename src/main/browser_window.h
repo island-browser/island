@@ -170,6 +170,7 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool CloseActiveSpaceTabIndex(std::size_t index);
     // Renames the space at |space_index|; an empty name is rejected.
     [[nodiscard]] bool RenameSpace(std::size_t space_index, std::string name);
+    bool ResetSpaceWebData(std::size_t space_index);
     [[nodiscard]] bool SetSpaceIcon(std::size_t space_index, std::string icon_id);
     // Moves the space at |from_index| to |to_index|; the active space follows.
     [[nodiscard]] bool MoveSpace(std::size_t from_index, std::size_t to_index);
@@ -1380,6 +1381,7 @@ class BrowserWindow : public CefClient,
     void RequestDeleteSpace(std::size_t index);
     void CompleteDeleteSpace(SpaceId id);
     void ReplaceLastTabWithStartTab(std::size_t index);
+    [[nodiscard]] json::Value WebDataSettingsJson() const;
     void InitializeSpaceWebData();
     void AssignWebData(Space& space);
     void TombstoneWebData(const Space& space);
