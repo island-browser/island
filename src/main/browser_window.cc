@@ -408,6 +408,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
                     ArgbColor{space_state.color_argb}, space_state.icon_id};
         space.SetWebDataKey(space_state.web_data_key);
         space.SetImportKey(space_state.import_key);
+        space.SetRoutes(space_state.routes);
         std::set<TabId> restored_ids;
         for (const TabState& tab_state : space_state.tabs) {
             if (!IsSessionInternalTabUrl(tab_state.url)) {
@@ -502,6 +503,7 @@ SessionState BrowserWindow::BuildSessionState() const {
         space_state.icon_id = space.icon_id();
         space_state.web_data_key = space.web_data_key();
         space_state.import_key = space.import_key();
+        space_state.routes = space.routes();
         std::set<TabId> saved_ids;
         for (const Tab& tab : space.tabs()) {
             const std::string url = EffectiveUrl(tab);
@@ -839,9 +841,15 @@ void BrowserWindow::AppendTabToActiveSpace(std::string startup_url, bool opened_
 
 void BrowserWindow::AddTabToActiveSpace(std::string startup_url, TabPlacement placement,
                                         bool opened_by_agent) {
-    Space& space = active_space();
+    AddTabInSpace(active_space_index_, std::move(startup_url), placement, opened_by_agent);
+}
+
+void BrowserWindow::AddTabInSpace(std::size_t space_index, std::string startup_url,
+                                  TabPlacement placement, bool opened_by_agent) {
     context_chip_.reset();  // the new tab is a new page context
     DetachActiveTabObservers();
+    active_space_index_ = space_index;
+    Space& space = active_space();
     Tab tab{NextTabId()};
     tab.SetStartupUrl(std::move(startup_url));
     tab.SetOpenedByAgent(opened_by_agent);
@@ -870,7 +878,7 @@ std::optional<std::string> BrowserWindow::ResolveNewTabTarget(std::string_view t
     return ResolveAgentNavigation(text, address_validator_);
 }
 
-bool BrowserWindow::OpenNewTab(std::string_view text) {
+bool BrowserWindow::OpenNewTab(std::string_view text, bool route) {
     CEF_REQUIRE_UI_THREAD();
     if (closing_) {
         return false;
@@ -879,7 +887,9 @@ bool BrowserWindow::OpenNewTab(std::string_view text) {
     if (!url.has_value()) {
         return false;
     }
-    AppendTabToActiveSpace(std::move(*url));
+    if (!route || !OpenInRoutedSpace(*url)) {
+        AppendTabToActiveSpace(std::move(*url));
+    }
     return true;
 }
 
@@ -1438,6 +1448,12 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
         // remains available in the Bookmarks page.
         static_cast<void>(
             RunBookmarkMutation([this] { return bookmarks_.CreateFolder("New folder"); }));
+    } else if (id == "route_current_site") {
+        RouteCurrentSite();
+    } else if (id == "stop_routing_current_site") {
+        if (const auto pattern = CurrentMatchedRoutePattern()) {
+            static_cast<void>(StopRoutingHost(*pattern));
+        }
     } else if (id == "sleep_inactive_tabs") {
         static_cast<void>(SleepInactiveTabsNow());
     } else if (id == "agent_tasks") {
@@ -1877,7 +1893,9 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("history",
                  Value::MakeObject().Set("remember", Value::Bool(prefs_.remember_history)))
             .Set("tabs",
-                 Value::MakeObject().Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes)))
+                 Value::MakeObject()
+                     .Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes))
+                     .Set("site_routes", SiteRoutingJson()))
             .Set("reader", Value::MakeObject()
                                .Set("size", Value::Int(reader.size))
                                .Set("width", Value::String(reader.width))
@@ -2562,6 +2580,8 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         shortcut_conflict_.reset();
         ResetKeymap();
         settings_message_ = "Shortcuts reset to defaults.";
+    } else if (type == "remove_site_route") {
+        static_cast<void>(StopRoutingHost(message.StringOr("host", "")));
     } else if (type == "import") {
         settings_message_ = ImportFromBrowser(message.StringOr("source", ""));
     } else if (type == "backup_now") {
@@ -2994,7 +3014,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
         return;
     }
     if (type == "open_url") {
-        static_cast<void>(OpenNewTab(message.StringOr("url", "")));
+        static_cast<void>(OpenNewTab(message.StringOr("url", ""), /*route=*/false));
         return;
     }
     if (type == "close_panel") {
@@ -4477,6 +4497,12 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
     }
     const Tab* tab = FindTabByBrowser(browser);
     const bool on_web_page = tab != nullptr && IsWebUrl(tab->navigation_state().snapshot().url);
+    if (on_web_page) {
+        const std::string label = RouteContextMenuTitle(tab->navigation_state().snapshot().url);
+        if (!label.empty()) {
+            model->AddItem(MENU_ID_USER_FIRST + kRouteMenuOffset, label);
+        }
+    }
     const bool has_selection =
         on_web_page && !TrimmedCopy(params->GetSelectionText().ToString()).empty();
     const std::vector<AgentMenuItem> items =
@@ -4507,6 +4533,9 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
         return false;
     }
     const NavigationSnapshot& nav = tab->navigation_state().snapshot();
+    if (command_id == MENU_ID_USER_FIRST + kRouteMenuOffset) {
+        return RunRoutingMenuCommand(kRouteMenuOffset, nav.url);
+    }
     return RunAgentMenuCommand(command_id - MENU_ID_USER_FIRST,
                                {.title = nav.page_title,
                                 .url = nav.url,
@@ -4579,7 +4608,7 @@ void BrowserWindow::ClosePeek() {
 
 bool BrowserWindow::OpenLinkTab(std::string_view url) {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || window_ == nullptr) {
+    if (closing_) {
         return false;
     }
     const ValidatedAddress address = address_validator_(url);
@@ -4593,6 +4622,9 @@ bool BrowserWindow::OpenLinkTab(std::string_view url) {
 void BrowserWindow::OnPeekOpenAsTab(std::string url) {
     CEF_REQUIRE_UI_THREAD();
     if (closing_) {
+        return;
+    }
+    if (OpenInRoutedSpace(url)) {
         return;
     }
     // The card's page is reopened as a real tab of the active space, right after the current tab
@@ -6916,7 +6948,7 @@ void BrowserWindow::ShowCommandPalette() {
                            .question = report.question,
                            .kind = report.kind});
     }
-    std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState());
+    std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState(), CurrentRoutingCommandState());
     for (PaletteCommandEntry& command : commands) {
         const std::optional<KeyAction> action = KeyActionFromId(command.shortcut_action_id);
         const std::optional<KeyBinding> binding =
@@ -6942,7 +6974,7 @@ void BrowserWindow::ShowCommandPaletteWithQueryForDev(std::string_view query) {
 }
 
 std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
-    const BookmarkCommandState& bookmarks) {
+    const BookmarkCommandState& bookmarks, const RoutingCommandState& routing) {
     const std::string space = bookmarks.space_name.empty() ? "current-space" : bookmarks.space_name;
     std::vector<PaletteCommandEntry> commands;
     commands.push_back({.id = "open_bookmarks",
@@ -7001,6 +7033,16 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                                 .title = "Move " + space + " favorite down",
                                 .icon = PaletteRowIcon::kBookmark,
                                 .bookmark_group = true});
+        }
+    }
+    if (!routing.space_name.empty()) {
+        commands.push_back({.id = "route_current_site",
+                            .title = "Always open this site in " + routing.space_name,
+                            .icon = PaletteRowIcon::kGlobe});
+        if (!routing.matched_pattern.empty()) {
+            commands.push_back({.id = "stop_routing_current_site",
+                                .title = "Stop routing " + routing.matched_pattern,
+                                .icon = PaletteRowIcon::kGlobe});
         }
     }
     commands.push_back({.id = "sleep_inactive_tabs",

@@ -37,6 +37,10 @@ struct RouteMove {
 [[nodiscard]] std::optional<SpaceId> RouteForUrl(std::string_view url,
                                                  const std::vector<RouteRule>& rules);
 
+// Returns the rule itself for the matching-pattern label and removal command.
+[[nodiscard]] std::optional<RouteRule> MatchingRouteForUrl(
+    std::string_view url, const std::vector<RouteRule>& rules);
+
 // Every rule of every space, in space order.
 [[nodiscard]] std::vector<RouteRule> RouteRulesFromSpaces(const std::vector<Space>& spaces);
 

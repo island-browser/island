@@ -40,6 +40,8 @@ inline constexpr std::size_t kAgentTitleLimit = 200;
 inline constexpr int kAgentMenuAsk = 1;
 inline constexpr int kAgentMenuExplain = 2;
 inline constexpr int kAgentMenuSummarizeLink = 3;
+// The routing action shares the CEF user ID range with the page context items above.
+inline constexpr int kRouteMenuOffset = 4;
 
 struct AgentMenuItem {
     int offset = 0;

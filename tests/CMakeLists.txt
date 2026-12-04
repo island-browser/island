@@ -100,6 +100,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_routing.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_research.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_content_blocker.cc"

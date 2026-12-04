@@ -118,6 +118,12 @@ struct BookmarkCommandState {
     }
 };
 
+// The palette offers assignment for a routable page and removal for its matching rule.
+struct RoutingCommandState {
+    std::string space_name;
+    std::string matched_pattern;
+};
+
 // Where a new selected tab goes in its space: at the end, or right after the current tab's group.
 enum class TabPlacement {
     kEnd,
@@ -193,7 +199,7 @@ class BrowserWindow : public CefClient,
     // space (std::nullopt = the active tab); a tab without a live browser
     // keeps the URL as its startup URL. Both return false when closing, for
     // an unknown tab, or for text that resolves to no allowed URL.
-    [[nodiscard]] bool OpenNewTab(std::string_view text);
+    [[nodiscard]] bool OpenNewTab(std::string_view text, bool route = true);
     // 0.10 relaunch (browser_window_relaunch.cc): a second launch hands its addresses here. Brings
     // the window to the front and opens each address in a new tab; a no-op while closing.
     void HandleRelaunch(const std::vector<std::string>& urls);
@@ -520,7 +526,7 @@ class BrowserWindow : public CefClient,
     // from `bookmarks` in the "Bookmarks" group; the page-changing ones are left out unless the
     // page on screen can be bookmarked, and the reorder rows only for a page that is a favorite.
     [[nodiscard]] static std::vector<PaletteCommandEntry> PaletteCommands(
-        const BookmarkCommandState& bookmarks = {});
+        const BookmarkCommandState& bookmarks = {}, const RoutingCommandState& routing = {});
     void SetPlanCloseConfirmationForTest(
         std::function<bool(std::string_view, std::string_view, std::string_view)> confirm) {
         plan_close_confirmation_for_test_ = std::move(confirm);
@@ -733,6 +739,12 @@ class BrowserWindow : public CefClient,
     // after the current tab's group and selected. `url` is validated like any address; false
     // when closing or when it is not an allowed web URL.
     bool OpenLinkTab(std::string_view url);
+    bool OpenInRoutedSpace(std::string_view url);
+    bool AlwaysOpenHostInActiveSpace(std::string_view url);
+    bool StopRoutingHost(std::string_view host);
+    bool RunRoutingMenuCommand(int offset, std::string_view url);
+    void RouteCurrentSite();
+    [[nodiscard]] std::string CurrentRouteMenuTitle() const;
     [[nodiscard]] bool peek_open() const noexcept { return peek_ != nullptr && peek_->open(); }
     // The ⌘/ shortcut cheatsheet. While it is open it owns Escape, ahead of a peek and of
     // stop-loading.
@@ -1200,6 +1212,13 @@ class BrowserWindow : public CefClient,
     // moves the tab observers to it. AppendTabToActiveSpace and the link and Peek opens use it.
     void AddTabToActiveSpace(std::string startup_url, TabPlacement placement,
                              bool opened_by_agent = false);
+    void AddTabInSpace(std::size_t space_index, std::string startup_url, TabPlacement placement,
+                       bool opened_by_agent = false);
+    [[nodiscard]] std::string CurrentRoutingUrl() const;
+    [[nodiscard]] std::string RouteContextMenuTitle(std::string_view url) const;
+    [[nodiscard]] std::optional<std::string> CurrentMatchedRoutePattern() const;
+    [[nodiscard]] RoutingCommandState CurrentRoutingCommandState() const;
+    [[nodiscard]] json::Value SiteRoutingJson() const;
     // Adds an empty space (next palette color) at the end and returns it; the caller gives it
     // a tab and makes it active.
     Space& AppendSpace(std::string name);

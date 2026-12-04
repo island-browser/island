@@ -108,7 +108,8 @@ std::optional<std::string> NormalizeRoutePattern(std::string_view input) {
     return normalized;
 }
 
-std::optional<SpaceId> RouteForUrl(std::string_view url, const std::vector<RouteRule>& rules) {
+std::optional<RouteRule> MatchingRouteForUrl(std::string_view url,
+                                          const std::vector<RouteRule>& rules) {
     const std::optional<std::string> web_host = WebUrlHost(url);
     if (!web_host) return std::nullopt;
     std::string_view host = *web_host;
@@ -120,7 +121,13 @@ std::optional<SpaceId> RouteForUrl(std::string_view url, const std::vector<Route
         if (best == nullptr || rule.pattern.size() > best->pattern.size()) best = &rule;
     }
     if (best == nullptr) return std::nullopt;
-    return best->space;
+    return *best;
+}
+
+std::optional<SpaceId> RouteForUrl(std::string_view url, const std::vector<RouteRule>& rules) {
+    const std::optional<RouteRule> route = MatchingRouteForUrl(url, rules);
+    if (!route) return std::nullopt;
+    return route->space;
 }
 
 std::vector<RouteRule> RouteRulesFromSpaces(const std::vector<Space>& spaces) {
