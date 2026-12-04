@@ -20,7 +20,6 @@
 #include "island_app.h"
 #include "keymap.h"
 #include "macos/keymap_menu_mac.h"
-#include "prefs_store.h"
 #include "space_icon.h"
 #include "startup_options.h"
 
@@ -719,8 +718,7 @@ NSMenuItem* AddKeyActionMenuItem(NSMenu* menu, IslandMenuActions* menu_actions, 
 }
 
 void InstallMainMenu(IslandMenuActions* menu_actions) {
-    const island::Keymap keymap = island::Keymap::WithOverrides(
-        island::PrefsStore::Load(island::PrefsStore::DefaultPrefsFilePath()).state.keybindings);
+    const island::Keymap keymap = island::Keymap::WithOverrides({});
     NSMenu* main_menu = [[NSMenu alloc] init];
     NSMenuItem* application_menu_item = [[NSMenuItem alloc] init];
     NSMenu* application_menu = [[NSMenu alloc] init];

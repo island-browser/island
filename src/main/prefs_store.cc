@@ -54,6 +54,12 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
     PrefsState state;
     state.onboarding_completed = root.FindMember("onboarding_completed")->bool_val;
     state.theme = theme;
+    if (const auto* last_backup = root.FindMember("last_backup_at")) {
+        if (!last_backup->IsInt() || last_backup->int_val < 0) {
+            return Fail(PrefsError::kSchemaError);
+        }
+        state.last_backup_at = last_backup->int_val;
+    }
     // Optional keys: a wrong type is a schema error, absence keeps the default.
     if (const json::Value* command = root.FindMember("agent_command")) {
         if (!command->IsString()) {
@@ -212,6 +218,10 @@ std::string SerializeToJson(const PrefsState& state) {
     w.BoolValue(state.onboarding_completed);
     w.Key("theme");
     w.StringValue(ThemePreferenceToString(state.theme));
+    if (state.last_backup_at.has_value()) {
+        w.Key("last_backup_at");
+        w.Uint64Value(static_cast<std::uint64_t>(*state.last_backup_at));
+    }
     w.Key("agent_provider");
     w.StringValue(state.agent_provider);
     if (!state.agent_command.empty()) {

@@ -1892,6 +1892,7 @@ std::string BrowserWindow::SettingsStateJson() const {
                                .Set("sources", std::move(sources))
                                .Set("blocked", Value::Bool(BrowserImportBlocked())))
             .Set("about", Value::MakeObject().Set("rows", std::move(about_rows)))
+            .Set("backup", BackupSettingsJson())
             .Set("privacy", ContentBlockerStateJson())
             .Set("web_data", WebDataSettingsJson())
             .Set("update", UpdateStateJson())
@@ -2563,6 +2564,16 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         settings_message_ = "Shortcuts reset to defaults.";
     } else if (type == "import") {
         settings_message_ = ImportFromBrowser(message.StringOr("source", ""));
+    } else if (type == "backup_now") {
+        ChooseBackupPath(false);
+    } else if (type == "restore_choose") {
+        ChooseBackupPath(true);
+    } else if (type == "restore_confirm") {
+        ConfirmBackupRestore({.restore_agent_command = message.BoolOr("agent_command", false),
+                              .restore_trusted_sites = message.BoolOr("trusted_sites", false),
+                              .restore_mcp_config = message.BoolOr("mcp_config", false)});
+    } else if (type == "restore_cancel") {
+        CancelBackupRestore();
     } else if (type == "import_arc_file") {
         ChooseArcSidebarFile();
     }

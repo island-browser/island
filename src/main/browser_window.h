@@ -23,6 +23,7 @@
 #include "agent_session.h"
 #include "agent_task_queue.h"
 #include "bookmark_import.h"
+#include "backup.h"
 #include "bookmark_store.h"
 #include "browser_chrome.h"
 #include "browser_command.h"
@@ -1401,6 +1402,11 @@ class BrowserWindow : public CefClient,
     void CompleteDeleteSpace(SpaceId id);
     void ReplaceLastTabWithStartTab(std::size_t index);
     [[nodiscard]] json::Value WebDataSettingsJson() const;
+    [[nodiscard]] json::Value BackupSettingsJson() const;
+    void ChooseBackupPath(bool restore);
+    void FinishBackupPathChoice(bool restore, const std::filesystem::path& path);
+    void ConfirmBackupRestore(const RestoreChoices& choices);
+    void CancelBackupRestore();
     void InitializeSpaceWebData();
     void AssignWebData(Space& space);
     void TombstoneWebData(const Space& space);
@@ -1651,6 +1657,10 @@ class BrowserWindow : public CefClient,
     // neither read at startup nor written on clean quit.
     bool persist_session_ = true;
     std::filesystem::path session_path_;
+    std::filesystem::path chosen_backup_;
+    std::optional<RestoreSummary> restore_summary_;
+    std::string backup_status_;
+    bool backup_dialog_open_ = false;
     std::filesystem::path web_data_root_;
     bool session_loaded_for_web_data_ = true;
     SessionSaveScheduler session_save_scheduler_;

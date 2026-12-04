@@ -38,7 +38,7 @@ class ArcFileDialogCallback final : public CefRunFileDialogCallback {
     void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
         CEF_REQUIRE_UI_THREAD();
         if (!paths.empty()) {
-            on_chosen_(std::filesystem::u8path(paths.front().ToString()));
+            on_chosen_(std::filesystem::path(paths.front().ToString16()));
         }
     }
 
@@ -83,7 +83,7 @@ BrowserWindow::ArcImportCounts BrowserWindow::ImportArc(const ArcImport& importe
         const bool merge = match != spaces_.end();
         const ArgbColor color =
             kSpaceMenuColorChoices[spaces_.size() % kSpaceMenuColorChoices.size()].color;
-        Space fresh{SpaceId{merge ? 0 : NextSpaceId()}, source.name,
+        Space fresh{merge ? SpaceId{} : NextSpaceId(), source.name,
                     ArgbColor{source.color_argb.value_or(color.argb)}};
         Space& destination = merge ? *match : fresh;
         const std::optional<TabId> selection =

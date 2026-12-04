@@ -19,6 +19,7 @@ add_library(island_browser_core STATIC
     browser_chrome.cc
     browser_window.cc
     browser_window_session.cc
+    browser_window_backup.cc
     browser_window_web_data.cc
     browser_window_arc_import.cc
     browser_window_research.cc

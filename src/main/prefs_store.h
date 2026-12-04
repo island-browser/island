@@ -1,6 +1,7 @@
 #ifndef ISLAND_PREFS_STORE_H_
 #define ISLAND_PREFS_STORE_H_
 
+#include <optional>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -76,6 +77,8 @@ struct PrefsState {
     // Look preset plus customization (Settings > Appearance). Legacy files without a look load
     // as Arc; new saves always include the object and look identity.
     AppearanceSettings appearance;
+
+    std::optional<std::int64_t> last_backup_at;
 
     bool operator==(const PrefsState&) const = default;
 };

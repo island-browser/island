@@ -1,3 +1,8 @@
+#include <chrono>
+#include <cstdio>
+
+#include "backup.h"
+#include "data_paths.h"
 #include "island_app.h"
 
 #include <string>
@@ -45,6 +50,18 @@ void IslandApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
 
     if (browser_window_ == nullptr) {
+        // CEF has acquired the single-instance lock before invoking this callback.
+        if (!startup_options_.is_smoke_test()) {
+            const auto directory = IslandDataDirectory();
+            const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch());
+            if (RestorePending(directory) &&
+                !ApplyPendingRestore(directory, std::to_string(seconds.count()))) {
+                std::fputs("Island could not finish restoring its profile.\n", stderr);
+                CefQuitMessageLoop();
+                return;
+            }
+        }
         // The smoke run starts from its fixed page and never touches the
         // session file, so it stays deterministic on any machine.
         browser_window_ =
