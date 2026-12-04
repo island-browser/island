@@ -107,7 +107,7 @@ bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
     }
 
     const bool active = index == active_space_index_;
-    const auto old_context = chrome_ != nullptr ? space.request_context() : nullptr;
+    const auto old_context = space.existing_request_context();
     const auto in_space_context = [&old_context](CefRefPtr<CefBrowser> browser) {
         return old_context != nullptr && browser != nullptr &&
                old_context->IsSame(browser->GetHost()->GetRequestContext());

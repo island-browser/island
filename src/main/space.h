@@ -122,6 +122,9 @@ class Space {
     void SetWebDataKey(std::string key);
     void SetWebDataPath(std::filesystem::path path);
     void ResetRequestContext();
+    [[nodiscard]] CefRefPtr<CefRequestContext> existing_request_context() const noexcept {
+        return request_context_;
+    }
     [[nodiscard]] const std::filesystem::path& web_data_path() const noexcept {
         return web_data_path_;
     }

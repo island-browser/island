@@ -132,7 +132,7 @@ BrowserWindow::ArcImportCounts BrowserWindow::ImportArc(const ArcImport& importe
         const auto& before = bookmarks_.state();
         const std::size_t bookmark_count = before.bookmarks.size();
         const std::size_t favorite_count = before.global_favorite_ids.size();
-        const BookmarkResult result = RunBookmarkMutation(
+        const BookmarkResult mutation = RunBookmarkMutation(
             [this, folders = std::move(folders), favorites = imported.favorites] {
                 for (const ImportedFolder& folder : folders) {
                     const BookmarkResult result = bookmarks_.Import(folder.path, folder.items);
@@ -157,8 +157,8 @@ BrowserWindow::ArcImportCounts BrowserWindow::ImportArc(const ArcImport& importe
             });
         counts.bookmarks_added = bookmarks_.state().bookmarks.size() - bookmark_count;
         counts.favorites_added = bookmarks_.state().global_favorite_ids.size() - favorite_count;
-        if (!result.ok()) {
-            counts.error = result.message;
+        if (!mutation.ok()) {
+            counts.error = mutation.message;
         }
     } else if (counts.spaces_added > 0 || counts.tabs_added > 0) {
         UpdateChromeCollections();
