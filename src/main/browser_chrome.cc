@@ -4354,9 +4354,8 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
             .has_value();
     };
     for (const auto& [button, displayed] : FavoriteSurfaces()) {
-        const bool filled = FavoriteFillColor(tokens_, displayed, FavoriteHovered(button)).argb !=
-                            tokens_.canvas.argb;
-        if (filled) {
+        if (FavoriteFillColor(tokens_, displayed, FavoriteHovered(button)).argb !=
+            tokens_.canvas.argb) {
             add(InWindow(button));
         }
     }

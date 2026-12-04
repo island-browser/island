@@ -13,6 +13,8 @@ folder,” which you can rename on the Bookmarks page. The bookmark commands act
 looking at; a page that cannot be bookmarked (Settings, the start page, or a non-web address) does
 not list them.
 
+## Manage the library
+
 Use the search field to find a bookmark by its title, address, or folder. Select a folder to show
 only its bookmarks. You can create, rename, and delete folders from the folder actions.
 
@@ -30,4 +32,21 @@ you can safely import the same source again.
 Island validates a saved address when you open it. If an old or unsupported address cannot open,
 the Bookmarks page leaves it unchanged and shows an accessible status message. Import outcomes use
 a separate status, so they do not hide a pending failed-save Retry. If a change cannot be saved,
-Island rolls it back and offers Retry.
+Island rolls it back and offers Retry when the save can be attempted again.
+
+## Use favorites in the sidebar
+
+Global favorites appear in every space. The current space's favorites sit above its tabs.
+The global strip shows up to six icons and a **+N** menu for the rest. In a narrow sidebar the
+menu may hold more entries.
+
+Select a favorite to open its own page in the focused pane. Island keeps the tab you were viewing
+and remembers the favorite's last address. Press ⌘W (Ctrl+W) while viewing the favorite to close
+its page and reset it to the saved bookmark address. Use the favorite's menu or the command
+palette to change its position.
+
+## Ask the agent to save a page
+
+A connected agent can list saved entries and ask to add or remove a bookmark or favorite.
+Trusting a site does not grant those changes. Review the intended bookmark, folder or favorite
+scope on the confirmation card before allowing the change.

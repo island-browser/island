@@ -52,7 +52,11 @@ main { width: 560px; max-width: calc(100% - 32px); margin-top: 22vh; align-self:
 /* Segmented control: a fill track with a surface segment for the chosen mode. */
 .modes { display: flex; align-self: center; padding: 2px; border-radius: 8px; background: var(--fill); }
 .modes button { height: 24px; padding: 0 16px; border: 0; border-radius: 6px; background: transparent;
-  color: var(--text); font-size: 13px; line-height: 24px; transition: background .16s; }
+  color: var(--text); font-size: 13px; line-height: 24px; white-space: nowrap; transition: background .16s; }
+@media (max-width: 310px) {
+  .modes { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+  .modes button { padding: 0 8px; }
+}
 .modes button[aria-checked="true"] { background: var(--segment-selected); color: var(--text);
   box-shadow: inset 0 0 0 1px var(--segment-outline), 0 1px 3px rgba(0, 0, 0, .12); }
 

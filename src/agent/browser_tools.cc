@@ -1207,12 +1207,12 @@ void BrowserToolbox::AddBookmark(const json::Value& args, ToolCallback done) {
     }
     bookmark.url = *resolved_url;
     const std::string title = bookmark.title.empty() ? bookmark.url : bookmark.title;
+    GateInput input{.tool = "browser_add_bookmark",
+                    .bookmark_title = title,
+                    .bookmark_url = bookmark.url,
+                    .bookmark_folder_path = bookmark.folder_path};
     Gate(
-        {.tool = "browser_add_bookmark",
-         .bookmark_title = title,
-         .bookmark_url = bookmark.url,
-         .bookmark_folder_path = bookmark.folder_path},
-        std::nullopt,
+        std::move(input), std::nullopt,
         [this, bookmark = std::move(bookmark)](ToolCallback finish) mutable {
             host_.AddBookmark(std::move(bookmark), [finish = std::move(finish)](HostStatus status) {
                 finish(StatusResult(status, "Bookmark added."));

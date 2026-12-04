@@ -1788,6 +1788,21 @@ TEST(BrowserWindowPagesTest, SettingsIsOneOrdinaryClosableTabWithItsOwnChromeIde
     EXPECT_EQ(window->spaces()[window->active_space_index()].tab_count(), 1U);
 }
 
+TEST(BrowserWindowPagesTest, SettingsReplacesBookmarksInOneViewSwap) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetSettingsPageUrlForTest("data:text/html,settings-document");
+    window->SetViewSwapTimeForTest(std::chrono::milliseconds(1000));
+    window->SetAttachedInternalPageForSwapTest(LocalPageKind::kBookmarks);
+    window->AdvanceViewSwapTimeForTest(std::chrono::milliseconds(100));
+
+    const std::size_t swaps_before = window->ViewSwapCountForTest();
+    window->OpenSettings();
+
+    EXPECT_EQ(window->ViewSwapCountForTest() - swaps_before, 1U);
+    EXPECT_FALSE(window->internal_page().has_value());
+    EXPECT_EQ(window->address_bar_snapshot().display_text, "Settings");
+}
+
 TEST(BrowserWindowPagesTest, SettingsBridgeRequiresTheExactDocumentAndSessionDoesNotRestoreIt) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     constexpr std::string_view kSettings = "data:text/html,settings-document";

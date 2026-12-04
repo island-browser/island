@@ -508,12 +508,16 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   and a 3-DIP gap. Arc/Graphite 286 (inner 252) keep 28/4. Native compact (200, inner 166) cannot
   hold six icons and "+N" at the 24/2 floors, so it shows five icons and "+N" (ruling R14, accepted:
   Native compact shows 5 icons plus `+N`).
-- Space favorite rows: Native 28 DIP compact, 34 comfortable; Arc and Graphite 32 DIP in both.
+- Space favorite rows are 28 DIP in Native compact, 34 DIP in Native comfortable, and 32 DIP in Arc
+  and Graphite. The row menu and command palette expose reorder actions when a favorite can move.
+  The status row announces its new position. CEF's custom-view API supplies no drag event path for
+  these controls.
 - A displayed favorite uses `segment_selected` (neutral raised), never `accent`. Hover uses `hover`.
 - While a favorite is on screen, the space's selected ordinary tab is not the tab the person sees
   (ruling R15). It takes the neutral `segment_selected` plate with `text` (no accent fill, selection
   or white glyphs) until the favorite closes; the accent returns when the ordinary tab is shown
-  again. `TabRowFill` and `TabStripEntrySnapshot::behind_favorite` carry this rule.
+  again. `DisplayedTabModel` is the single mapping from the stored selection/split to the pane IDs
+  on screen; `TabRowFill` and `TabStripEntrySnapshot::behind_favorite` carry its visual rule.
 - Status row: `warning_bg` fill with `warning_text`, directly above the footer, hidden when no
   bookmark change failed.
 - No new color tokens were added: the feature reuses `canvas`, `hover`, `segment_selected`, `text`,
