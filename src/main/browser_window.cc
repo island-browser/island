@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -48,11 +49,16 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "island_version.h"
+#include "link_open_policy.h"
+#if defined(__APPLE__)
+#include "macos/keymap_menu_mac.h"
+#endif
 #include "native_handle.h"
 #include "page_card.h"
 #include "runtime_style.h"
 #include "search_provider.h"
 #include "session_store.h"
+#include "space_menu.h"
 #include "start_tiles.h"
 #include "startup_options.h"
 #include "window_agent_host.h"
@@ -83,10 +89,13 @@ constexpr ArgbColor kDefaultSpaceColor{0xFF0090FF};
 // Fixed palette for spaces created through New Space, cycled in creation order
 // so the switcher's color marks stay distinguishable. The default space keeps
 // the palette's first entry.
-constexpr std::array<ArgbColor, 5> kSpaceColorPalette{
-    ArgbColor{0xFF0090FF}, ArgbColor{0xFF30A46C}, ArgbColor{0xFFFFB224},
-    ArgbColor{0xFFE5484D}, ArgbColor{0xFF8E4EC6},
-};
+constexpr auto kSpaceColorPalette = [] {
+    std::array<ArgbColor, kSpaceMenuColorChoices.size()> colors{};
+    for (std::size_t i = 0; i < colors.size(); ++i) {
+        colors[i] = kSpaceMenuColorChoices[i].color;
+    }
+    return colors;
+}();
 
 // The per-user home root the import detection probes under (mirrors the
 // session/prefs path conventions: profile-relative on Windows, home-relative
@@ -246,24 +255,61 @@ CefRefPtr<BrowserWindow> BrowserWindow::Create(std::string initial_url, bool per
 CefRefPtr<BrowserWindow> BrowserWindow::CreateHeadlessForTest(std::string initial_url) {
     CEF_REQUIRE_UI_THREAD();
 
-    return CefRefPtr<BrowserWindow>(
+    CefRefPtr<BrowserWindow> window(
         new BrowserWindow(std::move(initial_url), /*persist_session=*/false));
+    window->DisableUiTaskPostingForTest();
+    return window;
 }
+
+namespace {
+
+// The inline status for a library that did not load cleanly (see the constructor).
+std::string BookmarkLoadMessage(BookmarkError error) {
+    switch (error) {
+        case BookmarkError::kParseError:
+        case BookmarkError::kSchemaError:
+            return "bookmarks.json could not be read. The library starts empty, and the original "
+                   "file is kept as bookmarks.json.invalid.bak on the next save.";
+        case BookmarkError::kFileWriteError:
+            return "bookmarks.json was upgraded but could not be saved. The library is read-only "
+                   "for this run.";
+        default:
+            return "bookmarks.json could not be read. The library is read-only for this run, so "
+                   "the file is not overwritten.";
+    }
+}
+
+}  // namespace
 
 BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session)
     : initial_url_(std::move(initial_url)),
       persist_session_(persist_session),
       address_validator_(&ParseAndValidate) {
+    // Preferences and bookmarks share the session file's persistence rules:
+    // headless and smoke shapes keep fresh-install defaults and never read or
+    // write the files, so tests and smoke runs stay deterministic. The library
+    // loads before any space exists: its favorite lists own space IDs, which must
+    // be reserved before a fresh or discarded session allocates new ones.
+    if (persist_session_) {
+        prefs_ = PrefsStore::Load(PrefsStore::DefaultPrefsFilePath()).state;
+        settings_page_url_ = LocalPage::PageUrl(LocalPageKind::kSettings);
+        bookmarks_ = BookmarkStore(BookmarkStore::DefaultBookmarksFilePath());
+        const BookmarkError load_error = bookmarks_.Load();
+        // A missing file is the normal first run. Anything else is shown, and a read-only library
+        // says why it cannot be saved this run.
+        if (load_error != BookmarkError::kNone &&
+            (load_error != BookmarkError::kFileReadError || bookmarks_.read_only())) {
+            failed_bookmark_mutation_ = FailedBookmarkMutation{
+                .message = BookmarkLoadMessage(load_error), .retry = nullptr};
+        }
+    }
+    ReserveSpaceIdsUpTo(bookmarks_.MaxSpaceKey());
     if (!persist_session_ || !RestoreSession()) {
         // CreateDefaultSpace already appends the space's single starting tab.
         spaces_.push_back(CreateDefaultSpace());
     }
-    // Preferences and bookmarks share the session file's persistence rules:
-    // headless and smoke shapes keep fresh-install defaults and never read or
-    // write the files, so tests and smoke runs stay deterministic.
+    UpdateDisplayedOrdinaryLayout();
     if (persist_session_) {
-        prefs_ = PrefsStore::Load(PrefsStore::DefaultPrefsFilePath()).state;
-        bookmarks_ = BookmarkStore::Load(BookmarkStore::DefaultBookmarksFilePath()).state;
         HistoryRecorder::Options history_options;
         history_options.segment_path =
             PrefsStore::DefaultPrefsFilePath().parent_path() / "history" / "index.seg";
@@ -320,6 +366,9 @@ bool BrowserWindow::RestoreSessionStateForTest(const SessionState& state) {
 }
 
 bool BrowserWindow::IsSessionInternalTabUrl(std::string_view url) const {
+    if (!settings_page_url_.empty() && IsSettingsPageUrl(url)) {
+        return true;
+    }
     if ((!plan_page_url_.empty() || persist_session_) && IsPlanPageUrl(url)) {
         return true;
     }
@@ -327,6 +376,12 @@ bool BrowserWindow::IsSessionInternalTabUrl(std::string_view url) const {
 }
 
 bool BrowserWindow::RestoreSessionState(const SessionState& state) {
+    // Virtual-tab records belong to the library, not to a space, so they restore even when the
+    // session has no spaces. The display itself is never restored.
+    virtual_tabs_.clear();
+    displayed_tabs_.ClearOrdinary();
+    favorite_tabs_ = FavoriteTabsFromSession(state.favorite_tabs);
+    static_cast<void>(ReconcileFavoriteTabs());
     if (state.spaces.empty()) {
         return false;
     }
@@ -430,6 +485,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
             }
         }
     }
+    UpdateDisplayedOrdinaryLayout();
     return true;
 }
 
@@ -480,10 +536,17 @@ SessionState BrowserWindow::BuildSessionState() const {
     if (!state.active_space_id.has_value() && !state.spaces.empty()) {
         state.active_space_id = state.spaces.front().id;
     }
+    // A live virtual tab's last URL is where it is now; its record is written from that.
+    FavoriteTabRegistry records = favorite_tabs_;
+    for (const auto& [key, tab] : virtual_tabs_) {
+        records.SetLastUrl(key, EffectiveUrl(tab));
+    }
+    state.favorite_tabs = ToSessionFavoriteTabs(records);
     return state;
 }
 
 void BrowserWindow::SaveSession() const {
+    ++session_save_requests_;
     // Spaces currently create their request contexts without a cache path, so
     // there is no storage directory to persist yet.
     static_cast<void>(
@@ -506,6 +569,31 @@ const std::string& BrowserWindow::StartPageUrl() const {
     return start_page_url_;
 }
 
+const std::string& BrowserWindow::SettingsPageUrl() const { return settings_page_url_; }
+
+bool BrowserWindow::IsSettingsPageUrl(std::string_view url) const {
+    return !settings_page_url_.empty() && url == settings_page_url_;
+}
+
+void BrowserWindow::SetSettingsDocumentReadyForTest(TabId tab_id, bool ready) {
+    if (Tab* tab = FindTabById(tab_id); tab != nullptr) {
+        tab->SetSettingsDocumentReady(ready);
+    }
+}
+
+std::optional<std::string> BrowserWindow::DeliverSettingsRenderStateForTest(TabId tab_id) {
+    Tab* tab = FindTabById(tab_id);
+    if (tab == nullptr) {
+        return std::nullopt;
+    }
+    std::optional<std::string> state = SettingsRenderState(*tab);
+    if (state.has_value()) {
+        settings_message_.clear();
+        settings_focus_.Clear();
+    }
+    return state;
+}
+
 ValidatedAddress BrowserWindow::ResolveAddressInput(std::string_view text) const {
     const AddressInput input = ClassifyAddressInput(text);
     if (input.kind == AddressInputKind::kSearch) {
@@ -525,7 +613,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kBack:
         case BrowserCommand::kForward:
         case BrowserCommand::kReload: {
-            Tab* tab = active_tab();
+            Tab* tab = ShownTab();
             if (tab == nullptr || tab->browser() == nullptr) {
                 return;
             }
@@ -542,6 +630,11 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             AppendTabToActiveSpace({});
             return;
         case BrowserCommand::kCloseTab: {
+            if (displayed_tabs_.favorite().has_value()) {
+                // The shown tab is the favorite's virtual tab; the ordinary tab stays open.
+                CloseFavoriteTab();
+                return;
+            }
             const Space& space = active_space();
             if (!space.has_active_tab()) {
                 return;
@@ -615,7 +708,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kZoomIn:
         case BrowserCommand::kZoomOut:
         case BrowserCommand::kZoomReset: {
-            Tab* tab = active_tab();
+            Tab* tab = ShownTab();
             if (tab == nullptr || tab->browser() == nullptr) {
                 return;
             }
@@ -629,7 +722,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kReloadIgnoringCache: {
-            Tab* tab = active_tab();
+            Tab* tab = ShownTab();
             if (tab != nullptr && tab->browser() != nullptr) {
                 tab->browser()->ReloadIgnoreCache();
             }
@@ -647,7 +740,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
                     ClosePeek();
                     return;
                 case StopLoadingTarget::kStopLoad: {
-                    Tab* tab = active_tab();
+                    Tab* tab = ShownTab();
                     if (tab != nullptr && tab->browser() != nullptr) {
                         tab->browser()->StopLoad();
                     }
@@ -686,7 +779,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             ToggleCheatsheet();
             return;
         case BrowserCommand::kCopyTabUrl: {
-            const Tab* tab = active_tab();
+            const Tab* tab = ShownTab();
             const std::string url = tab != nullptr ? WebUrlOf(*tab) : std::string();
             if (!url.empty()) {
                 static_cast<void>(clipboard_writer_(url));
@@ -748,13 +841,22 @@ Space& BrowserWindow::AppendSpace(std::string name) {
 }
 
 void BrowserWindow::AppendTabToActiveSpace(std::string startup_url, bool opened_by_agent) {
+    AddTabToActiveSpace(std::move(startup_url), TabPlacement::kEnd, opened_by_agent);
+}
+
+void BrowserWindow::AddTabToActiveSpace(std::string startup_url, TabPlacement placement,
+                                        bool opened_by_agent) {
     Space& space = active_space();
     context_chip_.reset();  // the new tab is a new page context
     DetachActiveTabObservers();
     Tab tab{NextTabId()};
     tab.SetStartupUrl(std::move(startup_url));
     tab.SetOpenedByAgent(opened_by_agent);
-    space.AppendTab(std::move(tab));
+    if (placement == TabPlacement::kAfterActive) {
+        static_cast<void>(space.InsertTabAfterActive(std::move(tab), /*activate=*/true));
+    } else {
+        space.AppendTab(std::move(tab));
+    }
     Tab* appended = active_tab();
     if (chrome_ != nullptr && appended != nullptr) {
         // Same creation path as OnWindowCreated's first view: the space's
@@ -807,6 +909,8 @@ bool BrowserWindow::NavigateTab(std::optional<std::size_t> index, std::string_vi
     if (!url.has_value()) {
         return false;
     }
+    // Agent tab indices address ordinary tabs. With no index the target is the stored selection,
+    // not a favorite virtual tab that may be covering it.
     Tab& tab = space.tabs()[index.value_or(space.active_tab_index())];
     if (index.value_or(space.active_tab_index()) == space.active_tab_index()) {
         // The active tab goes through the address model so the rail shows the
@@ -835,6 +939,7 @@ bool BrowserWindow::IsPlanTabIndex(std::optional<std::size_t> index) const {
     if (!index.has_value() && !space.has_active_tab()) {
         return false;
     }
+    // Plan privilege follows the ordinary agent target (the stored selection), not presentation.
     const std::size_t at = index.value_or(space.active_tab_index());
     if (at >= space.tab_count()) {
         return false;
@@ -854,7 +959,7 @@ CefRefPtr<CefBrowser> BrowserWindow::BrowserForTab(std::optional<std::size_t> in
     if (index.has_value()) {
         return *index < space.tab_count() ? space.tabs()[*index].browser() : nullptr;
     }
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     return tab != nullptr ? tab->browser() : nullptr;
 }
 
@@ -918,6 +1023,7 @@ BrowserWindow::AgentTabLookup BrowserWindow::ResolveAgentTab(
         if (!space.has_active_tab()) {
             return {.error = AgentTabError::kNoAgentPage};
         }
+        // Virtual favorites are not agent-indexed tabs; preserve the stored ordinary selection.
         return {.tab = AgentTabRef{.space = active_space_index_, .tab = space.active_tab_index()}};
     }
     // During research the agent works in the Plan's space and on its own most recent page.
@@ -939,7 +1045,7 @@ BrowserWindow::AgentTabLookup BrowserWindow::ResolveAgentTab(
             .research = true};
 }
 
-bool BrowserWindow::IsAgentPlanTab(std::optional<std::size_t> index) const {
+bool BrowserWindow::IsAgentPrivilegedTab(std::optional<std::size_t> index) const {
     const AgentTabLookup lookup = ResolveAgentTab(index);
     if (!lookup.tab.has_value()) {
         return false;
@@ -948,7 +1054,8 @@ bool BrowserWindow::IsAgentPlanTab(std::optional<std::size_t> index) const {
     if (plan_tab_.has_value() && tab.id() == *plan_tab_) {
         return true;
     }
-    return !plan_page_url_.empty() && tab.startup_url() == plan_page_url_;
+    return (!plan_page_url_.empty() && tab.startup_url() == plan_page_url_) ||
+           IsSettingsPageUrl(EffectiveUrl(tab));
 }
 
 CefRefPtr<CefBrowser> BrowserWindow::AgentBrowser(AgentTabRef ref) const {
@@ -961,7 +1068,7 @@ CefRefPtr<CefBrowser> BrowserWindow::AgentBrowser(AgentTabRef ref) const {
 bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::string_view text) {
     CEF_REQUIRE_UI_THREAD();
     const AgentTabLookup lookup = ResolveAgentTab(index);
-    if (closing_ || !lookup.tab.has_value() || IsAgentPlanTab(lookup.tab->tab)) {
+    if (closing_ || !lookup.tab.has_value() || IsAgentPrivilegedTab(lookup.tab->tab)) {
         return false;
     }
     const AgentTabRef ref = *lookup.tab;
@@ -1107,11 +1214,8 @@ void BrowserWindow::OpenSettingsSection(std::string section) {
 
 void BrowserWindow::ShowSettingsSection(std::string section) {
     settings_focus_.Request(std::move(section));
-    if (internal_page_ == LocalPageKind::kSettings) {
-        ScheduleLocalPagesRender();
-    } else {
-        ToggleInternalPage(LocalPageKind::kSettings);
-    }
+    OpenSettingsTab();
+    ScheduleLocalPagesRender();
 }
 
 void BrowserWindow::EnsureAgentSession() {
@@ -1168,7 +1272,7 @@ void BrowserWindow::SetAgentPanelOpen(bool open) {
 }
 
 std::string BrowserWindow::ActiveTabAgentContext() const {
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     if (tab == nullptr) {
         return {};
     }
@@ -1180,7 +1284,7 @@ std::string BrowserWindow::ActiveTabAgentContext() const {
 }
 
 BrowserWindow::AgentContextChip BrowserWindow::ActiveTabChip() const {
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     if (tab == nullptr) {
         return {};
     }
@@ -1317,7 +1421,31 @@ bool BrowserWindow::RunAgentMenuCommand(int offset, const AgentContextChip& page
 }
 
 void BrowserWindow::RunPaletteCommand(std::string_view id) {
-    if (id == "sleep_inactive_tabs") {
+    if (id == "open_bookmarks" || id == "import_bookmarks") {
+        // The Bookmarks page holds the import menu; the palette does not open it for the person.
+        OpenBookmarksPage();
+    } else if (id == "add_bookmark") {
+        static_cast<void>(AddCurrentPageBookmark());
+    } else if (id == "toggle_global_favorite") {
+        static_cast<void>(ToggleGlobalFavoriteForCurrentPage());
+    } else if (id == "toggle_space_favorite") {
+        static_cast<void>(ToggleSpaceFavoriteForCurrentPage());
+    } else if (id == "move_global_favorite_left") {
+        static_cast<void>(MoveCurrentPageFavorite(std::nullopt, -1));
+    } else if (id == "move_global_favorite_right") {
+        static_cast<void>(MoveCurrentPageFavorite(std::nullopt, 1));
+    } else if (id == "move_space_favorite_up" || id == "move_space_favorite_down") {
+        if (!spaces_.empty()) {
+            const FavoriteScope scope{active_space().id().value};
+            static_cast<void>(
+                MoveCurrentPageFavorite(scope, id == "move_space_favorite_up" ? -1 : 1));
+        }
+    } else if (id == "new_bookmark_folder") {
+        // A direct creation keeps this palette action simple; folder editing
+        // remains available in the Bookmarks page.
+        static_cast<void>(
+            RunBookmarkMutation([this] { return bookmarks_.CreateFolder("New folder"); }));
+    } else if (id == "sleep_inactive_tabs") {
         static_cast<void>(SleepInactiveTabsNow());
     } else if (id == "agent_tasks") {
         // The Tasks strip sits on top of the panel.
@@ -1347,7 +1475,7 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
 std::string BrowserWindow::AgentPanelStateJson() const {
     json::Value theme = ThemeJson();
     json::Value context = json::Value::Null();
-    if (const Tab* tab = active_tab(); tab != nullptr) {
+    if (const Tab* tab = ShownTab(); tab != nullptr) {
         const NavigationSnapshot& nav = tab->navigation_state().snapshot();
         if (IsWebUrl(nav.url)) {
             context = json::Value::MakeObject()
@@ -1393,11 +1521,15 @@ std::string BrowserWindow::AgentPanelStateJson() const {
 
 void BrowserWindow::ScheduleLocalPagesRender() {
     RefreshAgentButtonLabel();
-    if ((agent_panel_ == nullptr && !internal_page_.has_value()) || agent_panel_render_scheduled_ ||
-        closing_) {
+    if (closing_ || agent_panel_render_scheduled_ ||
+        (agent_panel_ == nullptr && !internal_page_.has_value() && !SettingsTabLocation())) {
         return;
     }
     agent_panel_render_scheduled_ = true;
+    if (!ui_tasks_enabled_for_test_) {
+        agent_panel_render_scheduled_ = false;
+        return;
+    }
     CefPostDelayedTask(TID_UI,
                        CefCreateClosureTask(base::BindOnce(&BrowserWindow::FlushLocalPagesRender,
                                                            CefRefPtr<BrowserWindow>(this))),
@@ -1412,16 +1544,13 @@ void BrowserWindow::FlushLocalPagesRender() {
     if (agent_panel_ != nullptr) {
         agent_panel_->Render(AgentPanelStateJson());
     }
-    if (internal_page_ == LocalPageKind::kSettings && settings_page_ != nullptr) {
-        settings_page_->Render(SettingsStateJson());
-        settings_message_.clear();
-        // A focus request waits until the page has loaded; a render queued before that
-        // would otherwise replace it with a state that has no focus.
-        if (settings_page_->loaded()) {
-            settings_focus_.Clear();
-        }
-    } else if (internal_page_ == LocalPageKind::kTabOverview && overview_page_ != nullptr) {
+    if (RenderSettingsPages()) {
+        return;
+    }
+    if (internal_page_ == LocalPageKind::kTabOverview && overview_page_ != nullptr) {
         overview_page_->Render(TabOverviewStateJson());
+    } else if (internal_page_ == LocalPageKind::kBookmarks && bookmarks_page_ != nullptr) {
+        bookmarks_page_->Render(BookmarksStateJson());
     }
 }
 
@@ -1438,10 +1567,14 @@ void BrowserWindow::OnLocalPageMessage(LocalPageKind kind, const json::Value& me
             HandleStartPageMessage(message);
             return;
         case LocalPageKind::kSettings:
-            HandleSettingsMessage(message);
+            // Settings lives in a tab and only its exact document may reach the handler through
+            // OnConsoleMessage. Headless behavior tests use HandleSettingsMessageForTest.
             return;
         case LocalPageKind::kTabOverview:
             HandleOverviewMessage(message);
+            return;
+        case LocalPageKind::kBookmarks:
+            HandleBookmarksMessage(message);
             return;
         case LocalPageKind::kReport:
             // Report pages live in tabs and reach HandleReportPageMessage through
@@ -1496,9 +1629,11 @@ json::Value BrowserWindow::ThemeJson() const {
 LocalPage* BrowserWindow::InternalPageFor(LocalPageKind kind) const {
     switch (kind) {
         case LocalPageKind::kSettings:
-            return settings_page_.get();
+            return nullptr;
         case LocalPageKind::kTabOverview:
             return overview_page_.get();
+        case LocalPageKind::kBookmarks:
+            return bookmarks_page_.get();
         case LocalPageKind::kAgent:
         case LocalPageKind::kStart:
         case LocalPageKind::kReport:
@@ -1510,30 +1645,90 @@ LocalPage* BrowserWindow::InternalPageFor(LocalPageKind kind) const {
 
 void BrowserWindow::ToggleTabOverview() { ToggleInternalPage(LocalPageKind::kTabOverview); }
 
-void BrowserWindow::ToggleSettings() { ToggleInternalPage(LocalPageKind::kSettings); }
+void BrowserWindow::OpenSettings() { OpenSettingsTab(); }
+
+void BrowserWindow::OpenBookmarksPage() {
+    CEF_REQUIRE_UI_THREAD();
+    if (internal_page_ == LocalPageKind::kBookmarks) {
+        if (bookmarks_page_ != nullptr) {
+            bookmarks_page_->Focus();
+        }
+        return;
+    }
+    bookmarks_page_status_.reset();
+    ToggleInternalPage(LocalPageKind::kBookmarks);
+}
 
 void BrowserWindow::OpenBlockerSettings() { ShowSettingsSection("privacy"); }
+
+std::optional<std::pair<std::size_t, std::size_t>> BrowserWindow::SettingsTabLocation() const {
+    for (std::size_t space_index = 0; space_index < spaces_.size(); ++space_index) {
+        const Space& space = spaces_[space_index];
+        for (std::size_t tab_index = 0; tab_index < space.tab_count(); ++tab_index) {
+            if (IsSettingsPageUrl(EffectiveUrl(space.tabs()[tab_index]))) {
+                return std::pair{space_index, tab_index};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+void BrowserWindow::OpenSettingsTab() {
+    CEF_REQUIRE_UI_THREAD();
+    // Headless tests cannot ask CEF to build the data document. Tests of Settings tabs inject
+    // that exact URL through SetSettingsPageUrlForTest; other headless command tests keep the
+    // historical no-chrome no-op behavior.
+    if (closing_ || (chrome_ == nullptr && settings_page_url_.empty())) {
+        return;
+    }
+    if (settings_page_url_.empty()) {
+        settings_page_url_ = LocalPage::PageUrl(LocalPageKind::kSettings);
+    }
+    provider_statuses_.reset();  // re-detect agents installed meanwhile
+    const auto location = SettingsTabLocation();
+    if (location.has_value() && location->first == active_space_index_ &&
+        location->second == active_space().active_tab_index() && !displayed_tabs_.favorite()) {
+        HideInternalPage();
+        return;
+    }
+    // Opening Settings replaces the slot directly. Restoring the previous tab first
+    // can attach and immediately detach its CEF view while its browser is still starting.
+    ClearInternalPage();
+    if (location.has_value()) {
+        SelectTabWithOneAttach(location->first, location->second);
+    } else {
+        AppendTabToActiveSpace(SettingsPageUrl());
+    }
+}
+
+bool BrowserWindow::CloseSettingsTab() {
+    const auto location = SettingsTabLocation();
+    return location.has_value() && CloseTabAt(location->first, location->second);
+}
 
 void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     CEF_REQUIRE_UI_THREAD();
     if (closing_ || chrome_ == nullptr || kind == LocalPageKind::kAgent ||
-        kind == LocalPageKind::kStart || kind == LocalPageKind::kReport ||
-        kind == LocalPageKind::kPlan) {
+        kind == LocalPageKind::kSettings || kind == LocalPageKind::kStart ||
+        kind == LocalPageKind::kReport || kind == LocalPageKind::kPlan) {
         return;
     }
     if (internal_page_ == kind) {
         HideInternalPage();
         return;
     }
-    std::unique_ptr<LocalPage>& page =
-        kind == LocalPageKind::kSettings ? settings_page_ : overview_page_;
-    if (page == nullptr) {
-        page = std::make_unique<LocalPage>(kind, *this);
+    std::unique_ptr<LocalPage>* page = nullptr;
+    if (kind == LocalPageKind::kTabOverview) {
+        page = &overview_page_;
+    } else if (kind == LocalPageKind::kBookmarks) {
+        page = &bookmarks_page_;
+    } else {
+        return;
     }
-    if (kind == LocalPageKind::kSettings) {
-        provider_statuses_.reset();  // re-detect agents installed meanwhile
+    if (*page == nullptr) {
+        *page = std::make_unique<LocalPage>(kind, *this);
     }
-    // Settings and All tabs replace the page the find bar was searching.
+    // Local slot pages replace the page the find bar was searching.
     CloseFindBar(/*refocus_page=*/false);
     internal_page_ = kind;
     show_internal_page_ = true;
@@ -1545,13 +1740,20 @@ void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     FlushLocalPagesRender();
 }
 
-void BrowserWindow::HideInternalPage() {
-    if (!internal_page_.has_value()) {
-        return;
+void BrowserWindow::ClearInternalPage() {
+    if (internal_page_ == LocalPageKind::kBookmarks) {
+        bookmarks_page_status_.reset();
     }
     internal_page_.reset();
     show_internal_page_ = false;
     shortcut_conflict_.reset();
+}
+
+void BrowserWindow::HideInternalPage() {
+    if (!internal_page_.has_value()) {
+        return;
+    }
+    ClearInternalPage();
     UpdateAddressBarForCurrentPage();
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
@@ -1757,6 +1959,8 @@ std::string BrowserWindow::TabOverviewStateJson() const {
                                                                        : nav.page_title))
                     .Set("url",
                          Value::String(OverviewUrl(nav.url.empty() ? tab.startup_url() : nav.url)))
+                    // The overview marks the persisted/tab-strip selection, even if a favorite
+                    // virtual tab currently covers that ordinary tab.
                     .Set("active", Value::Bool(space.has_active_tab() &&
                                                space.active_tab_index() == tab_index))
                     .Set("pinned", Value::Bool(tab.pinned()))
@@ -1778,6 +1982,269 @@ std::string BrowserWindow::TabOverviewStateJson() const {
         Value::MakeObject()
             .Set("theme", ThemeJson())
             .Set("overview", Value::MakeObject().Set("spaces", std::move(spaces))));
+}
+
+std::string BrowserWindow::BookmarksStateJson() const {
+    using json::Value;
+    Value folders = Value::MakeArray();
+    Value bookmarks = Value::MakeArray();
+    const BookmarkState& state = bookmarks_.state();
+    for (const BookmarkFolder& folder : state.folders) {
+        folders.Push(
+            Value::MakeObject()
+                .Set("id", Value::Int(static_cast<std::int64_t>(folder.id)))
+                .Set("name", Value::String(folder.name))
+                .Set("count", Value::Int(static_cast<std::int64_t>(folder.bookmark_ids.size()))));
+    }
+    for (const Bookmark& bookmark : state.bookmarks) {
+        const BookmarkFolder* folder = nullptr;
+        for (const BookmarkFolder& candidate : state.folders) {
+            if (std::find(candidate.bookmark_ids.begin(), candidate.bookmark_ids.end(),
+                          bookmark.id) != candidate.bookmark_ids.end()) {
+                folder = &candidate;
+                break;
+            }
+        }
+        Value spaces = Value::MakeArray();
+        for (const auto& [space_id, ids] : state.space_favorite_ids) {
+            if (std::find(ids.begin(), ids.end(), bookmark.id) == ids.end()) {
+                continue;
+            }
+            const Space* space = FindSpace(SpaceId{space_id});
+            if (space == nullptr) {
+                continue;
+            }
+            spaces.Push(Value::MakeObject()
+                            .Set("id", Value::Int(static_cast<std::int64_t>(space_id)))
+                            .Set("name", Value::String(space->name())));
+        }
+        const bool global =
+            std::find(state.global_favorite_ids.begin(), state.global_favorite_ids.end(),
+                      bookmark.id) != state.global_favorite_ids.end();
+        bookmarks.Push(Value::MakeObject()
+                           .Set("id", Value::Int(static_cast<std::int64_t>(bookmark.id)))
+                           .Set("title", Value::String(bookmark.title))
+                           .Set("url", Value::String(bookmark.url))
+                           .Set("host", Value::String(UrlHost(bookmark.url)))
+                           .Set("folder_id", Value::Int(static_cast<std::int64_t>(
+                                                 folder != nullptr ? folder->id : 0)))
+                           .Set("folder_path", Value::String(folder != nullptr ? folder->name : ""))
+                           .Set("global", Value::Bool(global))
+                           .Set("spaces", std::move(spaces)));
+    }
+    Value sources = Value::MakeArray();
+    for (const ImportSourceInfo& source : DetectInstalledSources(UserBaseHome())) {
+        if (source.available && source.id != ImportSource::kArc) {
+            sources.Push(Value::MakeObject()
+                             .Set("id", Value::String(std::string(ImportSourceId(source.id))))
+                             .Set("label", Value::String(source.display_name)));
+        }
+    }
+    Value result = Value::MakeObject()
+                       .Set("theme", ThemeJson())
+                       .Set("folders", std::move(folders))
+                       .Set("bookmarks", std::move(bookmarks))
+                       .Set("selected_folder",
+                            selected_bookmark_folder_.has_value() &&
+                                    bookmarks_.FindFolder(*selected_bookmark_folder_) != nullptr
+                                ? Value::Int(static_cast<std::int64_t>(*selected_bookmark_folder_))
+                                : Value::String("all"))
+                       .Set("import_sources", std::move(sources));
+    if (!spaces_.empty()) {
+        result.Set("current_space",
+                   Value::MakeObject()
+                       .Set("id", Value::Int(static_cast<std::int64_t>(active_space().id().value)))
+                       .Set("name", Value::String(active_space().name())));
+    }
+    if (failed_bookmark_mutation_.has_value()) {
+        result.Set(
+            "status",
+            Value::MakeObject()
+                .Set("kind", Value::String("error"))
+                .Set("text", Value::String(failed_bookmark_mutation_->message))
+                .Set("retry", Value::Bool(static_cast<bool>(failed_bookmark_mutation_->retry))));
+    } else {
+        result.Set("status", Value::Null());
+    }
+    if (bookmarks_page_status_.has_value()) {
+        result.Set("page_status", Value::MakeObject()
+                                      .Set("kind", Value::String(bookmarks_page_status_->kind))
+                                      .Set("text", Value::String(bookmarks_page_status_->message)));
+    } else {
+        result.Set("page_status", Value::Null());
+    }
+    return json::Serialize(result);
+}
+
+void BrowserWindow::HandleBookmarksMessage(const json::Value& message) {
+    CEF_REQUIRE_UI_THREAD();
+    const std::string_view type = message.StringOr("type", "");
+    const auto valid_id = [&message](std::string_view key) -> std::optional<std::uint64_t> {
+        const json::Value* value = message.FindMember(key);
+        if (value == nullptr || !value->IsInt() || value->int_val <= 0) {
+            return std::nullopt;
+        }
+        return static_cast<std::uint64_t>(value->int_val);
+    };
+    const auto valid_text = [&message](std::string_view key, std::size_t max,
+                                       bool nonempty) -> std::optional<std::string> {
+        const json::Value* value = message.FindMember(key);
+        if (value == nullptr || !value->IsString() || value->string_val.size() > max ||
+            (nonempty && value->string_val.empty())) {
+            return std::nullopt;
+        }
+        return value->string_val;
+    };
+    const auto reject = [&type] {
+        fprintf(stderr, "island: rejected Bookmarks message: %.*s\n", static_cast<int>(type.size()),
+                type.data());
+    };
+    const auto finish = [this](BookmarkResult result) {
+        if (!result.ok()) {
+            ScheduleLocalPagesRender();
+        }
+    };
+    if (type == "ready") {
+        ScheduleLocalPagesRender();
+        return;
+    }
+    // Page feedback describes the preceding interaction only. Durable save failures live in
+    // failed_bookmark_mutation_ instead, so their Retry action remains visible.
+    bookmarks_page_status_.reset();
+    if (type == "select-folder") {
+        const json::Value* value = message.FindMember("id");
+        if (value != nullptr && value->IsString() && value->string_val == "all") {
+            selected_bookmark_folder_.reset();
+            ScheduleLocalPagesRender();
+            return;
+        }
+        const std::optional<std::uint64_t> id = valid_id("id");
+        if (!id || bookmarks_.FindFolder(*id) == nullptr) {
+            reject();
+            return;
+        }
+        selected_bookmark_folder_ = *id;
+        ScheduleLocalPagesRender();
+        return;
+    }
+    if (type == "retry") {
+        finish(RetryLastBookmarkMutation());
+        return;
+    }
+    if (type == "folder:create") {
+        const auto name = valid_text("name", 120, true);
+        if (!name) {
+            reject();
+            return;
+        }
+        finish(RunBookmarkMutation([this, name = *name] { return bookmarks_.CreateFolder(name); }));
+        return;
+    }
+    if (type == "folder:rename") {
+        const auto id = valid_id("id");
+        const auto name = valid_text("name", 120, true);
+        if (!id || !name || bookmarks_.FindFolder(*id) == nullptr) {
+            reject();
+            return;
+        }
+        finish(RunBookmarkMutation(
+            [this, id = *id, name = *name] { return bookmarks_.RenameFolder(id, name); }));
+        return;
+    }
+    if (type == "folder:delete") {
+        const auto id = valid_id("id");
+        const auto mode = valid_text("mode", 6, true);
+        if (!id || !mode || (*mode != "move" && *mode != "delete") ||
+            bookmarks_.FindFolder(*id) == nullptr) {
+            reject();
+            return;
+        }
+        const BookmarkResult result = RunBookmarkMutation([this, id = *id, mode = *mode] {
+            return bookmarks_.DeleteFolderWithContents(id, mode == "move");
+        });
+        finish(result);
+        if (result.ok() && selected_bookmark_folder_ == id) {
+            selected_bookmark_folder_.reset();
+        }
+        return;
+    }
+    if (type == "import") {
+        const auto source_id = valid_text("source_id", 32, true);
+        const std::optional<ImportSource> source =
+            source_id ? ImportSourceFromId(*source_id) : std::nullopt;
+        bool available = false;
+        if (source.has_value()) {
+            for (const ImportSourceInfo& info : DetectInstalledSources(UserBaseHome())) {
+                if (info.id == *source && info.available) {
+                    available = true;
+                    break;
+                }
+            }
+        }
+        if (!source_id || !source || !available) {
+            reject();
+            return;
+        }
+        const BookmarkImportResult result = ImportBookmarksFromBrowser(*source_id);
+        if (!result.durable_failure) {
+            bookmarks_page_status_ =
+                BookmarksPageStatus{.kind = result.ok ? "ok" : "error", .message = result.text};
+        }
+        ScheduleLocalPagesRender();
+        return;
+    }
+    const auto bookmark_id = valid_id("id");
+    if (!bookmark_id || bookmarks_.FindBookmark(*bookmark_id) == nullptr) {
+        reject();
+        return;
+    }
+    if (type == "bookmarks:edit") {
+        const auto title = valid_text("title", 500, false);
+        const auto url = valid_text("url", 4000, true);
+        if (!title || !url) {
+            reject();
+            return;
+        }
+        finish(RunBookmarkMutation([this, id = *bookmark_id, title = *title, url = *url] {
+            return bookmarks_.EditBookmark(id, title, url);
+        }));
+    } else if (type == "bookmarks:delete") {
+        finish(RunBookmarkMutation(
+            [this, id = *bookmark_id] { return bookmarks_.DeleteBookmark(id); }));
+    } else if (type == "bookmarks:move") {
+        const auto folder_id = valid_id("folder_id");
+        if (!folder_id || bookmarks_.FindFolder(*folder_id) == nullptr) {
+            reject();
+            return;
+        }
+        finish(RunBookmarkMutation([this, id = *bookmark_id, folder = *folder_id] {
+            return bookmarks_.MoveBookmark(id, folder);
+        }));
+    } else if (type == "favorite:toggle-global" || type == "favorite:toggle-space") {
+        if (type == "favorite:toggle-space" && spaces_.empty()) {
+            reject();
+            return;
+        }
+        const FavoriteScope scope = type == "favorite:toggle-global"
+                                        ? FavoriteScope{}
+                                        : FavoriteScope{active_space().id().value};
+        finish(ToggleFavorite(scope, *bookmark_id));
+    } else if (type == "bookmarks:open" || type == "bookmarks:open-new-tab") {
+        const Bookmark* bookmark = bookmarks_.FindBookmark(*bookmark_id);
+        const ValidatedAddress address = address_validator_ ? address_validator_(bookmark->url)
+                                                            : ParseAndValidate(bookmark->url);
+        if (!address.is_valid()) {
+            bookmarks_page_status_ = BookmarksPageStatus{
+                .kind = "error", .message = "This bookmark has an unsupported address."};
+            ScheduleLocalPagesRender();
+            return;
+        }
+        if (type == "bookmarks:open-new-tab") ExecuteCommand(BrowserCommand::kNewTab);
+        HideInternalPage();
+        SubmitPaletteUrl(bookmark->url, address);
+    } else {
+        reject();
+    }
 }
 
 bool BrowserWindow::SetSpaceColorFromHex(std::size_t space_index, std::string_view hex) {
@@ -1908,7 +2375,7 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         return;
     }
     if (type == "close") {
-        HideInternalPage();
+        static_cast<void>(CloseSettingsTab());
         return;
     }
     if (HandleUpdateMessage(type, message)) {
@@ -2425,26 +2892,50 @@ std::string BrowserWindow::ImportFromBrowser(std::string_view source_id) {
         return "Imported " + std::to_string(added) + (added == 1 ? " space" : " spaces") +
                " with " + std::to_string(tabs) + " pinned tabs from Arc.";
     }
-    const std::optional<std::vector<BookmarkItem>> items =
-        ImportFromSource(*source, UserBaseHome());
+    const BookmarkImportResult result = ImportBookmarksFromBrowser(source_id);
+    if (result.durable_failure) {
+        return {};
+    }
+    return result.text;
+}
+
+BrowserWindow::BookmarkImportResult BrowserWindow::ImportBookmarksFromBrowser(
+    std::string_view source_id) {
+    CEF_REQUIRE_UI_THREAD();
+    const std::optional<ImportSource> source = ImportSourceFromId(source_id);
+    if (!source.has_value() || *source == ImportSource::kArc || closing_) {
+        return {.ok = false, .text = "Unknown import source."};
+    }
     std::string name(source_id);
     for (const ImportSourceInfo& info : DetectInstalledSources(UserBaseHome())) {
         if (info.id == *source) {
             name = info.display_name;
+            break;
         }
     }
+    std::size_t unreadable_chromium_profiles = 0;
+    const std::optional<std::vector<BookmarkItem>> items =
+        ImportFromSource(*source, UserBaseHome(), &unreadable_chromium_profiles);
     if (!items.has_value()) {
-        return "Could not read " + name + " bookmarks.";
+        return {.ok = false, .text = "Could not read " + name + " bookmarks."};
     }
-    const std::size_t added =
-        BookmarkStore::MergeFolder(bookmarks_, "Imported from " + name, *items);
-    if (persist_session_ && added > 0) {
-        static_cast<void>(
-            BookmarkStore::Save(BookmarkStore::DefaultBookmarksFilePath(), bookmarks_));
+    const BookmarkResult merged =
+        RunBookmarkMutation([this, folder = "Imported from " + name, items = *items] {
+            return bookmarks_.Import(folder, items);
+        });
+    if (!merged.ok()) {
+        return {.ok = false, .durable_failure = true, .text = merged.message};
     }
-    return added == 0 ? "No new bookmarks in " + name + "."
-                      : "Imported " + std::to_string(added) + " bookmarks from " + name +
-                            ". Find them in the command palette.";
+    const std::size_t added = merged.added;
+    std::string text = added == 0 ? "No new bookmarks in " + name + "."
+                                  : "Imported " + std::to_string(added) + " bookmarks from " +
+                                        name + ". Find them in the command palette.";
+    if (unreadable_chromium_profiles != 0) {
+        const std::string source_name = *source == ImportSource::kChrome ? "Chrome" : name;
+        text += " " + std::to_string(unreadable_chromium_profiles) + " " + source_name +
+                " profile" + (unreadable_chromium_profiles == 1 ? "" : "s") + " could not be read.";
+    }
+    return {.ok = true, .text = std::move(text)};
 }
 
 bool BrowserWindow::ReopenClosedTab() {
@@ -2459,7 +2950,7 @@ bool BrowserWindow::ReopenClosedTab() {
 }
 
 bool BrowserWindow::CanStopLoading() const {
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     return !closing_ && tab != nullptr && tab->browser() != nullptr && tab->browser()->IsLoading();
 }
 
@@ -3079,14 +3570,54 @@ void BrowserWindow::RenderStartPages() {
     }
 }
 
+std::optional<std::string> BrowserWindow::SettingsRenderState(const Tab& tab) const {
+    if (!tab.settings_document_ready()) {
+        return std::nullopt;
+    }
+    return SettingsStateJson();
+}
+
+bool BrowserWindow::RenderSettingsFrame(Tab& tab, CefRefPtr<CefFrame> frame) {
+    if (frame == nullptr || !IsSettingsPageUrl(frame->GetURL().ToString())) {
+        return false;
+    }
+    const std::optional<std::string> state = SettingsRenderState(tab);
+    if (!state.has_value()) {
+        return false;
+    }
+    frame->ExecuteJavaScript(LocalPage::RenderScript(*state), SettingsPageUrl(), 0);
+    settings_message_.clear();
+    settings_focus_.Clear();
+    return true;
+}
+
+bool BrowserWindow::RenderSettingsPages() {
+    if (closing_) {
+        return false;
+    }
+    bool rendered = false;
+    for (Space& space : spaces_) {
+        for (Tab& tab : space.tabs()) {
+            const CefRefPtr<CefBrowser> browser = tab.browser();
+            const CefRefPtr<CefFrame> frame =
+                browser != nullptr ? browser->GetMainFrame() : nullptr;
+            if (frame != nullptr && IsSettingsPageUrl(frame->GetURL().ToString()) &&
+                RenderSettingsFrame(tab, frame)) {
+                rendered = true;
+            }
+        }
+    }
+    return rendered;
+}
+
 bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t,
                                      const CefString& message, const CefString&, int) {
     CEF_REQUIRE_UI_THREAD();
     // Tabs show arbitrary web pages, so this bridge is closed to everything but
-    // Island's own start and report pages: the message must carry the bridge
+    // Island's own start, Settings and report pages: the message must carry the bridge
     // prefix, come from a tab, and the tab's main frame must be exactly the
-    // start page document (or a report page document with a stored report id). Anything else logs
-    // as ordinary console output. (An ask_agent message from a site would otherwise be a
+    // start or Settings document (or a report document with a stored report id). Anything else
+    // logs as ordinary console output. (An ask_agent message from a site would otherwise be a
     // prompt-injection channel.)
     const std::string text = message.ToString();
     if (!closing_ && text.rfind(kSleepProbePrefix, 0) == 0) {
@@ -3104,8 +3635,9 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
     }
     const std::string frame_url = frame->GetURL().ToString();
     const bool is_start_page = frame_url == StartPageUrl();
+    const bool is_settings_page = !is_start_page && IsSettingsPageUrl(frame_url);
     // The Plan tab is a page of its own: its messages edit the research plan.
-    const bool is_plan_page = !is_start_page && IsPlanPageUrl(frame_url);
+    const bool is_plan_page = !is_start_page && !is_settings_page && IsPlanPageUrl(frame_url);
     // The reader document is the other page this bridge serves: the tab must be showing exactly
     // the data: URL Island built for it (and the message must carry that document's token).
     const auto reader = reader_sessions_.find(owner->id());
@@ -3113,9 +3645,10 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
                                 frame_url.size() == reader->second.url_size &&
                                 std::hash<std::string_view>{}(frame_url) == reader->second.url_hash;
     // A report page speaks for the one report its URL names.
-    const std::optional<std::string> report_id =
-        is_start_page || is_reader_page ? std::nullopt : ReportIdForUrl(frame_url);
-    if (!is_start_page && !is_reader_page && !is_plan_page && !report_id) {
+    const std::optional<std::string> report_id = is_start_page || is_settings_page || is_reader_page
+                                                     ? std::nullopt
+                                                     : ReportIdForUrl(frame_url);
+    if (!is_start_page && !is_settings_page && !is_reader_page && !is_plan_page && !report_id) {
         return false;
     }
     const std::optional<json::Value> decoded = LocalPage::DecodeMessage(text);
@@ -3124,6 +3657,11 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
     }
     if (is_reader_page) {
         HandleReaderMessage(*owner, *decoded);
+    } else if (is_settings_page) {
+        if (decoded->StringOr("type", "") == "ready") {
+            owner->SetSettingsDocumentReady(true);
+        }
+        return HandleSettingsBridgeMessage(frame_url, *decoded);
     } else if (report_id) {
         HandleReportPageMessage(*decoded, *report_id, browser);
     } else if (is_plan_page) {
@@ -3131,6 +3669,15 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
     } else {
         HandleStartPageMessage(*decoded, browser);
     }
+    return true;
+}
+
+bool BrowserWindow::HandleSettingsBridgeMessage(std::string_view frame_url,
+                                                const json::Value& message) {
+    if (!IsSettingsPageUrl(frame_url)) {
+        return false;
+    }
+    HandleSettingsMessage(message);
     return true;
 }
 
@@ -3227,7 +3774,7 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
 
 void BrowserWindow::CloseAgentPanelAndSession() {
     internal_page_.reset();
-    for (std::unique_ptr<LocalPage>* page : {&agent_panel_, &settings_page_, &overview_page_}) {
+    for (std::unique_ptr<LocalPage>* page : {&agent_panel_, &overview_page_, &bookmarks_page_}) {
         if (*page != nullptr) {
             (*page)->Close();
             page->reset();
@@ -3245,10 +3792,44 @@ void BrowserWindow::SetTabPinned(std::size_t index, bool pinned) {
     static_cast<void>(SetActiveSpaceTabPinned(index, pinned));
 }
 
+void BrowserWindow::ActivateFavoriteFromSidebar(FavoriteScope scope, std::uint64_t bookmark_id) {
+    CEF_REQUIRE_UI_THREAD();
+    static_cast<void>(ActivateFavorite(scope, bookmark_id));
+}
+
+void BrowserWindow::OpenMoreGlobalFavorites() {
+    CEF_REQUIRE_UI_THREAD();
+    // The Bookmarks page is a later task; until then the "+N" control only logs.
+    LOG(INFO) << "Show more global favorites: the Bookmarks page is not available yet";
+}
+
+void BrowserWindow::AddCurrentPageToGlobalFavorites() {
+    CEF_REQUIRE_UI_THREAD();
+    // The page on screen, the same one the palette's commands act on, fixed before the mutation.
+    const std::optional<BookmarkablePage> page = CurrentBookmarkablePage();
+    static_cast<void>(RunBookmarkMutation([this, page]() -> BookmarkResult {
+        if (!page.has_value()) {
+            return BookmarkResult{.error = BookmarkError::kInvalidInput,
+                                  .message = "Only web pages can be favorites."};
+        }
+        return bookmarks_.AddFavoriteByUrl(std::nullopt, page->title, page->url);
+    }));
+}
+
+void BrowserWindow::RetryFailedBookmarkMutation() {
+    CEF_REQUIRE_UI_THREAD();
+    static_cast<void>(RetryLastBookmarkMutation());
+}
+
+void BrowserWindow::DismissFailedBookmarkStatus() {
+    CEF_REQUIRE_UI_THREAD();
+    DismissBookmarkStatus();
+}
+
 ChromeTokens BrowserWindow::ResolvedTokens(ChromeTheme theme) const {
     ChromeTokens tokens = ChromeTokens::ForLook(prefs_.appearance.look, theme)
                               .Customized(active_space().color(), theme, prefs_.appearance);
-    if (FramelessWindowSupported()) {
+    if (FramelessWindowSupported() && !fullscreen_) {
         tokens.titlebar_band_dip = BrowserChrome::TrafficLightBandDip();
     }
     return tokens;
@@ -3273,6 +3854,7 @@ bool BrowserWindow::SelectActiveSpaceTabIndex(std::size_t index) {
         return false;
     }
     if (index == space.active_tab_index()) {
+        ReturnToOrdinaryTab();
         return true;
     }
     DetachActiveTabObservers();
@@ -3286,6 +3868,7 @@ void BrowserWindow::SelectTabWithOneAttach(std::size_t space, std::size_t tab) {
     Space& target = spaces_[space];
     if (space == active_space_index_ && target.has_active_tab() &&
         target.active_tab_index() == tab) {
+        ReturnToOrdinaryTab();
         return;
     }
     // A chip describes the tab it was made from; another tab's question starts clean.
@@ -3303,6 +3886,8 @@ bool BrowserWindow::SelectSpaceIndex(std::size_t index) {
         return false;
     }
     if (index == active_space_index_) {
+        // Choosing the space already shown brings back its ordinary tab, as choosing a tab does.
+        ReturnToOrdinaryTab();
         return true;
     }
     DetachActiveTabObservers();
@@ -3467,7 +4052,7 @@ void BrowserWindow::SetNavigationObserver(NavigationObserver* observer) {
 
     navigation_observer_ = observer == this ? nullptr : observer;
     if (navigation_observer_ != nullptr && !closing_) {
-        const Tab* tab = active_tab();
+        const Tab* tab = ShownTab();
         if (tab != nullptr) {
             navigation_observer_->OnNavigationChanged(tab->navigation_state().snapshot());
         }
@@ -3484,7 +4069,7 @@ void BrowserWindow::SetChromeObserver(ChromeObserver* observer) {
 }
 
 const NavigationSnapshot& BrowserWindow::navigation_snapshot() const noexcept {
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     static const NavigationSnapshot kEmpty;
     return tab != nullptr ? tab->navigation_state().snapshot() : kEmpty;
 }
@@ -3590,7 +4175,7 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
-    Tab* tab = active_tab();
+    Tab* tab = ShownTab();
     if (!url.has_value() || tab == nullptr || tab->browser() == nullptr) {
         // An invalid address keeps the field (and its message) on screen.
         return;
@@ -3611,7 +4196,7 @@ void BrowserWindow::FocusBrowserView() {
             return;
         }
     }
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     if (!closing_ && tab != nullptr && tab->browser_view() != nullptr) {
         tab->browser_view()->RequestFocus();
     }
@@ -3634,8 +4219,9 @@ void BrowserWindow::OnNavigationChanged(const NavigationSnapshot& snapshot) {
     chrome_snapshot_.active_page_title =
         snapshot.page_title.empty() ? "Island" : snapshot.page_title;
     if (snapshot.page_title != projected_page_title_) {
-        // Only the active tab publishes here, so a changed title means the tab
-        // strip's active entry text changed; skip the rebuild otherwise.
+        // Only the displayed tab publishes here (the selected tab, or the displayed favorite's
+        // virtual tab), so a changed title means a projected title changed; skip the rebuild
+        // otherwise.
         UpdateChromeCollections();
     }
     PublishChromeSnapshot();
@@ -3651,13 +4237,17 @@ void BrowserWindow::UpdateAddressBarForNavigation(const NavigationSnapshot& snap
         return;
     }
 
-    const Tab* shown_tab = active_tab();
-    const std::string url = shown_tab != nullptr && ReaderActiveFor(*shown_tab)
-                                ? EffectiveUrl(*shown_tab)
-                                : snapshot.url;
+    const Tab* shown_tab = ShownTab();
+    const std::string url =
+        shown_tab != nullptr && (ReaderActiveFor(*shown_tab) || snapshot.url.empty())
+            ? EffectiveUrl(*shown_tab)
+            : snapshot.url;
     if (!start_page_url_.empty() && url == start_page_url_) {
         address_bar_model_.UpdateInternalPage(
             std::string(LocalPage::DisplayUrl(LocalPageKind::kStart)));
+    } else if (!settings_page_url_.empty() && IsSettingsPageUrl(url)) {
+        address_bar_model_.UpdateInternalPage(
+            std::string(LocalPage::DisplayUrl(LocalPageKind::kSettings)));
     } else if (!plan_page_url_.empty() && url == plan_page_url_) {
         address_bar_model_.UpdateInternalPage(
             std::string(LocalPage::DisplayUrl(LocalPageKind::kPlan)));
@@ -3667,6 +4257,10 @@ void BrowserWindow::UpdateAddressBarForNavigation(const NavigationSnapshot& snap
         address_bar_model_.UpdateInternalPage(
             std::string(LocalPage::DisplayUrl(LocalPageKind::kReport)) +
             url.substr(report_page_url_.size()));
+    } else if (std::optional<std::string> query = SearchQueryFromResultsUrl(url);
+               query.has_value()) {
+        // The results page of a search engine shows its query; the URL stays in the tab.
+        address_bar_model_.UpdateSearchQuery(std::move(*query));
     } else {
         address_bar_model_.UpdateCommittedUrl(url);
     }
@@ -3810,16 +4404,53 @@ void BrowserWindow::OnFaviconDownloaded(TabId tab_id, const std::string& icon_ur
     if (closing_) {
         return;
     }
-    for (Space& space : spaces_) {
-        if (Tab* tab = space.FindTab(tab_id); tab != nullptr) {
-            if (tab->CompleteFaviconRequest(icon_url, std::move(image)) &&
-                &space == &active_space()) {
-                UpdateChromeCollections();
-            }
-            return;
-        }
+    // Virtual favorite tabs are not in any space, so the lookup goes through FindTabById.
+    Tab* tab = FindTabById(tab_id);
+    if (tab == nullptr) {
+        return;
+    }
+    if (tab->CompleteFaviconRequest(icon_url, std::move(image)) &&
+        FaviconAffectsCollections(tab_id)) {
+        UpdateChromeCollections();
     }
 }
+
+bool BrowserWindow::FaviconAffectsCollections(TabId id) const noexcept {
+    for (const auto& [key, tab] : virtual_tabs_) {
+        if (tab.id() == id) {
+            return !key.scope.has_value() || *key.scope == active_space().id().value;
+        }
+    }
+    return active_space().FindTab(id) != nullptr;
+}
+
+void BrowserWindow::CompleteFaviconDownloadForTest(TabId tab, const std::string& icon_url,
+                                                   CefRefPtr<CefImage> image) {
+    if (Tab* owner = FindTabById(tab); owner != nullptr) {
+        owner->BeginFaviconRequest(icon_url);
+    }
+    OnFaviconDownloaded(tab, icon_url, std::move(image));
+}
+
+namespace {
+
+// CEF's disposition as the CEF-free policy sees it (link_open_policy.h).
+LinkDisposition LinkDispositionFrom(cef_window_open_disposition_t disposition) {
+    switch (disposition) {
+        case CEF_WOD_CURRENT_TAB:
+            return LinkDisposition::kCurrentTab;
+        case CEF_WOD_NEW_FOREGROUND_TAB:
+            return LinkDisposition::kNewForegroundTab;
+        case CEF_WOD_NEW_BACKGROUND_TAB:
+            return LinkDisposition::kNewBackgroundTab;
+        case CEF_WOD_NEW_WINDOW:
+            return LinkDisposition::kNewWindow;
+        default:
+            return LinkDisposition::kOther;
+    }
+}
+
+}  // namespace
 
 bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                                   const CefString& target_url, const CefString&,
@@ -3828,13 +4459,12 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
                                   CefRefPtr<CefClient>&, CefBrowserSettings&,
                                   CefRefPtr<CefDictionaryValue>&, bool*) {
     CEF_REQUIRE_UI_THREAD();
-    // Popups and new windows stay rejected (Island is single-window). A user-initiated new-tab
-    // open (Cmd/Ctrl+click, middle-click, target=_blank) becomes a peek instead.
-    if ((target_disposition == CEF_WOD_NEW_FOREGROUND_TAB ||
-         target_disposition == CEF_WOD_NEW_BACKGROUND_TAB) &&
-        user_gesture && IsPeekLinkSource(browser)) {
-        DeferPeek(target_url.ToString());
-    }
+    // Popups stay rejected (Island is single-window), so the popup itself is always cancelled.
+    // What the person asked for is decided by link_open_policy.h: Cmd/Ctrl+click and middle-click
+    // peek (CEF reports both alike), Shift+click and plain or script-with-gesture new tabs open a
+    // foreground tab.
+    HandleLinkOpen(browser, target_url.ToString(),
+                   DecideLinkOpen(LinkDispositionFrom(target_disposition), user_gesture));
     return true;
 }
 
@@ -3842,15 +4472,15 @@ CefRefPtr<CefContextMenuHandler> BrowserWindow::GetContextMenuHandler() { return
 
 bool BrowserWindow::OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                                      const CefString& target_url,
-                                     cef_window_open_disposition_t target_disposition, bool) {
+                                     cef_window_open_disposition_t target_disposition,
+                                     bool user_gesture) {
     CEF_REQUIRE_UI_THREAD();
-    if ((target_disposition == CEF_WOD_NEW_FOREGROUND_TAB ||
-         target_disposition == CEF_WOD_NEW_BACKGROUND_TAB) &&
-        IsPeekLinkSource(browser)) {
-        DeferPeek(target_url.ToString());
-        return true;
+    const LinkDisposition disposition = LinkDispositionFrom(target_disposition);
+    if (disposition == LinkDisposition::kCurrentTab || disposition == LinkDisposition::kOther) {
+        return false;
     }
-    return false;
+    HandleLinkOpen(browser, target_url.ToString(), DecideLinkOpen(disposition, user_gesture));
+    return true;
 }
 
 void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
@@ -3918,10 +4548,27 @@ void BrowserWindow::DeferPeek(const std::string& url) {
                             CefRefPtr<BrowserWindow>(this), url)));
 }
 
+void BrowserWindow::HandleLinkOpen(CefRefPtr<CefBrowser> browser, const std::string& url,
+                                   LinkOpenAction action) {
+    if (action == LinkOpenAction::kReject || !IsPeekLinkSource(browser)) {
+        return;
+    }
+    if (action == LinkOpenAction::kPeek) {
+        DeferPeek(url);
+        return;
+    }
+    // Like the peek, the tab opens on the next UI task, outside CEF's dispatch.
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            [](CefRefPtr<BrowserWindow> window, std::string target) {
+                                static_cast<void>(window->OpenLinkTab(target));
+                            },
+                            CefRefPtr<BrowserWindow>(this), url)));
+}
+
 PeekOverlay& BrowserWindow::EnsurePeek() {
     if (peek_ == nullptr) {
-        peek_ =
-            std::make_unique<PeekOverlay>(*this, window_, ResolvedTokens(ResolvedChromeTheme()));
+        peek_ = std::make_unique<PeekOverlay>(*this, window_, ResolvedTokens(ResolvedChromeTheme()),
+                                              icon_resource_root_);
     }
     return *peek_;
 }
@@ -3937,6 +4584,8 @@ bool BrowserWindow::OpenPeek(std::string_view url) {
     }
     PeekOverlay& peek = EnsurePeek();
     peek.Open(address.url, active_space().request_context(), chrome_snapshot_.content_bounds);
+    // An open card takes the neutral overlay focus ring (no accent) like the palettes do.
+    OnOverlayFocusRingChanged();
     return peek.open();
 }
 
@@ -3947,19 +4596,34 @@ void BrowserWindow::ClosePeek() {
     }
 }
 
+bool BrowserWindow::OpenLinkTab(std::string_view url) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || window_ == nullptr) {
+        return false;
+    }
+    const ValidatedAddress address = address_validator_(url);
+    if (!address.is_valid() || !IsWebUrl(address.url)) {
+        return false;
+    }
+    AddTabToActiveSpace(address.url, TabPlacement::kAfterActive);
+    return true;
+}
+
 void BrowserWindow::OnPeekOpenAsTab(std::string url) {
     CEF_REQUIRE_UI_THREAD();
     if (closing_) {
         return;
     }
-    // The card's page is reopened as a real tab of the active space; the card's browser (and its
-    // history and scroll state) is not transferred.
-    AppendTabToActiveSpace(std::move(url));
+    // The card's page is reopened as a real tab of the active space, right after the current tab
+    // like a link open; the card's browser (and its history and scroll state) is not transferred.
+    AddTabToActiveSpace(std::move(url), TabPlacement::kAfterActive);
 }
 
 void BrowserWindow::OnPeekClosed() {
     CEF_REQUIRE_UI_THREAD();
     if (!closing_) {
+        // The card's neutral focus ring goes away with it: the window's ring is recomputed.
+        OnOverlayFocusRingChanged();
         FocusBrowserView();
     }
 }
@@ -4065,10 +4729,11 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
 
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
-    if (active_tab() == owner) {
+    if (ShownTab() == owner) {
         RefreshAddressIndicators();
     }
     owner->navigation_state().OnLoadStart(frame->GetURL().ToString());
+    owner->SetSettingsDocumentReady(false);
     if (find_tab_.has_value() && *find_tab_ == owner->id()) {
         // The old counts describe a document that is gone.
         find_model_.ClearResults();
@@ -4097,6 +4762,9 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     RestoreSavedScroll(*owner, frame);
     if (frame->GetURL().ToString() == StartPageUrl()) {
         frame->ExecuteJavaScript(LocalPage::RenderScript(StartPageStateJson()), StartPageUrl(), 0);
+    } else if (IsSettingsPageUrl(frame->GetURL().ToString())) {
+        owner->SetSettingsDocumentReady(true);
+        static_cast<void>(RenderSettingsFrame(*owner, frame));
     } else if (const std::optional<std::string> report_id =
                    ReportIdForUrl(frame->GetURL().ToString())) {
         RenderReportFrame(frame, *report_id);
@@ -4271,6 +4939,21 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     PublishChromeSnapshot();
 }
 
+void BrowserWindow::OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || window == nullptr || !is_completed) {
+        return;
+    }
+    const bool fullscreen = window->IsFullscreen();
+    if (fullscreen == fullscreen_) {
+        return;
+    }
+    fullscreen_ = fullscreen;
+    // The traffic-light inset follows the window: macOS hides the buttons in fullscreen, so the
+    // rail and navigation row stop reserving room for them until the window leaves fullscreen.
+    ApplyTheme(window, ResolvedChromeTheme(), false);
+}
+
 void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
     CEF_REQUIRE_UI_THREAD();
     if (!closing_) {
@@ -4295,6 +4978,8 @@ bool BrowserWindow::GetTitlebarHeight(CefRefPtr<CefWindow>, float* titlebar_heig
         return false;
     }
     // The traffic lights sit halfway down this height: centered on the sidebar's top strip.
+    // Deliberately not zeroed in fullscreen, unlike the token inset (ResolvedTokens): CEF keeps the
+    // frameless titlebar's geometry, and macOS hides the lights there, so nothing visible reads it.
     *titlebar_height = static_cast<float>(BrowserChrome::TrafficLightBandDip());
     return true;
 }
@@ -4302,12 +4987,16 @@ bool BrowserWindow::GetTitlebarHeight(CefRefPtr<CefWindow>, float* titlebar_heig
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
     CEF_REQUIRE_UI_THREAD();
 
-    const Tab* active = active_tab();
+    const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
+    const auto closes_gracefully = [&shutdown](TabId id) {
+        return std::find(shutdown.graceful_tabs.begin(), shutdown.graceful_tabs.end(), id) !=
+               shutdown.graceful_tabs.end();
+    };
     if (!closing_) {
         // The window close begins here (CanClose is re-entered as each browser
         // accepts the close), so every later OnBeforeClose is teardown, never a
         // tab close. Inactive tabs keep detached browsers alive, so they are
-        // force-closed now; the attached active browser closes with the
+        // force-closed now; the attached shown browser closes with the
         // window's view tree through TryCloseBrowser below. The startup pages
         // carry no unload handlers, so the cancel path TryCloseBrowser allows
         // for cannot arise in practice.
@@ -4330,18 +5019,27 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         }
         for (Space& space : spaces_) {
             for (Tab& tab : space.tabs()) {
-                if (tab.browser() == nullptr ||
-                    (active != nullptr && tab.browser()->IsSame(active->browser()))) {
+                if (tab.browser() == nullptr || closes_gracefully(tab.id())) {
                     continue;
                 }
                 tab.browser()->GetHost()->CloseBrowser(true);
             }
         }
+        // Virtual favorite tabs are not in a space, so they close here too.
+        for (const auto& entry : virtual_tabs_) {
+            if (entry.second.browser() != nullptr && !closes_gracefully(entry.second.id())) {
+                entry.second.browser()->GetHost()->CloseBrowser(true);
+            }
+        }
     }
-    if (active == nullptr || active->browser() == nullptr) {
-        return true;
+    bool can_close = true;
+    for (const TabId id : shutdown.graceful_tabs) {
+        const Tab* tab = FindTabById(id);
+        if (tab != nullptr && tab->browser() != nullptr) {
+            can_close = tab->browser()->GetHost()->TryCloseBrowser() && can_close;
+        }
     }
-    return active->browser()->GetHost()->TryCloseBrowser();
+    return can_close;
 }
 
 bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
@@ -4411,6 +5109,10 @@ void BrowserWindow::ApplyKeymap() {
                                 false, true);
     }
     window_->SetAccelerator(kEscapeAccelerator, kVirtualKeyEscape, false, false, false, true);
+#if defined(__APPLE__)
+    // NSMenu owns command-key dispatch on macOS, so its equivalents follow the same live map.
+    RefreshMacMenuKeymap(keymap_);
+#endif
     RefreshAgentEntry();
 }
 
@@ -4482,7 +5184,7 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
             ToggleInternalPage(LocalPageKind::kTabOverview);
             return;
         case KeyAction::kSettings:
-            ToggleInternalPage(LocalPageKind::kSettings);
+            OpenSettings();
             return;
         case KeyAction::kReopenClosedTab:
             ExecuteCommand(BrowserCommand::kReopenClosedTab);
@@ -4599,7 +5301,7 @@ cef_runtime_style_t BrowserWindow::GetWindowRuntimeStyle() { return kIslandRunti
 
 void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
     CEF_REQUIRE_UI_THREAD();
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     if (!closing_ && tab != nullptr && tab->browser_view() != nullptr && view != nullptr &&
         view->IsSame(tab->browser_view())) {
         CancelAddressEditing();
@@ -4617,6 +5319,11 @@ Tab* BrowserWindow::FindTabByBrowser(CefRefPtr<CefBrowser> browser) noexcept {
             }
         }
     }
+    for (auto& [key, tab] : virtual_tabs_) {
+        if (tab.browser() != nullptr && tab.browser()->IsSame(browser)) {
+            return &tab;
+        }
+    }
     return nullptr;
 }
 
@@ -4629,6 +5336,11 @@ const Tab* BrowserWindow::FindTabByBrowser(CefRefPtr<CefBrowser> browser) const 
             if (tab.browser() != nullptr && tab.browser()->IsSame(browser)) {
                 return &tab;
             }
+        }
+    }
+    for (const auto& [key, tab] : virtual_tabs_) {
+        if (tab.browser() != nullptr && tab.browser()->IsSame(browser)) {
+            return &tab;
         }
     }
     return nullptr;
@@ -4645,6 +5357,11 @@ Tab* BrowserWindow::FindTabByBrowserView(CefRefPtr<CefBrowserView> browser_view)
             }
         }
     }
+    for (auto& [key, tab] : virtual_tabs_) {
+        if (tab.browser_view() != nullptr && tab.browser_view()->IsSame(browser_view)) {
+            return &tab;
+        }
+    }
     return nullptr;
 }
 
@@ -4658,12 +5375,60 @@ const Tab* BrowserWindow::active_tab() const noexcept {
 
 void BrowserWindow::DetachActiveTabObservers() {
     CEF_REQUIRE_UI_THREAD();
+    // Any selection change also ends a displayed favorite, so the slot returns to the selected
+    // ordinary tab (the favorite keeps its virtual tab). Both candidate tabs stop reporting first.
+    ClearShownTabObservers();
+    static_cast<void>(displayed_tabs_.DeactivateFavorite());
     // Leaving a tab starts its idle clock.
     TouchActiveTabs();
-    Tab* tab = active_tab();
-    if (tab != nullptr) {
-        tab->navigation_state().SetObserver(nullptr);
+}
+
+void BrowserWindow::ClearShownTabObservers() {
+    if (Tab* shown = ShownTab(); shown != nullptr) {
+        shown->navigation_state().SetObserver(nullptr);
     }
+    if (Tab* ordinary = active_tab(); ordinary != nullptr) {
+        ordinary->navigation_state().SetObserver(nullptr);
+    }
+}
+
+Tab* BrowserWindow::ShownTab() noexcept {
+    return const_cast<Tab*>(std::as_const(*this).ShownTab());
+}
+
+const Tab* BrowserWindow::ShownTab() const noexcept {
+    // The model's copy of the stored selection must follow Space between mutation and attach.
+    assert(spaces_.empty() || active_space_index_ >= spaces_.size() ||
+           displayed_tabs_.ordinary_focused() ==
+               (active_space().has_active_tab()
+                    ? std::optional<TabId>(active_space().active_tab_id())
+                    : std::nullopt));
+    const std::optional<TabId> shown = displayed_tabs_.focused_tab();
+    return shown.has_value() ? FindTabById(*shown) : nullptr;
+}
+
+void BrowserWindow::UpdateDisplayedOrdinaryLayout() {
+    if (spaces_.empty() || active_space_index_ >= spaces_.size() ||
+        !active_space().has_active_tab()) {
+        displayed_tabs_.ClearOrdinary();
+        return;
+    }
+    const Space& space = active_space();
+    std::optional<DisplayedSplit> split;
+    if (space.split().has_value()) {
+        split = DisplayedSplit{.first = space.split()->first, .second = space.split()->second};
+    }
+    // This is the stored selection. Every on-screen consumer resolves the resulting identity
+    // through ShownTab()/DisplayedTabModel instead of reading Space directly.
+    displayed_tabs_.UpdateOrdinaryLayout(space.active_tab_id(), split);
+}
+
+std::optional<TabId> BrowserWindow::shown_tab_id() const noexcept {
+    const Tab* shown = ShownTab();
+    if (shown == nullptr) {
+        return std::nullopt;
+    }
+    return shown->id();
 }
 
 void BrowserWindow::AttachActiveTabObservers() {
@@ -4671,12 +5436,13 @@ void BrowserWindow::AttachActiveTabObservers() {
     if (closing_) {
         return;
     }
+    UpdateDisplayedOrdinaryLayout();
     ++attach_count_;
     CancelStaleConfirmations();
     // A peek floats over one page; changing the selection dismisses it.
     ClosePeek();
     TouchActiveTabs();
-    Tab* tab = active_tab();
+    Tab* tab = ShownTab();
     if (find_tab_.has_value() && (tab == nullptr || tab->id() != *find_tab_)) {
         // The find bar belongs to the tab it searched; a different (or no) active tab ends it.
         CloseFindBar(/*refocus_page=*/false);
@@ -4698,9 +5464,10 @@ void BrowserWindow::AttachActiveTabObservers() {
 
 void BrowserWindow::RequestViewSwap() {
     if (AttachedBrowserStillCreating()) {
-        if (!view_swap_pending_ || view_swap_pending_generation_ != attached_view_generation_) {
+        const std::uint64_t generation = displayed_tabs_.attachment_generation();
+        if (!view_swap_pending_ || view_swap_pending_generation_ != generation) {
             view_swap_pending_ = true;
-            view_swap_pending_generation_ = attached_view_generation_;
+            view_swap_pending_generation_ = generation;
             fallback_timer_generation_.reset();
             uncreated_fallback_generation_.reset();
             SchedulePendingViewSwap();
@@ -4747,47 +5514,16 @@ Tab* BrowserWindow::TabForAttachedView(const AttachedView& attached) noexcept {
     return tab;
 }
 
-bool BrowserWindow::AttachedViewWillRemain(const AttachedView& attached) const {
-    if (show_internal_page_ && internal_page_.has_value()) {
-        if (attached.local_page_for_test.has_value()) {
-            return attached.local_page_for_test == internal_page_;
-        }
-        return attached.local_page != nullptr &&
-               attached.local_page == InternalPageFor(*internal_page_);
-    }
-    if (!attached.tab.has_value()) {
-        return false;
-    }
-    const Space& space = active_space();
-    if (space.split().has_value()) {
-        // A pane that changes slot is removed and re-added by the attach, so it leaves.
-        return *attached.tab ==
-               (attached.second_slot ? space.split()->second : space.split()->first);
-    }
-    return *attached.tab == space.active_tab_id();
-}
-
 bool BrowserWindow::AttachedViewIsLive(const AttachedView& attached) {
     if (attached.local_page_for_test.has_value()) {
         return true;
     }
     if (attached.local_page != nullptr) {
-        return attached.local_page == settings_page_.get() ||
-               attached.local_page == overview_page_.get();
+        return attached.local_page == overview_page_.get() ||
+               attached.local_page == bookmarks_page_.get();
     }
     // A closed tab or a tab whose view was replaced no longer owns this attachment.
     return TabForAttachedView(attached) != nullptr;
-}
-
-bool BrowserWindow::AttachedViewBrowserWasCreated(const AttachedView& attached) {
-    if (attached.local_page_for_test.has_value()) {
-        return attached.browser_created_at_for_test.has_value();
-    }
-    if (attached.local_page != nullptr) {
-        return attached.local_page->browser_was_created();
-    }
-    Tab* tab = attached.tab.has_value() ? FindTabById(*attached.tab) : nullptr;
-    return tab != nullptr && tab->browser_was_created();
 }
 
 std::optional<BrowserWindow::ViewSwapClock::duration> BrowserWindow::AttachedViewAgeAt(
@@ -4806,36 +5542,80 @@ std::optional<BrowserWindow::ViewSwapClock::duration> BrowserWindow::AttachedVie
     return tab != nullptr ? tab->BrowserViewAgeAt(now) : std::nullopt;
 }
 
+DisplayedSurface BrowserWindow::SurfaceForAttachedView(const AttachedView& attached) const {
+    if (attached.local_page_for_test.has_value()) {
+        return DisplayedSurface::LocalPage(
+            static_cast<std::uint64_t>(*attached.local_page_for_test), attached.second_slot);
+    }
+    if (attached.local_page != nullptr) {
+        return DisplayedSurface::LocalPage(static_cast<std::uint64_t>(attached.local_page->kind()),
+                                           attached.second_slot);
+    }
+    return DisplayedSurface::Tab(attached.tab.value_or(TabId{}), attached.second_slot);
+}
+
+std::vector<AttachedSurfaceState> BrowserWindow::AttachedSurfaceStates(
+    ViewSwapClock::time_point now) {
+    std::vector<AttachedSurfaceState> states;
+    states.reserve(attached_views_.size());
+    for (const AttachedView& attached : attached_views_) {
+        AttachedSurfaceState state{.surface = SurfaceForAttachedView(attached),
+                                   .live = AttachedViewIsLive(attached)};
+        if (attached.local_page_for_test.has_value()) {
+            state.browser_created = attached.browser_created_at_for_test.has_value();
+            state.browser_created_at = attached.browser_created_at_for_test;
+        } else if (attached.local_page != nullptr) {
+            state.browser_created = attached.local_page->browser_was_created();
+        } else if (attached.tab.has_value()) {
+            const Tab* tab = FindTabById(*attached.tab);
+            state.browser_created = tab != nullptr && tab->browser_was_created();
+        }
+        if (state.browser_created && !state.browser_created_at.has_value()) {
+            const std::optional<ViewSwapClock::duration> age = AttachedViewAgeAt(attached, now);
+            state.browser_created_at = age.has_value() ? std::optional(now - *age) : std::nullopt;
+        }
+        states.push_back(std::move(state));
+    }
+    return states;
+}
+
+std::vector<DisplayedSurface> BrowserWindow::DesiredAttachedSurfaces() const {
+    if (show_internal_page_ && internal_page_.has_value()) {
+        return {DisplayedSurface::LocalPage(static_cast<std::uint64_t>(*internal_page_))};
+    }
+    const std::optional<DisplayedPanes> panes = displayed_tabs_.panes();
+    if (!panes.has_value()) {
+        return {};
+    }
+    std::vector<DisplayedSurface> desired{DisplayedSurface::Tab(panes->first)};
+    if (panes->second.has_value()) {
+        desired.push_back(DisplayedSurface::Tab(*panes->second, /*second_slot=*/true));
+    }
+    return desired;
+}
+
 bool BrowserWindow::AttachedBrowserStillCreating() {
     if (chrome_ == nullptr && !attached_view_for_test_) {
         return false;
     }
-    const bool allow_uncreated = uncreated_fallback_generation_.has_value() &&
-                                 *uncreated_fallback_generation_ == attached_view_generation_;
+    const std::uint64_t generation = displayed_tabs_.attachment_generation();
+    const bool allow_uncreated =
+        uncreated_fallback_generation_.has_value() && *uncreated_fallback_generation_ == generation;
     const ViewSwapClock::time_point now = ViewSwapNow();
-    for (const AttachedView& attached : attached_views_) {
-        // Only a view that leaves the hierarchy needs a settled browser (a remaining one is not
-        // removed, so a split that drops one pane waits for that pane alone).
-        if (!AttachedViewIsLive(attached) || AttachedViewWillRemain(attached)) {
-            continue;
-        }
-        if (!AttachedViewBrowserWasCreated(attached)) {
-            if (!allow_uncreated) {
-                return true;
-            }
-            continue;
-        }
-        const std::optional<ViewSwapClock::duration> age = AttachedViewAgeAt(attached, now);
-        if (!age.has_value() || *age < kMinimumAttachedViewAge) {
-            return true;
-        }
-    }
-    return false;
+    return !displayed_tabs_
+                .EvaluateReplacement(AttachedSurfaceStates(now), DesiredAttachedSurfaces(), now,
+                                     allow_uncreated)
+                .can_replace;
 }
 
 void BrowserWindow::SetAttachedViews(std::vector<AttachedView> attached) {
+    std::vector<DisplayedSurface> surfaces;
+    surfaces.reserve(attached.size());
+    for (const AttachedView& view : attached) {
+        surfaces.push_back(SurfaceForAttachedView(view));
+    }
     attached_views_ = std::move(attached);
-    ++attached_view_generation_;
+    displayed_tabs_.DidAttach(std::move(surfaces));
     fallback_timer_generation_.reset();
     uncreated_fallback_generation_.reset();
 }
@@ -4843,7 +5623,7 @@ void BrowserWindow::SetAttachedViews(std::vector<AttachedView> attached) {
 void BrowserWindow::RunUncreatedViewFallback(std::uint64_t generation) {
     CEF_REQUIRE_UI_THREAD();
     if (!view_swap_pending_ || view_swap_pending_generation_ != generation ||
-        attached_view_generation_ != generation) {
+        displayed_tabs_.attachment_generation() != generation) {
         return;
     }
     // This generation has waited the cap. It may ignore only views whose browser still does not
@@ -4853,27 +5633,16 @@ void BrowserWindow::RunUncreatedViewFallback(std::uint64_t generation) {
 }
 
 void BrowserWindow::SchedulePendingViewSwap() {
+    const std::uint64_t generation = displayed_tabs_.attachment_generation();
     if (!view_swap_pending_ || !view_swap_pending_generation_.has_value() ||
-        *view_swap_pending_generation_ != attached_view_generation_) {
+        *view_swap_pending_generation_ != generation) {
         return;
     }
-    const std::uint64_t generation = attached_view_generation_;
     const ViewSwapClock::time_point now = ViewSwapNow();
-    ViewSwapClock::duration longest_age_wait = ViewSwapClock::duration::zero();
-    bool has_uncreated_browser = false;
-    for (const AttachedView& attached : attached_views_) {
-        if (!AttachedViewIsLive(attached) || AttachedViewWillRemain(attached)) {
-            continue;
-        }
-        const std::optional<ViewSwapClock::duration> age = AttachedViewAgeAt(attached, now);
-        if (!age.has_value()) {
-            has_uncreated_browser = true;
-            continue;
-        }
-        if (*age < kMinimumAttachedViewAge) {
-            longest_age_wait = std::max(longest_age_wait, kMinimumAttachedViewAge - *age);
-        }
-    }
+    const bool allow_uncreated = uncreated_fallback_generation_ == generation;
+    const AttachDecision decision = displayed_tabs_.EvaluateReplacement(
+        AttachedSurfaceStates(now), DesiredAttachedSurfaces(), now, allow_uncreated);
+    const bool has_uncreated_browser = decision.waiting_for_creation;
     if (has_uncreated_browser && fallback_timer_generation_ != generation) {
         fallback_timer_generation_ = generation;
         if (!attached_view_for_test_) {
@@ -4884,14 +5653,13 @@ void BrowserWindow::SchedulePendingViewSwap() {
                 kUncreatedViewFallbackDelay.count());
         }
     }
-    if (longest_age_wait > ViewSwapClock::duration::zero()) {
+    if (decision.retry_after > std::chrono::milliseconds::zero()) {
         if (!attached_view_for_test_) {
-            const auto delay = std::chrono::ceil<std::chrono::milliseconds>(longest_age_wait);
             CefPostDelayedTask(
                 TID_UI,
                 CefCreateClosureTask(base::BindOnce(&BrowserWindow::RunPendingViewSwap,
                                                     CefRefPtr<BrowserWindow>(this), generation)),
-                std::max<std::int64_t>(1, delay.count()));
+                std::max<std::int64_t>(1, decision.retry_after.count()));
         }
         return;
     }
@@ -4908,7 +5676,7 @@ void BrowserWindow::SchedulePendingViewSwap() {
 void BrowserWindow::RunPendingViewSwap(std::uint64_t generation) {
     CEF_REQUIRE_UI_THREAD();
     if (!view_swap_pending_ || closing_ || view_swap_pending_generation_ != generation ||
-        attached_view_generation_ != generation) {
+        displayed_tabs_.attachment_generation() != generation) {
         return;
     }
     if (AttachedBrowserStillCreating()) {
@@ -4995,6 +5763,14 @@ void BrowserWindow::RunUncreatedViewFallbackForTest(std::uint64_t generation) {
     RunUncreatedViewFallback(generation);
 }
 
+void BrowserWindow::ClearActiveSpaceTabsForTest() {
+    Space& space = active_space();
+    while (!space.tabs().empty()) {
+        static_cast<void>(space.RemoveTab(space.tabs().back().id()));
+    }
+    UpdateDisplayedOrdinaryLayout();
+}
+
 std::size_t BrowserWindow::BrowserViewSizeChangeCountForDev() const noexcept {
     return chrome_ != nullptr ? chrome_->browser_view_size_change_count() : 0;
 }
@@ -5022,10 +5798,10 @@ void BrowserWindow::AttachActiveTabBrowserView() {
         show_internal_page_ = false;
         shortcut_conflict_.reset();
     }
-    Space& space = active_space();
-    if (space.split().has_value()) {
-        Tab* first = space.FindTab(space.split()->first);
-        Tab* second = space.FindTab(space.split()->second);
+    const std::optional<ShownPanes> panes = displayed_tabs_.panes();
+    if (panes.has_value() && panes->second.has_value()) {
+        Tab* first = FindTabById(panes->first);
+        Tab* second = FindTabById(*panes->second);
         // A restored split partner has no view until first shown; both panes
         // are built on the same path as kNewTab before the split attaches.
         if (first != nullptr && second != nullptr && EnsureTabBrowserView(*first) &&
@@ -5039,7 +5815,8 @@ void BrowserWindow::AttachActiveTabBrowserView() {
             return;
         }
     }
-    Tab* tab = active_tab();
+    // The shown tab: the displayed favorite's virtual tab, else the selected ordinary tab.
+    Tab* tab = ShownTab();
     if (tab == nullptr || !EnsureTabBrowserView(*tab)) {
         return;
     }
@@ -5078,18 +5855,9 @@ void BrowserWindow::UpdateChromeCollections() {
     if (chrome_ == nullptr || closing_) {
         return;
     }
-    const Tab* active = active_tab();
-    std::vector<TabStripEntrySnapshot> tabs;
-    tabs.reserve(active_space().tab_count());
-    for (const Tab& tab : active_space().tabs()) {
-        tabs.push_back({.title = tab.DisplayTitle(),
-                        .active = active != nullptr && tab.id() == active->id(),
-                        .pinned = tab.pinned(),
-                        .favicon = tab.favicon(),
-                        .sleeping = tab.sleeping(),
-                        .group_parent = tab.group_parent(),
-                        .group_label = tab.group_label()});
-    }
+    // The projected title follows the shown page, so a displayed favorite does not rebuild the
+    // collections on every title it publishes.
+    const Tab* active = ShownTab();
     std::vector<SpaceSwitcherEntrySnapshot> spaces;
     spaces.reserve(spaces_.size());
     for (std::size_t index = 0; index < spaces_.size(); ++index) {
@@ -5101,7 +5869,7 @@ void BrowserWindow::UpdateChromeCollections() {
     if (active != nullptr) {
         projected_page_title_ = active->navigation_state().snapshot().page_title;
     }
-    chrome_->SetTabStripEntries(tabs);
+    chrome_->SetSidebarCollection(BuildSidebarCollection());
     chrome_->SetSpaceSwitcherEntries(spaces);
     ScheduleLocalPagesRender();
     // Arc-style space theming: a switch to a differently colored space
@@ -5118,6 +5886,548 @@ void BrowserWindow::CloseSpaceBrowsers(Space& space) {
             tab.browser()->GetHost()->CloseBrowser(true);
         }
     }
+}
+
+BookmarkResult BrowserWindow::AddFavoriteByUrl(FavoriteScope scope, std::string_view title,
+                                               std::string_view url) {
+    CEF_REQUIRE_UI_THREAD();
+    return RunBookmarkMutation([this, scope, title = std::string(title), url = std::string(url)] {
+        return bookmarks_.AddFavoriteByUrl(scope, title, url);
+    });
+}
+
+BookmarkResult BrowserWindow::RemoveFavorite(FavoriteScope scope, std::uint64_t bookmark_id) {
+    CEF_REQUIRE_UI_THREAD();
+    return RunBookmarkMutation(
+        [this, scope, bookmark_id] { return bookmarks_.RemoveFavorite(scope, bookmark_id); });
+}
+
+BookmarkResult BrowserWindow::ToggleGlobalFavoriteForCurrentPage() {
+    CEF_REQUIRE_UI_THREAD();
+    return ToggleFavoriteForCurrentPage(std::nullopt);
+}
+
+BookmarkResult BrowserWindow::ToggleSpaceFavoriteForCurrentPage() {
+    CEF_REQUIRE_UI_THREAD();
+    if (spaces_.empty()) {
+        return BookmarkResult{.error = BookmarkError::kInvalidInput,
+                              .message = "No current space."};
+    }
+    return ToggleFavoriteForCurrentPage(FavoriteScope{active_space().id().value});
+}
+
+const std::vector<std::uint64_t>* BrowserWindow::FavoriteIdsFor(FavoriteScope scope) const {
+    const BookmarkState& state = bookmarks_.state();
+    if (!scope.has_value()) {
+        return &state.global_favorite_ids;
+    }
+    const auto found = state.space_favorite_ids.find(*scope);
+    return found == state.space_favorite_ids.end() ? nullptr : &found->second;
+}
+
+bool BrowserWindow::IsFavorite(FavoriteScope scope, std::uint64_t bookmark_id) const {
+    const std::vector<std::uint64_t>* favorite_ids = FavoriteIdsFor(scope);
+    return favorite_ids != nullptr && std::find(favorite_ids->begin(), favorite_ids->end(),
+                                                bookmark_id) != favorite_ids->end();
+}
+
+BookmarkResult BrowserWindow::ToggleFavorite(FavoriteScope scope, std::uint64_t bookmark_id) {
+    CEF_REQUIRE_UI_THREAD();
+    // The direction is decided now, so a Retry repeats this change rather than flipping it.
+    const bool remove = IsFavorite(scope, bookmark_id);
+    return RunBookmarkMutation([this, scope, bookmark_id, remove] {
+        return remove ? bookmarks_.RemoveFavorite(scope, bookmark_id)
+                      : bookmarks_.AddFavorite(scope, bookmark_id);
+    });
+}
+
+std::optional<BrowserWindow::BookmarkablePage> BrowserWindow::CurrentBookmarkablePage() const {
+    // A local slot page (Bookmarks or All tabs) fills the slot the person sees, so it is the
+    // page on screen and it cannot be bookmarked.
+    if (internal_page_.has_value() && show_internal_page_) {
+        return std::nullopt;
+    }
+    // The displayed favorite's virtual tab is the page on screen; the ordinary tab is hidden
+    // behind it. A page that has not loaded yet names its startup address.
+    const Tab* tab = ShownTab();
+    if (tab == nullptr) {
+        return std::nullopt;
+    }
+    const NavigationSnapshot& nav = tab->navigation_state().snapshot();
+    const std::string& url = nav.url.empty() ? tab->startup_url() : nav.url;
+    if (!IsWebUrl(url)) {
+        return std::nullopt;
+    }
+    const std::string host = UrlHost(url);
+    std::string title = !nav.page_title.empty() ? nav.page_title : (!host.empty() ? host : url);
+    return BookmarkablePage{.url = url, .title = std::move(title)};
+}
+
+BookmarkResult BrowserWindow::ToggleFavoriteForCurrentPage(FavoriteScope scope) {
+    CEF_REQUIRE_UI_THREAD();
+    // The page is resolved now, and so is the add-or-remove decision. Every outcome, including
+    // "not a web page", still goes through the mutation seam so the status shows it.
+    const std::optional<BookmarkablePage> page = CurrentBookmarkablePage();
+    const std::optional<std::uint64_t> id =
+        page.has_value() ? bookmarks_.FindBookmarkByUrl(page->url) : std::nullopt;
+    const bool remove = id.has_value() && IsFavorite(scope, *id);
+    return RunBookmarkMutation([this, scope, page, id, remove]() -> BookmarkResult {
+        if (!page.has_value()) {
+            return BookmarkResult{.error = BookmarkError::kInvalidInput,
+                                  .message = "Only web pages can be favorites."};
+        }
+        if (!id.has_value()) {
+            return bookmarks_.AddFavoriteByUrl(scope, page->title, page->url);
+        }
+        return remove ? bookmarks_.RemoveFavorite(scope, *id) : bookmarks_.AddFavorite(scope, *id);
+    });
+}
+
+BookmarkResult BrowserWindow::AddCurrentPageBookmark() {
+    CEF_REQUIRE_UI_THREAD();
+    const std::optional<BookmarkablePage> page = CurrentBookmarkablePage();
+    return RunBookmarkMutation([this, page]() -> BookmarkResult {
+        if (!page.has_value()) {
+            return BookmarkResult{.error = BookmarkError::kInvalidInput,
+                                  .message = "Only web pages can be bookmarked."};
+        }
+        return bookmarks_.AddOrFindByUrl(page->title, page->url);
+    });
+}
+
+BookmarkResult BrowserWindow::MoveCurrentPageFavorite(FavoriteScope scope, int step) {
+    CEF_REQUIRE_UI_THREAD();
+    const auto refuse = [this](BookmarkError error, std::string message) {
+        return RunBookmarkMutation([error, message = std::move(message)] {
+            return BookmarkResult{.error = error, .message = message};
+        });
+    };
+    const std::optional<BookmarkablePage> page = CurrentBookmarkablePage();
+    const std::optional<std::uint64_t> id =
+        page.has_value() ? bookmarks_.FindBookmarkByUrl(page->url) : std::nullopt;
+    const std::vector<std::uint64_t>* favorite_ids = FavoriteIdsFor(scope);
+    const auto found = !id.has_value() || favorite_ids == nullptr
+                           ? std::vector<std::uint64_t>::const_iterator{}
+                           : std::find(favorite_ids->begin(), favorite_ids->end(), *id);
+    if (!id.has_value() || favorite_ids == nullptr || found == favorite_ids->end()) {
+        return refuse(BookmarkError::kNotFound, "This page is not in that favorites list.");
+    }
+    const auto position = static_cast<std::size_t>(found - favorite_ids->begin());
+    const std::size_t count = favorite_ids->size();
+    const bool at_end = step < 0 ? position == 0 : position + 1 >= count;
+    if (at_end) {
+        return refuse(BookmarkError::kInvalidInput, "This favorite is already at that end.");
+    }
+    const std::size_t target = step < 0 ? position - 1 : position + 1;
+    const BookmarkResult result = RunBookmarkMutation(
+        [this, scope, id = *id, target] { return bookmarks_.ReorderFavorite(scope, id, target); });
+    if (result.ok()) {
+        // A move is the one change the person cannot see on the page, so it says where it landed.
+        bookmark_notice_ = "Moved " + page->title + " to position " + std::to_string(target + 1) +
+                           " of " + std::to_string(count);
+        UpdateChromeCollections();
+    }
+    return result;
+}
+
+BookmarkCommandState BrowserWindow::CurrentBookmarkCommandState() const {
+    BookmarkCommandState state{.space_name = spaces_.empty() ? "" : active_space().name()};
+    const std::optional<BookmarkablePage> page = CurrentBookmarkablePage();
+    if (!page.has_value()) {
+        return state;
+    }
+    state.page_bookmarkable = true;
+    const std::optional<std::uint64_t> id = bookmarks_.FindBookmarkByUrl(page->url);
+    if (!id.has_value()) {
+        return state;
+    }
+    const auto position_in = [&](FavoriteScope scope, std::size_t& count) {
+        const std::vector<std::uint64_t>* favorite_ids = FavoriteIdsFor(scope);
+        if (favorite_ids == nullptr) {
+            return BookmarkCommandState::kNoFavoritePosition;
+        }
+        count = favorite_ids->size();
+        const auto found = std::find(favorite_ids->begin(), favorite_ids->end(), *id);
+        return found == favorite_ids->end()
+                   ? BookmarkCommandState::kNoFavoritePosition
+                   : static_cast<std::size_t>(found - favorite_ids->begin());
+    };
+    state.global_position = position_in(std::nullopt, state.global_count);
+    if (!spaces_.empty()) {
+        state.space_position =
+            position_in(FavoriteScope{active_space().id().value}, state.space_count);
+    }
+    return state;
+}
+
+std::vector<PaletteBookmarkEntry> BrowserWindow::PaletteBookmarkEntries() const {
+    const BookmarkState& state = bookmarks_.state();
+    std::vector<PaletteBookmarkEntry> entries;
+    for (const FlatBookmark& entry : bookmarks_.Flattened()) {
+        const std::optional<std::uint64_t> id = bookmarks_.FindBookmarkByUrl(entry.url);
+        // A favorite in several lists is one row, labelled with each list it is in: "Global" or
+        // a space's name. A list of a space that no longer exists is not presented.
+        std::vector<std::string> scopes;
+        if (id.has_value()) {
+            if (IsFavorite(std::nullopt, *id)) {
+                scopes.emplace_back("Global");
+            }
+            for (const auto& [space_id, favorite_ids] : state.space_favorite_ids) {
+                const Space* space = FindSpace(SpaceId{space_id});
+                if (space != nullptr && IsFavorite(FavoriteScope{space_id}, *id)) {
+                    scopes.push_back(space->name());
+                }
+            }
+        }
+        std::string scope_label;
+        for (const std::string& scope : scopes) {
+            scope_label += (scope_label.empty() ? "" : ", ") + scope;
+        }
+        entries.push_back({.id = id.value_or(0),
+                           .title = entry.title,
+                           .url = entry.url,
+                           .folder_path = entry.folder_name,
+                           .scope_label = std::move(scope_label)});
+    }
+    return entries;
+}
+
+BookmarkResult BrowserWindow::RetryLastBookmarkMutation() {
+    CEF_REQUIRE_UI_THREAD();
+    if (!failed_bookmark_mutation_.has_value() || failed_bookmark_mutation_->retry == nullptr) {
+        return BookmarkResult{.error = BookmarkError::kInvalidInput,
+                              .message = "Nothing to retry."};
+    }
+    return RunBookmarkMutation(failed_bookmark_mutation_->retry);
+}
+
+void BrowserWindow::DismissBookmarkStatus() {
+    CEF_REQUIRE_UI_THREAD();
+    failed_bookmark_mutation_.reset();
+    bookmark_notice_.reset();
+    UpdateChromeCollections();
+}
+
+void BrowserWindow::ReplaceBookmarkLibraryForTest(BookmarkStore library) {
+    bookmarks_ = std::move(library);
+    ReserveSpaceIdsUpTo(bookmarks_.MaxSpaceKey());
+}
+
+namespace {
+
+// Only a failure to read or write the library can clear up on a second attempt. Invalid input or
+// a missing item fails the same way every time, so its status is shown without Retry.
+bool IsRetryableBookmarkError(BookmarkError error) {
+    return error == BookmarkError::kFileReadError || error == BookmarkError::kFileWriteError;
+}
+
+}  // namespace
+
+BookmarkResult BrowserWindow::RunBookmarkMutation(std::function<BookmarkResult()> mutation) {
+    CEF_REQUIRE_UI_THREAD();
+    bookmark_notice_.reset();
+    BookmarkResult result = mutation();
+    if (result.ok()) {
+        failed_bookmark_mutation_.reset();
+    } else {
+        FailedBookmarkMutation failed{.message = result.message, .retry = nullptr};
+        if (IsRetryableBookmarkError(result.error)) {
+            failed.retry = std::move(mutation);
+        }
+        failed_bookmark_mutation_ = std::move(failed);
+    }
+    if (ReconcileFavoriteTabs()) {
+        // The displayed virtual tab went away: the slot shows the selected ordinary tab.
+        AttachActiveTabObservers();
+    }
+    UpdateChromeCollections();
+    return result;
+}
+
+bool BrowserWindow::ReconcileFavoriteTabs() {
+    std::vector<FavoriteTabKey> gone;
+    for (const auto& entry : favorite_tabs_.records()) {
+        if (!FavoriteListContains(entry.first)) {
+            gone.push_back(entry.first);
+        }
+    }
+    bool displayed_gone = false;
+    for (const FavoriteTabKey& key : gone) {
+        if (displayed_tabs_.favorite() == key) {
+            ClearShownTabObservers();
+            static_cast<void>(displayed_tabs_.DeactivateFavorite());
+            displayed_gone = true;
+        }
+        DropVirtualTab(key);
+        favorite_tabs_.Dispose(key);
+    }
+    return displayed_gone;
+}
+
+bool BrowserWindow::FavoriteListContains(const FavoriteTabKey& key) const {
+    const BookmarkState& state = bookmarks_.state();
+    const std::vector<std::uint64_t>* list = &state.global_favorite_ids;
+    if (key.scope.has_value()) {
+        const auto found = state.space_favorite_ids.find(*key.scope);
+        if (found == state.space_favorite_ids.end()) {
+            return false;
+        }
+        list = &found->second;
+    }
+    return std::find(list->begin(), list->end(), key.bookmark_id) != list->end();
+}
+
+void BrowserWindow::DropVirtualTab(const FavoriteTabKey& key) {
+    CEF_REQUIRE_UI_THREAD();
+    const auto found = virtual_tabs_.find(key);
+    if (found == virtual_tabs_.end()) {
+        return;
+    }
+    const CefRefPtr<CefBrowser> browser = found->second.browser();
+    virtual_tabs_.erase(found);
+    if (browser != nullptr) {
+        browser->GetHost()->CloseBrowser(true);
+    }
+}
+
+Tab* BrowserWindow::FindVirtualTab(const FavoriteTabKey& key) noexcept {
+    const auto found = virtual_tabs_.find(key);
+    return found == virtual_tabs_.end() ? nullptr : &found->second;
+}
+
+void BrowserWindow::ReturnToOrdinaryTab() {
+    if (!displayed_tabs_.favorite().has_value()) {
+        return;
+    }
+    ClearShownTabObservers();
+    static_cast<void>(displayed_tabs_.DeactivateFavorite());
+    AttachActiveTabObservers();
+}
+
+bool BrowserWindow::FocusGlobalFavoriteForDev(std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    return chrome_ != nullptr && chrome_->FocusGlobalFavoriteIcon(index);
+}
+
+bool BrowserWindow::FocusNewTabForDev() {
+    CEF_REQUIRE_UI_THREAD();
+    return chrome_ != nullptr && chrome_->FocusNewTab();
+}
+
+bool BrowserWindow::ActivateFavoriteForDev(bool global, std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    const SidebarCollectionSnapshot collection = BuildSidebarCollection();
+    const std::vector<FavoriteEntrySnapshot>& list =
+        global ? collection.global_favorites : collection.space_favorites;
+    if (index >= list.size()) {
+        return false;
+    }
+    return ActivateFavorite(list[index].scope, list[index].bookmark_id);
+}
+
+bool BrowserWindow::ActivateFavorite(FavoriteScope scope, std::uint64_t bookmark_id) {
+    CEF_REQUIRE_UI_THREAD();
+    const FavoriteTabKey key{.scope = scope, .bookmark_id = bookmark_id};
+    const Bookmark* bookmark = bookmarks_.FindBookmark(bookmark_id);
+    if (closing_ || bookmark == nullptr || !FavoriteListContains(key)) {
+        return false;
+    }
+    // The sidebar shows the active space's list only. A list of another space (or of a space that
+    // is gone) stays in the library and cannot open from here.
+    if (scope.has_value() && *scope != active_space().id().value) {
+        return false;
+    }
+    // The URL the virtual tab loads: its last URL when that still validates, else the favorite URL.
+    // A stored last URL that does not validate (a damaged session, or a page the validator now
+    // rejects) is reset to the favorite URL, so the favorite never becomes unopenable. Only an
+    // invalid favorite URL is a no-op, which leaves the record and the tab untouched.
+    const auto validate = [this](const std::string& text) {
+        return address_validator_ ? address_validator_(text) : ParseAndValidate(text);
+    };
+    const FavoriteTabRecord* existing = favorite_tabs_.Find(key);
+    const bool has_last_url = existing != nullptr && !existing->last_url.empty();
+    ValidatedAddress address;
+    if (has_last_url) {
+        address = validate(existing->last_url);
+    }
+    const bool reset_last_url = has_last_url && !address.is_valid();
+    if (!address.is_valid()) {
+        address = validate(bookmark->url);
+    }
+    if (!address.is_valid()) {
+        // The status slot holds one message. A pending Retry or a library status stays visible.
+        if (!failed_bookmark_mutation_.has_value()) {
+            failed_bookmark_mutation_ = FailedBookmarkMutation{
+                .message = "This favorite's web address is not valid, so it was not opened.",
+                .retry = nullptr};
+            UpdateChromeCollections();
+        }
+        return false;
+    }
+    favorite_tabs_.Ensure(key, bookmark->url);
+    if (reset_last_url) {
+        favorite_tabs_.ResetToFavorite(key);
+        if (Tab* stored = FindVirtualTab(key); stored != nullptr) {
+            // A hidden or sleeping virtual tab wakes from its startup URL, so it takes the reset
+            // too.
+            stored->SetStartupUrl(address.url);
+        }
+    }
+    if (!virtual_tabs_.contains(key)) {
+        Tab tab{NextTabId()};
+        tab.SetStartupUrl(address.url);
+        // No observer yet: the tab's snapshot carries the favorite's URL from the first push on,
+        // before the browser (or a failed load) reports an address of its own.
+        tab.navigation_state().SetAddress(address.url);
+        virtual_tabs_.emplace(key, std::move(tab));
+    }
+    Tab* virtual_tab = FindVirtualTab(key);
+    if (virtual_tab == nullptr) {
+        return false;
+    }
+    // Only the displayed favorite changes: the ordinary tab list and its selection stay as they
+    // were, so no Detach here (a Detach would end the display we are about to start).
+    ClearShownTabObservers();
+    UpdateDisplayedOrdinaryLayout();
+    displayed_tabs_.ActivateFavorite(key, virtual_tab->id());
+    AttachActiveTabObservers();
+    return true;
+}
+
+void BrowserWindow::CloseFavoriteTab() {
+    CEF_REQUIRE_UI_THREAD();
+    if (!displayed_tabs_.favorite().has_value()) {
+        return;
+    }
+    const FavoriteTabKey key = *displayed_tabs_.favorite();
+    ClearShownTabObservers();
+    static_cast<void>(displayed_tabs_.DeactivateFavorite());
+    DropVirtualTab(key);
+    favorite_tabs_.ResetToFavorite(key);
+    AttachActiveTabObservers();
+}
+
+std::optional<std::string> BrowserWindow::TabStartupUrlForTest(TabId id) const {
+    for (const Space& space : spaces_) {
+        for (const Tab& tab : space.tabs()) {
+            if (tab.id() == id) {
+                return tab.startup_url();
+            }
+        }
+    }
+    for (const auto& [key, tab] : virtual_tabs_) {
+        if (tab.id() == id) {
+            return tab.startup_url();
+        }
+    }
+    return std::nullopt;
+}
+
+bool BrowserWindow::AgentOwnsTab(TabId id) const {
+    for (const Space& space : spaces_) {
+        for (const Tab& tab : space.tabs()) {
+            if (tab.id() == id) {
+                return tab.opened_by_agent();
+            }
+        }
+    }
+    return false;  // virtual favorite tabs are never the agent's
+}
+
+BookmarkResult BrowserWindow::DeleteBookmark(std::uint64_t bookmark_id) {
+    CEF_REQUIRE_UI_THREAD();
+    return RunBookmarkMutation(
+        [this, bookmark_id] { return bookmarks_.DeleteBookmark(bookmark_id); });
+}
+
+std::optional<std::string> BrowserWindow::FavoritePeekUrl(FavoriteScope scope,
+                                                          std::uint64_t bookmark_id) const {
+    const FavoriteTabKey key{.scope = scope, .bookmark_id = bookmark_id};
+    const Bookmark* bookmark = bookmarks_.FindBookmark(bookmark_id);
+    if (bookmark == nullptr || !FavoriteListContains(key)) {
+        return std::nullopt;
+    }
+    // Same visibility rule as ActivateFavorite: only the global strip and the active space's list.
+    if (scope.has_value() && *scope != active_space().id().value) {
+        return std::nullopt;
+    }
+    return bookmark->url;
+}
+
+bool BrowserWindow::PeekFavorite(FavoriteScope scope, std::uint64_t bookmark_id) {
+    CEF_REQUIRE_UI_THREAD();
+    const std::optional<std::string> url = FavoritePeekUrl(scope, bookmark_id);
+    return url.has_value() && OpenPeek(*url);
+}
+
+SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
+    SidebarCollectionSnapshot snapshot;
+    const BookmarkState& state = bookmarks_.state();
+    const auto favorites = [this](FavoriteScope scope, const std::vector<std::uint64_t>& ids) {
+        std::vector<FavoriteEntrySnapshot> entries;
+        for (const std::uint64_t bookmark_id : ids) {
+            const Bookmark* bookmark = bookmarks_.FindBookmark(bookmark_id);
+            if (bookmark == nullptr) {
+                continue;
+            }
+            const FavoriteTabKey key{.scope = scope, .bookmark_id = bookmark_id};
+            FavoriteEntrySnapshot entry{.scope = scope,
+                                        .bookmark_id = bookmark_id,
+                                        .title = bookmark->title,
+                                        .url = bookmark->url,
+                                        .displayed = displayed_tabs_.favorite() == key};
+            const auto virtual_tab = virtual_tabs_.find(key);
+            if (virtual_tab != virtual_tabs_.end()) {
+                entry.favicon = virtual_tab->second.favicon();
+            }
+            entries.push_back(std::move(entry));
+        }
+        return entries;
+    };
+    snapshot.global_favorites = favorites(std::nullopt, state.global_favorite_ids);
+    const Space& space = active_space();
+    const auto space_list = state.space_favorite_ids.find(space.id().value);
+    if (space_list != state.space_favorite_ids.end()) {
+        snapshot.space_favorites = favorites(FavoriteScope{space.id().value}, space_list->second);
+    }
+
+    const Tab* active = active_tab();
+    // The presentation model names a favorite only while its virtual tab is shown.
+    const bool favorite_shown = displayed_tabs_.favorite().has_value() &&
+                                virtual_tabs_.contains(*displayed_tabs_.favorite());
+    snapshot.tabs.reserve(space.tab_count());
+    for (const Tab& tab : space.tabs()) {
+        const bool is_active = active != nullptr && tab.id() == active->id();
+        const bool settings = IsSettingsPageUrl(EffectiveUrl(tab));
+        snapshot.tabs.push_back(
+            {.title = settings ? "Settings" : tab.DisplayTitle(),
+             .active = is_active,
+             .pinned = tab.pinned(),
+             .favicon = tab.favicon(),
+             .fallback_icon = settings ? std::optional(ChromeIcon::kSettings) : std::nullopt,
+             .sleeping = tab.sleeping(),
+             .group_parent = tab.group_parent(),
+             .group_label = tab.group_label(),
+             // R15: the shown tab is the favorite, not this selected tab.
+             .behind_favorite = is_active && favorite_shown});
+    }
+    if (const std::optional<BookmarkablePage> page = CurrentBookmarkablePage(); page.has_value()) {
+        // The cheap http(s) check comes first, so internal pages never reach the validator. The
+        // injected validator (the same seam the other address paths use) keeps headless tests off
+        // the CEF URL API, which they have not initialized.
+        snapshot.add_current_page_available =
+            IsWebTileUrl(page->url) &&
+            (address_validator_ ? address_validator_(page->url) : ParseAndValidate(page->url))
+                .is_valid();
+    }
+    if (failed_bookmark_mutation_.has_value()) {
+        snapshot.bookmark_status =
+            BookmarkStatusSnapshot{.text = failed_bookmark_mutation_->message,
+                                   .retryable = failed_bookmark_mutation_->retry != nullptr};
+    } else if (bookmark_notice_.has_value()) {
+        snapshot.bookmark_status = BookmarkStatusSnapshot{.text = *bookmark_notice_, .ok = true};
+    }
+    return snapshot;
 }
 
 Space BrowserWindow::RemoveSpaceAtIndex(std::size_t index) {
@@ -5145,6 +6455,17 @@ Space BrowserWindow::RemoveSpaceAtIndex(std::size_t index) {
         active_space_index_ = index > 0 ? index - 1 : 0;
     } else if (index < active_space_index_) {
         --active_space_index_;
+    }
+    // A real deletion (never a reorder) ends the space's favorite lists and virtual tabs. The
+    // list is removed only when it exists, so a space without favorites writes nothing.
+    const FavoriteScope removed_scope = FavoriteScope{removed.id().value};
+    for (const FavoriteTabKey& key : favorite_tabs_.DisposeScope(removed_scope)) {
+        DropVirtualTab(key);
+    }
+    if (bookmarks_.state().space_favorite_ids.contains(removed.id().value)) {
+        static_cast<void>(RunBookmarkMutation([this, space_key = removed.id().value] {
+            return bookmarks_.RemoveSpaceFavorites(space_key);
+        }));
     }
     return removed;
 }
@@ -5241,10 +6562,7 @@ void BrowserWindow::DetachChromeAndObservers() {
         find_overlay_->Detach();
         find_overlay_.reset();
     }
-    Tab* tab = active_tab();
-    if (tab != nullptr) {
-        tab->navigation_state().SetObserver(nullptr);
-    }
+    ClearShownTabObservers();
     if (chrome_ != nullptr) {
         CefRefPtr<CefPanel> root = chrome_->root();
         chrome_->Detach();
@@ -5256,7 +6574,7 @@ void BrowserWindow::DetachChromeAndObservers() {
 }
 
 void BrowserWindow::UpdateWindowTitle() {
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     if (window_ != nullptr && tab != nullptr) {
         window_->SetTitle(CefString(tab->navigation_state().snapshot().display_title));
     }
@@ -5264,14 +6582,23 @@ void BrowserWindow::UpdateWindowTitle() {
 
 CefRefPtr<CefBrowser> BrowserWindow::ActiveBrowser() {
     CEF_REQUIRE_UI_THREAD();
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     return closing_ || tab == nullptr ? nullptr : tab->browser();
 }
 
 Tab* BrowserWindow::FindTabById(TabId id) noexcept {
-    for (Space& space : spaces_) {
-        if (Tab* tab = space.FindTab(id)) {
+    return const_cast<Tab*>(std::as_const(*this).FindTabById(id));
+}
+
+const Tab* BrowserWindow::FindTabById(TabId id) const noexcept {
+    for (const Space& space : spaces_) {
+        if (const Tab* tab = space.FindTab(id)) {
             return tab;
+        }
+    }
+    for (const auto& [key, tab] : virtual_tabs_) {
+        if (tab.id() == id) {
+            return &tab;
         }
     }
     return nullptr;
@@ -5296,6 +6623,17 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
             inputs.push_back(input);
         }
     }
+    // Favorite virtual tabs follow the ordinary policy. The displayed one counts as the page on
+    // screen, so it is never eligible; a hidden one may sleep and keeps its session record.
+    for (const auto& [key, tab] : virtual_tabs_) {
+        TabSleepInput input;
+        input.id = tab.id();
+        input.active = displayed_tabs_.favorite() == key;
+        input.sleeping = tab.sleeping();
+        input.has_browser = tab.browser() != nullptr;
+        input.web_page = !WebUrlOf(tab).empty();
+        inputs.push_back(input);
+    }
     return inputs;
 }
 
@@ -5311,6 +6649,12 @@ void BrowserWindow::TouchActiveTabs() {
     if (space.split().has_value()) {
         sleep_policy_.Touch(space.split()->first, now);
         sleep_policy_.Touch(space.split()->second, now);
+    }
+    if (displayed_tabs_.favorite().has_value()) {
+        const auto shown = virtual_tabs_.find(*displayed_tabs_.favorite());
+        if (shown != virtual_tabs_.end()) {
+            sleep_policy_.Touch(shown->second.id(), now);
+        }
     }
 }
 
@@ -5357,6 +6701,9 @@ void BrowserWindow::RunSleepTick() {
         for (const Tab& tab : space.tabs()) {
             sleep_policy_.Observe(tab.id(), now);
         }
+    }
+    for (const auto& [key, tab] : virtual_tabs_) {
+        sleep_policy_.Observe(tab.id(), now);
     }
     for (const TabId id : sleep_policy_.Expired(CollectSleepInputs(), now)) {
         if (Tab* tab = FindTabById(id)) {
@@ -5456,7 +6803,10 @@ bool BrowserWindow::SleepTab(TabId id, double scroll_x, double scroll_y) {
     }
     const Space& active = active_space();
     if (active.has_active_tab() && active.active_tab_id() == id) {
-        return false;  // the page on screen never sleeps
+        return false;  // the stored ordinary selection never sleeps, even behind a favorite
+    }
+    if (const Tab* shown = ShownTab(); shown != nullptr && shown->id() == id) {
+        return false;  // a displayed favorite's virtual tab is the page on screen too
     }
     const std::string url = WebUrlOf(*tab);
     if (url.empty()) {
@@ -5540,11 +6890,14 @@ void BrowserWindow::ShowSearchPalette() {
 
 void BrowserWindow::ShowCommandPalette() {
     CEF_REQUIRE_UI_THREAD();
+    // The palette opens in its ordinary mode. A flag left over from the icon picker or the space
+    // menu would make the next submit act on that old listing and drop a normal command.
+    space_icon_picker_open_ = false;
+    space_menu_open_ = false;
     if (closing_ || window_ == nullptr) {
         return;
     }
     CloseCheatsheet(/*refocus_page=*/false);
-    space_icon_picker_open_ = false;
     if (command_palette_ == nullptr) {
         // Lazily created on the first Cmd/Ctrl+K, then only shown and hidden.
         command_palette_ = std::make_unique<CommandPaletteView>(
@@ -5569,12 +6922,7 @@ void BrowserWindow::ShowCommandPalette() {
     for (const Space& space : spaces_) {
         spaces.push_back({.id = space.id(), .name = space.name()});
     }
-    std::vector<PaletteBookmarkEntry> bookmarks;
-    for (const BookmarkFolder& folder : bookmarks_.folders) {
-        for (const BookmarkItem& item : folder.items) {
-            bookmarks.push_back({.title = item.title, .url = item.url});
-        }
-    }
+    std::vector<PaletteBookmarkEntry> bookmarks = PaletteBookmarkEntries();
     std::vector<PaletteReportEntry> reports;
     reports.reserve(reports_.reports.size());
     for (const ResearchReport& report : reports_.reports) {
@@ -5583,7 +6931,7 @@ void BrowserWindow::ShowCommandPalette() {
                            .question = report.question,
                            .kind = report.kind});
     }
-    std::vector<PaletteCommandEntry> commands = PaletteCommands();
+    std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState());
     for (PaletteCommandEntry& command : commands) {
         const std::optional<KeyAction> action = KeyActionFromId(command.shortcut_action_id);
         const std::optional<KeyBinding> binding =
@@ -5600,24 +6948,95 @@ void BrowserWindow::ShowCommandPalette() {
                            std::move(commands), std::move(reports), std::move(tab_visuals));
 }
 
-std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands() {
-    return {{.id = "sleep_inactive_tabs",
-             .title = "Sleep inactive tabs now",
-             .icon = PaletteRowIcon::kMoon},
-            {.id = std::string(kChangeSpaceIconCommandId),
-             .title = "Change space icon\xE2\x80\xA6",
-             .icon = PaletteRowIcon::kPalette},
-            {.id = "agent_tasks",
-             .title = "Agent tasks",
-             .icon = PaletteRowIcon::kSparkles,
-             .shortcut_action_id = "toggle_agent"},
-            {.id = "summarize_page", .title = "Summarize page", .icon = PaletteRowIcon::kSparkles},
-            {.id = "ask_about_page",
-             .title = "Ask about page\xE2\x80\xA6",
-             .icon = PaletteRowIcon::kSparkles},
-            {.id = "collect_from_tabs",
-             .title = "Collect from tabs\xE2\x80\xA6",
-             .icon = PaletteRowIcon::kTable}};
+void BrowserWindow::ShowCommandPaletteWithQueryForDev(std::string_view query) {
+    CEF_REQUIRE_UI_THREAD();
+    ShowCommandPalette();
+    if (command_palette_ != nullptr) {
+        command_palette_->SetQueryForDev(query);
+    }
+}
+
+std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
+    const BookmarkCommandState& bookmarks) {
+    const std::string space = bookmarks.space_name.empty() ? "current-space" : bookmarks.space_name;
+    std::vector<PaletteCommandEntry> commands;
+    commands.push_back({.id = "open_bookmarks",
+                        .title = "Open Bookmarks",
+                        .icon = PaletteRowIcon::kBookmark,
+                        .bookmark_group = true});
+    // The page-changing bookmark rows exist only when the page on screen can be bookmarked.
+    if (bookmarks.page_bookmarkable) {
+        commands.push_back({.id = "add_bookmark",
+                            .title = "Add bookmark",
+                            .icon = PaletteRowIcon::kBookmark,
+                            .bookmark_group = true});
+        commands.push_back({.id = "toggle_global_favorite",
+                            .title = bookmarks.global_favorite() ? "Remove global favorite"
+                                                                 : "Add global favorite",
+                            .icon = PaletteRowIcon::kBookmark,
+                            .bookmark_group = true});
+        commands.push_back(
+            {.id = "toggle_space_favorite",
+             .title = (bookmarks.space_favorite() ? "Remove " : "Add ") + space + " favorite",
+             .icon = PaletteRowIcon::kBookmark,
+             .bookmark_group = true});
+    }
+    commands.push_back({.id = "new_bookmark_folder",
+                        .title = "New folder",
+                        .icon = PaletteRowIcon::kBookmark,
+                        .bookmark_group = true});
+    commands.push_back({.id = "import_bookmarks",
+                        .title = "Open Bookmarks to import\xE2\x80\xA6",
+                        .icon = PaletteRowIcon::kBookmark,
+                        .bookmark_group = true});
+    // Reorder rows: only for the page's own favorite, and never past either end of its list.
+    if (bookmarks.page_bookmarkable && bookmarks.global_favorite()) {
+        if (bookmarks.global_position > 0) {
+            commands.push_back({.id = "move_global_favorite_left",
+                                .title = "Move global favorite left",
+                                .icon = PaletteRowIcon::kBookmark,
+                                .bookmark_group = true});
+        }
+        if (bookmarks.global_position + 1 < bookmarks.global_count) {
+            commands.push_back({.id = "move_global_favorite_right",
+                                .title = "Move global favorite right",
+                                .icon = PaletteRowIcon::kBookmark,
+                                .bookmark_group = true});
+        }
+    }
+    if (bookmarks.page_bookmarkable && bookmarks.space_favorite()) {
+        if (bookmarks.space_position > 0) {
+            commands.push_back({.id = "move_space_favorite_up",
+                                .title = "Move " + space + " favorite up",
+                                .icon = PaletteRowIcon::kBookmark,
+                                .bookmark_group = true});
+        }
+        if (bookmarks.space_position + 1 < bookmarks.space_count) {
+            commands.push_back({.id = "move_space_favorite_down",
+                                .title = "Move " + space + " favorite down",
+                                .icon = PaletteRowIcon::kBookmark,
+                                .bookmark_group = true});
+        }
+    }
+    commands.push_back({.id = "sleep_inactive_tabs",
+                        .title = "Sleep inactive tabs now",
+                        .icon = PaletteRowIcon::kMoon});
+    commands.push_back({.id = std::string(kChangeSpaceIconCommandId),
+                        .title = "Change space icon\xE2\x80\xA6",
+                        .icon = PaletteRowIcon::kPalette});
+    commands.push_back({.id = "agent_tasks",
+                        .title = "Agent tasks",
+                        .icon = PaletteRowIcon::kSparkles,
+                        .shortcut_action_id = "toggle_agent"});
+    commands.push_back(
+        {.id = "summarize_page", .title = "Summarize page", .icon = PaletteRowIcon::kSparkles});
+    commands.push_back({.id = "ask_about_page",
+                        .title = "Ask about page\xE2\x80\xA6",
+                        .icon = PaletteRowIcon::kSparkles});
+    commands.push_back({.id = "collect_from_tabs",
+                        .title = "Collect from tabs\xE2\x80\xA6",
+                        .icon = PaletteRowIcon::kTable});
+    return commands;
 }
 
 void BrowserWindow::ShowSpaceIconPicker() {
@@ -5628,6 +7047,83 @@ void BrowserWindow::ShowSpaceIconPicker() {
     }
     space_icon_picker_open_ = true;
     command_palette_->Show({}, {}, {}, SpaceIconPaletteCommands(), {});
+}
+
+void BrowserWindow::ShowSpaceMenu(std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    // Only the active space has a menu; the sidebar selects any other space instead.
+    if (index == active_space_index_) {
+        OpenSpaceMenu();
+    }
+}
+
+void BrowserWindow::OpenSpaceMenu() {
+    CEF_REQUIRE_UI_THREAD();
+    ++space_menu_shows_;
+    if (closing_ || window_ == nullptr) {
+        return;
+    }
+    if (command_palette_ == nullptr) {
+        // Created on first use, like ShowCommandPalette: the menu may be the first palette opened.
+        command_palette_ = std::make_unique<CommandPaletteView>(
+            *this, window_, ResolvedTokens(ResolvedChromeTheme()), &ParseAndValidate,
+            icon_resource_root_);
+    }
+    space_icon_picker_open_ = false;
+    space_menu_open_ = true;
+    // Delete is offered only when another space would remain (the last space is never removed).
+    command_palette_->Show({}, {}, {}, SpaceMenuPaletteCommands(spaces_.size() > 1), {});
+}
+
+void BrowserWindow::ScheduleSpaceMenuCommand(SpaceMenuCommand command) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_) {
+        return;
+    }
+    if (!ui_tasks_enabled_for_test_) {
+        // Headless tests have no CEF task queue; they run the command inline.
+        RunSpaceMenuCommand(command);
+        return;
+    }
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            [](CefRefPtr<BrowserWindow> window, SpaceMenuCommand queued) {
+                                window->RunSpaceMenuCommand(queued);
+                            },
+                            CefRefPtr<BrowserWindow>(this), std::move(command))));
+}
+
+void BrowserWindow::RunSpaceMenuCommand(const SpaceMenuCommand& command) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_) {
+        return;
+    }
+    switch (command.action) {
+        case SpaceMenuAction::kRename:
+            BeginSpaceRenaming();
+            return;
+        case SpaceMenuAction::kChangeIcon:
+            ShowSpaceIconPicker();
+            return;
+        case SpaceMenuAction::kSetColor:
+            // The same path the Settings page takes for a space colour.
+            if (SetSpaceColorFromHex(active_space_index_, command.hex)) {
+                SaveSession();
+                ApplyAppearance();
+            }
+            break;
+        case SpaceMenuAction::kNewSpace:
+            ExecuteCommand(BrowserCommand::kNewSpace);
+            break;
+        case SpaceMenuAction::kDeleteSpace:
+            // Delete is offered only while another space remains. Closing the last space would
+            // replace it with a blank default space (RemoveSpaceAtIndex), so it is refused here
+            // too.
+            if (spaces_.size() > 1) {
+                ExecuteCommand(BrowserCommand::kCloseSpace);
+            }
+            break;
+    }
+    FocusBrowserView();
 }
 
 void BrowserWindow::ScheduleSpaceIconPicker() {
@@ -5655,7 +7151,7 @@ void BrowserWindow::RunScheduledSpaceIconPicker() {
 
 void BrowserWindow::OnCommandPaletteQueryChanged(std::string_view query) {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || history_ == nullptr || space_icon_picker_open_) {
+    if (closing_ || history_ == nullptr || space_icon_picker_open_ || space_menu_open_) {
         return;
     }
     const std::string requested(query);
@@ -5714,6 +7210,18 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
     if (closing_) {
         return;
     }
+    const bool was_space_menu = std::exchange(space_menu_open_, false);
+    if (was_space_menu) {
+        if (selection.kind == PaletteEntryKind::kCommand) {
+            if (const std::optional<SpaceMenuCommand> command =
+                    ParseSpaceMenuCommandId(selection.command.id)) {
+                ScheduleSpaceMenuCommand(*command);
+                return;  // the command decides where the focus goes
+            }
+        }
+        FocusBrowserView();
+        return;
+    }
     const bool was_space_icon_picker = std::exchange(space_icon_picker_open_, false);
     if (was_space_icon_picker) {
         if (selection.kind == PaletteEntryKind::kCommand) {
@@ -5759,6 +7267,7 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
 void BrowserWindow::OnCommandPaletteDismissed() {
     CEF_REQUIRE_UI_THREAD();
     space_icon_picker_open_ = false;
+    space_menu_open_ = false;
     // Escape restores focus to the invocation point, which is the browser view
     // by default.
     FocusBrowserView();
@@ -6110,6 +7619,14 @@ void BrowserWindow::RecordBlockedRequest(int browser_identifier) {
             }
         }
     }
+    // A displayed favorite (and any hidden one with a browser) counts its blocked requests too.
+    for (auto& [key, tab] : virtual_tabs_) {
+        const CefRefPtr<CefBrowser> browser = tab.browser();
+        if (browser != nullptr && browser->GetIdentifier() == browser_identifier) {
+            RecordBlockedRequestForTab(tab.id());
+            return;
+        }
+    }
 }
 
 void BrowserWindow::RecordBlockedRequestForTab(TabId tab_id) {
@@ -6119,14 +7636,14 @@ void BrowserWindow::RecordBlockedRequestForTab(TabId tab_id) {
         return;
     }
     tab->IncrementBlockedRequests();
-    if (active_tab() == tab) {
+    if (ShownTab() == tab) {
         RefreshAddressIndicators();
     }
     ScheduleLocalPagesRender();
 }
 
 bool BrowserWindow::ReaderAvailableForActiveTab() const {
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     return tab != nullptr && agent_host_ != nullptr &&
            (ReaderActiveFor(*tab) || IsReaderEligibleUrl(tab->navigation_state().snapshot().url));
 }
@@ -6136,14 +7653,14 @@ bool BrowserWindow::ReaderAvailableForActiveTab() const {
 AgentTabState BrowserWindow::AgentStateForActiveTab() const {
     // A confirmation card waiting on the active tab beats everything else, even without a session
     // (an external MCP agent has none).
-    if (const Tab* active = active_tab(); active != nullptr) {
+    if (const Tab* active = ShownTab(); active != nullptr) {
         for (const PendingConfirmation& pending : pending_confirmations_) {
             if (pending.tab_id == active->id()) {
                 return AgentTabState::kWaitingForYou;
             }
         }
     }
-    if (agent_session_ == nullptr || active_tab() == nullptr || !agent_session_->busy()) {
+    if (agent_session_ == nullptr || ShownTab() == nullptr || !agent_session_->busy()) {
         return AgentTabState::kIdle;
     }
     if (agent_session_->pending_permission_count() != 0) {
@@ -6153,7 +7670,7 @@ AgentTabState BrowserWindow::AgentStateForActiveTab() const {
 }
 
 void BrowserWindow::RefreshAddressIndicators() {
-    const Tab* tab = active_tab();
+    const Tab* tab = ShownTab();
     const AddressIndicators next =
         ComputeAddressIndicators(tab != nullptr ? tab->blocked_requests() : 0,
                                  ReaderAvailableForActiveTab(), AgentStateForActiveTab());
@@ -6177,6 +7694,9 @@ bool BrowserWindow::SetThemePreference(ThemePreference preference) {
     }
     prefs_.theme = preference;
     SavePrefs();
+    if (welcome_ != nullptr) {
+        welcome_->SetChosenTheme(preference);
+    }
     if (window_ != nullptr) {
         ApplyTheme(window_, ResolvedChromeTheme(), true);
     }
@@ -6205,7 +7725,7 @@ void BrowserWindow::OnOverlayFocusRingChanged() {
 
 bool BrowserWindow::OverlayFocusRingShown() const {
     return (welcome_ != nullptr && welcome_->visible()) ||
-           (command_palette_ != nullptr && command_palette_->visible());
+           (command_palette_ != nullptr && command_palette_->visible()) || peek_open();
 }
 
 void BrowserWindow::ApplyPageViewVisibility() {
@@ -6226,7 +7746,6 @@ void BrowserWindow::ApplyPageViewVisibility() {
 
 void BrowserWindow::OnWelcomeCompleted(const std::vector<ImportSource>& sources) {
     CEF_REQUIRE_UI_THREAD();
-    std::size_t imported = 0;
     for (const ImportSource source : sources) {
         if (source == ImportSource::kArc) {
             // Arc's spaces come over as spaces, not bookmarks.
@@ -6238,11 +7757,8 @@ void BrowserWindow::OnWelcomeCompleted(const std::vector<ImportSource>& sources)
         if (!items.has_value()) {
             continue;
         }
-        imported += BookmarkStore::MergeFolder(bookmarks_, "Imported", *items);
-    }
-    if (imported > 0) {
-        static_cast<void>(
-            BookmarkStore::Save(BookmarkStore::DefaultBookmarksFilePath(), bookmarks_));
+        static_cast<void>(RunBookmarkMutation(
+            [this, items = *items] { return bookmarks_.Import("Imported", items); }));
     }
     prefs_.onboarding_completed = true;
     SavePrefs();
@@ -6269,7 +7785,8 @@ void BrowserWindow::OpenBookmark(const PaletteBookmarkEntry& bookmark) {
     CEF_REQUIRE_UI_THREAD();
     // The same validation seam the address bar uses: a stored URL the current
     // allow-list rejects is a no-op, never a force-load.
-    const ValidatedAddress address = ParseAndValidate(bookmark.url);
+    const ValidatedAddress address =
+        address_validator_ ? address_validator_(bookmark.url) : ParseAndValidate(bookmark.url);
     if (!address.is_valid()) {
         return;
     }
@@ -6324,7 +7841,7 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
-    Tab* tab = active_tab();
+    Tab* tab = ShownTab();
     if (!url.has_value() || tab == nullptr || tab->browser() == nullptr) {
         return;
     }
@@ -6537,7 +8054,9 @@ void BrowserWindow::ApplyDragRegions() {
 }
 
 void BrowserWindow::CloseNavigationAndQuitMessageLoop() {
-    Tab* tab = active_tab();
+    const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
+    Tab* tab =
+        shutdown.navigation_tab.has_value() ? FindTabById(*shutdown.navigation_tab) : nullptr;
     if (tab != nullptr) {
         tab->navigation_state().Close();
     }

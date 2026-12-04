@@ -194,7 +194,7 @@ if(ISLAND_ENABLE_CONTENT_BLOCKER)
             iconv resolv)
     elseif(WIN32)
         target_link_libraries(island_content_blocker_ffi INTERFACE
-            advapi32 bcrypt ntdll userenv ws2_32)
+            advapi32 bcrypt ntdll synchronization userenv ws2_32)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(island_content_blocker_ffi INTERFACE dl m pthread)
     endif()
@@ -219,6 +219,7 @@ string(REGEX REPLACE "\n+$" "" ISLAND_MARKDOWN_SOURCE "${ISLAND_MARKDOWN_SOURCE}
 set(ISLAND_LOCAL_PAGE_SOURCES)
 foreach(_island_page IN ITEMS "pages/agent.html:AgentPageHtml" "pages/settings.html:SettingsPageHtml"
                               "pages/tab_overview.html:TabOverviewPageHtml"
+                              "pages/bookmarks.html:BookmarksPageHtml"
                               "pages/start.html:StartPageHtml"
                               "pages/report.html:ReportPageHtml"
                               "pages/plan.html:PlanPageHtml"

@@ -18,6 +18,7 @@ each accepted phase.
 | `release-process.md` | Release gating, including the signing/notarization blocker |
 | `phase2-visual-acceptance.md` | Phase 2 visual acceptance criteria and evidence template |
 | `phase3-visual-acceptance.md` | Phase 3 visual acceptance criteria and evidence template |
+| `bookmarks-favorites-visual-acceptance.md` | Island 0.9 visual and keyboard checklist with evidence table |
 
 ## Subdirectories
 
