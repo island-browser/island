@@ -6490,6 +6490,8 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     const ChromeTokens tokens = ResolvedTokens(theme);
     tinted_space_color_ = active_space().color().argb;
     window->SetThemeColor(CEF_ColorPrimaryBackground, tokens.canvas.argb);
+    // The scroll views use the dialog color for the viewport behind their contents.
+    window->SetThemeColor(CEF_ColorDialogBackground, tokens.canvas.argb);
     window->SetThemeColor(CEF_ColorPrimaryForeground, tokens.text.argb);
     window->SetThemeColor(CEF_ColorSecondaryForeground, tokens.text_secondary.argb);
     window->SetThemeColor(CEF_ColorAccent, tokens.accent.argb);

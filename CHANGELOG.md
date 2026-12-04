@@ -33,6 +33,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Deleting a space requires confirmation. Closing its last tab opens the start page in that space.
 - Launching Island again with the same profile brings its existing window forward.
 
+### Fixed
+
+- The Linux tab list uses the sidebar color in dark mode.
+
 ### Security
 
 - Remote debugging is off by default. The developer flag enables it for a single launch.
