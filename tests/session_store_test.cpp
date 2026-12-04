@@ -612,6 +612,7 @@ std::string SaveToText(const SessionState& state) {
     EXPECT_EQ(SessionStore::Save(path, state), SessionError::kNone);
     std::ifstream in(path, std::ios::binary);
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
     std::filesystem::remove(path);
     return text;
 }
