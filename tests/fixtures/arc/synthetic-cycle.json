@@ -1,0 +1,13 @@
+{
+  "sidebar": {
+    "containers": [{
+      "spaces": [{"id": "space", "containerIDs": ["pinned", "root"]}],
+      "items": [
+        {"id": "root", "childrenIds": ["folder", "folder"]},
+        {"id": "folder", "title": "Folder", "childrenIds": ["root", "folder", "tab"]},
+        {"id": "tab", "title": "Tab", "data": {"tab": {"savedURL": "https://example.test/"}}}
+      ],
+      "topAppsContainerIDs": ["topApps", "root"]
+    }]
+  }
+}

@@ -24,6 +24,8 @@ the rules of ParseArcSidebarStructure in src/main/browser_import.cc:
   is not a string is no URL, and pinned_tabs and folders are capped at 500 per space
   and favorites at 500 in total (kMaxImportedBookmarks).
 
+Repeated container references within one traversal are visited once.
+
 Only standard library modules are used.
 """
 
@@ -94,29 +96,31 @@ def children_of(items: dict[str, dict], node: dict) -> list[dict]:
     ]
 
 
-def count_folder(items: dict[str, dict], folder: dict, depth: int) -> int:
+def count_folder(items: dict[str, dict], folder: dict, depth: int, visited: set[str]) -> int:
     """Counts the pinned folders under `folder`, the folder itself included."""
-    if depth > MAX_DEPTH:
+    if depth > MAX_DEPTH or folder["id"] in visited:
         return 0
+    visited.add(folder["id"])
     own_tabs = 0
     nested = 0
     for child in children_of(items, folder):
         url = tab_url(child)
         if url is None:
-            nested += count_folder(items, child, depth + 1)
+            nested += count_folder(items, child, depth + 1, visited)
         elif url:
             own_tabs += 1
     return nested + (1 if own_tabs else 0)
 
 
-def count_favorites(items: dict[str, dict], node: dict, depth: int) -> int:
-    if depth > MAX_DEPTH:
+def count_favorites(items: dict[str, dict], node: dict, depth: int, visited: set[str]) -> int:
+    if depth > MAX_DEPTH or node["id"] in visited:
         return 0
+    visited.add(node["id"])
     total = 0
     for child in children_of(items, node):
         url = tab_url(child)
         if url is None:
-            total += count_favorites(items, child, depth + 1)
+            total += count_favorites(items, child, depth + 1, visited)
         elif url:
             total += 1
     return total
@@ -147,10 +151,11 @@ def count_arc(document: dict) -> dict[str, int]:
             pinned = items.get(pinned_id)
             if pinned is None:
                 continue
+            visited = {pinned_id}
             for child in children_of(items, pinned):
                 url = tab_url(child)
                 if url is None:
-                    folders += count_folder(items, child, 0)
+                    folders += count_folder(items, child, 0, visited)
                 elif url:
                     pinned_tabs += 1
         counts["pinned_tabs"] += min(pinned_tabs, MAX_IMPORTED_BOOKMARKS)
@@ -159,7 +164,7 @@ def count_arc(document: dict) -> dict[str, int]:
     for top_apps_id in marker_ids(container.get("topAppsContainerIDs"), "topApps"):
         top_apps = items.get(top_apps_id)
         if top_apps is not None:
-            favorites += count_favorites(items, top_apps, 0)
+            favorites += count_favorites(items, top_apps, 0, set())
     counts["favorites"] = min(favorites, MAX_IMPORTED_BOOKMARKS)
     return counts
 

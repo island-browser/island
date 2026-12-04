@@ -233,3 +233,12 @@ def test_refuses_to_overwrite_source_through_hardlink(tmp_path: Path) -> None:
     assert "must be distinct" in result.stderr
     assert source.read_bytes() == original
     assert not counts.exists()
+
+
+def test_cyclic_and_shared_folders_match_reader_counts(tmp_path: Path) -> None:
+    document = json.loads(FIXTURE.with_name("synthetic-cycle.json").read_text(encoding="utf-8"))
+    result, _, counts = run_on(tmp_path, document)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(counts.read_text(encoding="utf-8")) == {
+        "spaces": 1, "pinned_tabs": 0, "folders": 1, "favorites": 1,
+    }

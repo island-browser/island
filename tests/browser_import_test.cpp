@@ -459,6 +459,19 @@ TEST(BrowserImportTest, ArcFavoritesInOrder) {
                                          {.title = "Calendar", .url = "https://cal.test/"}}));
 }
 
+TEST(BrowserImportTest, ArcVisitsCyclicAndSharedFoldersOnlyOnce) {
+    const auto text = ReadWholeFile(SyntheticFoldersPath().parent_path() / "synthetic-cycle.json");
+    ASSERT_TRUE(text);
+    const auto arc = ParseArcSidebarStructure(*text);
+    ASSERT_TRUE(arc);
+    ASSERT_EQ(arc->spaces.size(), 1U);
+    ASSERT_EQ(arc->spaces[0].folders.size(), 1U);
+    EXPECT_EQ(arc->spaces[0].folders[0].path, "Folder");
+    EXPECT_EQ(arc->spaces[0].folders[0].items.size(), 1U);
+    EXPECT_EQ(arc->pinned_in_order.size(), 1U);
+    EXPECT_EQ(arc->favorites.size(), 1U);
+}
+
 TEST(BrowserImportTest, ArcSpaceIdsAreReturned) {
     const std::optional<ArcImport> arc = ParseSyntheticFolders();
     ASSERT_TRUE(arc.has_value());

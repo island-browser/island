@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <fstream>
 #include <map>
+#include <set>
 #include <system_error>
 
 #if defined(ISLAND_HAS_SQLITE3)
@@ -295,12 +296,16 @@ const json::Value* ArcItem(const ArcItems& items, std::string_view id) {
     return found == items.end() ? nullptr : found->second;
 }
 
+// A container can be reached only once per traversal, even if a damaged graph links
+// back to an ancestor or repeats a folder under different parents.
+using ArcVisited = std::set<const json::Value*>;
+
 // Flattens a container's subtree into tabs in Arc order (used for Favorites).
 void CollectArcTabs(const ArcItems& items, const std::string& id, std::vector<BookmarkItem>& tabs,
-                    int depth) {
+                    int depth, ArcVisited& visited) {
     if (depth > kMaxTreeDepth || tabs.size() >= kMaxImportedBookmarks) return;
     const json::Value* node = ArcItem(items, id);
-    if (node == nullptr) return;
+    if (node == nullptr || !visited.insert(node).second) return;
     const json::Value* children = node->FindMember("childrenIds");
     if (children == nullptr || !children->IsArray()) return;
     for (const json::Value& child_id : children->array_val) {
@@ -311,7 +316,7 @@ void CollectArcTabs(const ArcItems& items, const std::string& id, std::vector<Bo
         if (std::optional<BookmarkItem> tab = ArcTab(*child, is_tab)) {
             tabs.push_back(std::move(*tab));
         } else if (!is_tab) {
-            CollectArcTabs(items, child_id.string_val, tabs, depth + 1);
+            CollectArcTabs(items, child_id.string_val, tabs, depth + 1, visited);
         }
         if (tabs.size() >= kMaxImportedBookmarks) return;
     }
@@ -321,8 +326,9 @@ void CollectArcTabs(const ArcItems& items, const std::string& id, std::vector<Bo
 // to `folders`. A folder with no tabs of its own is dropped; its nested folders stay.
 void AppendArcFolder(const ArcItems& items, const json::Value& folder,
                      const std::string& parent_path, std::vector<ImportedFolder>& folders,
-                     int depth) {
-    if (depth > kMaxTreeDepth || folders.size() >= kMaxImportedBookmarks) return;
+                     int depth, ArcVisited& visited) {
+    if (depth > kMaxTreeDepth || folders.size() >= kMaxImportedBookmarks ||
+        !visited.insert(&folder).second) return;
     const std::string_view title = folder.StringOr("title", "");
     const std::string segment = title.empty() ? "Folder" : std::string(title);
     const std::string path = parent_path.empty() ? segment : parent_path + " / " + segment;
@@ -340,7 +346,7 @@ void AppendArcFolder(const ArcItems& items, const json::Value& folder,
                     folders[index].items.push_back(std::move(*tab));
                 }
             } else if (!is_tab) {
-                AppendArcFolder(items, *child, path, folders, depth + 1);
+                AppendArcFolder(items, *child, path, folders, depth + 1, visited);
             }
         }
     }
@@ -356,6 +362,7 @@ void CollectArcPinned(const ArcItems& items, const std::string& id, std::vector<
     if (node == nullptr) return;
     const json::Value* children = node->FindMember("childrenIds");
     if (children == nullptr || !children->IsArray()) return;
+    ArcVisited visited{node};
     for (const json::Value& child_id : children->array_val) {
         if (!child_id.IsString()) continue;
         const json::Value* child = ArcItem(items, child_id.string_val);
@@ -364,7 +371,7 @@ void CollectArcPinned(const ArcItems& items, const std::string& id, std::vector<
         if (std::optional<BookmarkItem> tab = ArcTab(*child, is_tab)) {
             if (tabs.size() < kMaxImportedBookmarks) tabs.push_back(std::move(*tab));
         } else if (!is_tab) {
-            AppendArcFolder(items, *child, "", folders, 0);
+            AppendArcFolder(items, *child, "", folders, 0, visited);
         }
     }
 }
@@ -547,7 +554,8 @@ std::optional<ArcImport> ParseArcSidebarStructure(std::string_view text) {
                     const std::string& pinned_id = ids->array_val[i + 1].string_val;
                     CollectArcPinned(items, pinned_id, out.pinned_tabs, out.folders);
                     std::vector<BookmarkItem> in_order;
-                    CollectArcTabs(items, pinned_id, in_order, 0);
+                    ArcVisited visited;
+                    CollectArcTabs(items, pinned_id, in_order, 0, visited);
                     imported.pinned_in_order.insert(imported.pinned_in_order.end(),
                                                     in_order.begin(), in_order.end());
                 }
@@ -561,7 +569,9 @@ std::optional<ArcImport> ParseArcSidebarStructure(std::string_view text) {
             const json::Value& marker = top_apps->array_val[i];
             if (marker.IsString() && marker.string_val == kArcTopAppsMarker &&
                 top_apps->array_val[i + 1].IsString()) {
-                CollectArcTabs(items, top_apps->array_val[i + 1].string_val, imported.favorites, 0);
+                ArcVisited visited;
+                CollectArcTabs(items, top_apps->array_val[i + 1].string_val,
+                               imported.favorites, 0, visited);
             }
         }
     }
