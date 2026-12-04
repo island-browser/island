@@ -665,6 +665,11 @@ void CommandPaletteView::Show(std::vector<PaletteTabEntry> tabs,
     tab_visuals_ = std::move(tab_visuals);
     model_.SetSpaces(std::move(spaces));
     model_.SetBookmarks(std::move(bookmarks));
+    const bool confirmation = !commands.empty() && !commands.front().group_title.empty();
+    query_field_->SetReadOnly(confirmation);
+    query_field_->SetPlaceholderText(confirmation
+                                        ? "Choose an action"
+                                        : "Search tabs, bookmarks, history, or type a URL");
     model_.SetCommands(std::move(commands));
     model_.SetReports(std::move(reports));
     // Worst case: every tab and every space matches plus the go-to-URL row
@@ -923,6 +928,7 @@ void CommandPaletteView::ProjectResults() {
         result_details_[index]->SetEnabledTextColors(tokens_.text_secondary.argb);
         result_details_[index]->SetFontList(BrowserChrome::FontListForTokens(
             tokens_, (tokens_.look == LookPreset::kNative ? 12 : 13), ChromeFontWeight::kRegular));
+        result_kinds_[index]->SetVisible(!custom_group);
         result_kinds_[index]->SetText(PaletteKindLabel(results[index], native));
         result_kinds_[index]->SetBackgroundColor(fill.argb);
         result_kinds_[index]->SetEnabledTextColors(tokens_.text_secondary.argb);
@@ -933,7 +939,7 @@ void CommandPaletteView::ProjectResults() {
         const BrowserChrome::KeycapColors keycap = BrowserChrome::NativeKeycapColors(tokens_);
         const bool show_shortcut = native && !shortcut.empty();
         // Native keeps the column on every row so the kind labels line up; only the plate hides.
-        result_shortcut_columns_[index]->SetVisible(native);
+        result_shortcut_columns_[index]->SetVisible(native && !custom_group);
         result_shortcut_columns_[index]->SetBackgroundColor(fill.argb);
         result_shortcut_columns_[index]->GetChildViewAt(0)->SetVisible(show_shortcut);
         result_shortcut_columns_[index]->GetChildViewAt(0)->SetBackgroundColor(fill.argb);
