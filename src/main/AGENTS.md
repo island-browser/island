@@ -269,7 +269,7 @@ kind switch of `BrowserWindow::TasksStateJson`.
   bookmark ID, title (the bookmark's), URL, `displayed` and the virtual tab's favicon. Identical
   favorites never collapse across scopes. `UpdateChromeCollections` pushes the result through
   `BrowserChrome::SetSidebarCollection`, which forwards `tabs` to `SetTabStripEntries`; the chrome
-  keeps the snapshot for Task 3's drawing. Projection is rebuilt by every existing
+  renders the favorite collections and status from that snapshot. Projection is rebuilt by every existing
   `UpdateChromeCollections` call (mutations, selection, title and favicon changes).
 - **Virtual tabs.** `virtual_tabs_` (`std::map<FavoriteTabKey, Tab>`) holds live `Tab`s outside
   `spaces_`; their `TabId`s come from `NextTabId()` and are never persisted.

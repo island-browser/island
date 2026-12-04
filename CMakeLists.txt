@@ -194,7 +194,7 @@ if(ISLAND_ENABLE_CONTENT_BLOCKER)
             iconv resolv)
     elseif(WIN32)
         target_link_libraries(island_content_blocker_ffi INTERFACE
-            advapi32 bcrypt ntdll userenv ws2_32)
+            advapi32 bcrypt ntdll synchronization userenv ws2_32)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(island_content_blocker_ffi INTERFACE dl m pthread)
     endif()

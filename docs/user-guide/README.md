@@ -10,6 +10,7 @@ This guide is task-first: each page tells you how to do one thing.
 
 * [Install Island](getting-started/install.md) and [open it for the first time](getting-started/first-launch.md).
 * [Organize tabs with spaces](basics/tabs-and-spaces.md) and [work in a split view](basics/split-view.md).
+* [Save pages as bookmarks and favorites](basics/bookmarks-and-favorites.md).
 * [Find anything with the command palette](search/command-palette.md).
 * [Ask the agent](agent/agent-panel.md) or [research a question](agent/research-and-plan.md).
 * [Look up a shortcut](reference/keyboard-shortcuts.md).

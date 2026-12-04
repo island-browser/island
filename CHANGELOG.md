@@ -13,14 +13,16 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-04
+
 ### Added
 
 - Bookmarks is a complete local library page: manage folders and bookmarks, move entries,
   toggle global or current-space favorites, import detected browser data, and open saved URLs
   through Island's normal address validation. Failed saves roll back and offer inline Retry.
 - Agent bookmark and favorite tools can list saved entries and, after an explicit confirmation,
-  add or remove one bookmark or favorite. Persistent changes always ask, including on trusted
-  sites; bulk, import, folder-mutation and reorder tools are not exposed.
+  add or remove one bookmark or favorite. Trusted sites still require approval. Allow for this
+  task covers the same operation and entry, folder and scope during that task.
 - The command palette searches the full bookmark library with folder and favorite-scope
   metadata, and offers a "Bookmarks" group: Open Bookmarks, Add bookmark, add/remove global or
   current-space favorite, move the current page's favorite (left/right in the global list, up/down
@@ -29,7 +31,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   status row. Retry on a failed bookmark change repeats that change on the page it was run for.
   The bookmark commands act on the page on screen, including a displayed favorite, and a refusal
   (for example a non-web page) shows in the bookmark status.
-- Sidebar favorites: a global favorites strip shows the first six favorites then "+N", and the "+"
+- Sidebar favorites: a global favorites strip shows up to six favorites and a "+N" overflow, and the "+"
   that adds the current page sits at the end of the "Global favorites" header row. The strip's
   plates and gaps shrink to fit the sidebar (down to 24 and 2 DIP). The current space's favorites
   appear under "<Space> · Favorites" (Graphite: "Favorites"), and the tabs follow under a "Tabs"
@@ -104,6 +106,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Windows x64 and ARM64 builds link the Windows SDK synchronization library required by the Rust content blocker.
 - Settings tabs now refuse agent navigation, page actions, text reads and screenshots before any
   page message can run. Requested sections survive a Settings reload or wake, Settings fields keep
   a visible neutral focus ring, and stale content-slot Settings messages are ignored.
@@ -667,7 +670,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/island-browser/island/releases/tag/v0.9.0
 [0.8.1]: https://github.com/island-browser/island/releases/tag/v0.8.1
 [0.8.0]: https://github.com/island-browser/island/releases/tag/v0.8.0
 [0.7.3]: https://github.com/island-browser/island/releases/tag/v0.7.3

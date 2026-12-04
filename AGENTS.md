@@ -74,6 +74,12 @@
   strip). The agent can be asked about a selection, a link or the page, and Collect from tabs
   gathers a table that exports as CSV or JSON. Extension points: `src/agent/AGENTS.md` and
   `src/main/AGENTS.md`, "Extension points".
+- Bookmarks and favorites (0.9): the local Bookmarks page and command palette manage a schema-2
+  library with global and per-space favorites. A favorite opens its own virtual tab in the focused
+  pane while preserving the selected ordinary tab. The agent may list the library and request
+  confirmation to add or remove a bookmark or favorite. Spec and plan:
+  `docs/superpowers/{specs,plans}/2026-10-24-island-bookmarks-favorites*.md`. Record manual
+  verification in `docs/bookmarks-favorites-visual-acceptance.md`.
 - Native ad and tracker blocking is in scope as of 2026-10-15 at the project owner's request. It
   uses Brave's Rust `adblock` engine with runtime-cached EasyList and EasyPrivacy data; browser
   extensions remain out of scope.
