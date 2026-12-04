@@ -264,7 +264,12 @@ else()
         )
     endif()
 endif()
-gtest_discover_tests(island_cef_tests)
+# Concurrent macOS CEF initializations can be routed to an existing test process.
+if(APPLE)
+    gtest_discover_tests(island_cef_tests PROPERTIES RESOURCE_LOCK macos_cef_startup)
+else()
+    gtest_discover_tests(island_cef_tests)
+endif()
 
 include(GoogleTest)
 
