@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- Session changes are saved in the background. Island keeps the original session file when it
+  has to replace a damaged session.
+
 ## [0.9.0] - 2026-12-04
 
 ### Added

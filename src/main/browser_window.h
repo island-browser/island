@@ -59,6 +59,7 @@
 #include "research_prompt.h"
 #include "search_engine.h"
 #include "search_palette.h"
+#include "session_save_scheduler.h"
 #include "session_store.h"
 #include "settings_focus.h"
 #include "sidebar_state.h"
@@ -413,6 +414,10 @@ class BrowserWindow : public CefClient,
     // windows have no palette, so a test sets the palette's mode flag to model a showing menu.
     [[nodiscard]] std::size_t SpaceMenuShowsForTest() const noexcept { return space_menu_shows_; }
     void SetSpaceMenuOpenForTest(bool open) { space_menu_open_ = open; }
+    static CefRefPtr<BrowserWindow> CreatePersistingForTest(std::string initial_url,
+                                                            std::filesystem::path session_path);
+    void AdvanceSessionSaveClockForTest(std::chrono::milliseconds elapsed);
+    [[nodiscard]] std::size_t SessionDirtyMarksForTest() const { return session_dirty_marks_; }
     // SaveSession calls made so far (counted before SessionStore::Save runs).
     [[nodiscard]] std::size_t SessionSaveRequestsForTest() const noexcept {
         return session_save_requests_;
@@ -1034,7 +1039,10 @@ class BrowserWindow : public CefClient,
         kKeymapAcceleratorBase = 100,
     };
 
-    explicit BrowserWindow(std::string initial_url, bool persist_session = true);
+    explicit BrowserWindow(std::string initial_url, bool persist_session = true,
+                           std::filesystem::path session_path =
+                               SessionStore::DefaultSessionFilePath(),
+                           bool enable_ui_tasks = true);
     // Out of line so the agent host's definition is only needed in the .cc.
     ~BrowserWindow() override;
 
@@ -1363,9 +1371,11 @@ class BrowserWindow : public CefClient,
     bool RestoreSession();
     bool RestoreSessionState(const SessionState& state);
     [[nodiscard]] bool IsSessionInternalTabUrl(std::string_view url) const;
-    // Writes BuildSessionState() for the next launch. Clean quit only — no
-    // autosave, no crash hook.
-    void SaveSession() const;
+    // Writes BuildSessionState() after a change burst and once on clean quit.
+    bool SaveSession();
+    void MarkSessionDirty();
+    void ScheduleSessionSave();
+    void RunSessionSave();
     // The URL a restored tab's browser view loads: the tab's validated startup
     // URL, else the window's fixed startup page.
     [[nodiscard]] std::string StartupUrlForTab(const Tab& tab) const;
@@ -1510,8 +1520,8 @@ class BrowserWindow : public CefClient,
     bool ui_tasks_enabled_for_test_ = true;
     std::size_t space_icon_picker_shows_ = 0;
     std::size_t space_menu_shows_ = 0;
-    // Mutable: SaveSession is const; the counter is test bookkeeping only.
-    mutable std::size_t session_save_requests_ = 0;
+    // Session persistence counters are test bookkeeping only.
+    std::size_t session_save_requests_ = 0;
     bool closing_plan_after_confirmation_ = false;
     // Why the last plan action was refused (depth limit, agent busy); empty when none.
     std::string plan_notice_;
@@ -1608,6 +1618,12 @@ class BrowserWindow : public CefClient,
     // False for the smoke run and the headless test seam: the session file is
     // neither read at startup nor written on clean quit.
     bool persist_session_ = true;
+    std::filesystem::path session_path_;
+    SessionSaveScheduler session_save_scheduler_;
+    std::optional<SessionError> session_load_error_;
+    std::optional<SessionSaveScheduler::Clock::time_point> session_save_time_for_test_;
+    std::size_t session_dirty_marks_ = 0;
+    bool session_save_task_pending_ = false;
     // U6 split view: first pane's share of the content width. A window-level
     // transient (the design calls a split a view arrangement, not persisted
     // state; the pairing itself persists through the session file).

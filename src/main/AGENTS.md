@@ -129,7 +129,7 @@ platform executable links.
   Submitting a row goes through `ParseSpaceMenuCommandId` and `ScheduleSpaceMenuCommand`, which runs
   `RunSpaceMenuCommand` on the next UI task after the palette releases its overlay. Rename calls
   `BeginSpaceRenaming`, Change icon `ShowSpaceIconPicker`, a colour `SetSpaceColorFromHex` then
-  `SaveSession` and `ApplyAppearance`, New space `kNewSpace`, Delete space `kCloseSpace` (no
+  `MarkSessionDirty` and `ApplyAppearance`, New space `kNewSpace`, Delete space `kCloseSpace` (no
   confirmation, the same as the existing command). The colour presets live in
   `kSpaceMenuColorChoices`, shared with New Space. To add a row, extend `SpaceMenuAction`, the
   builder, the parser and `RunSpaceMenuCommand`. Dev capture: `space_menu` opens it (the macOS
@@ -224,6 +224,15 @@ The agent kernel's own extension points (gate rules, gated tools, task kinds) ar
 `BrowserWindow::StartQueuedTask` (send the prompt, set `in_flight_is_chat_`), in
 `FinishInFlightTurn` if the kind needs a turn-end hook (as `FinishCollectTurn` does), and in the
 kind switch of `BrowserWindow::TasksStateJson`.
+
+### Session persistence (0.10)
+
+- `browser_window_session.cc` drives `SessionSaveScheduler` on the CEF UI thread. Session mutations use
+  `MarkSessionDirty()`, usually through `UpdateChromeCollections()`. Mutations that bypass that
+  projection need their own dirty mark. Smoke and ordinary headless windows never save.
+- The scheduler debounces for two seconds and bounds a burst to ten seconds. Clean quit cancels
+  scheduling and saves immediately. A malformed session is copied to `session.json.invalid.bak`
+  before any replacement is written.
 
 ### CEF ownership seams
 

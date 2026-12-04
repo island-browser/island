@@ -8,10 +8,13 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,6 +34,7 @@
 #include "row_raster.h"
 #include "runtime_style.h"
 #include "space.h"
+#include "support/scoped_data_home.h"
 #include "tab.h"
 #include "tab_id.h"
 #include "zoom_policy.h"
@@ -2501,7 +2505,7 @@ TEST(BrowserWindowTest, GivenTheActiveSpaceSegmentWhenClickedThenItsMenuOpensNot
     EXPECT_EQ(window->SpaceMenuShowsForTest(), shows_before + 1);
 }
 
-TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheActiveSpaceTakesItAndSessionSaves) {
+TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsNotSaved) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const std::size_t saves_before = window->SessionSaveRequestsForTest();
     const SpaceMenuColorChoice& red = kSpaceMenuColorChoices[3];
@@ -2513,7 +2517,65 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheActiveSpaceTakesIt
     const Space* space = window->FindSpace(window->active_space_id());
     ASSERT_NE(space, nullptr);
     EXPECT_EQ(space->color(), red.color);
-    EXPECT_GT(window->SessionSaveRequestsForTest(), saves_before);
+    EXPECT_EQ(window->SessionSaveRequestsForTest(), saves_before);
+}
+
+TEST(BrowserWindowTest, SpaceIconChangeInSmokeShapeWritesNoSession) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    ASSERT_TRUE(window->SetSpaceIcon(0, "briefcase"));
+    EXPECT_EQ(window->SessionSaveRequestsForTest(), 0U);
+    EXPECT_EQ(window->SessionDirtyMarksForTest(), 0U);
+}
+
+TEST(BrowserWindowTest, SessionChangesDebounceAndReloadFromTheInjectedPath) {
+    const island::testing::ScopedDataHome home;
+    const auto path = SessionStore::DefaultSessionFilePath().parent_path() / "custom.json";
+    const auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    window->AdvanceSessionSaveClockForTest(std::chrono::milliseconds(0));
+
+    const auto expect_dirty = [&window](auto change) {
+        const auto before = window->SessionDirtyMarksForTest();
+        change();
+        EXPECT_GT(window->SessionDirtyMarksForTest(), before);
+    };
+    expect_dirty([&] { window->ExecuteCommand(BrowserCommand::kNewTab); });
+    expect_dirty([&] { window->ExecuteCommand(BrowserCommand::kCloseTab); });
+    expect_dirty([&] { ASSERT_TRUE(window->RenameSpace(0, "Research")); });
+    expect_dirty([&] { window->ExecuteCommand(BrowserCommand::kNewSpace); });
+    expect_dirty([&] { ASSERT_TRUE(window->SetSpaceIcon(0, "briefcase")); });
+
+    window->AdvanceSessionSaveClockForTest(std::chrono::milliseconds(1999));
+    EXPECT_EQ(window->SessionSaveRequestsForTest(), 0U);
+    window->AdvanceSessionSaveClockForTest(std::chrono::milliseconds(1));
+    ASSERT_EQ(window->SessionSaveRequestsForTest(), 1U);
+    window->AdvanceSessionSaveClockForTest(std::chrono::seconds(10));
+    EXPECT_EQ(window->SessionSaveRequestsForTest(), 1U);
+    EXPECT_FALSE(std::filesystem::exists(SessionStore::DefaultSessionFilePath()));
+
+    const auto restored = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    ASSERT_EQ(restored->space_count(), 2U);
+    EXPECT_EQ(restored->spaces()[0].name(), "Research");
+    EXPECT_EQ(restored->spaces()[0].icon_id(), "briefcase");
+}
+
+TEST(BrowserWindowTest, CorruptSessionPreservedAsInvalidBakBeforeFirstSave) {
+    const island::testing::ScopedDataHome home;
+    const auto path = SessionStore::DefaultSessionFilePath();
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary) << "{not json";
+    const auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    ASSERT_TRUE(window->RenameSpace(0, "Fresh"));
+    window->AdvanceSessionSaveClockForTest(std::chrono::seconds(2));
+
+    auto backup_path = path;
+    backup_path += ".invalid.bak";
+    std::ifstream backup(backup_path, std::ios::binary);
+    ASSERT_TRUE(backup.is_open());
+    EXPECT_EQ(std::string(std::istreambuf_iterator<char>(backup), {}), "{not json");
+    const auto loaded = SessionStore::Load(path);
+    ASSERT_EQ(loaded.error, SessionError::kNone);
+    ASSERT_EQ(loaded.state.spaces.size(), 1U);
+    EXPECT_EQ(loaded.state.spaces[0].name, "Fresh");
 }
 
 TEST(BrowserWindowTest, GivenOneSpaceWhenTheMenuDeletesItThenTheSameSpaceStays) {

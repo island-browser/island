@@ -282,10 +282,14 @@ std::string BookmarkLoadMessage(BookmarkError error) {
 
 }  // namespace
 
-BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session)
+BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
+                             std::filesystem::path session_path, bool enable_ui_tasks)
     : initial_url_(std::move(initial_url)),
+      ui_tasks_enabled_for_test_(enable_ui_tasks),
       persist_session_(persist_session),
-      address_validator_(&ParseAndValidate) {
+      session_path_(std::move(session_path)),
+      address_validator_(enable_ui_tasks ? &ParseAndValidate
+                                         : +[](std::string_view) { return ValidatedAddress{}; }) {
     // Preferences and bookmarks share the session file's persistence rules:
     // headless and smoke shapes keep fresh-install defaults and never read or
     // write the files, so tests and smoke runs stay deterministic. The library
@@ -293,7 +297,9 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session)
     // be reserved before a fresh or discarded session allocates new ones.
     if (persist_session_) {
         prefs_ = PrefsStore::Load(PrefsStore::DefaultPrefsFilePath()).state;
-        settings_page_url_ = LocalPage::PageUrl(LocalPageKind::kSettings);
+        if (ui_tasks_enabled_for_test_) {
+            settings_page_url_ = LocalPage::PageUrl(LocalPageKind::kSettings);
+        }
         bookmarks_ = BookmarkStore(BookmarkStore::DefaultBookmarksFilePath());
         const BookmarkError load_error = bookmarks_.Load();
         // A missing file is the normal first run. Anything else is shown, and a read-only library
@@ -352,14 +358,6 @@ Space BrowserWindow::CreateDefaultSpace() {
     return space;
 }
 
-bool BrowserWindow::RestoreSession() {
-    const LoadResult loaded = SessionStore::Load(SessionStore::DefaultSessionFilePath());
-    if (loaded.error != SessionError::kNone || loaded.state.spaces.empty()) {
-        return false;
-    }
-    return RestoreSessionState(loaded.state);
-}
-
 bool BrowserWindow::RestoreSessionStateForTest(const SessionState& state) {
     spaces_.clear();
     active_space_index_ = 0;
@@ -370,10 +368,10 @@ bool BrowserWindow::IsSessionInternalTabUrl(std::string_view url) const {
     if (!settings_page_url_.empty() && IsSettingsPageUrl(url)) {
         return true;
     }
-    if ((!plan_page_url_.empty() || persist_session_) && IsPlanPageUrl(url)) {
+    if ((!plan_page_url_.empty() || (persist_session_ && ui_tasks_enabled_for_test_)) && IsPlanPageUrl(url)) {
         return true;
     }
-    return (!report_page_url_.empty() || persist_session_) && ReportIdForUrl(url).has_value();
+    return (!report_page_url_.empty() || (persist_session_ && ui_tasks_enabled_for_test_)) && ReportIdForUrl(url).has_value();
 }
 
 bool BrowserWindow::RestoreSessionState(const SessionState& state) {
@@ -544,14 +542,6 @@ SessionState BrowserWindow::BuildSessionState() const {
     }
     state.favorite_tabs = ToSessionFavoriteTabs(records);
     return state;
-}
-
-void BrowserWindow::SaveSession() const {
-    ++session_save_requests_;
-    // Spaces currently create their request contexts without a cache path, so
-    // there is no storage directory to persist yet.
-    static_cast<void>(
-        SessionStore::Save(SessionStore::DefaultSessionFilePath(), BuildSessionState()));
 }
 
 std::string BrowserWindow::StartupUrlForTab(const Tab& tab) const {
@@ -2336,7 +2326,7 @@ void BrowserWindow::HandleAppearanceMessage(const json::Value& message) {
         const std::int64_t index = message.IntOr("index", -1);
         if (index >= 0 &&
             SetSpaceColorFromHex(static_cast<std::size_t>(index), message.StringOr("color", ""))) {
-            SaveSession();
+            MarkSessionDirty();
             ApplyAppearance();
         }
         return;
@@ -3954,7 +3944,6 @@ bool BrowserWindow::SetSpaceIcon(std::size_t space_index, std::string icon_id) {
     }
     spaces_[space_index].SetIconId(std::move(icon_id));
     UpdateChromeCollections();
-    SaveSession();
     return true;
 }
 
@@ -4333,6 +4322,9 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
     // The icon belongs to the page that declared it: leaving the origin (or the web
     // altogether) restores the globe until the new page declares its own.
     const std::string new_url = url.ToString();
+    if (owner->navigation_state().snapshot().url != new_url) {
+        MarkSessionDirty();
+    }
     if (ShouldClearFaviconOnNavigation(owner->navigation_state().snapshot().url, new_url) &&
         (owner->favicon() != nullptr || !owner->pending_favicon_url().empty())) {
         owner->ClearFavicon();
@@ -5015,6 +5007,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         // Clean quit: persist the session before any browser tears down, so
         // the last-committed URLs are still in the navigation snapshots. The
         // smoke run never touches the session file.
+        session_save_scheduler_.Cancel();
         if (persist_session_) {
             SaveSession();
         }
@@ -5856,6 +5849,7 @@ bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
 void BrowserWindow::UpdateChromeCollections() {
     CEF_REQUIRE_UI_THREAD();
     CancelStaleConfirmations();
+    MarkSessionDirty();
     if (chrome_ == nullptr || closing_) {
         return;
     }
@@ -7111,7 +7105,7 @@ void BrowserWindow::RunSpaceMenuCommand(const SpaceMenuCommand& command) {
         case SpaceMenuAction::kSetColor:
             // The same path the Settings page takes for a space colour.
             if (SetSpaceColorFromHex(active_space_index_, command.hex)) {
-                SaveSession();
+                MarkSessionDirty();
                 ApplyAppearance();
             }
             break;
