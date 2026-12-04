@@ -155,11 +155,6 @@ std::vector<FirefoxProfile> FirefoxProfileDirectories(const std::filesystem::pat
     return profiles;
 }
 
-std::string SqlitePath(const std::filesystem::path& path) {
-    const auto text = path.u8string();
-    return {text.begin(), text.end()};
-}
-
 std::optional<std::vector<BookmarkItem>> ImportFirefoxPlaces(
     const std::filesystem::path& source_path) {
 #if !defined(ISLAND_HAS_SQLITE3)
@@ -194,7 +189,8 @@ std::optional<std::vector<BookmarkItem>> ImportFirefoxPlaces(
         return std::nullopt;
     }
     sqlite3* database = nullptr;
-    const std::string temp_sqlite_path = SqlitePath(temp);
+    const auto temp_utf8 = temp.u8string();
+    const std::string temp_sqlite_path(temp_utf8.begin(), temp_utf8.end());
     const int open_result =
         sqlite3_open_v2(temp_sqlite_path.c_str(), &database, SQLITE_OPEN_READWRITE, nullptr);
     if (open_result != SQLITE_OK) {
