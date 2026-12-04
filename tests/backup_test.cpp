@@ -79,6 +79,46 @@ TEST_F(BackupTest, RejectsNewerAndInvalidEntriesWithoutChangingTheProfile) {
     EXPECT_EQ(Read(data_ / "prefs.json"), prefs);
 }
 
+TEST_F(BackupTest, RestoresSessionAndBookmarksWithMismatchedSpaceKeys) {
+    constexpr std::string_view library =
+        R"({"version":2,"next_id":3,"folders":[{"id":2,"name":"Unfiled","bookmark_ids":[1]}],)"
+        R"("bookmarks":[{"id":1,"title":"Example","url":"https://example.test/"}],)"
+        R"("global_favorite_ids":[],"space_favorite_ids":{"5":[1]}})";
+    Write(data_ / "bookmarks.json", library);
+    SessionState source;
+    SpaceState space;
+    space.id = SpaceId{8};
+    space.name = "Work";
+    space.tabs.push_back({.id = TabId{1}, .url = "https://example.test/"});
+    source.spaces.push_back(space);
+    source.active_space_id = space.id;
+    ASSERT_EQ(SessionStore::Save(data_ / "session.json", source), SessionError::kNone);
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.10.0").has_value());
+    ASSERT_FALSE(StageRestore(file_, data_, {}).has_value());
+    ASSERT_TRUE(ApplyPendingRestore(data_, kTimestamp));
+    const auto restored = SessionStore::Load(data_ / "session.json");
+    ASSERT_EQ(restored.error, SessionError::kNone);
+    ASSERT_EQ(restored.state.spaces.size(), 1U);
+    EXPECT_EQ(restored.state.spaces[0].id, SpaceId{8});
+    const auto bytes = Read(data_ / "bookmarks.json");
+    const auto bookmarks = json::Parser(bytes).Parse();
+    ASSERT_TRUE(bookmarks);
+    const auto* favorites = bookmarks->FindMember("space_favorite_ids");
+    ASSERT_NE(favorites, nullptr);
+    EXPECT_NE(favorites->FindMember("5"), nullptr);
+}
+
+TEST_F(BackupTest, RejectsReplacementAfterInspectingBackup) {
+    fs::create_directories(data_);
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.10.0").has_value());
+    const auto inspected = InspectBackup(file_, data_);
+    ASSERT_TRUE(std::holds_alternative<RestoreSummary>(inspected));
+    const auto digest = std::get<RestoreSummary>(inspected).source_sha256;
+    Write(file_, Read(file_) + "\n");
+    EXPECT_TRUE(StageRestore(file_, data_, {}, digest).has_value());
+    EXPECT_FALSE(RestorePending(data_));
+}
+
 TEST_F(BackupTest, StagesRestoresAndResumesWithoutLosingTheOriginal) {
     SessionState source;
     SpaceState space;
