@@ -208,3 +208,28 @@ def test_non_object_root_is_a_clean_error(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "Traceback" not in result.stderr
     assert "not an Arc sidebar" in result.stderr
+
+
+def test_null_containers_match_reader_empty_counts(tmp_path: Path) -> None:
+    result, _, counts = run_on(tmp_path, {"sidebar": {"containers": None}})
+    assert result.returncode == 0, result.stderr
+    assert json.loads(counts.read_text(encoding="utf-8")) == dict.fromkeys(EXPECTED_COUNTS, 0)
+
+
+def test_refuses_to_overwrite_source_through_hardlink(tmp_path: Path) -> None:
+    source = tmp_path / "StorableSidebar.json"
+    original = FIXTURE.read_bytes()
+    source.write_bytes(original)
+    alias = tmp_path / "alias.json"
+    alias.hardlink_to(source)
+    counts = tmp_path / "counts.json"
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(source), str(alias), "--counts", str(counts)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "must be distinct" in result.stderr
+    assert source.read_bytes() == original
+    assert not counts.exists()

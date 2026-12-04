@@ -127,7 +127,7 @@ def count_arc(document: dict) -> dict[str, int]:
     sidebar = document.get("sidebar")
     containers = sidebar.get("containers", []) if isinstance(sidebar, dict) else []
     container = next(
-        (c for c in containers if isinstance(c, dict) and "spaces" in c and "items" in c),
+        (c for c in arc_objects(containers) if "spaces" in c and "items" in c),
         None,
     )
     counts = {"spaces": 0, "pinned_tabs": 0, "folders": 0, "favorites": 0}
@@ -199,6 +199,15 @@ def anonymize(node: Any, namer: Namer, key: str | None = None) -> Any:
     return node
 
 
+def same_file(first: Path, second: Path) -> bool:
+    if first.resolve() == second.resolve():
+        return True
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("input", type=Path)
@@ -206,8 +215,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--counts", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if (
+            same_file(args.input, args.output)
+            or same_file(args.input, args.counts)
+            or same_file(args.output, args.counts)
+        ):
+            print(
+                "anonymize_arc_sidebar: input and both output paths must be distinct",
+                file=sys.stderr,
+            )
+            return 1
         document = json.loads(args.input.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
         print(f"anonymize_arc_sidebar: cannot read {args.input}: {error}", file=sys.stderr)
         return 1
     if not isinstance(document, dict):
@@ -218,10 +237,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     counts = count_arc(document)
     anonymized = anonymize(document, Namer())
-    args.output.write_text(
-        json.dumps(anonymized, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    args.counts.write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
+    try:
+        args.output.write_text(
+            json.dumps(anonymized, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        args.counts.write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
+    except OSError as error:
+        print(f"anonymize_arc_sidebar: cannot write fixture: {error}", file=sys.stderr)
+        return 1
     return 0
 
 
