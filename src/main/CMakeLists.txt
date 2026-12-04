@@ -127,6 +127,13 @@ if(APPLE)
     SET_EXECUTABLE_TARGET_PROPERTIES(island_browser)
     island_stage_chrome_resources(island_browser "${CEF_APP}/Contents/Resources/island")
 
+    # CEF's copy macro follows existing directory symlinks when recreating them.
+    # Restage the generated framework so incremental links match a clean build.
+    add_custom_command(TARGET island_browser POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -rf
+            "${CEF_APP}/Contents/Frameworks/Chromium Embedded Framework.framework"
+        VERBATIM
+    )
     COPY_MAC_FRAMEWORK(island_browser "${CEF_BINARY_DIR}" "${CEF_APP}")
 
     foreach(_suffix_list ${CEF_HELPER_APP_SUFFIXES})
