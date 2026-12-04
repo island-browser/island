@@ -28,6 +28,8 @@ void Space::SetColor(SpaceColor color) { color_ = color; }
 
 void Space::SetIconId(std::string icon_id) { icon_id_ = NormalizeSpaceIconId(icon_id); }
 
+void Space::SetImportKey(std::string key) { import_key_ = std::move(key); }
+
 const std::vector<Tab>& Space::tabs() const noexcept { return tabs_; }
 
 std::vector<Tab>& Space::tabs() noexcept { return tabs_; }

@@ -679,6 +679,23 @@ class BrowserWindow : public CefClient,
 
     // Runs one Settings import ("chrome", "firefox", "arc", ...) and returns
     // the notice the page shows.
+    struct ArcImportCounts {
+        std::size_t spaces_added = 0;
+        std::size_t spaces_merged = 0;
+        std::size_t tabs_added = 0;
+        std::size_t tabs_skipped = 0;
+        std::size_t bookmarks_added = 0;
+        std::size_t favorites_added = 0;
+        std::string error;
+    };
+
+    ArcImportCounts ImportArc(const ArcImport& imported);
+    static std::string ArcImportStatusText(const ArcImportCounts& counts);
+    void ChooseArcSidebarFile();
+    void SetArcFileChooserForTest(std::function<std::optional<std::filesystem::path>()> chooser) {
+        arc_file_chooser_for_test_ = std::move(chooser);
+    }
+
     [[nodiscard]] std::string ImportFromBrowser(std::string_view source_id);
     // Appends Arc-style spaces of pinned tabs (URLs validated); spaces with
     // no allowed URL are skipped. Returns the number of spaces added.
@@ -1348,6 +1365,8 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool HandleSettingsBridgeMessage(std::string_view frame_url,
                                                    const json::Value& message);
     void HandleSettingsMessage(const json::Value& message);
+    [[nodiscard]] bool BrowserImportBlocked() const;
+    void FinishArcSidebarFileImport(const std::filesystem::path& path);
     void HandleOverviewMessage(const json::Value& message);
     void HandleBookmarksMessage(const json::Value& message);
     // Settings > Updates: the page's update messages, the state it renders,
@@ -1691,6 +1710,7 @@ class BrowserWindow : public CefClient,
     bool show_internal_page_ = false;
     // A one-shot notice for the Settings page (import results, errors).
     std::string settings_message_;
+    std::function<std::optional<std::filesystem::path>()> arc_file_chooser_for_test_;
     // A recorded chord that is already taken, waiting for Replace or Cancel
     // in Settings → Shortcuts.
     struct ShortcutConflict {

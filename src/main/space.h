@@ -49,6 +49,8 @@ class Space {
     void Rename(std::string name);
     void SetColor(SpaceColor color);
     void SetIconId(std::string icon_id);
+    [[nodiscard]] const std::string& import_key() const noexcept { return import_key_; }
+    void SetImportKey(std::string key);
 
     // Host patterns that open tabs in this space (R-R1). Normalized by
     // NormalizeRoutePattern (space_routing.h); the space only stores them.
@@ -141,6 +143,7 @@ class Space {
     std::string name_;
     SpaceColor color_;
     std::string icon_id_;
+    std::string import_key_;
     std::vector<std::string> routes_;
     std::vector<Tab> tabs_;
     std::size_t active_tab_index_ = 0;

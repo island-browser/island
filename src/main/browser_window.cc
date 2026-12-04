@@ -407,6 +407,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
         Space space{SpaceId{space_state.id.value}, space_state.name,
                     ArgbColor{space_state.color_argb}, space_state.icon_id};
         space.SetWebDataKey(space_state.web_data_key);
+        space.SetImportKey(space_state.import_key);
         std::set<TabId> restored_ids;
         for (const TabState& tab_state : space_state.tabs) {
             if (!IsSessionInternalTabUrl(tab_state.url)) {
@@ -500,6 +501,7 @@ SessionState BrowserWindow::BuildSessionState() const {
         space_state.color_argb = space.color().argb;
         space_state.icon_id = space.icon_id();
         space_state.web_data_key = space.web_data_key();
+        space_state.import_key = space.import_key();
         std::set<TabId> saved_ids;
         for (const Tab& tab : space.tabs()) {
             const std::string url = EffectiveUrl(tab);
@@ -1886,7 +1888,9 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("endpoint", std::move(endpoint))
             .Set("shortcuts", std::move(shortcuts))
             .Set("reports", ReportsListJson())
-            .Set("import", Value::MakeObject().Set("sources", std::move(sources)))
+            .Set("import", Value::MakeObject()
+                               .Set("sources", std::move(sources))
+                               .Set("blocked", Value::Bool(BrowserImportBlocked())))
             .Set("about", Value::MakeObject().Set("rows", std::move(about_rows)))
             .Set("privacy", ContentBlockerStateJson())
             .Set("web_data", WebDataSettingsJson())
@@ -2559,6 +2563,8 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         settings_message_ = "Shortcuts reset to defaults.";
     } else if (type == "import") {
         settings_message_ = ImportFromBrowser(message.StringOr("source", ""));
+    } else if (type == "import_arc_file") {
+        ChooseArcSidebarFile();
     }
     ScheduleLocalPagesRender();
 }
@@ -2843,61 +2849,19 @@ bool BrowserWindow::MoveTabToSpace(std::size_t from_space, std::size_t tab, std:
     return CloseTabAt(from_space, tab);
 }
 
-std::size_t BrowserWindow::AddImportedSpaces(const std::vector<ImportedSpace>& imported,
-                                             std::size_t* tab_count) {
-    CEF_REQUIRE_UI_THREAD();
-    std::size_t added = 0;
-    for (const ImportedSpace& source : imported) {
-        Space space{SpaceId{NextSpaceId()}, source.name,
-                    source.color_argb.has_value()
-                        ? ArgbColor{*source.color_argb}
-                        : kSpaceColorPalette[spaces_.size() % kSpaceColorPalette.size()]};
-        for (const BookmarkItem& item : source.pinned_tabs) {
-            // Imported URLs pass the same allow-list as typed addresses.
-            const ValidatedAddress address = address_validator_(item.url);
-            if (!address.is_valid()) {
-                continue;
-            }
-            Tab tab{NextTabId()};
-            tab.SetStartupUrl(address.url);
-            tab.SetPinned(true);
-            space.AppendTab(std::move(tab));
-        }
-        if (space.tab_count() == 0) {
-            continue;  // a space needs at least one tab
-        }
-        static_cast<void>(space.SelectTabIndex(0));
-        if (tab_count != nullptr) {
-            *tab_count += space.tab_count();
-        }
-        AssignWebData(space);
-        spaces_.push_back(std::move(space));
-        ++added;
-    }
-    if (added > 0) {
-        UpdateChromeCollections();
-    }
-    return added;
-}
-
 std::string BrowserWindow::ImportFromBrowser(std::string_view source_id) {
     CEF_REQUIRE_UI_THREAD();
     const std::optional<ImportSource> source = ImportSourceFromId(source_id);
     if (!source.has_value() || closing_) {
         return "Unknown import source.";
     }
+    if (BrowserImportBlocked()) {
+        return "Finish restoring your backup before importing.";
+    }
     if (*source == ImportSource::kArc) {
-        const std::optional<std::vector<ImportedSpace>> spaces = ImportArcSpaces(UserBaseHome());
-        if (!spaces.has_value()) {
-            return "Could not read Arc's sidebar file.";
-        }
-        std::size_t tabs = 0;
-        const std::size_t added = AddImportedSpaces(*spaces, &tabs);
-        if (added == 0) {
-            return "Arc had no pinned tabs to bring over.";
-        }
-        return "Imported " + std::to_string(added) + (added == 1 ? " space" : " spaces") +
-               " with " + std::to_string(tabs) + " pinned tabs from Arc.";
+        const auto imported = ImportArcFile(FindArcSidebarFile(UserBaseHome()));
+        return imported ? ArcImportStatusText(ImportArc(*imported))
+                        : "Could not read Arc's sidebar file.";
     }
     const BookmarkImportResult result = ImportBookmarksFromBrowser(source_id);
     if (result.durable_failure) {
@@ -2912,6 +2876,9 @@ BrowserWindow::BookmarkImportResult BrowserWindow::ImportBookmarksFromBrowser(
     const std::optional<ImportSource> source = ImportSourceFromId(source_id);
     if (!source.has_value() || *source == ImportSource::kArc || closing_) {
         return {.ok = false, .text = "Unknown import source."};
+    }
+    if (BrowserImportBlocked()) {
+        return {.ok = false, .text = "Finish restoring your backup before importing."};
     }
     std::string name(source_id);
     for (const ImportSourceInfo& info : DetectInstalledSources(UserBaseHome())) {
@@ -7764,6 +7731,9 @@ void BrowserWindow::ApplyPageViewVisibility() {
 void BrowserWindow::OnWelcomeCompleted(const std::vector<ImportSource>& sources) {
     CEF_REQUIRE_UI_THREAD();
     for (const ImportSource source : sources) {
+        if (BrowserImportBlocked()) {
+            break;
+        }
         if (source == ImportSource::kArc) {
             // Arc's spaces come over as spaces, not bookmarks.
             static_cast<void>(ImportFromBrowser(ImportSourceId(source)));
