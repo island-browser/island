@@ -1,0 +1,212 @@
+#include "include/views/cef_window.h"
+
+#include "browser_window.h"
+
+#include <cstdio>
+#include <memory>
+#include <utility>
+
+#include "cef_address_parser.h"
+#include "command_palette_view.h"
+#include "include/cef_browser.h"
+#include "include/wrapper/cef_helpers.h"
+#include "space_menu.h"
+#include <set>
+#include <string>
+
+#include "data_paths.h"
+#include "web_data.h"
+
+namespace island {
+
+void BrowserWindow::RequestDeleteSpace(std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || index >= spaces_.size()) {
+        return;
+    }
+    const SpaceId id = spaces_[index].id();
+    const std::string title = "Delete " + spaces_[index].name() + "?";
+    if (delete_space_confirmation_for_test_) {
+        if (delete_space_confirmation_for_test_(title)) {
+            CompleteDeleteSpace(id);
+        }
+        return;
+    }
+    if (window_ == nullptr) {
+        return;
+    }
+    if (command_palette_ == nullptr) {
+        command_palette_ = std::make_unique<CommandPaletteView>(
+            *this, window_, ResolvedTokens(ResolvedChromeTheme()), &ParseAndValidate,
+            icon_resource_root_);
+    }
+    space_icon_picker_open_ = false;
+    space_menu_open_ = false;
+    pending_space_delete_ = id;
+    command_palette_->Show({}, {}, {}, DeleteSpacePaletteCommands(title), {});
+}
+
+void BrowserWindow::CompleteDeleteSpace(SpaceId id) {
+    for (std::size_t index = 0; index < spaces_.size(); ++index) {
+        if (spaces_[index].id() == id) {
+            Space removed = RemoveSpaceAtIndex(index);
+            AttachActiveTabObservers();
+            CloseSpaceBrowsers(removed);
+            return;
+        }
+    }
+}
+
+void BrowserWindow::ReplaceLastTabWithStartTab(std::size_t index) {
+    Space& space = spaces_[index];
+    const TabId id = space.tabs().front().id();
+    RememberClosedTab(space.tabs().front());
+    const bool active = index == active_space_index_;
+    if (active) {
+        DetachActiveTabObservers();
+    }
+    const auto removed = space.RemoveTab(id);
+    ForgetPlanTabMapping(id);
+    space.AppendTab(Tab{NextTabId()});
+    if (active) {
+        AttachActiveTabObservers();
+    } else {
+        UpdateChromeCollections();
+    }
+    if (removed && removed->browser() != nullptr) {
+        removed->browser()->GetHost()->CloseBrowser(true);
+    }
+}
+
+json::Value BrowserWindow::WebDataSettingsJson() const {
+    json::Value spaces = json::Value::MakeArray();
+    for (const Space& space : spaces_) {
+        spaces.Push(json::Value::MakeObject()
+                        .Set("id", json::Value::String(std::to_string(space.id().value)))
+                        .Set("name", json::Value::String(space.name()))
+                        .Set("available", json::Value::Bool(!space.web_data_path().empty())));
+    }
+    return spaces;
+}
+
+bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || index >= spaces_.size() || spaces_[index].web_data_path().empty()) {
+        return false;
+    }
+    auto& space = spaces_[index];
+    const auto key = NewWebDataKey();
+    const auto path = SpaceWebDataPath(web_data_root_, key);
+    if (!EnsurePrivateDirectory(path)) {
+        return false;
+    }
+    if (!WriteWebDataTombstone(web_data_root_, space.web_data_key())) {
+        std::error_code error;
+        std::filesystem::remove(path, error);
+        return false;
+    }
+
+    const bool active = index == active_space_index_;
+    const auto old_context = space.existing_request_context();
+    const auto in_space_context = [&old_context](CefRefPtr<CefBrowser> browser) {
+        return old_context != nullptr && browser != nullptr &&
+               old_context->IsSame(browser->GetHost()->GetRequestContext());
+    };
+    if (peek_ != nullptr && (active || in_space_context(peek_->browser()))) {
+        ClosePeek();
+    }
+    if (active) {
+        DetachActiveTabObservers();
+    }
+    std::vector<CefRefPtr<CefBrowser>> closing;
+    const auto detach_browser = [this, &closing](Tab& tab) {
+        tab.SetStartupUrl(EffectiveUrl(tab));
+        if (const auto browser = tab.browser()) {
+            sleep_closing_browser_ids_.insert(browser->GetIdentifier());
+            closing.push_back(browser);
+        }
+        tab.SetBrowser(nullptr);
+        tab.SetBrowserView(nullptr);
+    };
+    for (Tab& tab : space.tabs()) {
+        detach_browser(tab);
+    }
+    for (auto& [favorite, tab] : virtual_tabs_) {
+        if (favorite.scope == FavoriteScope{space.id().value} ||
+            in_space_context(tab.browser()) || (active && !favorite.scope && !tab.browser())) {
+            detach_browser(tab);
+        }
+    }
+
+    space.ResetRequestContext();
+    space.SetWebDataKey(key);
+    space.SetWebDataPath(path);
+    if (active) {
+        AttachActiveTabObservers();
+    } else {
+        UpdateChromeCollections();
+    }
+    for (const auto& browser : closing) {
+        browser->GetHost()->CloseBrowser(true);
+    }
+    ScheduleLocalPagesRender();
+    return true;
+}
+
+void BrowserWindow::InitializeSpaceWebData() {
+    if (!persist_session_) {
+        return;
+    }
+    web_data_root_ = IslandWebDataRoot();
+    if (!EnsurePrivateDirectory(web_data_root_) ||
+        !EnsurePrivateDirectory(SpaceWebDataRoot(web_data_root_))) {
+        web_data_root_.clear();
+        std::fputs("Island will use in-memory site data because storage is unavailable.\n", stderr);
+        return;
+    }
+    std::set<std::string> live;
+    for (Space& space : spaces_) {
+        if (!IsValidWebDataKey(space.web_data_key()) || live.contains(space.web_data_key())) {
+            space.SetWebDataKey(NewWebDataKey());
+            MarkSessionDirty();
+        }
+        live.insert(space.web_data_key());
+    }
+    const auto sweep = SweepWebData(web_data_root_, live, session_loaded_for_web_data_);
+    for (const auto& key : sweep.removed) {
+        std::fprintf(stderr, "Island removed deleted space storage %s.\n", key.c_str());
+    }
+    for (const auto& key : sweep.orphans) {
+        std::fprintf(stderr, "Island retained unreferenced space storage %s.\n", key.c_str());
+    }
+    for (Space& space : spaces_) {
+        AssignWebData(space);
+    }
+}
+
+void BrowserWindow::AssignWebData(Space& space) {
+    if (web_data_root_.empty()) {
+        return;
+    }
+    if (!IsValidWebDataKey(space.web_data_key())) {
+        space.SetWebDataKey(NewWebDataKey());
+        MarkSessionDirty();
+    }
+    const auto path = SpaceWebDataPath(web_data_root_, space.web_data_key());
+    if (EnsurePrivateDirectory(path)) {
+        space.SetWebDataPath(path);
+    } else {
+        std::fprintf(stderr, "Island could not open storage for space %s.\n",
+                     space.web_data_key().c_str());
+    }
+}
+
+void BrowserWindow::TombstoneWebData(const Space& space) {
+    if (!space.web_data_path().empty() &&
+        !WriteWebDataTombstone(web_data_root_, space.web_data_key())) {
+        std::fprintf(stderr, "Island could not mark space storage %s for deletion.\n",
+                     space.web_data_key().c_str());
+    }
+}
+
+}  // namespace island

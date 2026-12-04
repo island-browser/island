@@ -20,7 +20,6 @@
 #include "island_app.h"
 #include "keymap.h"
 #include "macos/keymap_menu_mac.h"
-#include "prefs_store.h"
 #include "space_icon.h"
 #include "startup_options.h"
 
@@ -90,6 +89,7 @@
 - (BOOL)validateMenuItem:(NSMenuItem*)item;
 - (void)newSpace:(id)sender;
 - (void)closeSpace:(id)sender;
+- (void)routeCurrentSite:(id)sender;
 - (void)beginSpaceRenaming:(id)sender;
 - (void)openSpaceMenu:(id)sender;
 - (void)setActiveSpaceIcon:(id)sender;
@@ -330,7 +330,19 @@
 
 // Stop Loading is enabled only while the page loads. Its Escape twin also
 // needs no overlay, so Escape still reaches palettes, Settings, and fields.
+- (void)routeCurrentSite:(id)sender {
+    if (app_ != nullptr) {
+        app_->RouteCurrentSite();
+    }
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
+    if ([item action] == @selector(routeCurrentSite:)) {
+        const std::string title = app_ != nullptr ? app_->CurrentRouteMenuTitle() : "";
+        [item setTitle:title.empty() ? @"Always Open This Site in Current Space"
+                                     : [NSString stringWithUTF8String:title.c_str()]];
+        return !title.empty();
+    }
     if ([item action] == @selector(setActiveSpaceIcon:)) {
         if (app_ == nullptr) {
             return NO;
@@ -719,8 +731,7 @@ NSMenuItem* AddKeyActionMenuItem(NSMenu* menu, IslandMenuActions* menu_actions, 
 }
 
 void InstallMainMenu(IslandMenuActions* menu_actions) {
-    const island::Keymap keymap = island::Keymap::WithOverrides(
-        island::PrefsStore::Load(island::PrefsStore::DefaultPrefsFilePath()).state.keybindings);
+    const island::Keymap keymap = island::Keymap::WithOverrides({});
     NSMenu* main_menu = [[NSMenu alloc] init];
     NSMenuItem* application_menu_item = [[NSMenuItem alloc] init];
     NSMenu* application_menu = [[NSMenu alloc] init];
@@ -877,6 +888,10 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     NSMenuItem* close_space_menu_item =
         AddBrowserMenuItem(browser_menu, menu_actions, @"Close Space", @selector(closeSpace:), @"",
                            NSEventModifierFlagCommand, 0);
+    NSMenuItem* route_site_menu_item =
+        AddBrowserMenuItem(browser_menu, menu_actions, @"Always Open This Site in Current Space",
+                           @selector(routeCurrentSite:), @"", 0, 0);
+    [route_site_menu_item release];
     // Rename and reorder stay reachable without memorizing a shortcut: menu
     // entries are their entry point, and F2 is the cross-platform rename
     // accelerator registered in BrowserWindow.
@@ -1045,20 +1060,22 @@ int main(int argc, char* argv[]) {
         [IslandApplication sharedApplication];
         CHECK([NSApp isKindOfClass:[IslandApplication class]]);
 
-        CefRefPtr<island::IslandApp> app(new island::IslandApp(startup_options));
+        std::vector<std::string_view> arguments(argv, argv + argc);
+        const island::DevCaptureOptions dev_capture =
+            island::DevCaptureOptions::Parse(std::span<const std::string_view>(arguments));
+        CefRefPtr<island::IslandApp> app(
+            new island::IslandApp(startup_options, dev_capture.remote_debugging_port));
         IslandMenuActions* menu_actions = [[IslandMenuActions alloc] initWithApp:app.get()];
         MenuActionsReleaseObserver release_observer(menu_actions);
         InstallMainMenu(menu_actions);
 
-        std::vector<std::string_view> arguments(argv, argv + argc);
-        const island::DevCaptureOptions dev_capture =
-            island::DevCaptureOptions::Parse(std::span<const std::string_view>(arguments));
         if (dev_capture.enabled()) {
             ScheduleDevCapture(app.get(), menu_actions, dev_capture);
         }
 
         const int exit_code =
-            island::RunIslandMainProcess(main_args, std::move(app), &release_observer, nullptr);
+            island::RunIslandMainProcess(main_args, std::move(app), &release_observer, nullptr,
+                                         dev_capture.remote_debugging_port);
 
         [NSApp setMainMenu:nil];
         [menu_actions invalidate];

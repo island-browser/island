@@ -1,6 +1,7 @@
 #ifndef ISLAND_PREFS_STORE_H_
 #define ISLAND_PREFS_STORE_H_
 
+#include <optional>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -77,6 +78,8 @@ struct PrefsState {
     // as Arc; new saves always include the object and look identity.
     AppearanceSettings appearance;
 
+    std::optional<std::int64_t> last_backup_at;
+
     bool operator==(const PrefsState&) const = default;
 };
 
@@ -100,6 +103,7 @@ class PrefsStore {
     // defaults and a non-kNone error; callers log and continue. Identical
     // policy to SessionStore::Load.
     static PrefsLoadResult Load(const std::filesystem::path& path);
+    static std::string Serialize(const PrefsState& state);
     static PrefsError Save(const std::filesystem::path& path, const PrefsState& state);
     static std::filesystem::path DefaultPrefsFilePath();
 };

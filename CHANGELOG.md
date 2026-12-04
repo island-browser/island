@@ -13,6 +13,39 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-04
+
+### Added
+
+- Session changes are saved in the background. Island keeps the original session file when it
+  has to replace a damaged session.
+- Settings can back up one Island profile file and show what will change before staging a
+  restore. Applying a restore retains the previous profile and starts with fresh site data.
+- Assign a site to a space from the page menu or command palette. Manage assignments in
+  Settings > Tabs.
+- Arc import preserves spaces, pinned tabs, folders and favorites. Re-import matches Arc space
+  IDs and skips existing pinned URLs. Choose a sidebar file in Settings when auto-detection
+  cannot find it. Import has been checked with synthetic Arc sidebar files.
+
+### Changed
+
+- Website data persists per space. Settings > Privacy can sign out one space from all sites.
+- Deleting a space requires confirmation. Closing its last tab opens the start page in that space.
+- Launching Island again with the same profile brings its existing window forward.
+
+### Fixed
+
+- The Linux tab list uses the sidebar color in dark mode.
+- The profile restore preview shows settings that would actually change.
+- Island waits for space storage to open before showing the page. Rapid tab switches on Linux
+  no longer try to focus a detached view.
+
+### Security
+
+- Remote debugging is off by default. The developer flag enables it for a single launch.
+- Site data on disk uses private profile directories with Chromium's mock keychain on macOS and
+  basic password store on Linux. Those stores do not provide the protection of a login keychain.
+
 ## [0.9.0] - 2026-12-04
 
 ### Added
@@ -50,6 +83,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Changed
 
+- Starting Island a second time while it runs now shows the running Island window and opens any web addresses you passed in new tabs; it no longer opens a stock Chromium window.
+- The DevTools Protocol port (9222) is closed by default. Developers open it with `--island-dev-remote-debugging[=PORT]`; Island then prints a warning and shows "Remote debugging" in Settings > About.
 - The sidebar's "+ New tab" row is back: directly under the "<Space> · Tabs" header in every look,
   and the collapsed rail's "+" after the tab icons. Both open a tab like ⌘T. Its keyboard focus
   ring is neutral and not clipped.
@@ -674,7 +709,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/island-browser/island/releases/tag/v0.10.0
 [0.9.0]: https://github.com/island-browser/island/releases/tag/v0.9.0
 [0.8.1]: https://github.com/island-browser/island/releases/tag/v0.8.1
 [0.8.0]: https://github.com/island-browser/island/releases/tag/v0.8.0

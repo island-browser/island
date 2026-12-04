@@ -300,6 +300,43 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
             <h3 class="group-title">Import from another browser</h3>
             <p class="group-note">Bring your bookmarks over, or recreate your Arc spaces and pinned tabs. Nothing leaves this computer.</p>
             <div class="sources" id="sources"></div>
+            <div class="inline">
+              <button class="btn" id="import-arc-file" type="button">Choose Arc sidebar file&hellip;</button>
+              <span class="note" id="arc-import-blocked" hidden>Finish restoring your backup before importing.</span>
+            </div>
+          </div>
+          <div class="group">
+            <h3 class="group-title">Backup</h3>
+            <div class="card">
+              <div class="row">
+                <div class="label">Island profile<small id="backup-recent">No backup recorded.</small></div>
+                <button class="btn" id="backup-now" type="button">Back up now&hellip;</button>
+                <button class="btn" id="restore-choose" type="button">Restore from backup&hellip;</button>
+              </div>
+              <div id="restore-summary" class="row row-block" hidden>
+                <h4>Restore profile?</h4>
+                <p id="restore-counts"></p>
+                <p id="restore-preferences"></p>
+                <p>Island keeps a copy of the current profile. Website sign-ins are separate from backups.</p>
+                <div id="restore-command-row" class="row" hidden>
+                  <label class="label" for="restore-agent-command">Restore the agent command<small><code id="restore-command-text"></code></small></label>
+                  <input type="checkbox" id="restore-agent-command">
+                </div>
+                <div id="restore-trusted-row" class="row" hidden>
+                  <label class="label" for="restore-trusted-sites">Restore trusted sites<small id="restore-trusted-text"></small></label>
+                  <input type="checkbox" id="restore-trusted-sites">
+                </div>
+                <div id="restore-mcp-row" class="row" hidden>
+                  <label class="label" for="restore-mcp-config">Restore MCP configuration</label>
+                  <input type="checkbox" id="restore-mcp-config">
+                </div>
+                <div class="row">
+                  <button class="btn" id="restore-cancel" type="button">Cancel</button>
+                  <button class="btn primary" id="restore-confirm" type="button">Restore after restart</button>
+                </div>
+              </div>
+              <p class="status" id="backup-status" role="status" hidden></p>
+            </div>
           </div>
           <div class="group">
             <h3 class="group-title">Updates</h3>
@@ -430,6 +467,19 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
         </div></header>
         <div class="stack">
           <div class="group">
+            <h3 class="group-title">Site data</h3>
+            <div class="card">
+              <div class="row">
+                <label class="label" for="web-data-space">Sign out of all sites in
+                  <small>Tabs and favorites are kept. Cookies and other site data are cleared for this space.</small>
+                </label>
+                <span class="popup"><select id="web-data-space"></select><span class="chev" aria-hidden="true">&#8964;</span></span>
+                <button class="btn" id="web-data-reset" type="button">Sign out</button>
+              </div>
+            </div>
+            <p class="status error" id="web-data-status" role="status" hidden></p>
+          </div>
+          <div class="group">
             <h3 class="group-title">Blocking</h3>
             <div class="card">
               <div class="row">
@@ -476,6 +526,11 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
                 <div class="segmented" role="group" aria-label="Sleep inactive tabs after" id="tab-sleep"></div>
               </div>
             </div>
+          </div>
+          <div class="group">
+            <h3 class="group-title">Site routing</h3>
+            <p class="group-note">Use the page menu or command palette to open new tabs for a site in a chosen space.</p>
+            <div class="card"><div class="allow-sites row row-block" id="site-routes"></div></div>
           </div>
         </div>
       </section>
@@ -924,7 +979,10 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
   function renderSources() {
     var grid = $("sources");
     grid.textContent = "";
-    ((state.settings.import || {}).sources || []).forEach(function (source) {
+    var imports = state.settings.import || {};
+    $("import-arc-file").disabled = !!imports.blocked;
+    $("arc-import-blocked").hidden = !imports.blocked;
+    (imports.sources || []).forEach(function (source) {
       var card = el("div", "source");
       var head = el("div", "head");
       var badge = el("span", "badge", source.name.charAt(0));
@@ -934,12 +992,78 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       card.appendChild(head);
       card.appendChild(el("small", "", source.available ? source.description : "Not found on this computer"));
       var button = el("button", "btn" + (source.available ? " primary" : ""), source.action || "Import");
-      button.disabled = !source.available;
+      button.disabled = !source.available || !!imports.blocked;
       button.addEventListener("click", function () { post({ type: "import", source: source.id }); });
       card.appendChild(button);
       grid.appendChild(card);
     });
   }
+
+  function renderBackup() {
+    var backup = state.settings.backup || {};
+    var status = $("backup-status");
+    status.textContent = backup.status || (backup.pending ? "Restart Island to finish restoring." : "");
+    status.hidden = !status.textContent;
+    $("backup-now").disabled = !!backup.pending;
+    $("restore-choose").disabled = !!backup.pending;
+    $("backup-recent").textContent = backup.last_backup_at
+        ? "Last backup " + new Date(backup.last_backup_at * 1000).toLocaleString()
+        : "No backup recorded.";
+    var summary = backup.summary;
+    var box = $("restore-summary");
+    var wasVisible = !box.hidden;
+    box.hidden = !summary;
+    if (!summary) return;
+    if (!wasVisible) {
+      ["restore-agent-command", "restore-trusted-sites", "restore-mcp-config"].forEach(function (id) {
+        $(id).checked = false;
+      });
+      $("restore-cancel").focus();
+    }
+    function count(value, noun) { return value + " " + noun + (value === 1 ? "" : "s"); }
+    $("restore-counts").textContent = count(summary.spaces, "space") + ", " +
+        count(summary.tabs, "tab") + ", " + count(summary.bookmarks, "bookmark") +
+        " and " + count(summary.reports, "report");
+    var names = {
+      agent_panel_open: "Agent panel", agent_provider: "Agent provider",
+      appearance: "Appearance", auto_check_updates: "Automatic updates",
+      block_ads: "Ad blocking", block_trackers: "Tracker blocking",
+      content_blocker_allowlist: "Allowed sites", include_prereleases: "Pre-release updates",
+      keybindings: "Shortcuts", onboarding_completed: "First-run setup",
+      reader_size: "Reader text size", reader_theme: "Reader theme",
+      reader_width: "Reader page width", remember_history: "Browsing history",
+      search_engine: "Search engine", sidebar_collapsed: "Sidebar visibility",
+      start_mode: "Start page mode", tab_sleep_minutes: "Tab sleep"
+    };
+    var changes = summary.changed_prefs.filter(function (key) {
+      return Object.prototype.hasOwnProperty.call(names, key);
+    }).map(function (key) { return names[key]; });
+    $("restore-preferences").textContent = changes.length
+        ? "Changed settings: " + changes.join(", ") : "No changes to general settings.";
+    $("restore-command-row").hidden = !summary.agent_command;
+    $("restore-command-text").textContent = summary.agent_command || "";
+    $("restore-trusted-row").hidden = !summary.trusted_sites.length;
+    $("restore-trusted-text").textContent = summary.trusted_sites.join(", ");
+    $("restore-mcp-row").hidden = !summary.has_mcp_config;
+  }
+
+  $("import-arc-file").addEventListener("click", function () { post({ type: "import_arc_file" }); });
+  $("backup-now").addEventListener("click", function () { post({ type: "backup_now" }); });
+  $("restore-choose").addEventListener("click", function () { post({ type: "restore_choose" }); });
+  $("restore-cancel").addEventListener("click", function () { post({ type: "restore_cancel" }); });
+  $("restore-summary").addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      post({ type: "restore_cancel" });
+      $("restore-choose").focus();
+    }
+  });
+  $("restore-confirm").addEventListener("click", function () {
+    post({ type: "restore_confirm",
+      agent_command: $("restore-agent-command").checked,
+      trusted_sites: $("restore-trusted-sites").checked,
+      mcp_config: $("restore-mcp-config").checked });
+  });
 
   var providersSignature = "";
   function renderAgent(agent) {
@@ -1038,7 +1162,30 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     $("update-note").hidden = !note;
   }
 
+  function renderWebData() {
+    var spaces = state.settings.web_data || [];
+    var select = $("web-data-space");
+    var previous = select.value;
+    var signature = JSON.stringify(spaces);
+    if (select.dataset.signature !== signature) {
+      select.dataset.signature = signature;
+      select.textContent = "";
+      spaces.forEach(function (space, index) {
+        var option = el("option", "", space.name);
+        option.value = space.id;
+        option.dataset.index = index;
+        option.disabled = !space.available;
+        select.appendChild(option);
+      });
+      if (spaces.some(function (space) { return space.id === previous && space.available; })) {
+        select.value = previous;
+      }
+    }
+    $("web-data-reset").disabled = !select.value;
+  }
+
   function renderPrivacy() {
+    renderWebData();
     var privacy = state.settings.privacy || {};
     $("privacy-ads").checked = !!privacy.block_ads;
     $("privacy-trackers").checked = !!privacy.block_trackers;
@@ -1087,6 +1234,29 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
 
   function renderHistory(history) {
     $("history-remember").checked = history.remember !== false;
+  }
+
+  function renderSiteRoutes() {
+    var list = $("site-routes");
+    var routes = (state.settings.tabs || {}).site_routes || [];
+    var signature = JSON.stringify(routes);
+    if (list.dataset.signature === signature) return;
+    list.dataset.signature = signature;
+    list.textContent = "";
+    if (!routes.length) {
+      list.appendChild(el("p", "note", "No sites are routed."));
+    }
+    routes.forEach(function (route) {
+      var row = el("div", "allow-site");
+      row.appendChild(el("span", "", route.host + " \u2192 " + route.space));
+      var remove = el("button", "btn quiet", "Remove");
+      remove.setAttribute("aria-label", "Stop routing " + route.host);
+      remove.addEventListener("click", function () {
+        post({ type: "remove_site_route", host: route.host });
+      });
+      row.appendChild(remove);
+      list.appendChild(row);
+    });
   }
 
   function renderTabSleep(tabs) {
@@ -1233,7 +1403,9 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     renderReports();
     renderShortcuts();
     renderSources();
+    renderBackup();
     renderPrivacy();
+    renderSiteRoutes();
     renderUpdate();
     var about = $("about-list");
     about.textContent = "";
@@ -1306,6 +1478,21 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
   $("key-filter").addEventListener("input", renderShortcuts);
   $("settings-search").addEventListener("input", applySearch);
   $("close").addEventListener("click", function () { post({ type: "close" }); });
+  window.islandWebDataError = function () {
+    var status = $("web-data-status");
+    status.textContent = "Island could not reset the site data for this space.";
+    status.hidden = false;
+  };
+  $("web-data-space").addEventListener("change", renderWebData);
+  $("web-data-reset").addEventListener("click", function () {
+    var select = $("web-data-space");
+    var option = select.selectedOptions[0];
+    if (!option || option.disabled) return;
+    if (window.confirm("Sign out of all sites in " + option.textContent + "? You will need to sign in again.")) {
+      $("web-data-status").hidden = true;
+      post({ type: "reset_space_web_data", index: Number(option.dataset.index), id: option.value });
+    }
+  });
   $("privacy-ads").addEventListener("change", function () {
     post({ type: "set_content_blocker_pref", key: "ads", value: $("privacy-ads").checked });
   });

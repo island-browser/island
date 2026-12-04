@@ -15,6 +15,8 @@ platform executable links.
 | File | Description |
 |------|-------------|
 | `CMakeLists.txt` | Defines `island_browser_core` plus the macOS bundle / Windows / Linux executable wiring |
+| `remote_debugging.{h,cc}` | CDP is closed by default (R-C1..R-C3): `kRemoteDebuggingPort = 0`; `IslandApp` strips `--remote-debugging-port/-pipe` from the browser-process command line through `PlanRemoteDebuggingSwitches` + `ApplyRemoteDebuggingPlan`. A developer opens it with `--island-dev-remote-debugging[=PORT]` (default 9222, 1024-65535; parsed by `DevCaptureOptions`, passed to `IslandApp` and `RunIslandMainProcess` by each `main_*`), which also adds `remote-allow-origins=http://127.0.0.1:<port>`, prints a stderr warning, and adds an About row. `ActiveRemoteDebuggingPort()` is the process-wide value. |
+| `relaunch_args.{h,cc}`, `browser_window_relaunch.cc` | R-D10: a second launch while Island runs. `IslandApp::OnAlreadyRunningAppRelaunch` always returns true (CEF never opens its default Chrome window) and passes `RelaunchUrls(args)` (http/https/bare hosts, max 20; switches and `file:` dropped) to `BrowserWindow::HandleRelaunch`, which shows/activates the window and calls `OpenNewTab` per address. macOS `open` URL events and default-browser registration are 0.11. |
 | `island_app.{h,cc}` | `CefApp` + `CefBrowserProcessHandler`; owns `BrowserWindow`, dispatches `BrowserCommand`, holds navigation/chrome observers |
 | `browser_window.{h,cc}` | Top-level `CefWindow` host, owns the `Space` vector, creates the active tab's `CefBrowserView`, and drives the CEF close lifecycle |
 | `browser_chrome.{h,cc}` | Native chrome layout; declares the `ChromeViewId` enum (`kRoot = 1001` …). Native's sidebar bottom is a footer with a switcher row (segments, `+`, overview, settings; `kRailSwitcherRow`) above the full-width Agent entry (`kRailAgentButton`); the toolbar has no Agent button under Native, and a collapsed rail relayout lays its toolbar content immediately so Back/Forward clear the macOS traffic lights |
@@ -41,7 +43,11 @@ platform executable links.
 | `tab.{h,cc}`, `tab_id.h` | Move-only tab model identified by `TabId`, holding the per-tab `CefBrowserView`/`CefBrowser` seam and the Settings-document-ready bit that clears on navigation/view replacement |
 | `space.{h,cc}`, `space_icon.h` | Named, colored space with an optional validated Lucide icon id, ordered tabs, active selection, `SplitPairing`, and the space's `CefRequestContext`. `space_icon.h` owns `kSpaceIconChoices` (24 ids) and `SpaceIconPaletteCommands()` |
 | `space_icon_cache.h` | Template cache of rasterized space icons keyed by id, size and color (`SpaceIconCache<Image>`); a failed load is retried and `Clear()` drops entries. Used by `IconCatalog::LoadSpaceIcon` so switchers do not reread PNGs on each update |
-| `session_store.{h,cc}` | Session JSON round-trip with a `SessionError` taxonomy; not yet called by any lifecycle code |
+| `session_store.{h,cc}` | Session JSON round-trip with a `SessionError` taxonomy; not yet called by any lifecycle code. Schema stays version 1; 0.10 adds optional space members `web_data_key`, `import_key` and `routes` (written only when non-empty; a wrong-typed value loads as absent; unknown members are ignored) |
+| `session_save_scheduler.{h,cc}` | CEF-free debounce and max-latency decision for session saves (R-S2): a save is due 2 s after the last change and at most 10 s after the first unsaved one. The clock is a parameter; `MarkDirty` returns the deadline to arm, `Due` / `SaveFinished` / `Cancel` drive the owner. A failed save stays dirty but is not due until the next change. |
+| `space_routing.{h,cc}` | CEF-free host routing rules (R-R1). `NormalizeRoutePattern` takes a bare host or http(s) URL and gives a lowercase host without port, trailing dot or `www.` (IP literals, localhost and dotless names are rejected; the last-label rule is the address bar's). `RouteForUrl` matches the host and its subdomains, never a lookalike, longest pattern wins, and reads only http(s) (`WebUrlHost`). `AssignRoute` gives a host to one space and removes it from the others; `RemoveRoute` drops it. The rules live in `Space::routes()`. Applied by `browser_window_routing.cc` to explicit new tabs and Peek promotion. Extension points: a new rule kind is a new normalizer and a new branch in `RouteForUrl`; the window only calls these functions |
+| `web_data.{h,cc}` | CEF-free per-space web data on disk (R-D3, R-D5). A space's cookies live in `<root>/Spaces/<web_data_key>`, where the key is 32 lowercase hex digits from `std::random_device`. `IsValidWebDataKey` is the only gate: `SpaceWebDataPath` returns an empty path for any other key, so a hand-edited session cannot leave `Spaces/`. `WriteWebDataTombstone` writes `.island-delete`. `SweepWebData` (startup) removes tombstoned directories whose key is not live, keeps the directories still named by the session and clears their stale `.island-delete` markers (reported in `tombstones_cleared`), reports orphans (no tombstone, not live) without deleting them, and does nothing at all after a session load error. Directory names that are not keys are skipped. `EnsurePrivateDirectory` sets 0700 explicitly and returns `false` (`[[nodiscard]]`) when the directory cannot be created, is not a directory, or cannot be secured; a caller must not write cookies after a `false`. The window passes the root in (the caller owns `IslandWebDataRoot()`). |
+| `data_paths.{h,cc}` | CEF-free home of the platform data rule. `IslandDataDirectory()` is the directory the session, prefs, bookmarks and reports stores write to (their `DefaultXFilePath()` are `IslandDataDirectory() / name`); `IslandWebDataRoot()` is `ISLAND_DEV_CACHE_DIR` when set, else `Web Data` under the data directory (Windows: `%LOCALAPPDATA%\Island\Web Data`). Extension points: a new store delegates to `IslandDataDirectory()`; `src/agent` keeps its own copy and a test pins the two equal |
 | `window_agent_host.{h,cc}`, `devtools_bridge.{h,cc}`, `agent_navigation.{h,cc}` | `AgentBrowserHost` implementation behind the MCP tools in `src/agent/` (tabs, spaces, page text/screenshot via DevTools) |
 | `query_display_ranges.h` | Generated by `scripts/gen_query_display_ranges.py` (do not edit): sorted ranges of the non-ASCII code points a search query may show in the address field; read by `search_engine.cc` |
 | `pages/settings.html` | Settings shell, loaded in one ordinary tab per window: a section list (`data-pane` items, `aria-current`) over one `<section id=...>` pane at a time, sidebar search over rows, version footer. `settings.appearance.base_look` decides whether Space colors and Sidebar tint show (hidden for Native). `ShowSettingsSection` and dev `settings:<section>` focus the existing tab and carry a `focus_seq` from `SettingsFocus` (`settings_focus.h`), so a repeated section opens again; the request remains pending until that tab's current document is ready. The tab is not session-restored; only a tab whose main frame is exactly `SettingsPageUrl()` may send Settings messages, and agent tools refuse it before navigation or DevTools calls. |
@@ -123,7 +129,7 @@ platform executable links.
   Submitting a row goes through `ParseSpaceMenuCommandId` and `ScheduleSpaceMenuCommand`, which runs
   `RunSpaceMenuCommand` on the next UI task after the palette releases its overlay. Rename calls
   `BeginSpaceRenaming`, Change icon `ShowSpaceIconPicker`, a colour `SetSpaceColorFromHex` then
-  `SaveSession` and `ApplyAppearance`, New space `kNewSpace`, Delete space `kCloseSpace` (no
+  `MarkSessionDirty` and `ApplyAppearance`, New space `kNewSpace`, Delete space `kCloseSpace` (no
   confirmation, the same as the existing command). The colour presets live in
   `kSpaceMenuColorChoices`, shared with New Space. To add a row, extend `SpaceMenuAction`, the
   builder, the parser and `RunSpaceMenuCommand`. Dev capture: `space_menu` opens it (the macOS
@@ -219,27 +225,40 @@ The agent kernel's own extension points (gate rules, gated tools, task kinds) ar
 `FinishInFlightTurn` if the kind needs a turn-end hook (as `FinishCollectTurn` does), and in the
 kind switch of `BrowserWindow::TasksStateJson`.
 
+### Profile migration (0.10)
+
+- `backup.{h,cc}`: backup entries are explicitly registered in `kBackupEntries`. Each new entry
+  needs a validator and its empty value. Restore snapshots the existing files, resumes after an
+  interrupted apply, and rotates space storage keys. Start processing after CEF acquires the profile
+  lock, before constructing the window or loading preferences.
+- `browser_window_arc_import.cc` owns the Arc import merge. Space identities use the source's Arc ID.
+  `browser_window_routing.cc` connects the CEF-free routing rules to foreground tab creation.
+- Developer action `confirm_delete_space` opens the deletion confirmation for captures.
+
+### Session persistence (0.10)
+
+- `browser_window_session.cc` drives `SessionSaveScheduler` on the CEF UI thread. Session mutations use
+  `MarkSessionDirty()`, usually through `UpdateChromeCollections()`. Mutations that bypass that
+  projection need their own dirty mark. Smoke and ordinary headless windows never save.
+- The scheduler debounces for two seconds and bounds a burst to ten seconds. Clean quit cancels
+  scheduling and saves immediately. A malformed session is copied to `session.json.invalid.bak`
+  before any replacement is written.
+
 ### CEF ownership seams
 
-- **Per-space request context.** Each `Space` owns a `CefRequestContext`, created lazily by
-  `Space::request_context()` on first access — not at space construction. `CreateRequestContextIfNeeded`
-  takes a `cache_path`, but the only caller passes `""`, so contexts are currently created with no
-  `cache_path` set and are not persisted to a per-space directory on disk.
-- The context is always built with `CefRequestContext::CreateContext(settings, nullptr)`. Do not
-  switch it to `CreateContext(GetGlobalContext(), ...)`: that dereferences a null global context and
-  segfaults whenever CEF is not initialized, which is the case in the unit tests.
+- **Per-space request context.** A space creates its context lazily. Persisting windows give
+  each space a private directory under `IslandWebDataRoot()/Spaces` and enable session cookies
+  on that context. Smoke and headless windows keep their site data in memory.
+- CEF's cache root is the `Spaces` directory because persistent profiles must be its immediate
+  children. Create the context with `CreateContext(settings, handler)` and wait for
+  `OnRequestContextInitialized` before creating a view. Sharing the global context would share
+  site data between spaces.
 - **Per-tab browser seam.** `Tab` holds `CefRefPtr<CefBrowserView>` and `CefRefPtr<CefBrowser>`, but
   does not create them. `BrowserWindow` creates the view and calls `Tab::SetBrowserView`; the
   `CefBrowser` arrives later via `OnBrowserCreated` → `Tab::SetBrowser`. Both are null while a tab
   is not attached, so always null-check before use.
-- `BrowserWindow` currently constructs exactly one hardcoded space (`SpaceId{1}`, "Default") holding
-  one hardcoded tab (`TabId{1}`), and `OnWindowCreated` creates exactly one `CefBrowserView`. There
-  is no code path that creates a second space or a second tab.
-- **Session cookies are deliberately not persisted.** `app_runtime.cc` sets
-  `settings.persist_session_cookies = false` and points `root_cache_path` at
-  `/tmp/island_cef_cache`. Both exist to stop CEF encrypting cookies through Chromium Safe Storage,
-  which raises a macOS keychain prompt during tests and smoke runs. Do not "fix" either without
-  solving that prompt.
+- The global CEF context leaves cookie persistence off. macOS uses the mock keychain switch
+  and Linux uses the basic password store.
 
 ### Tab sleep and peek
 

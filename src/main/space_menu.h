@@ -50,6 +50,9 @@ struct SpaceMenuCommand {
 // other palette commands.
 [[nodiscard]] std::vector<PaletteCommandEntry> SpaceMenuPaletteCommands(bool can_delete);
 
+inline constexpr std::string_view kConfirmDeleteSpaceCommand = "space_delete:confirm";
+[[nodiscard]] std::vector<PaletteCommandEntry> DeleteSpacePaletteCommands(std::string title);
+
 // The action a menu row stands for, or nullopt when `command_id` is not a space-menu row.
 [[nodiscard]] std::optional<SpaceMenuCommand> ParseSpaceMenuCommandId(std::string_view command_id);
 

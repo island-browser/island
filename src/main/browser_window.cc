@@ -58,6 +58,7 @@
 #include "runtime_style.h"
 #include "search_provider.h"
 #include "session_store.h"
+#include "remote_debugging.h"
 #include "space_menu.h"
 #include "start_tiles.h"
 #include "startup_options.h"
@@ -248,7 +249,9 @@ CefRefPtr<BrowserWindow> BrowserWindow::Create(std::string initial_url, bool per
 
     CefRefPtr<BrowserWindow> browser_window(
         new BrowserWindow(std::move(initial_url), persist_session));
-    CefWindow::CreateTopLevelWindow(browser_window);
+    if (browser_window->ReadyActiveSpaceContext()) {
+        CefWindow::CreateTopLevelWindow(browser_window);
+    }
     return browser_window;
 }
 
@@ -281,10 +284,14 @@ std::string BookmarkLoadMessage(BookmarkError error) {
 
 }  // namespace
 
-BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session)
+BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
+                             std::filesystem::path session_path, bool enable_ui_tasks)
     : initial_url_(std::move(initial_url)),
+      ui_tasks_enabled_for_test_(enable_ui_tasks),
       persist_session_(persist_session),
-      address_validator_(&ParseAndValidate) {
+      session_path_(std::move(session_path)),
+      address_validator_(enable_ui_tasks ? &ParseAndValidate
+                                         : +[](std::string_view) { return ValidatedAddress{}; }) {
     // Preferences and bookmarks share the session file's persistence rules:
     // headless and smoke shapes keep fresh-install defaults and never read or
     // write the files, so tests and smoke runs stay deterministic. The library
@@ -292,7 +299,9 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session)
     // be reserved before a fresh or discarded session allocates new ones.
     if (persist_session_) {
         prefs_ = PrefsStore::Load(PrefsStore::DefaultPrefsFilePath()).state;
-        settings_page_url_ = LocalPage::PageUrl(LocalPageKind::kSettings);
+        if (ui_tasks_enabled_for_test_) {
+            settings_page_url_ = LocalPage::PageUrl(LocalPageKind::kSettings);
+        }
         bookmarks_ = BookmarkStore(BookmarkStore::DefaultBookmarksFilePath());
         const BookmarkError load_error = bookmarks_.Load();
         // A missing file is the normal first run. Anything else is shown, and a read-only library
@@ -308,6 +317,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session)
         // CreateDefaultSpace already appends the space's single starting tab.
         spaces_.push_back(CreateDefaultSpace());
     }
+    InitializeSpaceWebData();
     UpdateDisplayedOrdinaryLayout();
     if (persist_session_) {
         HistoryRecorder::Options history_options;
@@ -348,15 +358,8 @@ BrowserWindow::~BrowserWindow() = default;
 Space BrowserWindow::CreateDefaultSpace() {
     Space space{SpaceId{NextSpaceId()}, std::string(kDefaultSpaceName), kDefaultSpaceColor};
     space.AppendTab(Tab{NextTabId()});
+    AssignWebData(space);
     return space;
-}
-
-bool BrowserWindow::RestoreSession() {
-    const LoadResult loaded = SessionStore::Load(SessionStore::DefaultSessionFilePath());
-    if (loaded.error != SessionError::kNone || loaded.state.spaces.empty()) {
-        return false;
-    }
-    return RestoreSessionState(loaded.state);
 }
 
 bool BrowserWindow::RestoreSessionStateForTest(const SessionState& state) {
@@ -369,10 +372,10 @@ bool BrowserWindow::IsSessionInternalTabUrl(std::string_view url) const {
     if (!settings_page_url_.empty() && IsSettingsPageUrl(url)) {
         return true;
     }
-    if ((!plan_page_url_.empty() || persist_session_) && IsPlanPageUrl(url)) {
+    if ((!plan_page_url_.empty() || (persist_session_ && ui_tasks_enabled_for_test_)) && IsPlanPageUrl(url)) {
         return true;
     }
-    return (!report_page_url_.empty() || persist_session_) && ReportIdForUrl(url).has_value();
+    return (!report_page_url_.empty() || (persist_session_ && ui_tasks_enabled_for_test_)) && ReportIdForUrl(url).has_value();
 }
 
 bool BrowserWindow::RestoreSessionState(const SessionState& state) {
@@ -405,6 +408,9 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
         }
         Space space{SpaceId{space_state.id.value}, space_state.name,
                     ArgbColor{space_state.color_argb}, space_state.icon_id};
+        space.SetWebDataKey(space_state.web_data_key);
+        space.SetImportKey(space_state.import_key);
+        space.SetRoutes(space_state.routes);
         std::set<TabId> restored_ids;
         for (const TabState& tab_state : space_state.tabs) {
             if (!IsSessionInternalTabUrl(tab_state.url)) {
@@ -497,6 +503,9 @@ SessionState BrowserWindow::BuildSessionState() const {
         space_state.name = space.name();
         space_state.color_argb = space.color().argb;
         space_state.icon_id = space.icon_id();
+        space_state.web_data_key = space.web_data_key();
+        space_state.import_key = space.import_key();
+        space_state.routes = space.routes();
         std::set<TabId> saved_ids;
         for (const Tab& tab : space.tabs()) {
             const std::string url = EffectiveUrl(tab);
@@ -543,14 +552,6 @@ SessionState BrowserWindow::BuildSessionState() const {
     }
     state.favorite_tabs = ToSessionFavoriteTabs(records);
     return state;
-}
-
-void BrowserWindow::SaveSession() const {
-    ++session_save_requests_;
-    // Spaces currently create their request contexts without a cache path, so
-    // there is no storage directory to persist yet.
-    static_cast<void>(
-        SessionStore::Save(SessionStore::DefaultSessionFilePath(), BuildSessionState()));
 }
 
 std::string BrowserWindow::StartupUrlForTab(const Tab& tab) const {
@@ -797,14 +798,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             AttachActiveTabObservers();
             return;
         }
-        case BrowserCommand::kCloseSpace: {
-            // RemoveSpaceAtIndex returns the removed space so its browsers are
-            // closed after the model mutation, exactly like the tab-close path.
-            Space removed = RemoveSpaceAtIndex(active_space_index_);
-            AttachActiveTabObservers();
-            CloseSpaceBrowsers(removed);
+        case BrowserCommand::kCloseSpace:
+            RequestDeleteSpace(active_space_index_);
             return;
-        }
     }
 }
 
@@ -836,6 +832,7 @@ Space& BrowserWindow::AppendSpace(std::string name) {
     Space& created =
         spaces_.emplace_back(SpaceId{NextSpaceId()}, std::move(name),
                              kSpaceColorPalette[spaces_.size() % kSpaceColorPalette.size()]);
+    AssignWebData(created);
     created.SetWebColorScheme(WebColorSchemeFor(prefs_.theme));
     return created;
 }
@@ -846,9 +843,15 @@ void BrowserWindow::AppendTabToActiveSpace(std::string startup_url, bool opened_
 
 void BrowserWindow::AddTabToActiveSpace(std::string startup_url, TabPlacement placement,
                                         bool opened_by_agent) {
-    Space& space = active_space();
+    AddTabInSpace(active_space_index_, std::move(startup_url), placement, opened_by_agent);
+}
+
+void BrowserWindow::AddTabInSpace(std::size_t space_index, std::string startup_url,
+                                  TabPlacement placement, bool opened_by_agent) {
     context_chip_.reset();  // the new tab is a new page context
     DetachActiveTabObservers();
+    active_space_index_ = space_index;
+    Space& space = active_space();
     Tab tab{NextTabId()};
     tab.SetStartupUrl(std::move(startup_url));
     tab.SetOpenedByAgent(opened_by_agent);
@@ -856,16 +859,6 @@ void BrowserWindow::AddTabToActiveSpace(std::string startup_url, TabPlacement pl
         static_cast<void>(space.InsertTabAfterActive(std::move(tab), /*activate=*/true));
     } else {
         space.AppendTab(std::move(tab));
-    }
-    Tab* appended = active_tab();
-    if (chrome_ != nullptr && appended != nullptr) {
-        // Same creation path as OnWindowCreated's first view: the space's
-        // request context and the tab's startup URL (the fixed local data
-        // startup page unless session restore or an agent set one).
-        CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
-            this, CefString(StartupUrlForTab(*appended)), CefBrowserSettings(), nullptr,
-            space.request_context(), this);
-        appended->SetBrowserView(browser_view);
     }
     AttachActiveTabObservers();
 }
@@ -877,7 +870,7 @@ std::optional<std::string> BrowserWindow::ResolveNewTabTarget(std::string_view t
     return ResolveAgentNavigation(text, address_validator_);
 }
 
-bool BrowserWindow::OpenNewTab(std::string_view text) {
+bool BrowserWindow::OpenNewTab(std::string_view text, bool route) {
     CEF_REQUIRE_UI_THREAD();
     if (closing_) {
         return false;
@@ -886,7 +879,9 @@ bool BrowserWindow::OpenNewTab(std::string_view text) {
     if (!url.has_value()) {
         return false;
     }
-    AppendTabToActiveSpace(std::move(*url));
+    if (!route || !OpenInRoutedSpace(*url)) {
+        AppendTabToActiveSpace(std::move(*url));
+    }
     return true;
 }
 
@@ -1445,6 +1440,12 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
         // remains available in the Bookmarks page.
         static_cast<void>(
             RunBookmarkMutation([this] { return bookmarks_.CreateFolder("New folder"); }));
+    } else if (id == "route_current_site") {
+        RouteCurrentSite();
+    } else if (id == "stop_routing_current_site") {
+        if (const auto pattern = CurrentMatchedRoutePattern()) {
+            static_cast<void>(StopRoutingHost(*pattern));
+        }
     } else if (id == "sleep_inactive_tabs") {
         static_cast<void>(SleepInactiveTabsNow());
     } else if (id == "agent_tasks") {
@@ -1832,6 +1833,9 @@ std::string BrowserWindow::SettingsStateJson() const {
     row("Session", SessionStore::DefaultSessionFilePath().string());
     row("Reports", ReportStore::DefaultReportsFilePath().string());
     row("Agent endpoint file", agent::DefaultDiscoveryFilePath().string());
+    if (const std::optional<int> debug_port = ActiveRemoteDebuggingPort(); debug_port) {
+        row("Remote debugging", "on (port " + std::to_string(*debug_port) + ")");
+    }
 
     const std::string_view theme_pref = prefs_.theme == ThemePreference::kLight  ? "light"
                                         : prefs_.theme == ThemePreference::kDark ? "dark"
@@ -1881,7 +1885,9 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("history",
                  Value::MakeObject().Set("remember", Value::Bool(prefs_.remember_history)))
             .Set("tabs",
-                 Value::MakeObject().Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes)))
+                 Value::MakeObject()
+                     .Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes))
+                     .Set("site_routes", SiteRoutingJson()))
             .Set("reader", Value::MakeObject()
                                .Set("size", Value::Int(reader.size))
                                .Set("width", Value::String(reader.width))
@@ -1892,9 +1898,13 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("endpoint", std::move(endpoint))
             .Set("shortcuts", std::move(shortcuts))
             .Set("reports", ReportsListJson())
-            .Set("import", Value::MakeObject().Set("sources", std::move(sources)))
+            .Set("import", Value::MakeObject()
+                               .Set("sources", std::move(sources))
+                               .Set("blocked", Value::Bool(BrowserImportBlocked())))
             .Set("about", Value::MakeObject().Set("rows", std::move(about_rows)))
+            .Set("backup", BackupSettingsJson())
             .Set("privacy", ContentBlockerStateJson())
+            .Set("web_data", WebDataSettingsJson())
             .Set("update", UpdateStateJson())
             .Set("message", Value::String(settings_message_))
             .Set("focus", Value::String(settings_focus_.section()))
@@ -2332,7 +2342,7 @@ void BrowserWindow::HandleAppearanceMessage(const json::Value& message) {
         const std::int64_t index = message.IntOr("index", -1);
         if (index >= 0 &&
             SetSpaceColorFromHex(static_cast<std::size_t>(index), message.StringOr("color", ""))) {
-            SaveSession();
+            MarkSessionDirty();
             ApplyAppearance();
         }
         return;
@@ -2461,6 +2471,22 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         }
     } else if (type == "open_agent") {
         SetAgentPanelOpen(true);
+    } else if (type == "reset_space_web_data") {
+        const auto index = message.IntOr("index", -1);
+        if (index >= 0 && static_cast<std::uint64_t>(index) < spaces_.size()) {
+            const auto space_index = static_cast<std::size_t>(index);
+            const auto expected = std::to_string(spaces_[space_index].id().value);
+            const auto id = message.StringOr("id", expected);
+            if (id == expected && !ResetSpaceWebData(space_index)) {
+                const auto browser = ActiveBrowser();
+                const auto frame = browser != nullptr ? browser->GetMainFrame() : nullptr;
+                if (frame != nullptr) {
+                    frame->ExecuteJavaScript(
+                        "window.islandWebDataError && window.islandWebDataError()",
+                        SettingsPageUrl(), 0);
+                }
+            }
+        }
     } else if (type == "set_content_blocker_pref") {
         const json::Value* value = message.FindMember("value");
         if (value == nullptr || !value->IsBool()) {
@@ -2546,8 +2572,22 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         shortcut_conflict_.reset();
         ResetKeymap();
         settings_message_ = "Shortcuts reset to defaults.";
+    } else if (type == "remove_site_route") {
+        static_cast<void>(StopRoutingHost(message.StringOr("host", "")));
     } else if (type == "import") {
         settings_message_ = ImportFromBrowser(message.StringOr("source", ""));
+    } else if (type == "backup_now") {
+        ChooseBackupPath(false);
+    } else if (type == "restore_choose") {
+        ChooseBackupPath(true);
+    } else if (type == "restore_confirm") {
+        ConfirmBackupRestore({.restore_agent_command = message.BoolOr("agent_command", false),
+                              .restore_trusted_sites = message.BoolOr("trusted_sites", false),
+                              .restore_mcp_config = message.BoolOr("mcp_config", false)});
+    } else if (type == "restore_cancel") {
+        CancelBackupRestore();
+    } else if (type == "import_arc_file") {
+        ChooseArcSidebarFile();
     }
     ScheduleLocalPagesRender();
 }
@@ -2734,12 +2774,7 @@ bool BrowserWindow::CloseTabAt(std::size_t space_index, std::size_t tab) {
             keep_internal_page_ = false;
             return false;
         }
-        // The space's last tab: the space goes with it, like in the rail.
-        RememberClosedTab(spaces_[space_index].tabs()[tab]);
-        ForgetPlanTabMapping(closed_id);
-        Space removed = RemoveSpaceAtIndex(space_index);
-        AttachActiveTabObservers();
-        CloseSpaceBrowsers(removed);
+        ReplaceLastTabWithStartTab(space_index);
     } else {
         Space& space = spaces_[space_index];
         const TabId closed_id = space.tabs()[tab].id();
@@ -2837,60 +2872,19 @@ bool BrowserWindow::MoveTabToSpace(std::size_t from_space, std::size_t tab, std:
     return CloseTabAt(from_space, tab);
 }
 
-std::size_t BrowserWindow::AddImportedSpaces(const std::vector<ImportedSpace>& imported,
-                                             std::size_t* tab_count) {
-    CEF_REQUIRE_UI_THREAD();
-    std::size_t added = 0;
-    for (const ImportedSpace& source : imported) {
-        Space space{SpaceId{NextSpaceId()}, source.name,
-                    source.color_argb.has_value()
-                        ? ArgbColor{*source.color_argb}
-                        : kSpaceColorPalette[spaces_.size() % kSpaceColorPalette.size()]};
-        for (const BookmarkItem& item : source.pinned_tabs) {
-            // Imported URLs pass the same allow-list as typed addresses.
-            const ValidatedAddress address = address_validator_(item.url);
-            if (!address.is_valid()) {
-                continue;
-            }
-            Tab tab{NextTabId()};
-            tab.SetStartupUrl(address.url);
-            tab.SetPinned(true);
-            space.AppendTab(std::move(tab));
-        }
-        if (space.tab_count() == 0) {
-            continue;  // a space needs at least one tab
-        }
-        static_cast<void>(space.SelectTabIndex(0));
-        if (tab_count != nullptr) {
-            *tab_count += space.tab_count();
-        }
-        spaces_.push_back(std::move(space));
-        ++added;
-    }
-    if (added > 0) {
-        UpdateChromeCollections();
-    }
-    return added;
-}
-
 std::string BrowserWindow::ImportFromBrowser(std::string_view source_id) {
     CEF_REQUIRE_UI_THREAD();
     const std::optional<ImportSource> source = ImportSourceFromId(source_id);
     if (!source.has_value() || closing_) {
         return "Unknown import source.";
     }
+    if (BrowserImportBlocked()) {
+        return "Finish restoring your backup before importing.";
+    }
     if (*source == ImportSource::kArc) {
-        const std::optional<std::vector<ImportedSpace>> spaces = ImportArcSpaces(UserBaseHome());
-        if (!spaces.has_value()) {
-            return "Could not read Arc's sidebar file.";
-        }
-        std::size_t tabs = 0;
-        const std::size_t added = AddImportedSpaces(*spaces, &tabs);
-        if (added == 0) {
-            return "Arc had no pinned tabs to bring over.";
-        }
-        return "Imported " + std::to_string(added) + (added == 1 ? " space" : " spaces") +
-               " with " + std::to_string(tabs) + " pinned tabs from Arc.";
+        const auto imported = ImportArcFile(FindArcSidebarFile(UserBaseHome()));
+        return imported ? ArcImportStatusText(ImportArc(*imported))
+                        : "Could not read Arc's sidebar file.";
     }
     const BookmarkImportResult result = ImportBookmarksFromBrowser(source_id);
     if (result.durable_failure) {
@@ -2905,6 +2899,9 @@ BrowserWindow::BookmarkImportResult BrowserWindow::ImportBookmarksFromBrowser(
     const std::optional<ImportSource> source = ImportSourceFromId(source_id);
     if (!source.has_value() || *source == ImportSource::kArc || closing_) {
         return {.ok = false, .text = "Unknown import source."};
+    }
+    if (BrowserImportBlocked()) {
+        return {.ok = false, .text = "Finish restoring your backup before importing."};
     }
     std::string name(source_id);
     for (const ImportSourceInfo& info : DetectInstalledSources(UserBaseHome())) {
@@ -3009,7 +3006,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
         return;
     }
     if (type == "open_url") {
-        static_cast<void>(OpenNewTab(message.StringOr("url", "")));
+        static_cast<void>(OpenNewTab(message.StringOr("url", ""), /*route=*/false));
         return;
     }
     if (type == "close_panel") {
@@ -3911,18 +3908,12 @@ bool BrowserWindow::CloseActiveSpaceTabIndex(std::size_t index) {
         return false;
     }
 
-    RememberClosedTab(space.tabs()[index]);
     if (space.tab_count() == 1) {
-        // Encoded fallback: closing the last tab of a space closes that space,
-        // which may in turn recreate a fresh default space when it was the
-        // last remaining one. The model is mutated before any CEF teardown.
-        ForgetPlanTabMapping(closed_id);
-        Space removed = RemoveSpaceAtIndex(active_space_index_);
-        AttachActiveTabObservers();
-        CloseSpaceBrowsers(removed);
+        ReplaceLastTabWithStartTab(active_space_index_);
         return true;
     }
 
+    RememberClosedTab(space.tabs()[index]);
     DetachActiveTabObservers();
     const std::optional<Tab> removed = active_space().RemoveTab(closed_id);
     ForgetPlanTabMapping(closed_id);
@@ -3950,7 +3941,6 @@ bool BrowserWindow::SetSpaceIcon(std::size_t space_index, std::string icon_id) {
     }
     spaces_[space_index].SetIconId(std::move(icon_id));
     UpdateChromeCollections();
-    SaveSession();
     return true;
 }
 
@@ -4197,9 +4187,21 @@ void BrowserWindow::FocusBrowserView() {
         }
     }
     const Tab* tab = ShownTab();
-    if (!closing_ && tab != nullptr && tab->browser_view() != nullptr) {
-        tab->browser_view()->RequestFocus();
+    if (closing_ || tab == nullptr || tab->browser_view() == nullptr) {
+        return;
     }
+#if defined(OS_LINUX)
+    // CefBrowserView::RequestFocus posts a callback that can run after a rapid tab switch
+    // detaches the view. Request focus through the host while the view still has a window.
+    const auto& view = tab->browser_view();
+    if (view->GetWindow() != nullptr) {
+        if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) {
+            browser->GetHost()->SetFocus(true);
+        }
+    }
+#else
+    tab->browser_view()->RequestFocus();
+#endif
 }
 
 void BrowserWindow::OnNavigationChanged(const NavigationSnapshot& snapshot) {
@@ -4329,6 +4331,9 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
     // The icon belongs to the page that declared it: leaving the origin (or the web
     // altogether) restores the globe until the new page declares its own.
     const std::string new_url = url.ToString();
+    if (owner->navigation_state().snapshot().url != new_url) {
+        MarkSessionDirty();
+    }
     if (ShouldClearFaviconOnNavigation(owner->navigation_state().snapshot().url, new_url) &&
         (owner->favicon() != nullptr || !owner->pending_favicon_url().empty())) {
         owner->ClearFavicon();
@@ -4496,6 +4501,12 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
     }
     const Tab* tab = FindTabByBrowser(browser);
     const bool on_web_page = tab != nullptr && IsWebUrl(tab->navigation_state().snapshot().url);
+    if (on_web_page) {
+        const std::string label = RouteContextMenuTitle(tab->navigation_state().snapshot().url);
+        if (!label.empty()) {
+            model->AddItem(MENU_ID_USER_FIRST + kRouteMenuOffset, label);
+        }
+    }
     const bool has_selection =
         on_web_page && !TrimmedCopy(params->GetSelectionText().ToString()).empty();
     const std::vector<AgentMenuItem> items =
@@ -4526,6 +4537,9 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
         return false;
     }
     const NavigationSnapshot& nav = tab->navigation_state().snapshot();
+    if (command_id == MENU_ID_USER_FIRST + kRouteMenuOffset) {
+        return RunRoutingMenuCommand(kRouteMenuOffset, nav.url);
+    }
     return RunAgentMenuCommand(command_id - MENU_ID_USER_FIRST,
                                {.title = nav.page_title,
                                 .url = nav.url,
@@ -4582,8 +4596,12 @@ bool BrowserWindow::OpenPeek(std::string_view url) {
     if (!address.is_valid() || !IsWebUrl(address.url)) {
         return false;
     }
+    const auto context = ReadyActiveSpaceContext();
+    if (!context) {
+        return false;
+    }
     PeekOverlay& peek = EnsurePeek();
-    peek.Open(address.url, active_space().request_context(), chrome_snapshot_.content_bounds);
+    peek.Open(address.url, context, chrome_snapshot_.content_bounds);
     // An open card takes the neutral overlay focus ring (no accent) like the palettes do.
     OnOverlayFocusRingChanged();
     return peek.open();
@@ -4598,7 +4616,7 @@ void BrowserWindow::ClosePeek() {
 
 bool BrowserWindow::OpenLinkTab(std::string_view url) {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || window_ == nullptr) {
+    if (closing_) {
         return false;
     }
     const ValidatedAddress address = address_validator_(url);
@@ -4612,6 +4630,9 @@ bool BrowserWindow::OpenLinkTab(std::string_view url) {
 void BrowserWindow::OnPeekOpenAsTab(std::string url) {
     CEF_REQUIRE_UI_THREAD();
     if (closing_) {
+        return;
+    }
+    if (OpenInRoutedSpace(url)) {
         return;
     }
     // The card's page is reopened as a real tab of the active space, right after the current tab
@@ -4805,7 +4826,12 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     const Tab* startup_tab = active_tab();
     CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
         this, CefString(startup_tab != nullptr ? StartupUrlForTab(*startup_tab) : initial_url_),
-        CefBrowserSettings(), nullptr, active_space().request_context(), this);
+        CefBrowserSettings(), nullptr, ReadyActiveSpaceContext(), this);
+    if (!browser_view) {
+        closing_ = true;
+        window_->Close();
+        return;
+    }
     Tab* tab = active_tab();
     if (tab != nullptr) {
         tab->SetBrowserView(browser_view);
@@ -4838,7 +4864,11 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     ApplyTheme(window_, theme, true);
     window_->Show();
     window_->Activate();
+#if defined(OS_LINUX)
+    FocusBrowserView();
+#else
     browser_view->RequestFocus();
+#endif
 
     ApplyKeymap();
 
@@ -5011,6 +5041,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         // Clean quit: persist the session before any browser tears down, so
         // the last-committed URLs are still in the navigation snapshots. The
         // smoke run never touches the session file.
+        session_save_scheduler_.Cancel();
         if (persist_session_) {
             SaveSession();
         }
@@ -5798,6 +5829,13 @@ void BrowserWindow::AttachActiveTabBrowserView() {
         show_internal_page_ = false;
         shortcut_conflict_.reset();
     }
+    if (!ReadyActiveSpaceContext()) {
+        // Keep the previous space's page out of view while the new profile opens.
+        for (const auto& view : chrome_->visible_browser_views()) {
+            view->SetVisible(false);
+        }
+        return;
+    }
     const std::optional<ShownPanes> panes = displayed_tabs_.panes();
     if (panes.has_value() && panes->second.has_value()) {
         Tab* first = FindTabById(panes->first);
@@ -5825,6 +5863,32 @@ void BrowserWindow::AttachActiveTabBrowserView() {
     ApplyPageViewVisibility();
 }
 
+CefRefPtr<CefRequestContext> BrowserWindow::ReadyActiveSpaceContext() {
+    return active_space().ReadyRequestContext([window = CefRefPtr<BrowserWindow>(this)](
+                                               CefRefPtr<CefRequestContext> context) {
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                                &BrowserWindow::OnSpaceContextReady, window, std::move(context))));
+    });
+}
+
+void BrowserWindow::OnSpaceContextReady(CefRefPtr<CefRequestContext> context) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_) {
+        return;
+    }
+    if (window_ == nullptr) {
+        // A relaunch URL can select another space while the startup profile opens.
+        if (ReadyActiveSpaceContext()) {
+            CefWindow::CreateTopLevelWindow(this);
+        }
+        return;
+    }
+    const auto current = active_space().existing_request_context();
+    if (current && current->IsSame(context)) {
+        RequestViewSwap();
+    }
+}
+
 bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
     if (tab.browser_view() != nullptr) {
         return true;
@@ -5832,16 +5896,23 @@ bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
     if (chrome_ == nullptr) {
         return false;
     }
+    const auto context = ReadyActiveSpaceContext();
+    if (!context) {
+        return false;
+    }
     // Waking a sleeping tab: its startup URL is the page it slept on, and the saved scroll is
     // replayed from OnLoadEnd.
     const bool waking = tab.sleeping();
-    tab.SetSleeping(false);
     // Only valid for tabs of the active space: the view carries the space's
     // request context and the tab's validated startup URL, matching kNewTab.
     CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
         this, CefString(StartupUrlForTab(tab)), CefBrowserSettings(), nullptr,
-        active_space().request_context(), this);
+        context, this);
+    if (!browser_view) {
+        return false;
+    }
     tab.SetBrowserView(browser_view);
+    tab.SetSleeping(false);
     if (waking) {
         sleep_policy_.Touch(tab.id(), TabSleepPolicy::Clock::now());
         UpdateChromeCollections();
@@ -5852,6 +5923,7 @@ bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
 void BrowserWindow::UpdateChromeCollections() {
     CEF_REQUIRE_UI_THREAD();
     CancelStaleConfirmations();
+    MarkSessionDirty();
     if (chrome_ == nullptr || closing_) {
         return;
     }
@@ -5886,6 +5958,7 @@ void BrowserWindow::CloseSpaceBrowsers(Space& space) {
             tab.browser()->GetHost()->CloseBrowser(true);
         }
     }
+    TombstoneWebData(space);
 }
 
 BookmarkResult BrowserWindow::AddFavoriteByUrl(FavoriteScope scope, std::string_view title,
@@ -6474,6 +6547,8 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     const ChromeTokens tokens = ResolvedTokens(theme);
     tinted_space_color_ = active_space().color().argb;
     window->SetThemeColor(CEF_ColorPrimaryBackground, tokens.canvas.argb);
+    // The scroll views use the dialog color for the viewport behind their contents.
+    window->SetThemeColor(CEF_ColorDialogBackground, tokens.canvas.argb);
     window->SetThemeColor(CEF_ColorPrimaryForeground, tokens.text.argb);
     window->SetThemeColor(CEF_ColorSecondaryForeground, tokens.text_secondary.argb);
     window->SetThemeColor(CEF_ColorAccent, tokens.accent.argb);
@@ -6890,6 +6965,7 @@ void BrowserWindow::ShowSearchPalette() {
 
 void BrowserWindow::ShowCommandPalette() {
     CEF_REQUIRE_UI_THREAD();
+    pending_space_delete_.reset();
     // The palette opens in its ordinary mode. A flag left over from the icon picker or the space
     // menu would make the next submit act on that old listing and drop a normal command.
     space_icon_picker_open_ = false;
@@ -6931,7 +7007,7 @@ void BrowserWindow::ShowCommandPalette() {
                            .question = report.question,
                            .kind = report.kind});
     }
-    std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState());
+    std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState(), CurrentRoutingCommandState());
     for (PaletteCommandEntry& command : commands) {
         const std::optional<KeyAction> action = KeyActionFromId(command.shortcut_action_id);
         const std::optional<KeyBinding> binding =
@@ -6957,7 +7033,7 @@ void BrowserWindow::ShowCommandPaletteWithQueryForDev(std::string_view query) {
 }
 
 std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
-    const BookmarkCommandState& bookmarks) {
+    const BookmarkCommandState& bookmarks, const RoutingCommandState& routing) {
     const std::string space = bookmarks.space_name.empty() ? "current-space" : bookmarks.space_name;
     std::vector<PaletteCommandEntry> commands;
     commands.push_back({.id = "open_bookmarks",
@@ -7018,6 +7094,16 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                                 .bookmark_group = true});
         }
     }
+    if (!routing.space_name.empty()) {
+        commands.push_back({.id = "route_current_site",
+                            .title = "Always open this site in " + routing.space_name,
+                            .icon = PaletteRowIcon::kGlobe});
+        if (!routing.matched_pattern.empty()) {
+            commands.push_back({.id = "stop_routing_current_site",
+                                .title = "Stop routing " + routing.matched_pattern,
+                                .icon = PaletteRowIcon::kGlobe});
+        }
+    }
     commands.push_back({.id = "sleep_inactive_tabs",
                         .title = "Sleep inactive tabs now",
                         .icon = PaletteRowIcon::kMoon});
@@ -7059,6 +7145,7 @@ void BrowserWindow::ShowSpaceMenu(std::size_t index) {
 
 void BrowserWindow::OpenSpaceMenu() {
     CEF_REQUIRE_UI_THREAD();
+    pending_space_delete_.reset();
     ++space_menu_shows_;
     if (closing_ || window_ == nullptr) {
         return;
@@ -7107,7 +7194,7 @@ void BrowserWindow::RunSpaceMenuCommand(const SpaceMenuCommand& command) {
         case SpaceMenuAction::kSetColor:
             // The same path the Settings page takes for a space colour.
             if (SetSpaceColorFromHex(active_space_index_, command.hex)) {
-                SaveSession();
+                MarkSessionDirty();
                 ApplyAppearance();
             }
             break;
@@ -7210,6 +7297,14 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
     if (closing_) {
         return;
     }
+    if (const auto pending = std::exchange(pending_space_delete_, std::nullopt)) {
+        if (selection.kind == PaletteEntryKind::kCommand &&
+            selection.command.id == kConfirmDeleteSpaceCommand) {
+            CompleteDeleteSpace(*pending);
+        }
+        FocusBrowserView();
+        return;
+    }
     const bool was_space_menu = std::exchange(space_menu_open_, false);
     if (was_space_menu) {
         if (selection.kind == PaletteEntryKind::kCommand) {
@@ -7266,6 +7361,7 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
 
 void BrowserWindow::OnCommandPaletteDismissed() {
     CEF_REQUIRE_UI_THREAD();
+    pending_space_delete_.reset();
     space_icon_picker_open_ = false;
     space_menu_open_ = false;
     // Escape restores focus to the invocation point, which is the browser view
@@ -7747,6 +7843,9 @@ void BrowserWindow::ApplyPageViewVisibility() {
 void BrowserWindow::OnWelcomeCompleted(const std::vector<ImportSource>& sources) {
     CEF_REQUIRE_UI_THREAD();
     for (const ImportSource source : sources) {
+        if (BrowserImportBlocked()) {
+            break;
+        }
         if (source == ImportSource::kArc) {
             // Arc's spaces come over as spaces, not bookmarks.
             static_cast<void>(ImportFromBrowser(ImportSourceId(source)));

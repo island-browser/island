@@ -23,6 +23,7 @@
 #include "agent_session.h"
 #include "agent_task_queue.h"
 #include "bookmark_import.h"
+#include "backup.h"
 #include "bookmark_store.h"
 #include "browser_chrome.h"
 #include "browser_command.h"
@@ -59,6 +60,7 @@
 #include "research_prompt.h"
 #include "search_engine.h"
 #include "search_palette.h"
+#include "session_save_scheduler.h"
 #include "session_store.h"
 #include "settings_focus.h"
 #include "sidebar_state.h"
@@ -116,6 +118,12 @@ struct BookmarkCommandState {
     }
 };
 
+// The palette offers assignment for a routable page and removal for its matching rule.
+struct RoutingCommandState {
+    std::string space_name;
+    std::string matched_pattern;
+};
+
 // Where a new selected tab goes in its space: at the end, or right after the current tab's group.
 enum class TabPlacement {
     kEnd,
@@ -169,6 +177,7 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool CloseActiveSpaceTabIndex(std::size_t index);
     // Renames the space at |space_index|; an empty name is rejected.
     [[nodiscard]] bool RenameSpace(std::size_t space_index, std::string name);
+    bool ResetSpaceWebData(std::size_t space_index);
     [[nodiscard]] bool SetSpaceIcon(std::size_t space_index, std::string icon_id);
     // Moves the space at |from_index| to |to_index|; the active space follows.
     [[nodiscard]] bool MoveSpace(std::size_t from_index, std::size_t to_index);
@@ -190,7 +199,10 @@ class BrowserWindow : public CefClient,
     // space (std::nullopt = the active tab); a tab without a live browser
     // keeps the URL as its startup URL. Both return false when closing, for
     // an unknown tab, or for text that resolves to no allowed URL.
-    [[nodiscard]] bool OpenNewTab(std::string_view text);
+    [[nodiscard]] bool OpenNewTab(std::string_view text, bool route = true);
+    // 0.10 relaunch (browser_window_relaunch.cc): a second launch hands its addresses here. Brings
+    // the window to the front and opens each address in a new tab; a no-op while closing.
+    void HandleRelaunch(const std::vector<std::string>& urls);
     // The MCP browser_open_tab path. During research it inserts the page below the Plan tab,
     // labels it with the running branch and remembers which plan node opened it.
     [[nodiscard]] bool OpenAgentTab(std::string_view text);
@@ -409,7 +421,14 @@ class BrowserWindow : public CefClient,
     // Space menu: opens are counted before the palette guard, so headless tests see them. Headless
     // windows have no palette, so a test sets the palette's mode flag to model a showing menu.
     [[nodiscard]] std::size_t SpaceMenuShowsForTest() const noexcept { return space_menu_shows_; }
+    void SetDeleteSpaceConfirmationForTest(std::function<bool(std::string_view)> confirm) {
+        delete_space_confirmation_for_test_ = std::move(confirm);
+    }
     void SetSpaceMenuOpenForTest(bool open) { space_menu_open_ = open; }
+    static CefRefPtr<BrowserWindow> CreatePersistingForTest(std::string initial_url,
+                                                            std::filesystem::path session_path);
+    void AdvanceSessionSaveClockForTest(std::chrono::milliseconds elapsed);
+    [[nodiscard]] std::size_t SessionDirtyMarksForTest() const { return session_dirty_marks_; }
     // SaveSession calls made so far (counted before SessionStore::Save runs).
     [[nodiscard]] std::size_t SessionSaveRequestsForTest() const noexcept {
         return session_save_requests_;
@@ -507,7 +526,7 @@ class BrowserWindow : public CefClient,
     // from `bookmarks` in the "Bookmarks" group; the page-changing ones are left out unless the
     // page on screen can be bookmarked, and the reorder rows only for a page that is a favorite.
     [[nodiscard]] static std::vector<PaletteCommandEntry> PaletteCommands(
-        const BookmarkCommandState& bookmarks = {});
+        const BookmarkCommandState& bookmarks = {}, const RoutingCommandState& routing = {});
     void SetPlanCloseConfirmationForTest(
         std::function<bool(std::string_view, std::string_view, std::string_view)> confirm) {
         plan_close_confirmation_for_test_ = std::move(confirm);
@@ -667,6 +686,30 @@ class BrowserWindow : public CefClient,
 
     // Runs one Settings import ("chrome", "firefox", "arc", ...) and returns
     // the notice the page shows.
+    struct ArcImportCounts {
+        std::size_t spaces_added = 0;
+        std::size_t spaces_merged = 0;
+        std::size_t tabs_added = 0;
+        std::size_t tabs_skipped = 0;
+        std::size_t bookmarks_added = 0;
+        std::size_t favorites_added = 0;
+        std::string error;
+    };
+
+    ArcImportCounts ImportArc(const ArcImport& imported);
+    static std::string ArcImportStatusText(const ArcImportCounts& counts);
+    void ChooseArcSidebarFile();
+    using BackupPathChooser = std::function<std::optional<std::filesystem::path>()>;
+    void SetBackupPathChooserForTest(BackupPathChooser chooser) {
+        backup_path_chooser_for_test_ = std::move(chooser);
+    }
+    void SetRestorePathChooserForTest(BackupPathChooser chooser) {
+        restore_path_chooser_for_test_ = std::move(chooser);
+    }
+    void SetArcFileChooserForTest(std::function<std::optional<std::filesystem::path>()> chooser) {
+        arc_file_chooser_for_test_ = std::move(chooser);
+    }
+
     [[nodiscard]] std::string ImportFromBrowser(std::string_view source_id);
     // Appends Arc-style spaces of pinned tabs (URLs validated); spaces with
     // no allowed URL are skipped. Returns the number of spaces added.
@@ -703,6 +746,12 @@ class BrowserWindow : public CefClient,
     // after the current tab's group and selected. `url` is validated like any address; false
     // when closing or when it is not an allowed web URL.
     bool OpenLinkTab(std::string_view url);
+    bool OpenInRoutedSpace(std::string_view url);
+    bool AlwaysOpenHostInActiveSpace(std::string_view url);
+    bool StopRoutingHost(std::string_view host);
+    bool RunRoutingMenuCommand(int offset, std::string_view url);
+    void RouteCurrentSite();
+    [[nodiscard]] std::string CurrentRouteMenuTitle() const;
     [[nodiscard]] bool peek_open() const noexcept { return peek_ != nullptr && peek_->open(); }
     // The ⌘/ shortcut cheatsheet. While it is open it owns Escape, ahead of a peek and of
     // stop-loading.
@@ -1031,7 +1080,10 @@ class BrowserWindow : public CefClient,
         kKeymapAcceleratorBase = 100,
     };
 
-    explicit BrowserWindow(std::string initial_url, bool persist_session = true);
+    explicit BrowserWindow(std::string initial_url, bool persist_session = true,
+                           std::filesystem::path session_path =
+                               SessionStore::DefaultSessionFilePath(),
+                           bool enable_ui_tasks = true);
     // Out of line so the agent host's definition is only needed in the .cc.
     ~BrowserWindow() override;
 
@@ -1058,6 +1110,8 @@ class BrowserWindow : public CefClient,
     // kNewTab: the active space's request context and the tab's startup URL).
     // False when headless; true when the tab already had a view. Only valid
     // for tabs of the active space.
+    CefRefPtr<CefRequestContext> ReadyActiveSpaceContext();
+    void OnSpaceContextReady(CefRefPtr<CefRequestContext> context);
     bool EnsureTabBrowserView(Tab& tab);
     // Selecting a tab outside the current split pairing tears the split down,
     // so the attached views always include the active tab's view.
@@ -1158,7 +1212,7 @@ class BrowserWindow : public CefClient,
     void SelectTabWithOneAttach(std::size_t space, std::size_t tab);
     void AttachActiveTabBrowserView();
     void UpdateChromeCollections();
-    [[nodiscard]] static Space CreateDefaultSpace();
+    [[nodiscard]] Space CreateDefaultSpace();
     // Appends a tab to the active space with `startup_url` (empty = the
     // startup page) and makes it active; kNewTab and OpenNewTab share it.
     // `opened_by_agent` marks the tab as one the agent opened (see Tab::opened_by_agent).
@@ -1167,6 +1221,13 @@ class BrowserWindow : public CefClient,
     // moves the tab observers to it. AppendTabToActiveSpace and the link and Peek opens use it.
     void AddTabToActiveSpace(std::string startup_url, TabPlacement placement,
                              bool opened_by_agent = false);
+    void AddTabInSpace(std::size_t space_index, std::string startup_url, TabPlacement placement,
+                       bool opened_by_agent = false);
+    [[nodiscard]] std::string CurrentRoutingUrl() const;
+    [[nodiscard]] std::string RouteContextMenuTitle(std::string_view url) const;
+    [[nodiscard]] std::optional<std::string> CurrentMatchedRoutePattern() const;
+    [[nodiscard]] RoutingCommandState CurrentRoutingCommandState() const;
+    [[nodiscard]] json::Value SiteRoutingJson() const;
     // Adds an empty space (next palette color) at the end and returns it; the caller gives it
     // a tab and makes it active.
     Space& AppendSpace(std::string name);
@@ -1333,6 +1394,8 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool HandleSettingsBridgeMessage(std::string_view frame_url,
                                                    const json::Value& message);
     void HandleSettingsMessage(const json::Value& message);
+    [[nodiscard]] bool BrowserImportBlocked() const;
+    void FinishArcSidebarFileImport(const std::filesystem::path& path);
     void HandleOverviewMessage(const json::Value& message);
     void HandleBookmarksMessage(const json::Value& message);
     // Settings > Updates: the page's update messages, the state it renders,
@@ -1360,9 +1423,23 @@ class BrowserWindow : public CefClient,
     bool RestoreSession();
     bool RestoreSessionState(const SessionState& state);
     [[nodiscard]] bool IsSessionInternalTabUrl(std::string_view url) const;
-    // Writes BuildSessionState() for the next launch. Clean quit only — no
-    // autosave, no crash hook.
-    void SaveSession() const;
+    // Writes BuildSessionState() after a change burst and once on clean quit.
+    bool SaveSession();
+    void MarkSessionDirty();
+    void RequestDeleteSpace(std::size_t index);
+    void CompleteDeleteSpace(SpaceId id);
+    void ReplaceLastTabWithStartTab(std::size_t index);
+    [[nodiscard]] json::Value WebDataSettingsJson() const;
+    [[nodiscard]] json::Value BackupSettingsJson() const;
+    void ChooseBackupPath(bool restore);
+    void FinishBackupPathChoice(bool restore, const std::filesystem::path& path);
+    void ConfirmBackupRestore(const RestoreChoices& choices);
+    void CancelBackupRestore();
+    void InitializeSpaceWebData();
+    void AssignWebData(Space& space);
+    void TombstoneWebData(const Space& space);
+    void ScheduleSessionSave();
+    void RunSessionSave();
     // The URL a restored tab's browser view loads: the tab's validated startup
     // URL, else the window's fixed startup page.
     [[nodiscard]] std::string StartupUrlForTab(const Tab& tab) const;
@@ -1499,6 +1576,8 @@ class BrowserWindow : public CefClient,
     bool space_icon_picker_open_ = false;
     // True while the command palette is the active space's menu (space_menu.h).
     bool space_menu_open_ = false;
+    std::optional<SpaceId> pending_space_delete_;
+    std::function<bool(std::string_view)> delete_space_confirmation_for_test_;
     // True from a completed fullscreen transition until the window leaves fullscreen.
     bool fullscreen_ = false;
     // The agent's most recent page during a research (runtime only; never persisted).
@@ -1507,8 +1586,8 @@ class BrowserWindow : public CefClient,
     bool ui_tasks_enabled_for_test_ = true;
     std::size_t space_icon_picker_shows_ = 0;
     std::size_t space_menu_shows_ = 0;
-    // Mutable: SaveSession is const; the counter is test bookkeeping only.
-    mutable std::size_t session_save_requests_ = 0;
+    // Session persistence counters are test bookkeeping only.
+    std::size_t session_save_requests_ = 0;
     bool closing_plan_after_confirmation_ = false;
     // Why the last plan action was refused (depth limit, agent busy); empty when none.
     std::string plan_notice_;
@@ -1605,6 +1684,20 @@ class BrowserWindow : public CefClient,
     // False for the smoke run and the headless test seam: the session file is
     // neither read at startup nor written on clean quit.
     bool persist_session_ = true;
+    std::filesystem::path session_path_;
+    std::filesystem::path chosen_backup_;
+    std::optional<RestoreSummary> restore_summary_;
+    std::string backup_status_;
+    bool backup_dialog_open_ = false;
+    BackupPathChooser backup_path_chooser_for_test_;
+    BackupPathChooser restore_path_chooser_for_test_;
+    std::filesystem::path web_data_root_;
+    bool session_loaded_for_web_data_ = true;
+    SessionSaveScheduler session_save_scheduler_;
+    std::optional<SessionError> session_load_error_;
+    std::optional<SessionSaveScheduler::Clock::time_point> session_save_time_for_test_;
+    std::size_t session_dirty_marks_ = 0;
+    bool session_save_task_pending_ = false;
     // U6 split view: first pane's share of the content width. A window-level
     // transient (the design calls a split a view arrangement, not persisted
     // state; the pairing itself persists through the session file).
@@ -1657,6 +1750,7 @@ class BrowserWindow : public CefClient,
     bool show_internal_page_ = false;
     // A one-shot notice for the Settings page (import results, errors).
     std::string settings_message_;
+    std::function<std::optional<std::filesystem::path>()> arc_file_chooser_for_test_;
     // A recorded chord that is already taken, waiting for Replace or Cancel
     // in Settings → Shortcuts.
     struct ShortcutConflict {

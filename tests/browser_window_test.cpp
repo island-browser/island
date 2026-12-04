@@ -8,10 +8,13 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,8 +34,10 @@
 #include "row_raster.h"
 #include "runtime_style.h"
 #include "space.h"
+#include "support/scoped_data_home.h"
 #include "tab.h"
 #include "tab_id.h"
+#include "web_data.h"
 #include "zoom_policy.h"
 
 // Headless BrowserWindow coverage for the Phase 3 window logic that needs no
@@ -606,48 +611,53 @@ TEST(BrowserWindowTest, ClosingThePlanTabConfirmsWhetherResearchStops) {
     EXPECT_FALSE(window->research_running());
 }
 
-TEST(BrowserWindowTest,
-     GivenTheLastTabOfASpaceWhenCloseTabExecutesThenTheSpaceClosesAndThePreviousNeighborActivates) {
-    const CefRefPtr<BrowserWindow> window = MakeWindow();
-    const SpaceId default_space_id = window->active_space_id();
+TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceWithStartTab) {
+    const auto window = MakeWindow();
+    const SpaceId front = window->active_space_id();
+    const TabId front_tab = window->active_tab_id();
     window->ExecuteCommand(BrowserCommand::kNewSpace);
+    const SpaceId back = window->active_space_id();
+    const TabId back_tab = window->active_tab_id();
+
+    ASSERT_TRUE(window->CloseTabAt(0, 0));
     ASSERT_EQ(window->space_count(), 2U);
-    const SpaceId created_space_id = window->active_space_id();
-    ASSERT_NE(created_space_id, default_space_id);
+    EXPECT_EQ(window->active_space_id(), back);
+    ASSERT_EQ(window->FindSpace(front)->tab_count(), 1U);
+    EXPECT_NE(window->FindSpace(front)->active_tab_id(), front_tab);
 
     window->ExecuteCommand(BrowserCommand::kCloseTab);
-    EXPECT_EQ(window->space_count(), 1U);
-    EXPECT_EQ(window->active_space_index(), 0U);
-    EXPECT_EQ(window->active_space_id(), default_space_id);
-    EXPECT_EQ(window->FindSpace(created_space_id), nullptr);
-
-    // Closing the only tab of the front space hands over to the next space
-    // (now at index 0), since no previous neighbor exists.
-    window->ExecuteCommand(BrowserCommand::kNewSpace);
-    ASSERT_TRUE(window->SelectSpaceIndex(0));
-    const SpaceId front_space_id = window->active_space_id();
-    window->ExecuteCommand(BrowserCommand::kCloseTab);
-    EXPECT_EQ(window->space_count(), 1U);
-    EXPECT_EQ(window->active_space_index(), 0U);
-    EXPECT_NE(window->active_space_id(), front_space_id);
-    EXPECT_NE(window->FindSpace(window->active_space_id()), nullptr);
+    ASSERT_EQ(window->space_count(), 2U);
+    EXPECT_EQ(window->active_space_id(), back);
+    ASSERT_EQ(window->FindSpace(back)->tab_count(), 1U);
+    EXPECT_NE(window->active_tab_id(), back_tab);
+    EXPECT_TRUE(window->FindSpace(back)->tabs().front().startup_url().empty());
 }
 
-TEST(BrowserWindowTest,
-     GivenTheLastRemainingSpaceWhenItsOnlyTabClosesThenAFreshDefaultSpaceIsRecreated) {
-    const CefRefPtr<BrowserWindow> window = MakeWindow();
-    const SpaceId original_space_id = window->active_space_id();
-
+TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceFavorites) {
+    const auto window = MakeWindow();
+    const SpaceId id = window->active_space_id();
+    ASSERT_TRUE(window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example",
+                                         "https://example.test/").ok());
     window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(window->active_space_id(), id);
+    EXPECT_EQ(window->bookmarks().state().space_favorite_ids.at(id.value).size(), 1U);
+}
+
+TEST(BrowserWindowTest, CloseSpaceCommandRequiresConfirmation) {
+    const auto window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    const SpaceId id = window->active_space_id();
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view title) {
+        EXPECT_EQ(title, "Delete Space 2?");
+        return false;
+    });
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
+    ASSERT_EQ(window->space_count(), 2U);
+    EXPECT_EQ(window->active_space_id(), id);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
     EXPECT_EQ(window->space_count(), 1U);
-    EXPECT_EQ(window->active_space_index(), 0U);
-    const Space* recreated = window->FindSpace(window->active_space_id());
-    ASSERT_NE(recreated, nullptr);
-    EXPECT_NE(window->active_space_id(), original_space_id);
-    EXPECT_EQ(recreated->name(), kDefaultSpaceName);
-    EXPECT_EQ(recreated->color(), kDefaultSpaceColor);
-    ASSERT_EQ(recreated->tab_count(), 1U);
-    EXPECT_EQ(window->active_tab_id(), recreated->active_tab_id());
+    EXPECT_EQ(window->FindSpace(id), nullptr);
 }
 
 TEST(BrowserWindowTest, GivenMultipleTabsWhenNextOrPreviousTabExecutesThenTheSelectionWraps) {
@@ -791,6 +801,7 @@ TEST(BrowserWindowTest, GivenSpacesWhenSwitchedThenEachSpaceKeepsItsOwnActiveTab
 TEST(BrowserWindowTest,
      GivenCloseSpaceWhenExecutedThenThePreviousNeighborBecomesActiveOrTheNextOneAtTheFront) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     window->ExecuteCommand(BrowserCommand::kNewSpace);
     window->ExecuteCommand(BrowserCommand::kNewSpace);
     ASSERT_EQ(window->space_count(), 3U);
@@ -819,6 +830,7 @@ TEST(BrowserWindowTest,
 TEST(BrowserWindowTest,
      GivenTheLastRemainingSpaceWhenCloseSpaceExecutesThenAFreshDefaultSpaceIsRecreated) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     const SpaceId original_space_id = window->active_space_id();
 
     window->ExecuteCommand(BrowserCommand::kCloseSpace);
@@ -940,6 +952,7 @@ TEST(BrowserWindowTest,
     ASSERT_EQ(observer.snapshots().size(), 5U);
     EXPECT_TRUE(window->SelectSpaceIndex(0));
     ASSERT_EQ(observer.snapshots().size(), 6U);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     window->ExecuteCommand(BrowserCommand::kCloseSpace);
     ASSERT_EQ(observer.snapshots().size(), 7U);
 
@@ -1397,10 +1410,9 @@ TEST(BrowserWindowTest, GivenAFavoriteSpaceWhenItIsDeletedThenOnlyItsListAndVirt
     ASSERT_NE(window->FavoriteTabRecordFor(FavoriteTabKey{FavoriteScope{second.value}, docs.id}),
               nullptr);
 
-    // Cmd+W closes the shown favorite first; the space's only ordinary tab then goes, and with it
-    // the space, for real.
     window->CloseFavoriteTab();
-    window->ExecuteCommand(BrowserCommand::kCloseTab);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
     ASSERT_EQ(window->FindSpace(second), nullptr);
     const BookmarkState& state = window->bookmarks().state();
     EXPECT_EQ(state.space_favorite_ids.count(second.value), 0U);
@@ -2501,7 +2513,7 @@ TEST(BrowserWindowTest, GivenTheActiveSpaceSegmentWhenClickedThenItsMenuOpensNot
     EXPECT_EQ(window->SpaceMenuShowsForTest(), shows_before + 1);
 }
 
-TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheActiveSpaceTakesItAndSessionSaves) {
+TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsNotSaved) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const std::size_t saves_before = window->SessionSaveRequestsForTest();
     const SpaceMenuColorChoice& red = kSpaceMenuColorChoices[3];
@@ -2513,7 +2525,138 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheActiveSpaceTakesIt
     const Space* space = window->FindSpace(window->active_space_id());
     ASSERT_NE(space, nullptr);
     EXPECT_EQ(space->color(), red.color);
-    EXPECT_GT(window->SessionSaveRequestsForTest(), saves_before);
+    EXPECT_EQ(window->SessionSaveRequestsForTest(), saves_before);
+}
+
+TEST(BrowserWindowTest, NewTabAndPeekRouteWhileLinkAndAgentTabsStayInTheirSpace) {
+    const auto window = MakeWebWindow();
+    const SpaceId source = window->active_space_id();
+    ASSERT_TRUE(window->CreateSpace("Work"));
+    const SpaceId target = window->active_space_id();
+    ASSERT_TRUE(window->AlwaysOpenHostInActiveSpace("https://example.test/"));
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+
+    ASSERT_TRUE(window->OpenLinkTab("https://example.test/link"));
+    EXPECT_EQ(window->active_space_id(), source);
+    ASSERT_TRUE(window->OpenNewTab("https://example.test/agent", /*route=*/false));
+    EXPECT_EQ(window->active_space_id(), source);
+    const auto source_count = window->FindSpace(source)->tab_count();
+
+    ASSERT_TRUE(window->OpenNewTab("https://example.test/routed"));
+    EXPECT_EQ(window->active_space_id(), target);
+    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(), "https://example.test/routed");
+    EXPECT_EQ(window->FindSpace(source)->tab_count(), source_count);
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+    window->OnPeekOpenAsTab("https://example.test/peek");
+    EXPECT_EQ(window->active_space_id(), target);
+    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(), "https://example.test/peek");
+
+    const auto saved = window->BuildSessionState();
+    ASSERT_EQ(saved.spaces[1].routes, (std::vector<std::string>{"example.test"}));
+    ASSERT_TRUE(window->StopRoutingHost("example.test"));
+    EXPECT_TRUE(window->BuildSessionState().spaces[1].routes.empty());
+}
+
+TEST(BrowserWindowTest, ResetSpaceWebDataRotatesKeyAndTombstonesOld) {
+    const island::testing::ScopedDataHome home;
+    const auto window = BrowserWindow::CreatePersistingForTest(
+        "data:text/html,Island", SessionStore::DefaultSessionFilePath());
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    const auto old_key = window->spaces()[0].web_data_key();
+    const auto old_path = window->spaces()[0].web_data_path();
+    const auto other_key = window->spaces()[1].web_data_key();
+    const auto marks = window->SessionDirtyMarksForTest();
+    ASSERT_TRUE(window->ResetSpaceWebData(0));
+    EXPECT_TRUE(IsValidWebDataKey(window->spaces()[0].web_data_key()));
+    EXPECT_NE(window->spaces()[0].web_data_key(), old_key);
+    EXPECT_EQ(window->spaces()[1].web_data_key(), other_key);
+    EXPECT_TRUE(std::filesystem::exists(old_path / ".island-delete"));
+    EXPECT_GT(window->SessionDirtyMarksForTest(), marks);
+}
+
+TEST(BrowserWindowTest, RestoredSpaceWithoutKeyGetsOneAndMarksDirty) {
+    const island::testing::ScopedDataHome home;
+    const auto path = SessionStore::DefaultSessionFilePath();
+    const auto initial = MakeWindow();
+    ASSERT_EQ(SessionStore::Save(path, initial->BuildSessionState()), SessionError::kNone);
+    const auto restored = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    const Space& space = restored->spaces().front();
+    EXPECT_TRUE(IsValidWebDataKey(space.web_data_key()));
+    EXPECT_TRUE(std::filesystem::is_directory(space.web_data_path()));
+    EXPECT_GT(restored->SessionDirtyMarksForTest(), 0U);
+    EXPECT_TRUE(initial->spaces().front().web_data_path().empty());
+}
+
+TEST(BrowserWindowTest, SweepSkippedAfterSessionLoadError) {
+    const island::testing::ScopedDataHome home;
+    const auto path = SessionStore::DefaultSessionFilePath();
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary) << "{not json";
+    const auto root = path.parent_path() / "scratch-web";
+    const auto key = NewWebDataKey();
+    ASSERT_TRUE(WriteWebDataTombstone(root, key));
+    island::testing::ScopedDataHome::SetEnv("ISLAND_DEV_CACHE_DIR", root.string());
+    const auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    EXPECT_TRUE(std::filesystem::exists(SpaceWebDataPath(root, key) / ".island-delete"));
+    EXPECT_NE(window->spaces().front().web_data_key(), key);
+}
+
+TEST(BrowserWindowTest, SpaceIconChangeInSmokeShapeWritesNoSession) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    ASSERT_TRUE(window->SetSpaceIcon(0, "briefcase"));
+    EXPECT_EQ(window->SessionSaveRequestsForTest(), 0U);
+    EXPECT_EQ(window->SessionDirtyMarksForTest(), 0U);
+}
+
+TEST(BrowserWindowTest, SessionChangesDebounceAndReloadFromTheInjectedPath) {
+    const island::testing::ScopedDataHome home;
+    const auto path = SessionStore::DefaultSessionFilePath().parent_path() / "custom.json";
+    const auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    window->AdvanceSessionSaveClockForTest(std::chrono::milliseconds(0));
+
+    const auto expect_dirty = [&window](auto change) {
+        const auto before = window->SessionDirtyMarksForTest();
+        change();
+        EXPECT_GT(window->SessionDirtyMarksForTest(), before);
+    };
+    expect_dirty([&] { window->ExecuteCommand(BrowserCommand::kNewTab); });
+    expect_dirty([&] { window->ExecuteCommand(BrowserCommand::kCloseTab); });
+    expect_dirty([&] { ASSERT_TRUE(window->RenameSpace(0, "Research")); });
+    expect_dirty([&] { window->ExecuteCommand(BrowserCommand::kNewSpace); });
+    expect_dirty([&] { ASSERT_TRUE(window->SetSpaceIcon(0, "briefcase")); });
+
+    window->AdvanceSessionSaveClockForTest(std::chrono::milliseconds(1999));
+    EXPECT_EQ(window->SessionSaveRequestsForTest(), 0U);
+    window->AdvanceSessionSaveClockForTest(std::chrono::milliseconds(1));
+    ASSERT_EQ(window->SessionSaveRequestsForTest(), 1U);
+    window->AdvanceSessionSaveClockForTest(std::chrono::seconds(10));
+    EXPECT_EQ(window->SessionSaveRequestsForTest(), 1U);
+    EXPECT_FALSE(std::filesystem::exists(SessionStore::DefaultSessionFilePath()));
+
+    const auto restored = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    ASSERT_EQ(restored->space_count(), 2U);
+    EXPECT_EQ(restored->spaces()[0].name(), "Research");
+    EXPECT_EQ(restored->spaces()[0].icon_id(), "briefcase");
+}
+
+TEST(BrowserWindowTest, CorruptSessionPreservedAsInvalidBakBeforeFirstSave) {
+    const island::testing::ScopedDataHome home;
+    const auto path = SessionStore::DefaultSessionFilePath();
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary) << "{not json";
+    const auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", path);
+    ASSERT_TRUE(window->RenameSpace(0, "Fresh"));
+    window->AdvanceSessionSaveClockForTest(std::chrono::seconds(2));
+
+    auto backup_path = path;
+    backup_path += ".invalid.bak";
+    std::ifstream backup(backup_path, std::ios::binary);
+    ASSERT_TRUE(backup.is_open());
+    EXPECT_EQ(std::string(std::istreambuf_iterator<char>(backup), {}), "{not json");
+    const auto loaded = SessionStore::Load(path);
+    ASSERT_EQ(loaded.error, SessionError::kNone);
+    ASSERT_EQ(loaded.state.spaces.size(), 1U);
+    EXPECT_EQ(loaded.state.spaces[0].name, "Fresh");
 }
 
 TEST(BrowserWindowTest, GivenOneSpaceWhenTheMenuDeletesItThenTheSameSpaceStays) {
@@ -2532,6 +2675,7 @@ TEST(BrowserWindowTest, GivenOneSpaceWhenTheMenuDeletesItThenTheSameSpaceStays) 
 
 TEST(BrowserWindowTest, GivenTwoSpacesWhenTheMenuDeletesTheActiveOneThenItIsRemoved) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
     window->ExecuteCommand(BrowserCommand::kNewSpace);
     ASSERT_EQ(window->space_count(), 2U);
 
@@ -2559,4 +2703,21 @@ TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroU
 
 }  // namespace
 
+}  // namespace island
+
+namespace island {
+namespace {
+
+TEST(BrowserWindowTest, RelaunchOpensHandedOverUrlInNewTab) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->HandleRelaunch({});
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+    window->HandleRelaunch({"https://a.test/x"});
+    ASSERT_EQ(ActiveSpace(*window).tab_count(), before + 1);
+    EXPECT_EQ(ActiveSpace(*window).tabs().back().startup_url(), "https://a.test/x");
+    EXPECT_EQ(ActiveSpace(*window).active_tab_index(), before);
+}
+
+}  // namespace
 }  // namespace island

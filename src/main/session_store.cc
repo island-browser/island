@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "data_paths.h"
 #include "json_util.h"
 #include "space_icon.h"
 
@@ -80,6 +81,23 @@ void WriteSpaceState(json::Writer& w, const SpaceState& space) {
     if (!space.icon_id.empty()) {
         w.Key("icon");
         w.StringValue(space.icon_id);
+    }
+    if (!space.web_data_key.empty()) {
+        w.Key("web_data_key");
+        w.StringValue(space.web_data_key);
+    }
+    if (!space.import_key.empty()) {
+        w.Key("import_key");
+        w.StringValue(space.import_key);
+    }
+    if (!space.routes.empty()) {
+        w.Key("routes");
+        w.StartArray();
+        for (const auto& route : space.routes) {
+            w.ArrayElement();
+            w.StringValue(route);
+        }
+        w.EndArray();
     }
 
     w.Key("tabs");
@@ -219,6 +237,21 @@ LoadResult ParseSessionState(const json::Value& root) {
             // A wrong-typed icon is ignored like an unknown id; it must not drop the session.
             if (icon->IsString()) {
                 space_state.icon_id = NormalizeSpaceIconId(icon->string_val);
+            }
+        }
+        // 0.10 optional members (R-D3, R-R1): a wrong-typed value loads as absent.
+        if (const json::Value* key = space_val.FindMember("web_data_key");
+            key != nullptr && key->IsString()) {
+            space_state.web_data_key = key->string_val;
+        }
+        if (const json::Value* key = space_val.FindMember("import_key");
+            key != nullptr && key->IsString()) {
+            space_state.import_key = key->string_val;
+        }
+        if (const json::Value* routes = space_val.FindMember("routes");
+            routes != nullptr && routes->IsArray()) {
+            for (const json::Value& route : routes->array_val) {
+                if (route.IsString()) space_state.routes.push_back(route.string_val);
             }
         }
 
@@ -376,31 +409,7 @@ SessionError SessionStore::Save(const std::filesystem::path& path, const Session
 }
 
 std::filesystem::path SessionStore::DefaultSessionFilePath() {
-#if defined(_WIN32)
-    const char* const app_data = std::getenv("APPDATA");
-    std::filesystem::path base =
-        app_data != nullptr && *app_data != '\0'
-            ? std::filesystem::path(app_data)
-            : std::filesystem::path(std::getenv("USERPROFILE")) / "AppData" / "Roaming";
-    return base / "Island" / "session.json";
-#elif defined(__APPLE__)
-    const char* const home = std::getenv("HOME");
-    if (home == nullptr || *home == '\0') {
-        return std::filesystem::path("session.json");
-    }
-    return std::filesystem::path(home) / "Library" / "Application Support" / "Island" /
-           "session.json";
-#else
-    const char* const xdg_data_home = std::getenv("XDG_DATA_HOME");
-    if (xdg_data_home != nullptr && *xdg_data_home != '\0') {
-        return std::filesystem::path(xdg_data_home) / "Island" / "session.json";
-    }
-    const char* const home = std::getenv("HOME");
-    if (home == nullptr || *home == '\0') {
-        return std::filesystem::path("session.json");
-    }
-    return std::filesystem::path(home) / ".local" / "share" / "Island" / "session.json";
-#endif
+    return IslandDataDirectory() / "session.json";
 }
 
 }  // namespace island
