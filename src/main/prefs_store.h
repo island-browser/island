@@ -103,6 +103,7 @@ class PrefsStore {
     // defaults and a non-kNone error; callers log and continue. Identical
     // policy to SessionStore::Load.
     static PrefsLoadResult Load(const std::filesystem::path& path);
+    static std::string Serialize(const PrefsState& state);
     static PrefsError Save(const std::filesystem::path& path, const PrefsState& state);
     static std::filesystem::path DefaultPrefsFilePath();
 };

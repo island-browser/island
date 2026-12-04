@@ -369,8 +369,10 @@ PrefsLoadResult PrefsStore::Load(const std::filesystem::path& path) {
     return ParsePrefsState(*root);
 }
 
+std::string PrefsStore::Serialize(const PrefsState& state) { return SerializeToJson(state); }
+
 PrefsError PrefsStore::Save(const std::filesystem::path& path, const PrefsState& state) {
-    const std::string json_text = SerializeToJson(state);
+    const std::string json_text = Serialize(state);
 
     // Atomic write, same discipline as SessionStore::Save: the target file is
     // either intact or absent, never truncated.

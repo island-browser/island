@@ -377,16 +377,24 @@ std::variant<RestoreSummary, std::string> InspectBackup(const fs::path& file,
     const auto* mcp = restored.FindMember(kMcpConfig);
     summary.has_mcp_config = mcp != nullptr && !mcp->IsNull();
 
-    const Value current = ReadPrefsObject(current_data_dir / "prefs.json");
-    for (const auto& [key, value] : restored.object_val) {
-        const auto* previous = current.FindMember(key);
+    auto current_prefs = PrefsStore::Load(current_data_dir / "prefs.json").state;
+    auto restored_prefs = prefs;
+    current_prefs.last_backup_at.reset();
+    restored_prefs.last_backup_at.reset();
+    current_prefs.last_update_check = 0;
+    restored_prefs.last_update_check = 0;
+    const auto current = json::Parser(PrefsStore::Serialize(current_prefs)).Parse();
+    const auto candidate = json::Parser(PrefsStore::Serialize(restored_prefs)).Parse();
+    if (!current || !candidate) return "Cannot compare profile preferences.";
+    for (const auto& [key, value] : candidate->object_val) {
+        const auto* previous = current->FindMember(key);
         if (key != "version" && (previous == nullptr ||
                                  json::Serialize(*previous) != json::Serialize(value))) {
             summary.changed_prefs.push_back(key);
         }
     }
-    for (const auto& [key, value] : current.object_val) {
-        if (key != "version" && restored.FindMember(key) == nullptr) {
+    for (const auto& [key, value] : current->object_val) {
+        if (key != "version" && candidate->FindMember(key) == nullptr) {
             summary.changed_prefs.push_back(key);
         }
     }

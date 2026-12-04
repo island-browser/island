@@ -60,6 +60,24 @@ TEST_F(BackupTest, ExportsOnlyTheDeclaredEntriesInAPrivateFile) {
 #endif
 }
 
+TEST_F(BackupTest, PreviewComparesEffectiveSettingsAndIgnoresBackupMetadata) {
+    Write(data_ / "prefs.json", R"({"version":1,"onboarding_completed":true,"theme":"dark"})");
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.10.0").has_value());
+
+    auto current = PrefsStore::Load(data_ / "prefs.json").state;
+    current.last_backup_at = 123;
+    ASSERT_EQ(PrefsStore::Save(data_ / "prefs.json", current), PrefsError::kNone);
+    const auto unchanged = InspectBackup(file_, data_);
+    ASSERT_TRUE(std::holds_alternative<RestoreSummary>(unchanged));
+    EXPECT_TRUE(std::get<RestoreSummary>(unchanged).changed_prefs.empty());
+
+    current.theme = ThemePreference::kLight;
+    ASSERT_EQ(PrefsStore::Save(data_ / "prefs.json", current), PrefsError::kNone);
+    const auto changed = InspectBackup(file_, data_);
+    ASSERT_TRUE(std::holds_alternative<RestoreSummary>(changed));
+    EXPECT_EQ(std::get<RestoreSummary>(changed).changed_prefs, (std::vector<std::string>{"theme"}));
+}
+
 TEST_F(BackupTest, RejectsNewerAndInvalidEntriesWithoutChangingTheProfile) {
     constexpr std::string_view prefs = R"({"version":1,"onboarding_completed":true,"theme":"dark"})";
     Write(data_ / "prefs.json", prefs);

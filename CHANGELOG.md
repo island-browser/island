@@ -36,6 +36,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 ### Fixed
 
 - The Linux tab list uses the sidebar color in dark mode.
+- The profile restore preview shows settings that would actually change.
 - Island waits for space storage to open before showing the page. Rapid tab switches on Linux
   no longer try to focus a detached view.
 
