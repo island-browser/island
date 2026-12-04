@@ -106,6 +106,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Settings rearranges its navigation and controls in narrow windows. The start page keeps each
+  mode label on one line in narrow split panes.
+- Opening Settings from Bookmarks replaces the displayed page in a single view swap, avoiding a
+  crash when the intermediate browser view is still starting.
 - Windows x64 and ARM64 builds link the Windows SDK synchronization library required by the Rust content blocker.
 - Settings tabs now refuse agent navigation, page actions, text reads and screenshots before any
   page message can run. Requested sections survive a Settings reload or wake, Settings fields keep

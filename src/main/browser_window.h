@@ -1341,6 +1341,7 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] json::Value UpdateStateJson() const;
     void RunStartupUpdateCheck();
     void OnUpdaterChanged();
+    void ClearInternalPage();
     void HideInternalPage();
     [[nodiscard]] LocalPage* InternalPageFor(LocalPageKind kind) const;
     [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> SettingsTabLocation() const;

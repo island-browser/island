@@ -1685,8 +1685,16 @@ void BrowserWindow::OpenSettingsTab() {
         settings_page_url_ = LocalPage::PageUrl(LocalPageKind::kSettings);
     }
     provider_statuses_.reset();  // re-detect agents installed meanwhile
-    HideInternalPage();
-    if (const auto location = SettingsTabLocation()) {
+    const auto location = SettingsTabLocation();
+    if (location.has_value() && location->first == active_space_index_ &&
+        location->second == active_space().active_tab_index() && !displayed_tabs_.favorite()) {
+        HideInternalPage();
+        return;
+    }
+    // Opening Settings replaces the slot directly. Restoring the previous tab first
+    // can attach and immediately detach its CEF view while its browser is still starting.
+    ClearInternalPage();
+    if (location.has_value()) {
         SelectTabWithOneAttach(location->first, location->second);
     } else {
         AppendTabToActiveSpace(SettingsPageUrl());
@@ -1732,16 +1740,20 @@ void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     FlushLocalPagesRender();
 }
 
-void BrowserWindow::HideInternalPage() {
-    if (!internal_page_.has_value()) {
-        return;
-    }
+void BrowserWindow::ClearInternalPage() {
     if (internal_page_ == LocalPageKind::kBookmarks) {
         bookmarks_page_status_.reset();
     }
     internal_page_.reset();
     show_internal_page_ = false;
     shortcut_conflict_.reset();
+}
+
+void BrowserWindow::HideInternalPage() {
+    if (!internal_page_.has_value()) {
+        return;
+    }
+    ClearInternalPage();
     UpdateAddressBarForCurrentPage();
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
