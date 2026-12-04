@@ -27,13 +27,14 @@ int RunIslandMainProcess(const CefMainArgs& main_args, CefRefPtr<IslandApp>&& ap
                      *remote_debugging_port);
     }
     const auto web_data_root = IslandWebDataRoot();
-    if (!EnsurePrivateDirectory(web_data_root)) {
+    const auto cef_cache_root = SpaceWebDataRoot(web_data_root);
+    if (!EnsurePrivateDirectory(web_data_root) || !EnsurePrivateDirectory(cef_cache_root)) {
         std::fputs("Island could not create a private web-data directory.\n", stderr);
         font_registry.Unregister();
         return EXIT_FAILURE;
     }
-    CefString(&settings.root_cache_path) = web_data_root.u16string();
-    // Ordinary spaces opt in per context. The global context used by local pages stays in memory.
+    CefString(&settings.root_cache_path) = cef_cache_root.u16string();
+    // Ordinary spaces opt in to persistent session cookies per context.
     settings.persist_session_cookies = false;
 #if !defined(CEF_USE_SANDBOX) && !defined(CEF_USE_BOOTSTRAP)
     settings.no_sandbox = true;

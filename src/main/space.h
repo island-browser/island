@@ -2,6 +2,7 @@
 #define ISLAND_SPACE_H_
 
 #include <filesystem>
+#include <functional>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -131,15 +132,15 @@ class Space {
     [[nodiscard]] static CefRequestContextSettings ContextSettingsFor(
         const std::filesystem::path& path);
 
-    // U2: returns the space's CefRequestContext, creating it lazily on first access.
-    [[nodiscard]] CefRefPtr<CefRequestContext> request_context() const noexcept;
+    // Creates the context on first use and returns it only after CEF initializes the profile.
+    [[nodiscard]] CefRefPtr<CefRequestContext> ReadyRequestContext(
+        std::function<void(CefRefPtr<CefRequestContext>)> on_ready);
 
     // The color mode the space's pages see (prefers-color-scheme and scrollbars). Applied to the
     // context now when it exists, and when it is created.
     void SetWebColorScheme(cef_color_variant_t scheme);
 
   private:
-    void CreateRequestContextIfNeeded() const;
     void MaintainActiveIndexAfterRemoval(std::size_t removed_index);
 
     SpaceId id_;
@@ -153,7 +154,7 @@ class Space {
     std::optional<SplitPairing> split_;
     std::string web_data_key_;
     std::filesystem::path web_data_path_;
-    mutable CefRefPtr<CefRequestContext> request_context_;
+    CefRefPtr<CefRequestContext> request_context_;
     cef_color_variant_t web_color_scheme_ = CEF_COLOR_VARIANT_SYSTEM;
 };
 

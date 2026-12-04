@@ -249,7 +249,9 @@ CefRefPtr<BrowserWindow> BrowserWindow::Create(std::string initial_url, bool per
 
     CefRefPtr<BrowserWindow> browser_window(
         new BrowserWindow(std::move(initial_url), persist_session));
-    CefWindow::CreateTopLevelWindow(browser_window);
+    if (browser_window->ReadyActiveSpaceContext()) {
+        CefWindow::CreateTopLevelWindow(browser_window);
+    }
     return browser_window;
 }
 
@@ -857,16 +859,6 @@ void BrowserWindow::AddTabInSpace(std::size_t space_index, std::string startup_u
         static_cast<void>(space.InsertTabAfterActive(std::move(tab), /*activate=*/true));
     } else {
         space.AppendTab(std::move(tab));
-    }
-    Tab* appended = active_tab();
-    if (chrome_ != nullptr && appended != nullptr) {
-        // Same creation path as OnWindowCreated's first view: the space's
-        // request context and the tab's startup URL (the fixed local data
-        // startup page unless session restore or an agent set one).
-        CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
-            this, CefString(StartupUrlForTab(*appended)), CefBrowserSettings(), nullptr,
-            space.request_context(), this);
-        appended->SetBrowserView(browser_view);
     }
     AttachActiveTabObservers();
 }
@@ -4195,9 +4187,21 @@ void BrowserWindow::FocusBrowserView() {
         }
     }
     const Tab* tab = ShownTab();
-    if (!closing_ && tab != nullptr && tab->browser_view() != nullptr) {
-        tab->browser_view()->RequestFocus();
+    if (closing_ || tab == nullptr || tab->browser_view() == nullptr) {
+        return;
     }
+#if defined(OS_LINUX)
+    // CefBrowserView::RequestFocus posts a callback that can run after a rapid tab switch
+    // detaches the view. Request focus through the host while the view still has a window.
+    const auto& view = tab->browser_view();
+    if (view->GetWindow() != nullptr) {
+        if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) {
+            browser->GetHost()->SetFocus(true);
+        }
+    }
+#else
+    tab->browser_view()->RequestFocus();
+#endif
 }
 
 void BrowserWindow::OnNavigationChanged(const NavigationSnapshot& snapshot) {
@@ -4592,8 +4596,12 @@ bool BrowserWindow::OpenPeek(std::string_view url) {
     if (!address.is_valid() || !IsWebUrl(address.url)) {
         return false;
     }
+    const auto context = ReadyActiveSpaceContext();
+    if (!context) {
+        return false;
+    }
     PeekOverlay& peek = EnsurePeek();
-    peek.Open(address.url, active_space().request_context(), chrome_snapshot_.content_bounds);
+    peek.Open(address.url, context, chrome_snapshot_.content_bounds);
     // An open card takes the neutral overlay focus ring (no accent) like the palettes do.
     OnOverlayFocusRingChanged();
     return peek.open();
@@ -4818,7 +4826,12 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     const Tab* startup_tab = active_tab();
     CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
         this, CefString(startup_tab != nullptr ? StartupUrlForTab(*startup_tab) : initial_url_),
-        CefBrowserSettings(), nullptr, active_space().request_context(), this);
+        CefBrowserSettings(), nullptr, ReadyActiveSpaceContext(), this);
+    if (!browser_view) {
+        closing_ = true;
+        window_->Close();
+        return;
+    }
     Tab* tab = active_tab();
     if (tab != nullptr) {
         tab->SetBrowserView(browser_view);
@@ -4851,7 +4864,11 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     ApplyTheme(window_, theme, true);
     window_->Show();
     window_->Activate();
+#if defined(OS_LINUX)
+    FocusBrowserView();
+#else
     browser_view->RequestFocus();
+#endif
 
     ApplyKeymap();
 
@@ -5812,6 +5829,13 @@ void BrowserWindow::AttachActiveTabBrowserView() {
         show_internal_page_ = false;
         shortcut_conflict_.reset();
     }
+    if (!ReadyActiveSpaceContext()) {
+        // Keep the previous space's page out of view while the new profile opens.
+        for (const auto& view : chrome_->visible_browser_views()) {
+            view->SetVisible(false);
+        }
+        return;
+    }
     const std::optional<ShownPanes> panes = displayed_tabs_.panes();
     if (panes.has_value() && panes->second.has_value()) {
         Tab* first = FindTabById(panes->first);
@@ -5839,6 +5863,30 @@ void BrowserWindow::AttachActiveTabBrowserView() {
     ApplyPageViewVisibility();
 }
 
+CefRefPtr<CefRequestContext> BrowserWindow::ReadyActiveSpaceContext() {
+    return active_space().ReadyRequestContext([window = CefRefPtr<BrowserWindow>(this)](
+                                               CefRefPtr<CefRequestContext> context) {
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                                &BrowserWindow::OnSpaceContextReady, window, std::move(context))));
+    });
+}
+
+void BrowserWindow::OnSpaceContextReady(CefRefPtr<CefRequestContext> context) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_) {
+        return;
+    }
+    const auto current = active_space().existing_request_context();
+    if (!current || !current->IsSame(context)) {
+        return;
+    }
+    if (window_ == nullptr) {
+        CefWindow::CreateTopLevelWindow(this);
+        return;
+    }
+    RequestViewSwap();
+}
+
 bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
     if (tab.browser_view() != nullptr) {
         return true;
@@ -5846,16 +5894,23 @@ bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
     if (chrome_ == nullptr) {
         return false;
     }
+    const auto context = ReadyActiveSpaceContext();
+    if (!context) {
+        return false;
+    }
     // Waking a sleeping tab: its startup URL is the page it slept on, and the saved scroll is
     // replayed from OnLoadEnd.
     const bool waking = tab.sleeping();
-    tab.SetSleeping(false);
     // Only valid for tabs of the active space: the view carries the space's
     // request context and the tab's validated startup URL, matching kNewTab.
     CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
         this, CefString(StartupUrlForTab(tab)), CefBrowserSettings(), nullptr,
-        active_space().request_context(), this);
+        context, this);
+    if (!browser_view) {
+        return false;
+    }
     tab.SetBrowserView(browser_view);
+    tab.SetSleeping(false);
     if (waking) {
         sleep_policy_.Touch(tab.id(), TabSleepPolicy::Clock::now());
         UpdateChromeCollections();

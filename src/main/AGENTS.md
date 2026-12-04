@@ -249,9 +249,10 @@ kind switch of `BrowserWindow::TasksStateJson`.
 - **Per-space request context.** A space creates its context lazily. Persisting windows give
   each space a private directory under `IslandWebDataRoot()/Spaces` and enable session cookies
   on that context. Smoke and headless windows keep their site data in memory.
-- The context is always built with `CefRequestContext::CreateContext(settings, nullptr)`. Do not
-  switch it to `CreateContext(GetGlobalContext(), ...)`: that dereferences a null global context and
-  segfaults whenever CEF is not initialized, which is the case in the unit tests.
+- CEF's cache root is the `Spaces` directory because persistent profiles must be its immediate
+  children. Create the context with `CreateContext(settings, handler)` and wait for
+  `OnRequestContextInitialized` before creating a view. Sharing the global context would share
+  site data between spaces.
 - **Per-tab browser seam.** `Tab` holds `CefRefPtr<CefBrowserView>` and `CefRefPtr<CefBrowser>`, but
   does not create them. `BrowserWindow` creates the view and calls `Tab::SetBrowserView`; the
   `CefBrowser` arrives later via `OnBrowserCreated` → `Tab::SetBrowser`. Both are null while a tab

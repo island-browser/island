@@ -21,6 +21,9 @@ namespace island {
 // lengths) is rejected, so a hand-edited session cannot point a context outside <root>/Spaces.
 [[nodiscard]] bool IsValidWebDataKey(std::string_view key);
 
+// CEF requires each persistent profile to be an immediate child of its cache root.
+[[nodiscard]] std::filesystem::path SpaceWebDataRoot(const std::filesystem::path& root);
+
 // <root>/Spaces/<key>, or an empty path when |key| is not a valid key.
 [[nodiscard]] std::filesystem::path SpaceWebDataPath(const std::filesystem::path& root,
                                                      std::string_view key);

@@ -1110,6 +1110,8 @@ class BrowserWindow : public CefClient,
     // kNewTab: the active space's request context and the tab's startup URL).
     // False when headless; true when the tab already had a view. Only valid
     // for tabs of the active space.
+    CefRefPtr<CefRequestContext> ReadyActiveSpaceContext();
+    void OnSpaceContextReady(CefRefPtr<CefRequestContext> context);
     bool EnsureTabBrowserView(Tab& tab);
     // Selecting a tab outside the current split pairing tears the split down,
     // so the attached views always include the active tab's view.

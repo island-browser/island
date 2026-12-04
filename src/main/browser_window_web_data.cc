@@ -159,7 +159,7 @@ void BrowserWindow::InitializeSpaceWebData() {
     }
     web_data_root_ = IslandWebDataRoot();
     if (!EnsurePrivateDirectory(web_data_root_) ||
-        !EnsurePrivateDirectory(web_data_root_ / "Spaces")) {
+        !EnsurePrivateDirectory(SpaceWebDataRoot(web_data_root_))) {
         web_data_root_.clear();
         std::fputs("Island will use in-memory site data because storage is unavailable.\n", stderr);
         return;

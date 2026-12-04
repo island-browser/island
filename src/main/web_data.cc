@@ -15,11 +15,11 @@ constexpr std::size_t kKeyLength = 32;
 constexpr std::string_view kSpacesDirName = "Spaces";
 constexpr std::string_view kTombstoneName = ".island-delete";
 
-std::filesystem::path SpacesDir(const std::filesystem::path& root) { return root / kSpacesDirName; }
-
 bool IsLowerHexDigit(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }
 
 }  // namespace
+
+std::filesystem::path SpaceWebDataRoot(const std::filesystem::path& root) { return root / kSpacesDirName; }
 
 std::string NewWebDataKey() {
     static constexpr std::array<char, 16> kHexDigits = {'0', '1', '2', '3', '4', '5', '6', '7',
@@ -40,13 +40,13 @@ bool IsValidWebDataKey(std::string_view key) {
 
 std::filesystem::path SpaceWebDataPath(const std::filesystem::path& root, std::string_view key) {
     if (!IsValidWebDataKey(key)) return {};
-    return SpacesDir(root) / std::string(key);
+    return SpaceWebDataRoot(root) / std::string(key);
 }
 
 bool WriteWebDataTombstone(const std::filesystem::path& root, std::string_view key) {
     const std::filesystem::path dir = SpaceWebDataPath(root, key);
     if (dir.empty()) return false;
-    if (!EnsurePrivateDirectory(SpacesDir(root)) || !EnsurePrivateDirectory(dir)) return false;
+    if (!EnsurePrivateDirectory(SpaceWebDataRoot(root)) || !EnsurePrivateDirectory(dir)) return false;
     std::error_code error;
     const auto marker_path = dir / kTombstoneName;
     if (std::filesystem::is_symlink(marker_path, error)) return false;
@@ -60,7 +60,7 @@ WebDataSweepResult SweepWebData(const std::filesystem::path& root,
                                 const std::set<std::string>& live_keys,
                                 bool session_loaded_cleanly) {
     WebDataSweepResult result;
-    const std::filesystem::path spaces = SpacesDir(root);
+    const std::filesystem::path spaces = SpaceWebDataRoot(root);
     std::error_code error;
     if (!std::filesystem::is_directory(std::filesystem::symlink_status(spaces, error))) {
         return result;

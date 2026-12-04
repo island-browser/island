@@ -1,6 +1,7 @@
 #include "space.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "include/cef_request_context_handler.h"
 #include "space_icon.h"
@@ -333,19 +334,48 @@ CefRequestContextSettings Space::ContextSettingsFor(const std::filesystem::path&
     return settings;
 }
 
-void Space::CreateRequestContextIfNeeded() const {
-    if (request_context_) {
-        return;
+namespace {
+
+class SpaceContextHandler final : public CefRequestContextHandler {
+  public:
+    void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
+        ready = true;
+        if (auto callback = std::exchange(on_ready, {})) {
+            callback(std::move(context));
+        }
     }
-    const CefRequestContextSettings settings = ContextSettingsFor(web_data_path_);
-    // Always create a fresh per-space context. Using the global CEF request
-    // context (via CreateContext(GetGlobalContext(), ...)) segfaults when CEF
-    // is not yet initialized (e.g. in tests) because it dereferences a null
-    // global context reference.
-    request_context_ = CefRequestContext::CreateContext(settings, nullptr);
-    if (request_context_ && web_color_scheme_ != CEF_COLOR_VARIANT_SYSTEM) {
-        request_context_->SetChromeColorScheme(web_color_scheme_, 0);
+
+    bool ready = false;
+    std::function<void(CefRefPtr<CefRequestContext>)> on_ready;
+
+  private:
+    IMPLEMENT_REFCOUNTING(SpaceContextHandler);
+};
+
+}  // namespace
+
+CefRefPtr<CefRequestContext> Space::ReadyRequestContext(
+    std::function<void(CefRefPtr<CefRequestContext>)> on_ready) {
+    if (!request_context_) {
+        request_context_ =
+            CefRequestContext::CreateContext(ContextSettingsFor(web_data_path_),
+                                             new SpaceContextHandler());
+        if (!request_context_) {
+            return nullptr;
+        }
+        if (web_color_scheme_ != CEF_COLOR_VARIANT_SYSTEM) {
+            request_context_->SetChromeColorScheme(web_color_scheme_, 0);
+        }
     }
+    const auto handler = request_context_->GetHandler();
+    auto* space_handler = static_cast<SpaceContextHandler*>(handler.get());
+    if (space_handler->ready) {
+        return request_context_;
+    }
+    if (!space_handler->on_ready) {
+        space_handler->on_ready = std::move(on_ready);
+    }
+    return nullptr;
 }
 
 void Space::SetWebColorScheme(cef_color_variant_t scheme) {
@@ -355,11 +385,6 @@ void Space::SetWebColorScheme(cef_color_variant_t scheme) {
     if (request_context_ && request_context_->GetChromeColorSchemeMode() != scheme) {
         request_context_->SetChromeColorScheme(scheme, 0);
     }
-}
-
-CefRefPtr<CefRequestContext> Space::request_context() const noexcept {
-    CreateRequestContextIfNeeded();
-    return request_context_;
 }
 
 void Space::MaintainActiveIndexAfterRemoval(std::size_t removed_index) {
