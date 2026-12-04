@@ -97,6 +97,16 @@ void IslandApp::ExecuteCommand(BrowserCommand command) {
     }
 }
 
+void IslandApp::RouteCurrentSite() {
+    if (browser_window_ != nullptr) {
+        browser_window_->RouteCurrentSite();
+    }
+}
+
+std::string IslandApp::CurrentRouteMenuTitle() const {
+    return browser_window_ != nullptr ? browser_window_->CurrentRouteMenuTitle() : "";
+}
+
 void IslandApp::RunKeyAction(KeyAction action) {
     CEF_REQUIRE_UI_THREAD();
 

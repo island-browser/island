@@ -15,6 +15,7 @@
 #include "report_store.h"
 #include "search/store/segment.h"
 #include "session_store.h"
+#include "sha256.h"
 #include "web_data.h"
 
 namespace island {
@@ -166,9 +167,16 @@ bool UniqueKeys(const Value& object) {
 
 // Decode and validate in private scratch: legacy bookmarks and a corrupt search index can
 // change files during Load/Open, so they must see disposable copies.
-std::optional<std::string> Unpack(const fs::path& file, const fs::path& target) {
+std::optional<std::string> Unpack(const fs::path& file, const fs::path& target,
+                                  std::string* inspected_sha256 = nullptr,
+                                  std::string_view expected_sha256 = {}) {
     const auto bytes = ReadFile(file);
     if (!bytes) return "Cannot read the backup or it exceeds 256 MiB.";
+    if (inspected_sha256 != nullptr) {
+        *inspected_sha256 = Sha256::HexOf(*bytes);
+    } else if (!expected_sha256.empty() && Sha256::HexOf(*bytes) != expected_sha256) {
+        return "The selected backup changed. Choose the file again before restoring.";
+    }
     const auto root = json::Parser(*bytes).Parse();
     if (!root || !root->IsObject() || !UniqueKeys(*root) ||
         root->StringOr("format", "") != "island-backup" || !root->HasRequiredInt("version") ||
@@ -352,9 +360,8 @@ std::variant<RestoreSummary, std::string> InspectBackup(const fs::path& file,
     const ScratchDirectory scratch(temporary);
     const auto& staged = scratch.path();
     if (staged.empty()) return "Cannot create a private directory to inspect the backup.";
-    if (const auto failure = Unpack(file, staged)) return *failure;
-
     RestoreSummary summary;
+    if (const auto failure = Unpack(file, staged, &summary.source_sha256)) return *failure;
     const auto session = SessionStore::Load(staged / "session.json").state;
     summary.spaces = session.spaces.size();
     for (const auto& space : session.spaces) summary.tabs += space.tabs.size();
@@ -388,7 +395,8 @@ std::variant<RestoreSummary, std::string> InspectBackup(const fs::path& file,
 }
 
 std::optional<std::string> StageRestore(const fs::path& file, const fs::path& data_dir,
-                                        const RestoreChoices& choices) {
+                                        const RestoreChoices& choices,
+                                        std::string_view expected_sha256) {
     if (RestorePending(data_dir)) return "A restore is already pending.";
     std::error_code error;
     fs::create_directories(data_dir, error);
@@ -396,7 +404,7 @@ std::optional<std::string> StageRestore(const fs::path& file, const fs::path& da
     const ScratchDirectory scratch(data_dir);
     const auto& staged = scratch.path();
     if (staged.empty()) return "Cannot create a private directory for the restore.";
-    if (const auto failure = Unpack(file, staged)) return failure;
+    if (const auto failure = Unpack(file, staged, nullptr, expected_sha256)) return failure;
     if (!ApplyRestoreChoices(staged, data_dir, choices)) {
         return "Cannot prepare the restored preferences and session.";
     }

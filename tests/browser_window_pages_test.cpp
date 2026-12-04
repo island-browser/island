@@ -568,6 +568,101 @@ TEST(BrowserWindowPagesTest, ArcSpacesImportAsPinnedSpaces) {
     EXPECT_EQ(window->ImportFromBrowser("netscape"), "Unknown import source.");
 }
 
+TEST(BrowserWindowPagesTest, ArcFileImportMergesAndPreservesRenamedSpaces) {
+    const island::testing::ScopedDataHome home;
+    const auto window = MakeWindow();
+    const auto fixture = std::filesystem::path(ISLAND_ARC_FIXTURE_DIR) / "synthetic-folders.json";
+    window->SetArcFileChooserForTest([fixture] { return std::optional(fixture); });
+    window->HandleSettingsMessageForTest(json::Value::MakeObject()
+                                             .Set("type", json::Value::String("import_arc_file")));
+    ASSERT_GT(window->space_count(), 1U);
+    const auto first = window->BuildSessionState();
+    const auto bookmark_count = window->bookmarks().state().bookmarks.size();
+    const auto favorite_count = window->bookmarks().state().global_favorite_ids.size();
+    ASSERT_GT(bookmark_count, 0U);
+    ASSERT_GT(favorite_count, 0U);
+    ASSERT_TRUE(window->RenameSpace(1, "My Work"));
+    window->HandleSettingsMessageForTest(json::Value::MakeObject()
+                                             .Set("type", json::Value::String("import_arc_file")));
+    EXPECT_EQ(window->space_count(), first.spaces.size());
+    EXPECT_EQ(window->spaces()[1].name(), "My Work");
+    EXPECT_EQ(window->spaces()[1].tab_count(), first.spaces[1].tabs.size());
+    EXPECT_EQ(window->bookmarks().state().bookmarks.size(), bookmark_count);
+    EXPECT_EQ(window->bookmarks().state().global_favorite_ids.size(), favorite_count);
+    EXPECT_NE(window->SettingsStateJson().find("already there were skipped"), std::string::npos);
+}
+
+TEST(BrowserWindowPagesTest, ArcImportDisabledWhileRestorePending) {
+    const island::testing::ScopedDataHome home;
+    std::filesystem::create_directories(
+        SessionStore::DefaultSessionFilePath().parent_path() / "restore-pending");
+    const auto window = MakeWindow();
+    window->SetArcFileChooserForTest([] {
+        ADD_FAILURE() << "Import must wait for the pending restore";
+        return std::optional<std::filesystem::path>{};
+    });
+    window->HandleSettingsMessageForTest(json::Value::MakeObject()
+                                             .Set("type", json::Value::String("import_arc_file")));
+    EXPECT_EQ(window->space_count(), 1U);
+    EXPECT_NE(window->SettingsStateJson().find("Finish restoring"), std::string::npos);
+}
+
+TEST(BrowserWindowPagesTest, BackupSetsDateAndRestoreDefaultsToCurrentAgentSettings) {
+    const island::testing::ScopedDataHome home;
+    const auto session_path = SessionStore::DefaultSessionFilePath();
+    const auto data = session_path.parent_path();
+    const auto file = home.home() / "roundtrip.islandbackup";
+    PrefsState source;
+    source.agent_command = "backup agent";
+    source.agent_trusted_sites = {"backup.test"};
+    ASSERT_EQ(PrefsStore::Save(data / "prefs.json", source), PrefsError::kNone);
+    auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", session_path);
+    ASSERT_TRUE(window->RenameSpace(0, "Work"));
+    window->SetBackupPathChooserForTest([file] { return std::optional(file); });
+    window->HandleSettingsMessageForTest(json::Value::MakeObject()
+                                             .Set("type", json::Value::String("backup_now")));
+    ASSERT_TRUE(std::filesystem::exists(file));
+    EXPECT_TRUE(PrefsStore::Load(data / "prefs.json").state.last_backup_at.has_value());
+
+    source.agent_command = "current agent";
+    source.agent_trusted_sites = {"current.test"};
+    ASSERT_EQ(PrefsStore::Save(data / "prefs.json", source), PrefsError::kNone);
+    ASSERT_TRUE(window->RenameSpace(0, "Scratch"));
+    window->SetRestorePathChooserForTest([file] { return std::optional(file); });
+    window->HandleSettingsMessageForTest(json::Value::MakeObject()
+                                             .Set("type", json::Value::String("restore_choose")));
+    EXPECT_NE(window->SettingsStateJson().find("backup agent"), std::string::npos);
+    EXPECT_NE(window->SettingsStateJson().find("backup.test"), std::string::npos);
+    window->HandleSettingsMessageForTest(json::Value::MakeObject()
+                                             .Set("type", json::Value::String("restore_confirm")));
+    ASSERT_TRUE(RestorePending(data));
+    EXPECT_EQ(window->spaces()[0].name(), "Scratch");
+    window = nullptr;
+    ASSERT_TRUE(ApplyPendingRestore(data, "test"));
+    const auto restored = PrefsStore::Load(data / "prefs.json").state;
+    EXPECT_EQ(restored.agent_command, "current agent");
+    EXPECT_EQ(restored.agent_trusted_sites, (std::vector<std::string>{"current.test"}));
+    const auto session = SessionStore::Load(session_path);
+    ASSERT_EQ(session.error, SessionError::kNone);
+    ASSERT_EQ(session.state.spaces.size(), 1U);
+    EXPECT_EQ(session.state.spaces[0].name, "Work");
+}
+
+TEST(BrowserWindowPagesTest, PrivacyListsSpacesForWebDataReset) {
+    const auto window = MakeWindow();
+    ASSERT_TRUE(window->RenameSpace(0, "Home"));
+    ASSERT_TRUE(window->CreateSpace("Work"));
+    const auto parsed = json::Parser(window->SettingsStateJson()).Parse();
+    ASSERT_TRUE(parsed);
+    auto* settings = parsed->FindMember("settings");
+    ASSERT_NE(settings, nullptr);
+    auto* spaces = settings->FindMember("web_data");
+    ASSERT_NE(spaces, nullptr);
+    ASSERT_EQ(spaces->array_val.size(), 2U);
+    EXPECT_EQ(spaces->array_val[0].StringOr("name", ""), "Home");
+    EXPECT_EQ(spaces->array_val[1].StringOr("name", ""), "Work");
+}
+
 TEST(BrowserWindowPagesTest, ChromeImportReportsUnreadableProfileAfterPartialSuccess) {
 #if defined(_WIN32)
     GTEST_SKIP() << "This fixture changes HOME, which Windows import does not use.";

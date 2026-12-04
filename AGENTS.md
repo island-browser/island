@@ -2,6 +2,12 @@
 
 ## Current state
 
+- Island 0.10 data and migration is in integration. Site data persists per space, session changes
+  save automatically, and Settings supports backup, staged restore, site routing and Arc import.
+  CDP is off by default and can be enabled for one run with `--island-dev-remote-debugging`.
+  See `docs/superpowers/specs/2026-10-27-island-0.10-data-migration-design.md` and its matching plan
+  for acceptance checks.
+
 - Island 0.6.0 through 0.6.2 shipped on 2026-10-15 as **unsigned GitHub prereleases**. The
   shipped feature set: Alloy runtime style (the Chrome style crashed on deactivate/close, and Island
   handles downloads itself); `--use-mock-keychain` in the app and the CEF test harness; overlays
@@ -128,7 +134,7 @@ Historical: this section describes Phase 1 only. The current feature set is unde
   fail clearly and direct the user to `scripts/setup_deps.sh` when it is absent.
 - If the planned CEF CMake or macOS bundle integration disagrees with the vendored distribution,
   follow `third_party/cef/tests/cefsimple/`; it is authoritative for the pinned CEF version.
-- Set `CefSettings.remote_debugging_port` to `9222`, but add no other CDP or agentic integration.
+- Phase 1 used port `9222`. Island 0.10 closes the port by default, per the data and migration spec.
 - Production and smoke startup pages are fixed local `data:text/html` documents. Startup must not
   request external network resources.
 - Browser commands are limited to Back, Forward, and Reload. Popups/new windows are rejected.

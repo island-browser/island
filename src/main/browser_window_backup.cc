@@ -73,6 +73,13 @@ void BrowserWindow::ChooseBackupPath(bool restore) {
         backup_status_ = kRestoreStaged;
         return;
     }
+    const auto& chooser = restore ? restore_path_chooser_for_test_ : backup_path_chooser_for_test_;
+    if (chooser) {
+        if (const auto path = chooser()) {
+            FinishBackupPathChoice(restore, *path);
+        }
+        return;
+    }
     const auto browser = ActiveBrowser();
     if (browser == nullptr) {
         return;
@@ -129,7 +136,8 @@ void BrowserWindow::ConfirmBackupRestore(const RestoreChoices& choices) {
     if (closing_ || !restore_summary_ || chosen_backup_.empty()) {
         return;
     }
-    const auto error = StageRestore(chosen_backup_, IslandDataDirectory(), choices);
+    const auto error = StageRestore(chosen_backup_, IslandDataDirectory(), choices,
+                                    restore_summary_->source_sha256);
     if (!error) {
         CancelBackupRestore();
     }

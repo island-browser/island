@@ -33,6 +33,8 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     void ExecuteCommand(BrowserCommand command);
     // Keyboard shortcut dispatch for the macOS menu (the same path the
     // accelerators take on other platforms).
+    void RouteCurrentSite();
+    [[nodiscard]] std::string CurrentRouteMenuTitle() const;
     void RunKeyAction(KeyAction action);
     [[nodiscard]] bool CanStopLoading() const;
     [[nodiscard]] bool CanStopLoadingWithEscape() const;

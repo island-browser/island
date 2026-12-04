@@ -2528,6 +2528,35 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsN
     EXPECT_EQ(window->SessionSaveRequestsForTest(), saves_before);
 }
 
+TEST(BrowserWindowTest, NewTabAndPeekRouteWhileLinkAndAgentTabsStayInTheirSpace) {
+    const auto window = MakeWebWindow();
+    const SpaceId source = window->active_space_id();
+    ASSERT_TRUE(window->CreateSpace("Work"));
+    const SpaceId target = window->active_space_id();
+    ASSERT_TRUE(window->AlwaysOpenHostInActiveSpace("https://example.test/"));
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+
+    ASSERT_TRUE(window->OpenLinkTab("https://example.test/link"));
+    EXPECT_EQ(window->active_space_id(), source);
+    ASSERT_TRUE(window->OpenNewTab("https://example.test/agent", /*route=*/false));
+    EXPECT_EQ(window->active_space_id(), source);
+    const auto source_count = window->FindSpace(source)->tab_count();
+
+    ASSERT_TRUE(window->OpenNewTab("https://example.test/routed"));
+    EXPECT_EQ(window->active_space_id(), target);
+    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(), "https://example.test/routed");
+    EXPECT_EQ(window->FindSpace(source)->tab_count(), source_count);
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+    window->OnPeekOpenAsTab("https://example.test/peek");
+    EXPECT_EQ(window->active_space_id(), target);
+    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(), "https://example.test/peek");
+
+    const auto saved = window->BuildSessionState();
+    ASSERT_EQ(saved.spaces[1].routes, (std::vector<std::string>{"example.test"}));
+    ASSERT_TRUE(window->StopRoutingHost("example.test"));
+    EXPECT_TRUE(window->BuildSessionState().spaces[1].routes.empty());
+}
+
 TEST(BrowserWindowTest, ResetSpaceWebDataRotatesKeyAndTombstonesOld) {
     const island::testing::ScopedDataHome home;
     const auto window = BrowserWindow::CreatePersistingForTest(

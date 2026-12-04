@@ -52,6 +52,7 @@ struct RestoreSummary {
     std::string agent_command;
     std::vector<std::string> trusted_sites;
     bool has_mcp_config = false;
+    std::string source_sha256;
 };
 
 struct RestoreChoices {
@@ -67,7 +68,8 @@ std::variant<RestoreSummary, std::string> InspectBackup(
     const std::filesystem::path& file, const std::filesystem::path& current_data_dir);
 std::optional<std::string> StageRestore(const std::filesystem::path& file,
                                         const std::filesystem::path& data_dir,
-                                        const RestoreChoices& choices);
+                                        const RestoreChoices& choices,
+                                        std::string_view expected_sha256 = {});
 // A missing restore is success. An interrupted or failed apply retains staging for next launch.
 bool ApplyPendingRestore(const std::filesystem::path& data_dir, std::string_view timestamp);
 bool RestorePending(const std::filesystem::path& data_dir);

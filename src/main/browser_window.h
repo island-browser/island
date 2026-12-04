@@ -699,6 +699,13 @@ class BrowserWindow : public CefClient,
     ArcImportCounts ImportArc(const ArcImport& imported);
     static std::string ArcImportStatusText(const ArcImportCounts& counts);
     void ChooseArcSidebarFile();
+    using BackupPathChooser = std::function<std::optional<std::filesystem::path>()>;
+    void SetBackupPathChooserForTest(BackupPathChooser chooser) {
+        backup_path_chooser_for_test_ = std::move(chooser);
+    }
+    void SetRestorePathChooserForTest(BackupPathChooser chooser) {
+        restore_path_chooser_for_test_ = std::move(chooser);
+    }
     void SetArcFileChooserForTest(std::function<std::optional<std::filesystem::path>()> chooser) {
         arc_file_chooser_for_test_ = std::move(chooser);
     }
@@ -1680,6 +1687,8 @@ class BrowserWindow : public CefClient,
     std::optional<RestoreSummary> restore_summary_;
     std::string backup_status_;
     bool backup_dialog_open_ = false;
+    BackupPathChooser backup_path_chooser_for_test_;
+    BackupPathChooser restore_path_chooser_for_test_;
     std::filesystem::path web_data_root_;
     bool session_loaded_for_web_data_ = true;
     SessionSaveScheduler session_save_scheduler_;

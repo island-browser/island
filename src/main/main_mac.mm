@@ -89,6 +89,7 @@
 - (BOOL)validateMenuItem:(NSMenuItem*)item;
 - (void)newSpace:(id)sender;
 - (void)closeSpace:(id)sender;
+- (void)routeCurrentSite:(id)sender;
 - (void)beginSpaceRenaming:(id)sender;
 - (void)openSpaceMenu:(id)sender;
 - (void)setActiveSpaceIcon:(id)sender;
@@ -329,7 +330,19 @@
 
 // Stop Loading is enabled only while the page loads. Its Escape twin also
 // needs no overlay, so Escape still reaches palettes, Settings, and fields.
+- (void)routeCurrentSite:(id)sender {
+    if (app_ != nullptr) {
+        app_->RouteCurrentSite();
+    }
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
+    if ([item action] == @selector(routeCurrentSite:)) {
+        const std::string title = app_ != nullptr ? app_->CurrentRouteMenuTitle() : "";
+        [item setTitle:title.empty() ? @"Always Open This Site in Current Space"
+                                     : [NSString stringWithUTF8String:title.c_str()]];
+        return !title.empty();
+    }
     if ([item action] == @selector(setActiveSpaceIcon:)) {
         if (app_ == nullptr) {
             return NO;
@@ -875,6 +888,10 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     NSMenuItem* close_space_menu_item =
         AddBrowserMenuItem(browser_menu, menu_actions, @"Close Space", @selector(closeSpace:), @"",
                            NSEventModifierFlagCommand, 0);
+    NSMenuItem* route_site_menu_item =
+        AddBrowserMenuItem(browser_menu, menu_actions, @"Always Open This Site in Current Space",
+                           @selector(routeCurrentSite:), @"", 0, 0);
+    [route_site_menu_item release];
     // Rename and reorder stay reachable without memorizing a shortcut: menu
     // entries are their entry point, and F2 is the cross-platform rename
     // accelerator registered in BrowserWindow.

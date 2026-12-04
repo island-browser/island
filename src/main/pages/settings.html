@@ -301,7 +301,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
             <p class="group-note">Bring your bookmarks over, or recreate your Arc spaces and pinned tabs. Nothing leaves this computer.</p>
             <div class="sources" id="sources"></div>
             <div class="inline">
-              <button class="btn" id="import-arc-file" type="button">Choose Arc sidebar file…</button>
+              <button class="btn" id="import-arc-file" type="button">Choose Arc sidebar file&hellip;</button>
               <span class="note" id="arc-import-blocked" hidden>Finish restoring your backup before importing.</span>
             </div>
           </div>
@@ -310,8 +310,8 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
             <div class="card">
               <div class="row">
                 <div class="label">Island profile<small id="backup-recent">No backup recorded.</small></div>
-                <button class="btn" id="backup-now" type="button">Back up now…</button>
-                <button class="btn" id="restore-choose" type="button">Restore from backup…</button>
+                <button class="btn" id="backup-now" type="button">Back up now&hellip;</button>
+                <button class="btn" id="restore-choose" type="button">Restore from backup&hellip;</button>
               </div>
               <div id="restore-summary" class="row row-block" hidden>
                 <h4>Restore profile?</h4>
@@ -473,7 +473,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
                 <label class="label" for="web-data-space">Sign out of all sites in
                   <small>Tabs and favorites are kept. Cookies and other site data are cleared for this space.</small>
                 </label>
-                <span class="popup"><select id="web-data-space"></select><span class="chev" aria-hidden="true">⌄</span></span>
+                <span class="popup"><select id="web-data-space"></select><span class="chev" aria-hidden="true">&#8964;</span></span>
                 <button class="btn" id="web-data-reset" type="button">Sign out</button>
               </div>
             </div>
@@ -526,6 +526,11 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
                 <div class="segmented" role="group" aria-label="Sleep inactive tabs after" id="tab-sleep"></div>
               </div>
             </div>
+          </div>
+          <div class="group">
+            <h3 class="group-title">Site routing</h3>
+            <p class="group-note">Use the page menu or command palette to open new tabs for a site in a chosen space.</p>
+            <div class="card"><div class="allow-sites row row-block" id="site-routes"></div></div>
           </div>
         </div>
       </section>
@@ -1215,6 +1220,29 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     $("history-remember").checked = history.remember !== false;
   }
 
+  function renderSiteRoutes() {
+    var list = $("site-routes");
+    var routes = (state.settings.tabs || {}).site_routes || [];
+    var signature = JSON.stringify(routes);
+    if (list.dataset.signature === signature) return;
+    list.dataset.signature = signature;
+    list.textContent = "";
+    if (!routes.length) {
+      list.appendChild(el("p", "note", "No sites are routed."));
+    }
+    routes.forEach(function (route) {
+      var row = el("div", "allow-site");
+      row.appendChild(el("span", "", route.host + " \u2192 " + route.space));
+      var remove = el("button", "btn quiet", "Remove");
+      remove.setAttribute("aria-label", "Stop routing " + route.host);
+      remove.addEventListener("click", function () {
+        post({ type: "remove_site_route", host: route.host });
+      });
+      row.appendChild(remove);
+      list.appendChild(row);
+    });
+  }
+
   function renderTabSleep(tabs) {
     var box = $("tab-sleep");
     var choices = [[0, "Never"], [15, "15 min"], [30, "30 min"], [60, "60 min"]];
@@ -1361,6 +1389,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     renderSources();
     renderBackup();
     renderPrivacy();
+    renderSiteRoutes();
     renderUpdate();
     var about = $("about-list");
     about.textContent = "";

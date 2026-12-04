@@ -31,7 +31,7 @@ bool BrowserWindow::OpenInRoutedSpace(std::string_view url) {
 
 bool BrowserWindow::AlwaysOpenHostInActiveSpace(std::string_view url) {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || !IsWebUrl(url)) {
+    if (closing_ || !(url.starts_with("https://") || url.starts_with("http://"))) {
         return false;
     }
     const auto pattern = NormalizeRoutePattern(url);
@@ -77,7 +77,7 @@ void BrowserWindow::RouteCurrentSite() {
 }
 
 std::string BrowserWindow::RouteContextMenuTitle(std::string_view url) const {
-    if (IsWebUrl(url)) {
+    if (url.starts_with("https://") || url.starts_with("http://")) {
         if (const auto host = NormalizeRoutePattern(url)) {
             return "Always open " + *host + " in " + active_space().name();
         }

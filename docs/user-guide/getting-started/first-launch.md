@@ -34,3 +34,5 @@ On macOS, choose **Browser > Show Welcome…**. You can also import later in **S
 A new tab opens on the [start page](../search/start-page.md). The sidebar lists your tabs and spaces.
 
 To learn the keys, press ⌘/ (Ctrl+/ on Windows and Linux). A card in the bottom-right corner lists the ten most-used shortcuts. Press ⌘/ or Esc again to close it. The full list is in [Keyboard shortcuts](../reference/keyboard-shortcuts.md).
+
+For the full Arc migration, see [Moving from Arc](moving-from-arc.md).

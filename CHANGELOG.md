@@ -17,6 +17,25 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - Session changes are saved in the background. Island keeps the original session file when it
   has to replace a damaged session.
+- Settings can back up one Island profile file and show what will change before staging a
+  restore. Applying a restore retains the previous profile and starts with fresh site data.
+- Assign a site to a space from the page menu or command palette. Manage assignments in
+  Settings > Tabs.
+- Arc import preserves spaces, pinned tabs, folders and favorites. Re-import matches Arc space
+  IDs and skips existing pinned URLs. Choose a sidebar file in Settings when auto-detection
+  cannot find it. Import has been checked with synthetic Arc sidebar files.
+
+### Changed
+
+- Website data persists per space. Settings > Privacy can sign out one space from all sites.
+- Deleting a space requires confirmation. Closing its last tab opens the start page in that space.
+- Launching Island again with the same profile brings its existing window forward.
+
+### Security
+
+- Remote debugging is off by default. The developer flag enables it for a single launch.
+- Site data on disk uses private profile directories with Chromium's mock keychain on macOS and
+  basic password store on Linux. Those stores do not provide the protection of a login keychain.
 
 ## [0.9.0] - 2026-12-04
 

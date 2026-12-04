@@ -46,10 +46,11 @@ std::filesystem::path SpaceWebDataPath(const std::filesystem::path& root, std::s
 bool WriteWebDataTombstone(const std::filesystem::path& root, std::string_view key) {
     const std::filesystem::path dir = SpaceWebDataPath(root, key);
     if (dir.empty()) return false;
+    if (!EnsurePrivateDirectory(SpacesDir(root)) || !EnsurePrivateDirectory(dir)) return false;
     std::error_code error;
-    std::filesystem::create_directories(dir, error);
-    if (error) return false;
-    std::ofstream marker(dir / kTombstoneName, std::ios::binary | std::ios::trunc);
+    const auto marker_path = dir / kTombstoneName;
+    if (std::filesystem::is_symlink(marker_path, error)) return false;
+    std::ofstream marker(marker_path, std::ios::binary | std::ios::trunc);
     marker << '\n';
     marker.flush();
     return marker.good();
@@ -61,7 +62,9 @@ WebDataSweepResult SweepWebData(const std::filesystem::path& root,
     WebDataSweepResult result;
     const std::filesystem::path spaces = SpacesDir(root);
     std::error_code error;
-    if (!std::filesystem::is_directory(spaces, error)) return result;
+    if (!std::filesystem::is_directory(std::filesystem::symlink_status(spaces, error))) {
+        return result;
+    }
 
     // Decide first and remove afterwards, so the iteration never changes the directory it reads.
     std::vector<std::string> to_remove;
@@ -72,7 +75,9 @@ WebDataSweepResult SweepWebData(const std::filesystem::path& root,
         if (error) break;
         const std::string name = it->path().filename().string();
         // Names that are not keys were not made by Island: skip them, never delete them.
-        if (!IsValidWebDataKey(name)) continue;
+        if (!IsValidWebDataKey(name) || !std::filesystem::is_directory(it->symlink_status(error))) {
+            continue;
+        }
         const bool tombstoned = std::filesystem::exists(it->path() / kTombstoneName, error);
         const bool live = live_keys.contains(name);
         if (tombstoned) {
@@ -111,7 +116,9 @@ bool EnsurePrivateDirectory(const std::filesystem::path& path) {
     std::filesystem::create_directories(path, error);
     // create_directories() returns false for an existing directory, so the error code decides.
     // is_directory() catches a regular file that is already at |path|.
-    if (error || !std::filesystem::is_directory(path, error)) return false;
+    if (error || !std::filesystem::is_directory(std::filesystem::symlink_status(path, error))) {
+        return false;
+    }
 #if !defined(_WIN32)
     // Set the mode explicitly: create_directories() takes it from the umask.
     std::filesystem::permissions(path, std::filesystem::perms::owner_all,
