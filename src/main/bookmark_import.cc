@@ -229,17 +229,22 @@ std::vector<ImportSourceInfo> DetectInstalledSources(const std::filesystem::path
         .bookmarks_path = PlatformCanReadSafari() ? safari_path : std::filesystem::path{}});
     const std::filesystem::path firefox = FindFirefoxPlacesDatabase(base_home);
     const std::filesystem::path firefox_backup = FindFirefoxBookmarksBackup(base_home);
-    const std::filesystem::path firefox_path = !firefox.empty() ? firefox : firefox_backup;
-    const bool firefox_detected = !firefox_path.empty();
-    const bool firefox_available = firefox_detected && CanOpenForRead(firefox_path);
+#if defined(ISLAND_HAS_SQLITE3)
+    const bool firefox_database_available = !firefox.empty() && CanOpenForRead(firefox);
+#else
+    const bool firefox_database_available = false;
+#endif
+    const bool firefox_backup_available = !firefox_backup.empty() && CanOpenForRead(firefox_backup);
+    const bool firefox_detected = !firefox.empty() || !firefox_backup.empty();
+    const bool firefox_available = firefox_database_available || firefox_backup_available;
     sources.push_back(ImportSourceInfo{
         .id = ImportSource::kFirefox,
         .display_name = "Firefox",
         .detected = firefox_detected,
         .available = firefox_available,
-        .bookmarks_path = firefox_path,
+        .bookmarks_path = firefox_database_available ? firefox : firefox_backup,
         .unavailable_reason =
-            firefox_detected && !firefox_available ? "profile database cannot be opened" : ""});
+            firefox_detected && !firefox_available ? "no readable bookmark source" : ""});
     const std::filesystem::path arc = FindArcSidebarFile(base_home);
     sources.push_back(ImportSourceInfo{.id = ImportSource::kArc,
                                        .display_name = "Arc",
@@ -330,11 +335,16 @@ std::optional<ImportSource> ImportSourceFromId(std::string_view id) noexcept {
 }
 
 std::string ImportSourceDescription(const ImportSourceInfo& info) {
+    if (!info.available) {
+        return info.detected ? info.unavailable_reason : "Not found on this computer";
+    }
     switch (info.id) {
         case ImportSource::kArc:
             return "Spaces, their colors, and pinned tabs";
         case ImportSource::kFirefox:
-            return "Bookmarks from the latest Firefox backup";
+            return info.bookmarks_path.extension() == ".jsonlz4"
+                       ? "Bookmarks from the latest Firefox backup"
+                       : "Bookmarks from the Firefox profile";
         case ImportSource::kSafari:
             return "Bookmarks";
         default:

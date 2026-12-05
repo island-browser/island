@@ -51,15 +51,15 @@ MAC_VOLUME_NAME: Final = "Island"
 DEB_PACKAGE: Final = "island-browser"
 DEB_PREFIX: Final = Path("opt/island-browser")
 DEB_ARCHITECTURES: Final = {Target.LINUX_X64: "amd64", Target.LINUX_ARM64: "arm64"}
-# The shared libraries CEF's Linux runtime loads, as package alternatives that cover Debian 12,
+# Linux runtime libraries for CEF and the browser, as package alternatives that cover Debian 12,
 # Ubuntu 22.04, and the 64-bit time_t ("t64") renames of Ubuntu 24.04 / Debian 13.
 DEB_DEPENDS: Final = (
     "libasound2t64 | libasound2", "libatk-bridge2.0-0t64 | libatk-bridge2.0-0",
     "libatk1.0-0t64 | libatk1.0-0", "libatspi2.0-0t64 | libatspi2.0-0", "libcairo2",
     "libcups2t64 | libcups2", "libdbus-1-3", "libdrm2", "libexpat1", "libfontconfig1",
     "libgbm1", "libglib2.0-0t64 | libglib2.0-0", "libgtk-3-0t64 | libgtk-3-0", "libnspr4",
-    "libnss3", "libpango-1.0-0", "libx11-6", "libxcb1", "libxcomposite1", "libxdamage1",
-    "libxext6", "libxfixes3", "libxkbcommon0", "libxrandr2",
+    "libnss3", "libpango-1.0-0", "libsqlite3-0", "libx11-6", "libxcb1", "libxcomposite1",
+    "libxdamage1", "libxext6", "libxfixes3", "libxkbcommon0", "libxrandr2",
 )
 WINDOWS_ARCHITECTURES: Final = {Target.WINDOWS_X64: "x64compatible", Target.WINDOWS_ARM64: "arm64"}
 

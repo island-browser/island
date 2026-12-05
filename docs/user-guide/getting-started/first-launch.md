@@ -20,8 +20,9 @@ Under **Import**, Island lists the browsers it found on this computer. It can re
 
 Nothing leaves your computer. Browsers without a local profile are not listed; a detected profile
 that Island cannot open is shown with the specific reason. A profile with no bookmarks is not
-listed. If Island finds no readable bookmarks, the card says so. Firefox can be open while
-importing: Island reads a temporary copy of its profile database and its current changes.
+listed. If Island finds no readable bookmarks, the card says so. Island can import while Firefox
+is open. Builds with SQLite support read a temporary copy of the Firefox profile database.
+Island can also import from Firefox's automatic bookmark backups.
 
 Imported bookmarks show up in the [command palette](../search/command-palette.md). Arc spaces become Island spaces with their colors and pinned tabs.
 

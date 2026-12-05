@@ -995,7 +995,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       head.appendChild(badge);
       head.appendChild(el("span", "", source.name));
       card.appendChild(head);
-      card.appendChild(el("small", "", source.available ? source.description : "Not found on this computer"));
+      card.appendChild(el("small", "", source.description));
       var button = el("button", "btn" + (source.available ? " primary" : ""), source.action || "Import");
       button.disabled = !source.available || !!imports.blocked;
       button.addEventListener("click", function () { post({ type: "import", source: source.id }); });

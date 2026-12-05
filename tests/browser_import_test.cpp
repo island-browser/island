@@ -64,6 +64,7 @@ void WriteFile(const std::filesystem::path& path, const std::string& content) {
     std::ofstream(path, std::ios::binary) << content;
 }
 
+#if defined(ISLAND_HAS_SQLITE3)
 std::string SqlitePath(const std::filesystem::path& path) {
     const auto text = path.u8string();
     return {text.begin(), text.end()};
@@ -71,7 +72,6 @@ std::string SqlitePath(const std::filesystem::path& path) {
 
 void WriteFirefoxPlaces(const std::filesystem::path& path,
                         std::string_view url = "https://profile.test/") {
-#if defined(ISLAND_HAS_SQLITE3)
     std::filesystem::create_directories(path.parent_path());
     sqlite3* database = nullptr;
     const std::string sqlite_path = SqlitePath(path);
@@ -92,10 +92,8 @@ void WriteFirefoxPlaces(const std::filesystem::path& path,
                   SQLITE_OK);
     }
     ASSERT_EQ(sqlite3_close(database), SQLITE_OK);
-#else
-    static_cast<void>(path);
-#endif
 }
+#endif
 
 std::filesystem::path TempHome(const std::string& name) {
     const std::filesystem::path home =
@@ -162,6 +160,16 @@ TEST(BrowserImportTest, FirefoxImportPicksTheNewestBackupOfAnyProfile) {
     const std::filesystem::path root = home / "Library/Application Support/Firefox/Profiles";
 #else
     const std::filesystem::path root = home / ".mozilla/firefox";
+#endif
+    const auto database = root / "b.default-release/places.sqlite";
+    WriteFile(database, "Not a SQLite database");
+#if !defined(ISLAND_HAS_SQLITE3)
+    for (const ImportSourceInfo& info : DetectInstalledSources(home)) {
+        if (info.id == ImportSource::kFirefox) {
+            EXPECT_TRUE(info.detected);
+            EXPECT_FALSE(info.available);
+        }
+    }
 #endif
     const std::string old_json =
         R"({"type":"text/x-moz-place-container","children":[{"type":"text/x-moz-place","title":"Old","uri":"https://old.test/"}]})";
