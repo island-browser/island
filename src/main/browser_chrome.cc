@@ -656,9 +656,11 @@ struct LayoutColumns {
 };
 
 LayoutColumns ComputeColumns(DipRect root, const ChromeTokens& tokens, bool sidebar_expanded,
-                             bool agent_panel_open) {
+                             bool agent_panel_open, bool show_sidebar = true) {
     const int rail_width =
-        std::min(sidebar_expanded ? tokens.rail_width_dip : kCollapsedRailWidthDip, root.width);
+        show_sidebar ? std::min(sidebar_expanded ? tokens.rail_width_dip : kCollapsedRailWidthDip,
+                                root.width)
+                     : 0;
     const int panel_width =
         agent_panel_open
             ? std::clamp(root.width - rail_width - BrowserChrome::MinimumBrowserContentWidthDip(),
@@ -700,8 +702,9 @@ int TopInsetFor(const ChromeTokens& tokens, int card_x, int base_inset) {
 ChromeGeometrySnapshot BrowserChrome::LayoutForBounds(DipRect root_bounds,
                                                       const ChromeTokens& tokens,
                                                       bool sidebar_expanded, bool agent_panel_open,
-                                                      bool show_toolbar) {
-    LayoutColumns columns = ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open);
+                                                      bool show_toolbar, bool show_sidebar) {
+    LayoutColumns columns =
+        ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open, show_sidebar);
     DipRect toolbar_bounds;
     int toolbar_leading_inset = 0;
     if (show_toolbar && tokens.look == LookPreset::kNative) {
@@ -977,13 +980,13 @@ class BrowserChrome::RootPanelDelegate final : public CefPanelDelegate {
             return;
         }
 
-        const ChromeGeometrySnapshot geometry =
-            BrowserChrome::LayoutForBounds({.x = new_bounds.x,
-                                            .y = new_bounds.y,
-                                            .width = new_bounds.width,
-                                            .height = new_bounds.height},
-                                           tokens_, sidebar_expanded_, agent_panel_open_,
-                                           toolbar_ != nullptr && toolbar_->IsVisible());
+        const ChromeGeometrySnapshot geometry = BrowserChrome::LayoutForBounds(
+            {.x = new_bounds.x,
+             .y = new_bounds.y,
+             .width = new_bounds.width,
+             .height = new_bounds.height},
+            tokens_, sidebar_expanded_, agent_panel_open_,
+            toolbar_ != nullptr && toolbar_->IsVisible(), rail_host_->IsVisible());
         const DipRect column_bounds = ToDipRect(content_column_->GetBounds());
         const auto in_root = [&column_bounds](CefRefPtr<CefPanel> child) {
             if (child == nullptr) {
@@ -1041,7 +1044,11 @@ class BrowserChrome::RootPanelDelegate final : public CefPanelDelegate {
             column_layout->SetFlexForView(browser_content_, 0);
         }
         content_column_->Layout();
-        rail_host_->Layout();
+        if (rail_host_->IsVisible()) {
+            rail_host_->Layout();
+        } else {
+            ApplyBounds(rail_host_, geometry.rail_bounds);
+        }
         if (toolbar_ != nullptr && !toolbar_->IsVisible()) {
             ApplyBounds(toolbar_, {});
         }
@@ -1051,7 +1058,7 @@ class BrowserChrome::RootPanelDelegate final : public CefPanelDelegate {
 
         const CefRefPtr<CefPanel>& shown_rail =
             sidebar_expanded_ || collapsed_rail_ == nullptr ? rail_ : collapsed_rail_;
-        shown_rail->Layout();
+        if (rail_host_->IsVisible()) shown_rail->Layout();
         browser_content_->Layout();
         if (toolbar_ != nullptr) {
             // The leading inset clears the traffic lights when the sidebar does not (right side,
@@ -1864,7 +1871,10 @@ ChromeGeometrySnapshot BrowserChrome::view_bounds_snapshot() const {
     CEF_REQUIRE_UI_THREAD();
     return {
         .root_bounds = ToDipRect(root_->GetBounds()),
-        .rail_bounds = ToDipRect((sidebar_expanded_ ? sidebar_ : collapsed_rail_)->GetBounds()),
+        .rail_bounds =
+            rail_host_->IsVisible()
+                ? ToDipRect((sidebar_expanded_ ? sidebar_ : collapsed_rail_)->GetBounds())
+                : DipRect{},
         .browser_content_bounds = ToDipRect(browser_content_->GetBounds()),
         .browser_view_bounds = ToDipRect(browser_view_->GetBounds()),
     };
@@ -3486,12 +3496,13 @@ void BrowserChrome::ApplyLayoutTokens() {
     UpdateTabStripPreferredSize();
 }
 
-void BrowserChrome::SetSidebarExpanded(bool expanded) {
+void BrowserChrome::SetSidebarExpanded(bool expanded, bool visible) {
     CEF_REQUIRE_UI_THREAD();
     if (detached_) {
         return;
     }
     sidebar_expanded_ = expanded;
+    rail_host_->SetVisible(visible);
     // Exactly one of the two rails takes the rail column; the other leaves layout. Both stay
     // in the view tree, so ViewTreeContract() is unaffected.
     rail_delegate_->SetFixedWidth(expanded ? tokens_.rail_width_dip : 0);
@@ -4354,10 +4365,12 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
         return TabRowFill(tokens_, entry.active, entry.pinned, hovered, entry.behind_favorite)
             .has_value();
     };
-    for (const auto& [button, displayed] : FavoriteSurfaces()) {
-        if (FavoriteFillColor(tokens_, displayed, FavoriteHovered(button)).argb !=
-            tokens_.canvas.argb) {
-            add(InWindow(button));
+    if (rail_host_->IsVisible()) {
+        for (const auto& [button, displayed] : FavoriteSurfaces()) {
+            if (FavoriteFillColor(tokens_, displayed, FavoriteHovered(button)).argb !=
+                tokens_.canvas.argb) {
+                add(InWindow(button));
+            }
         }
     }
     const WindowRect address = tokens_.look == LookPreset::kNative && !toolbar_->IsVisible()
@@ -4383,6 +4396,7 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
                                .outside = AddressOutlineColor(tokens_, /*focused=*/true)});
         }
     }
+    if (!rail_host_->IsVisible()) return patches;
     if (tokens_.look != LookPreset::kNative && sidebar_expanded_ &&
         (agent_panel_open_ || agent_hovered_)) {
         // Arc and Graphite: the Agent plate is a square CefLabelButton fill; round it like a row.

@@ -4,6 +4,9 @@ A new tab opens on the start page. It has one field with three modes. Press ⌘L
 
 ## Customize a new tab
 
+In the Native look the top left button shows or hides the sidebar on a fresh
+tab. The star button on the right opens the agent panel.
+
 Open the sliders in the upper right to turn each list on or off. They all
 start hidden. **Favorites** shows global favorites and the current space's
 favorites. **Recent projects** shows up to three projects in this space.

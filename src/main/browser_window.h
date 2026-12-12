@@ -1505,6 +1505,9 @@ class BrowserWindow : public CefClient,
     void PublishChromeSnapshot();
     void DetachChromeAndObservers();
     void ApplySidebarState();
+    void SetStartSurface(bool start);
+    bool StartSidebarHidden() const;
+    void SetStartSidebarVisible(bool visible);
     // Frameless window: the sidebar's top band and the canvas margin above the cards drag it.
     void ApplyDragRegions();
     // Settings > Appearance: `key`/`value` come from the page and are validated here. Persists
@@ -1668,6 +1671,7 @@ class BrowserWindow : public CefClient,
     };
     std::map<TabId, ReaderSession> reader_sessions_;
     SidebarState sidebar_state_;
+    bool start_surface_ = false;
     NavigationObserver* navigation_observer_ = nullptr;
     ChromeObserver* chrome_observer_ = nullptr;
     ChromeSnapshot chrome_snapshot_;

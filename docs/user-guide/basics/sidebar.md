@@ -16,6 +16,14 @@ To switch, open **Settings > Appearance** and choose a value under **Look**. The
 
 If you used Island before the Native look arrived and had saved Appearance settings, you keep Arc until you choose another look.
 
+## Hide the sidebar on new tabs
+
+In the Native look, a fresh profile opens new tabs with the sidebar hidden.
+Use the panel button at the top left to show or hide it. This choice is
+saved separately from the sidebar width used on websites. If you already
+had a saved sidebar width, your sidebar stays visible until you hide it.
+Split view and tabs with navigation history keep their controls.
+
 ## Collapse the sidebar
 
 Press ⌘B (Ctrl+B). The sidebar shrinks to a 52 DIP icon rail:

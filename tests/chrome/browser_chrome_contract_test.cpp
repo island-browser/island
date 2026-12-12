@@ -221,6 +221,28 @@ TEST(BrowserChromeContractTest, GivenNarrowBoundsWhenLaidOutThenBrowserContentCl
     EXPECT_GE(geometry.browser_view_bounds.height, 0);
 }
 
+TEST(BrowserChromeContractTest, HiddenNewTabSidebarLeavesNoGutter) {
+    auto tokens = ChromeTokens::ForLook(LookPreset::kNative, ChromeTheme::kLight);
+    const DipRect root{.width = 1250, .height = 800};
+    for (const auto side : {SidebarSide::kLeft, SidebarSide::kRight}) {
+        tokens.sidebar_side = side;
+        for (const bool expanded : {true, false}) {
+            const auto full =
+                BrowserChrome::LayoutForBounds(root, tokens, expanded, false, false, false);
+            EXPECT_EQ(full.rail_bounds.width, 0);
+            EXPECT_EQ(full.browser_view_bounds, root);
+            const auto agent =
+                BrowserChrome::LayoutForBounds(root, tokens, expanded, true, false, false);
+            EXPECT_EQ(agent.agent_panel_bounds.width, BrowserChrome::AgentPanelWidthDip());
+            EXPECT_EQ(agent.browser_content_bounds.width + agent.agent_panel_bounds.width,
+                      root.width);
+            const auto editing =
+                BrowserChrome::LayoutForBounds(root, tokens, expanded, false, true, false);
+            EXPECT_EQ(editing.toolbar_bounds.width, root.width);
+        }
+    }
+}
+
 TEST(BrowserChromeContractTest, GivenZeroBoundsWhenLaidOutThenEveryChildIsZeroSized) {
     ChromeTokens tokens;
     tokens.rail_width_dip = 286;

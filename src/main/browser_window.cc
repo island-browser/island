@@ -1264,6 +1264,7 @@ void BrowserWindow::SetAgentPanelOpen(bool open) {
     if (prefs_.agent_panel_open != open) {
         prefs_.agent_panel_open = open;
         SavePrefs();
+        RenderStartPages();
     }
     if (open) {
         ScheduleLocalPagesRender();
@@ -3795,6 +3796,16 @@ std::string BrowserWindow::StartPageStateJson() const {
                  Value::MakeObject()
                      .Set("mode", Value::String(std::string(start_mode())))
                      .Set("engine", Value::String(std::string(search_engine().display_name)))
+                     .Set("native", Value::Bool(prefs_.appearance.look == LookPreset::kNative))
+                     .Set("sidebar", Value::Bool(prefs_.show_start_sidebar))
+                     .Set("standalone", Value::Bool(start_surface_))
+                     .Set("sidebar_right",
+                          Value::Bool(prefs_.appearance.sidebar_side == SidebarSide::kRight))
+                     .Set("agent_open", Value::Bool(agent_panel_open()))
+                     .Set("traffic",
+                          Value::Bool(FramelessWindowSupported() && !fullscreen_ &&
+                                      (!prefs_.show_start_sidebar || prefs_.sidebar_collapsed ||
+                                       prefs_.appearance.sidebar_side == SidebarSide::kRight)))
                      .Set("show_tiles", Value::Bool(prefs_.show_start_tiles))
                      .Set("projects", Value::Bool(prefs_.show_start_projects))
                      .Set("tasks", Value::Bool(prefs_.show_start_tasks))
@@ -4028,6 +4039,15 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
         if (type == "set_start_section") {
             const auto* enabled = message.FindMember("enabled");
             if (!enabled || !enabled->IsBool()) return;
+            if (section == "agent") {
+                SetAgentPanelOpen(enabled->bool_val);
+                return;
+            }
+            if (section == "sidebar") {
+                if (start_surface_ && prefs_.appearance.look == LookPreset::kNative)
+                    SetStartSidebarVisible(enabled->bool_val);
+                return;
+            }
             if (section == "projects")
                 prefs_.show_start_projects = enabled->bool_val;
             else if (section == "tasks")
@@ -4499,6 +4519,7 @@ void BrowserWindow::BeginAddressEditing() {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
     chrome_snapshot_.focus_target = FocusTarget::kAddress;
+    if (StartSidebarHidden()) ApplyDragRegions();
     PublishChromeSnapshot();
 }
 
@@ -4556,6 +4577,7 @@ void BrowserWindow::CancelAddressEditing() {
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
+    if (StartSidebarHidden()) ApplyDragRegions();
     ScheduleTransientSidebarCollapse();
 }
 
@@ -4640,7 +4662,7 @@ void BrowserWindow::OnNavigationChanged(const NavigationSnapshot& snapshot) {
 
 void BrowserWindow::UpdateAddressBarForNavigation(const NavigationSnapshot& snapshot) {
     if (internal_page_.has_value()) {
-        if (chrome_) chrome_->SetStartSurface(false);
+        SetStartSurface(false);
         address_bar_model_.UpdateInternalPage(std::string(LocalPage::DisplayUrl(*internal_page_)));
         return;
     }
@@ -4651,10 +4673,8 @@ void BrowserWindow::UpdateAddressBarForNavigation(const NavigationSnapshot& snap
             ? EffectiveUrl(*shown_tab)
             : snapshot.url;
     const bool start = !start_page_url_.empty() && url == start_page_url_;
-    if (chrome_) {
-        chrome_->SetStartSurface(start && !snapshot.can_go_back && !snapshot.can_go_forward &&
-                                 !spaces_.empty() && !active_space().split().has_value());
-    }
+    SetStartSurface(start && !snapshot.can_go_back && !snapshot.can_go_forward &&
+                    !spaces_.empty() && !active_space().split().has_value());
     if (start) {
         address_bar_model_.UpdateInternalPage(
             std::string(LocalPage::DisplayUrl(LocalPageKind::kStart)));
@@ -8403,9 +8423,43 @@ bool BrowserWindow::MoveActiveSpace(int delta) {
     return MoveSpace(active_space_index_, static_cast<std::size_t>(target));
 }
 
+void BrowserWindow::SetStartSurface(bool start) {
+    if (chrome_) chrome_->SetStartSurface(start);
+    if (start_surface_ == start) return;
+    start_surface_ = start;
+    if (!chrome_) return;
+    ApplySidebarState();
+    if (internal_page_) return;
+    const auto browser = ActiveBrowser();
+    const auto frame = browser ? browser->GetMainFrame() : nullptr;
+    if (frame && frame->GetURL().ToString() == StartPageUrl()) {
+        // The overview can hide the start tab throughout a task state change.
+        // On return no later agent event is guaranteed to refresh its lists.
+        frame->ExecuteJavaScript(LocalPage::RenderScript(StartPageStateJson()), StartPageUrl(), 0);
+        RenderStartShortcuts();
+    }
+}
+
+bool BrowserWindow::StartSidebarHidden() const {
+    return start_surface_ && prefs_.appearance.look == LookPreset::kNative &&
+           !prefs_.show_start_sidebar;
+}
+
+void BrowserWindow::SetStartSidebarVisible(bool visible) {
+    prefs_.show_start_sidebar = visible;
+    SavePrefs();
+    ApplySidebarState();
+    PublishChromeSnapshot();
+    RenderStartPages();
+}
+
 void BrowserWindow::ToggleSidebar() {
     CEF_REQUIRE_UI_THREAD();
     if (closing_) {
+        return;
+    }
+    if (StartSidebarHidden()) {
+        SetStartSidebarVisible(true);
         return;
     }
     SetSidebarExpanded(!sidebar_state_.expanded());
@@ -8429,6 +8483,7 @@ void BrowserWindow::SetSidebarExpanded(bool expanded) {
     if (prefs_.sidebar_collapsed != !expanded) {
         prefs_.sidebar_collapsed = !expanded;
         SavePrefs();
+        if (start_surface_ && chrome_) RenderStartPages();
     }
 }
 
@@ -8470,13 +8525,16 @@ void BrowserWindow::ApplySidebarState() {
         return;
     }
     if (chrome_ != nullptr) {
-        chrome_->SetSidebarExpanded(sidebar_state_.expanded());
+        chrome_->SetSidebarExpanded(sidebar_state_.expanded(), !StartSidebarHidden());
     }
     // Keep the published snapshot's rail/content split in step with the expand
     // state so observers never read a stale 286 DIP rail.
     const int window_width = window_width_dip_;
-    const int rail_width = sidebar_state_.RailWidthDip(
-        std::min(ChromeTokens::ForTheme(chrome_snapshot_.theme).rail_width_dip, window_width));
+    const int rail_width =
+        StartSidebarHidden()
+            ? 0
+            : sidebar_state_.RailWidthDip(std::min(
+                  ChromeTokens::ForTheme(chrome_snapshot_.theme).rail_width_dip, window_width));
     // The open agent panel takes its column out of the published content
     // width exactly like BrowserChrome::LayoutForBounds does.
     const int panel_width =
@@ -8551,6 +8609,21 @@ void BrowserWindow::ApplyDragRegions() {
     }
     const ChromeTokens tokens = ResolvedTokens(chrome_snapshot_.theme);
     std::vector<CefDraggableRegion> regions;
+    if (StartSidebarHidden()) {
+        // Leave the traffic lights, sidebar toggle and new-tab controls clickable.
+        const int left = BrowserChrome::TrafficLightClearDip() + 52;
+        const int width = chrome_snapshot_.content_bounds.width - left - 96;
+        if (width > 0 && tokens.titlebar_band_dip > 0 &&
+            address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
+            CefDraggableRegion band;
+            band.bounds = CefRect(chrome_snapshot_.content_bounds.x + left, 0, width,
+                                  tokens.titlebar_band_dip);
+            band.draggable = 1;
+            regions.push_back(band);
+        }
+        window_->SetDraggableRegions(regions);
+        return;
+    }
     for (const BrowserChrome::DragRegion& region : BrowserChrome::DragRegionsForBounds(
              {.x = 0, .y = 0, .width = window_width_dip_, .height = window_height_dip_}, tokens,
              sidebar_state_.expanded(), agent_panel_open())) {

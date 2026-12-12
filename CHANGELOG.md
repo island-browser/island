@@ -20,6 +20,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Create named tab groups and projects in All tabs. Collapse them in the sidebar, edit project
   notes and choose which links or notes to share in a question to the configured agent.
   Groups, notes and membership are saved locally with the space's session.
+- Start fresh Native profiles with the sidebar hidden on new tabs. Show it
+  or open the agent directly from the page. Existing sidebar choices are preserved.
 - Format project replies with Markdown and keep permission decisions on one
   line in the sidebar and project view.
 - Run project questions in parallel with separate ACP agents. Review each

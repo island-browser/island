@@ -98,7 +98,10 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
         }
         state.agent_panel_open = open->bool_val;
     }
+    // Older builds stored the rail width but always showed the rail on new tabs.
+    state.show_start_sidebar = root.FindMember("sidebar_collapsed") != nullptr;
     for (const auto& [key, field] : {std::pair{"auto_check_updates", &state.auto_check_updates},
+                                     std::pair{"show_start_sidebar", &state.show_start_sidebar},
                                      std::pair{"include_prereleases", &state.include_prereleases},
                                      std::pair{"sidebar_collapsed", &state.sidebar_collapsed},
                                      std::pair{"show_start_tiles", &state.show_start_tiles},
@@ -243,6 +246,8 @@ std::string SerializeToJson(const PrefsState& state) {
         }
         w.EndObject();
     }
+    w.Key("show_start_sidebar");
+    w.BoolValue(state.show_start_sidebar);
     w.Key("sidebar_collapsed");
     w.BoolValue(state.sidebar_collapsed);
     w.Key("auto_check_updates");

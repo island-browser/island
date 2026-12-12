@@ -894,11 +894,9 @@ class BrowserChrome final : public NavigationObserver {
     // only the content x-offset moves. This is the single layout path for both states.
     // The open agent panel takes its column from the window edge opposite the sidebar before
     // the card inset applies; closed, it is a zero-width rect at that edge.
-    [[nodiscard]] static ChromeGeometrySnapshot LayoutForBounds(DipRect root_bounds,
-                                                                const ChromeTokens& tokens,
-                                                                bool sidebar_expanded,
-                                                                bool agent_panel_open,
-                                                                bool show_toolbar = true);
+    [[nodiscard]] static ChromeGeometrySnapshot LayoutForBounds(
+        DipRect root_bounds, const ChromeTokens& tokens, bool sidebar_expanded,
+        bool agent_panel_open, bool show_toolbar = true, bool show_sidebar = true);
     // Heights a fixed-width column reports to the root BoxLayout. CEF ignores a delegate size
     // with a zero width or height and falls back to the layout's own size, so a width-only size
     // lets the column's content (the agent panel's web view) pick its width instead.
@@ -1284,7 +1282,7 @@ class BrowserChrome final : public NavigationObserver {
     // Applies the expand state to the rail's layout width. Runtime geometry only:
     // the rail is never removed from the tree.
     // `expanded` selects the full 286 DIP sidebar; false shows the icon rail instead.
-    void SetSidebarExpanded(bool expanded);
+    void SetSidebarExpanded(bool expanded, bool visible = true);
     void SetStartSurface(bool start);
     [[nodiscard]] bool sidebar_expanded() const noexcept { return sidebar_expanded_; }
     // Hosts the agent panel's view in the kAgentPanel column (once) and opens

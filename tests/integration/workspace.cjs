@@ -114,6 +114,18 @@ async function run(restored) {
       const homePage = await pageWith("#switch");
       homePage.setDefaultTimeout(3000);
       assert(await homePage.locator("#projects").isHidden());
+      await homePage.waitForSelector('#sidebar[aria-label="Show sidebar"]');
+      const width = await homePage.evaluate(() => innerWidth);
+      await homePage.click("#sidebar");
+      await homePage.waitForSelector('#sidebar[aria-label="Hide sidebar"]');
+      await homePage.waitForFunction(w => innerWidth < w - 40, width);
+      await homePage.click("#sidebar");
+      await homePage.waitForFunction(w => innerWidth === w, width);
+      await homePage.click("#agent-toggle");
+      await homePage.waitForSelector('#agent-toggle[aria-label="Close agent"]');
+      await homePage.waitForFunction(w => innerWidth < w - 100, width);
+      await homePage.click("#agent-toggle");
+      await homePage.waitForFunction(w => innerWidth === w, width);
       await homePage.click("#customize");
       await homePage.click('[data-section="projects"]');
       await homePage.click('[data-section="tasks"]');
@@ -151,6 +163,8 @@ async function run(restored) {
       await overview.locator(".collection").filter({ hasText: "First comparison" })
         .getByRole("button", { name: "Stop" }).click();
       await overview.waitForSelector(".collection button:has-text('First comparison / cancelled')");
+      // Let the last queued UI refresh finish while All tabs still covers the new tab.
+      await overview.waitForTimeout(150);
       await overview.click("#close");
       await homePage.click("#tasks button:has-text('Second comparison')");
       await overview.waitForSelector("#run-status:has-text('waiting')");

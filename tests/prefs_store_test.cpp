@@ -143,6 +143,22 @@ TEST(PrefsStoreTest, GivenReaderAppearanceWhenSavedThenItRoundTrips) {
     EXPECT_EQ(loaded.state.reader_theme, "sepia");
 }
 
+TEST(PrefsStoreTest, NewTabsStartBareButExistingSidebarPreferencesStayVisible) {
+    EXPECT_FALSE(PrefsState{}.show_start_sidebar);
+    const auto path = TempPath("start-sidebar.json");
+    WriteFile(
+        path,
+        R"({"version":1,"theme":"light","onboarding_completed":true,"sidebar_collapsed":true})");
+    const auto legacy = PrefsStore::Load(path);
+    ASSERT_EQ(legacy.error, PrefsError::kNone);
+    EXPECT_TRUE(legacy.state.sidebar_collapsed);
+    EXPECT_TRUE(legacy.state.show_start_sidebar);
+    auto hidden = legacy.state;
+    hidden.show_start_sidebar = false;
+    ASSERT_EQ(PrefsStore::Save(path, hidden), PrefsError::kNone);
+    EXPECT_EQ(PrefsStore::Load(path).state, hidden);
+}
+
 TEST(PrefsStoreTest, GivenAgentSettingsWhenSavedThenTheyRoundTripAndStayOptional) {
     PrefsState state;
     state.agent_provider = "custom";

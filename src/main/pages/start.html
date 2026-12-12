@@ -57,13 +57,18 @@ button:hover { background: var(--fill); }
 .field button, #customize { display: flex; align-items: center; gap: 5px; color: var(--text-2); }
 button svg { width: 18px; height: 18px; flex: none; }
 .go:disabled { display: none; }
-#customize { position: absolute; top: 12px; right: 12px; }
+#customize, #sidebar, #agent-toggle { position: absolute; top: 3px; display: flex; color: var(--text-2); }
+#customize { right: 10px; }
+#agent-toggle { right: 10px; }
+#agent-toggle:not([hidden]) + #customize { right: 46px; }
+#sidebar { left: 10px; }
+#sidebar.traffic { left: 91px; }
+#sidebar.right svg { transform: scaleX(-1); }
 [popover] { margin: 0; inset: auto; padding: 5px; background: var(--surface);
   color: var(--text); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 4px 16px #0001; }
 [popover] button { width: 100%; text-align: left; }
-#options { inset: 52px 12px auto auto; }
-#options { width: min(185px, 92vw); }
+#options { inset: 40px 10px auto auto; width: min(185px, 92vw); }
 #options button { display: block; }
 #options button[aria-pressed=true]::before { content: "\2713\00a0"; }
 .modes { min-width: 138px; }
@@ -100,6 +105,17 @@ section small { color: var(--text-2); }
 </style>
 </head>
 <body>
+<button id="sidebar" aria-label="Show sidebar" title="Show sidebar" aria-expanded="false" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>
+  </svg>
+</button>
+<button id="agent-toggle" aria-label="Open agent" title="Open agent" aria-expanded="false" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8Z M19 2v5m-2.5-2.5h5"/>
+  </svg>
+</button>
 <button id="customize" aria-label="Customize new tab" aria-controls="options" aria-expanded="false">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
     <path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>
@@ -239,6 +255,16 @@ section small { color: var(--text-2); }
     });
   }
 
+  var agentToggle = document.getElementById("agent-toggle");
+  agentToggle.onclick = function () {
+    post({ type: "set_start_section", section: "agent",
+      enabled: agentToggle.getAttribute("aria-expanded") !== "true" });
+  };
+  var sidebar = document.getElementById("sidebar");
+  sidebar.onclick = function () {
+    post({ type: "set_start_section", section: "sidebar",
+      enabled: sidebar.getAttribute("aria-expanded") !== "true" });
+  };
   var sections = document.querySelectorAll("[data-section]");
   sections.forEach(function (button) {
     button.onclick = function () {
@@ -406,6 +432,16 @@ section small { color: var(--text-2); }
     if (next.theme) applyTheme(next.theme);
     if (next.shortcuts) { shortcuts(next.shortcuts); return; }
     if (next.start) {
+      agentToggle.hidden = !next.start.native;
+      agentToggle.setAttribute("aria-expanded", String(!!next.start.agent_open));
+      agentToggle.title = next.start.agent_open ? "Close agent" : "Open agent";
+      agentToggle.setAttribute("aria-label", agentToggle.title);
+      sidebar.hidden = !next.start.native || !next.start.standalone;
+      sidebar.classList.toggle("right", !!next.start.sidebar_right);
+      sidebar.classList.toggle("traffic", !!next.start.traffic);
+      sidebar.setAttribute("aria-expanded", String(!!next.start.sidebar));
+      sidebar.title = next.start.sidebar ? "Hide sidebar" : "Show sidebar";
+      sidebar.setAttribute("aria-label", sidebar.title);
       sections.forEach(function (toggle) {
         var key = toggle.dataset.section;
         toggle.setAttribute("aria-pressed", String(!!next.start[key]));
