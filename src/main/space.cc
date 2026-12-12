@@ -243,6 +243,7 @@ std::optional<Tab> Space::RemoveTab(TabId id) {
         }
     }
 
+    workspace_.Detach(id);
     const std::size_t removed_index = *index;
     Tab removed = std::move(tabs_[removed_index]);
     tabs_.erase(tabs_.begin() + static_cast<std::vector<Tab>::difference_type>(removed_index));

@@ -101,6 +101,7 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
     for (const auto& [key, field] : {std::pair{"auto_check_updates", &state.auto_check_updates},
                                      std::pair{"include_prereleases", &state.include_prereleases},
                                      std::pair{"sidebar_collapsed", &state.sidebar_collapsed},
+                                     std::pair{"show_start_tiles", &state.show_start_tiles},
                                      std::pair{"remember_history", &state.remember_history},
                                      std::pair{"block_ads", &state.block_ads},
                                      std::pair{"block_trackers", &state.block_trackers}}) {
@@ -251,6 +252,8 @@ std::string SerializeToJson(const PrefsState& state) {
     w.IntValue(state.tab_sleep_minutes);
     w.Key("start_mode");
     w.StringValue(state.start_mode);
+    w.Key("show_start_tiles");
+    w.BoolValue(state.show_start_tiles);
     w.Key("remember_history");
     w.BoolValue(state.remember_history);
     w.Key("block_ads");

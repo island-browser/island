@@ -501,6 +501,77 @@ TEST(BrowserWindowPagesTest, SettingsPrivacyMessagesUpdateNativeBlockerPolicy) {
     EXPECT_TRUE(privacy->FindMember("allowlist")->array_val.empty());
 }
 
+TEST(BrowserWindowPagesTest, ProjectQuestionsShareOnlyCurrentCheckedSources) {
+    auto window = MakeWindow();
+    window->SetAgentSendForTest([](std::string) { return true; });
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    ASSERT_TRUE(window->OpenNewTab("https://b.test/"));
+    const auto& space = SpaceAt(*window, 0);
+    const auto space_id = std::to_string(space.id().value);
+    const auto tab = std::to_string(space.tabs()[1].id().value);
+    auto save = Value::MakeObject()
+                    .Set("type", Value::String("workspace"))
+                    .Set("action", Value::String("save"))
+                    .Set("space_id", Value::String(space_id))
+                    .Set("name", Value::String("Test"))
+                    .Set("project", Value::Bool(true))
+                    .Set("notes", Value::String("private"))
+                    .Set("members", Value::MakeArray().Push(Value::String(tab)));
+    window->OnLocalPageMessage(LocalPageKind::kTabOverview, save);
+    const auto ask = [&](std::string id, std::string url) {
+        auto source = Value::MakeObject().Set("id", Value::String(id)).Set("url", Value::String(url));
+        auto message = Value::MakeObject()
+                    .Set("type", Value::String("ask_project"))
+                    .Set("space_id", Value::String(space_id))
+                    .Set("original", Value::String("Test"))
+                    .Set("question", Value::String("Summarize"))
+                    .Set("sources", Value::MakeArray().Push(source));
+        window->OnLocalPageMessage(LocalPageKind::kTabOverview, message);
+    };
+    ask(tab, "https://stale.test/");
+    ask(std::to_string(space.tabs()[2].id().value), "https://b.test/");
+    EXPECT_TRUE(window->agent_queue().tasks().empty());
+    ask(tab, "https://a.test/");
+    ASSERT_EQ(window->agent_queue().tasks().size(), 1U);
+    const auto& context = window->agent_queue().tasks().front().context;
+    EXPECT_NE(context.find("https://a.test/"), std::string::npos);
+    EXPECT_EQ(context.find("b.test"), std::string::npos);
+    EXPECT_EQ(context.find("private"), std::string::npos);
+    const auto overview = json::Parse(window->TabOverviewStateJson());
+    const auto& tasks = overview->FindMember("overview")->FindMember("tasks")->array_val;
+    ASSERT_EQ(tasks.size(), 1U);
+    EXPECT_EQ(tasks.front().StringOr("project", ""), "Test");
+    EXPECT_EQ(tasks.front().StringOr("space_id", ""), space_id);
+    window->OnLocalPageMessage(LocalPageKind::kTabOverview,
+                               *json::Parse(R"({"type":"project_task","action":"stop","id":"stale"})"));
+    ASSERT_NE(window->agent_queue().current(), nullptr);
+}
+
+TEST(BrowserWindowPagesTest, OverviewGroupsFollowTabIdentityAndReleaseMovedTabs) {
+    auto window = MakeWindow();
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    const auto& space = SpaceAt(*window, 0);
+    const TabId tab = space.tabs()[1].id();
+    const auto change = Value::MakeObject()
+                            .Set("type", Value::String("workspace"))
+                            .Set("action", Value::String("save"))
+                            .Set("space_id", Value::String(std::to_string(space.id().value)))
+                            .Set("name", Value::String("Test"))
+                            .Set("members", Value::MakeArray().Push(Value::String(std::to_string(tab.value))));
+    window->OnLocalPageMessage(LocalPageKind::kTabOverview, change);
+    ASSERT_NE(space.workspace().ForTab(tab), nullptr);
+    ASSERT_TRUE(window->MoveTabWithinSpace(0, 1, 0));
+    EXPECT_EQ(space.workspace().ForTab(space.tabs()[0].id())->name, "Test");
+    const auto saved = window->BuildSessionState();
+    auto next = MakeWindow();
+    ASSERT_TRUE(next->RestoreSessionStateForTest(saved));
+    ASSERT_NE(SpaceAt(*next, 0).workspace().ForTab(tab), nullptr);
+    ASSERT_TRUE(next->CreateSpace("Other"));
+    ASSERT_TRUE(next->MoveTabToSpace(0, 0, 1));
+    EXPECT_EQ(SpaceAt(*next, 0).workspace().ForTab(tab), nullptr);
+    EXPECT_EQ(SpaceAt(*next, 1).workspace().ForTab(tab), nullptr);
+}
+
 TEST(BrowserWindowPagesTest, OverviewOperationsWorkAcrossSpaces) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
@@ -1065,6 +1136,14 @@ TEST(BrowserWindowPagesTest, TheStartPageStatesItsSpeedDialTilesAndOpensOnlyWebT
     EXPECT_TRUE(tiles->IsArray());
     EXPECT_TRUE(tiles->array_val.empty());
 
+    EXPECT_FALSE(state->FindMember("start")->FindMember("show_tiles")->bool_val);
+    SendStart(*window, R"({"type":"set_start_tiles","enabled":"true"})");
+    state = json::Parse(window->StartPageStateJson());
+    EXPECT_FALSE(state->FindMember("start")->FindMember("show_tiles")->bool_val);
+    SendStart(*window, R"({"type":"set_start_tiles","enabled":true})");
+    state = json::Parse(window->StartPageStateJson());
+    EXPECT_TRUE(state->FindMember("start")->FindMember("show_tiles")->bool_val);
+
     window->SetStartTilesForTest(BuildStartTiles({
         {.url = "https://docs.test/guide", .title = "Guide", .visit_count = 3},
         {.url = "https://docs.test/other", .title = "Other", .visit_count = 2},
@@ -1256,6 +1335,28 @@ TEST(BrowserWindowPagesTest, AResearchTurnThatNeverEndedBecomesAFailureNotAHang)
     window->FinishResearch();
     EXPECT_FALSE(window->research_running());
     EXPECT_EQ(window->research_status().state, "failed");
+}
+
+TEST(BrowserWindowPagesTest, EditedReportsPersistHistoryAndRejectStaleDrafts) {
+    auto window = MakeWindow();
+    window->SetReportPageUrlForTest(std::string(kReportUrl));
+    const auto file = std::filesystem::temp_directory_path() /
+        ("island_revisions_" + std::to_string(update::CurrentProcessId())) / "reports.json";
+    window->SetReportsFileForTest(file);
+    window->SetResearchTaskForTest("Topic");
+    window->CompleteResearch(ReportOutcome("First"));
+    const auto id = window->reports().reports.front().id;
+    SendReport(*window, id, R"({"type":"edit_report","base":"First","markdown":"Second"})");
+    SendReport(*window, id, R"({"type":"edit_report","base":"First","markdown":"Lost"})");
+    SendReport(*window, id, R"({"type":"edit_report","base":"Second","markdown":"  "})");
+    const auto saved = ReportStore::Load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.parent_path());
+    ASSERT_EQ(saved.error, ReportError::kNone);
+    const auto* report = ReportStore::Find(saved.state, id);
+    ASSERT_NE(report, nullptr);
+    EXPECT_EQ(report->markdown, "Second");
+    EXPECT_EQ(report->history, std::vector<std::string>{"First"});
 }
 
 TEST(BrowserWindowPagesTest, ACompletedResearchStoresTheReportAndOpensItInTheResearchSpace) {

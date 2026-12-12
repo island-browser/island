@@ -463,18 +463,19 @@ class StartPage(unittest.TestCase):
         self.assertNotIn("Geist", self.html)
 
     def test_placeholders_follow_the_mode_verbatim(self) -> None:
-        self.assertIn('placeholder="Search with Google"', self.html)
+        self.assertIn('placeholder="Search or enter an address"', self.html)
         self.assertIn('"Search with " + state.engine', self.html)
         self.assertIn('"Ask the agent anything"', self.html)
         self.assertNotIn("Ask about this tab", self.html)
         self.assertIn('"Research a question \\u2014 you\'ll see the plan first"', self.html)
 
-    def test_tab_cycles_the_segments_only_from_the_field(self) -> None:
-        self.assertIn('input.addEventListener("keydown"', self.html)
-        self.assertIn('event.key !== "Tab"', self.html)
-        self.assertIn("event.shiftKey ? -1 : 1", self.html)
-        self.assertIn("% MODES.length", self.html)
-        self.assertIn("event.preventDefault()", self.html)
+    def test_tab_leaves_the_field_and_arrow_keys_change_mode_in_the_menu(self) -> None:
+        self.assertNotIn('input.addEventListener("keydown"', self.html)
+        self.assertIn('aria-controls="modes"', self.html)
+        self.assertIn('event.key === "ArrowDown"', self.html)
+        self.assertIn("menu.hidePopover()", self.html)
+        self.assertIn('type: "set_start_tiles"', self.html)
+        self.assertIn('!state.showTiles', self.html)
 
     def test_speed_dial_tiles_are_buttons_with_accessible_names(self) -> None:
         self.assertIn('id="tiles"', self.html)

@@ -84,6 +84,26 @@ main { padding: 20px 28px 48px; }
 kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
   padding: 0 4px; background: var(--surface); color: var(--text); margin: 0 1px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.space-head, .collection { flex-wrap: wrap; }
+.collection { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; }
+.collection button { border: 0; background: transparent; padding: 5px; color: var(--text-2);
+  overflow-wrap: anywhere; }
+.collection button:hover { color: var(--text); background: var(--surface-2); }
+.collection button:first-child { font-weight: 600; color: var(--text); }
+dialog { width: min(390px, 94vw); color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
+dialog::backdrop { background: #0003; }
+dialog h2 { font-size: 16px; margin: 0; }
+dialog form, #members, #sources { display: grid; gap: 12px; }
+dialog input[type=text], dialog textarea { background: var(--surface-2); border: 1px solid var(--border);
+  color: inherit; font: inherit; padding: 8px; border-radius: 6px; width: 100%; }
+#members, #sources { max-height: 36vh; overflow: auto; padding: 4px; }
+#members label, #sources label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+#members small { margin-left: auto; color: var(--text-2); }
+dialog footer { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+dialog .add { padding: 7px 10px; }
+dialog [hidden], #problem:empty { display: none; }
+#problem { color: var(--danger); }
 </style>
 </head>
 <body>
@@ -99,6 +119,33 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
 </div>
 <main id="spaces" aria-live="polite"></main>
 <div class="hint"><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd><kbd>&rarr;</kbd> move &middot; <kbd>Enter</kbd> open &middot; <kbd>Del</kbd> close tab &middot; <kbd>P</kbd> pin &middot; drag a tab onto another space to move it</div>
+<dialog id="editor" aria-labelledby="edit-title">
+  <form id="collection-form">
+    <h2 id="edit-title"></h2>
+    <input type="text" aria-label="Name" id="name" maxlength="80" placeholder="Name" required autofocus>
+    <textarea id="notes" rows="4" placeholder="Private project notes" aria-label="Project notes"></textarea>
+    <div id="members"></div>
+    <div id="problem" role="alert"></div>
+    <footer>
+      <button class="add" type="button" id="remove">Ungroup</button>
+      <button class="add" type="button" id="cancel">Cancel</button>
+      <button class="add" type="submit">Save</button>
+    </footer>
+  </form>
+</dialog>
+<dialog id="ask" aria-labelledby="ask-title">
+  <form id="ask-form">
+    <h2 id="ask-title">Ask Agent</h2>
+    <textarea id="question" required rows="3" placeholder="Ask a question" aria-label="Question" autofocus></textarea>
+    <div>Share selected links and notes with your configured agent in the current conversation.</div>
+    <div id="sources"></div>
+    <div id="ask-error" role="alert"></div>
+    <footer>
+      <button class="add" type="button" id="cancel-ask">Cancel</button>
+      <button class="add" type="submit">Send</button>
+    </footer>
+  </form>
+</dialog>
 <script>
 "use strict";
 (function () {
@@ -206,6 +253,124 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
     return node;
   }
 
+  var editor = document.getElementById("editor");
+  function edit(space, group, project) {
+    var name = document.getElementById("name");
+    var notes = document.getElementById("notes");
+    var members = document.getElementById("members");
+    var problem = document.getElementById("problem");
+    var remove = document.getElementById("remove");
+    var original = group ? group.name : "";
+    document.getElementById("edit-title").textContent =
+      (group ? "Edit " : "New ") + (project ? "project" : "tab group");
+    name.value = original;
+    notes.hidden = !project;
+    notes.value = group ? group.notes : "";
+    members.textContent = "";
+    problem.textContent = "";
+    space.tabs.forEach(function (tab) {
+      var label = el("label");
+      var box = el("input");
+      box.type = "checkbox";
+      box.value = tab.id;
+      box.checked = group ? group.members.includes(tab.id) : tab.active;
+      label.appendChild(box);
+      label.appendChild(el("span", "", tab.title));
+      var owner = space.collections.find(function (c) { return c.members.includes(tab.id); });
+      if (owner && owner !== group) label.appendChild(el("small", "", owner.name));
+      members.appendChild(label);
+    });
+    if (project && state.reports.length) {
+      members.appendChild(el("strong", "", "Reports"));
+      state.reports.forEach(function (report) {
+        var label = el("label");
+        var box = el("input");
+        box.type = "checkbox";
+        box.name = "report";
+        box.value = report.id;
+        box.checked = !!group && group.reports.includes(report.id);
+        label.appendChild(box);
+        label.appendChild(el("span", "", report.title));
+        members.appendChild(label);
+      });
+    }
+    remove.hidden = !group;
+    remove.textContent = project ? "Remove project" : "Ungroup";
+    remove.onclick = function () {
+      if (project && remove.textContent !== "Confirm removal") {
+        problem.textContent = "Removing this project deletes its notes. Its tabs stay open.";
+        remove.textContent = "Confirm removal";
+        return;
+      }
+      post({ type: "workspace", action: "remove", space_id: space.id, original: original });
+      editor.close();
+    };
+    document.getElementById("cancel").onclick = function () { editor.close(); };
+    document.getElementById("collection-form").onsubmit = function (event) {
+      event.preventDefault();
+      var title = name.value.trim();
+      var ids = Array.from(members.querySelectorAll("input:checked:not([name=report])"), function (box) { return box.value; });
+      var bytes = new TextEncoder();
+      if (!title || bytes.encode(title).length > 160 || /[\x00-\x1f]/.test(title)) {
+        problem.textContent = "Enter a shorter, nonempty name."; return;
+      }
+      if (space.collections.some(function (c) { return c !== group && c.name === title; })) {
+        problem.textContent = "This name is already in use."; return;
+      }
+      if (!project && !ids.length) { problem.textContent = "Choose at least one tab."; return; }
+      if (bytes.encode(notes.value).length > 32768) { problem.textContent = "Notes exceed 32 KiB."; return; }
+      post({ type: "workspace", action: "save", space_id: space.id, original: original,
+        name: title, project: project, notes: notes.value, members: ids,
+        reports: Array.from(members.querySelectorAll("[name=report]:checked"), function (box) { return box.value; }) });
+      editor.close();
+    };
+    editor.showModal();
+    name.select();
+  }
+
+  var ask = document.getElementById("ask");
+  var askError = document.getElementById("ask-error");
+  function askProject(space, group) {
+    var list = document.getElementById("sources");
+    var question = document.getElementById("question");
+    var choices = [];
+    list.textContent = "";
+    question.value = "";
+    askError.textContent = "";
+    function addChoice(title, tab) {
+      var label = el("label");
+      var box = el("input");
+      box.type = "checkbox";
+      label.appendChild(box);
+      label.appendChild(el("span", "", title));
+      list.appendChild(label);
+      choices.push({ box: box, tab: tab });
+    }
+    if (group.notes) addChoice("Project notes", null);
+    space.tabs.forEach(function (tab) {
+      if (group.members.includes(tab.id) && /^https?:\/\//i.test(tab.url)) addChoice(tab.url, tab);
+    });
+    if (!choices.length) askError.textContent = "Add a web tab or a note to this project first.";
+    document.getElementById("cancel-ask").onclick = function () { ask.close(); };
+    document.getElementById("ask-form").onsubmit = function (event) {
+      event.preventDefault();
+      var links = [];
+      var notes = false;
+      choices.forEach(function (item) {
+        if (!item.box.checked) return;
+        if (item.tab) links.push({ id: item.tab.id, url: item.tab.url });
+        else notes = true;
+      });
+      if (!question.value.trim() || (!notes && !links.length)) {
+        askError.textContent = "Enter a question and choose a source."; return;
+      }
+      post({ type: "ask_project", space_id: space.id, original: group.name,
+        question: question.value.trim(), sources: links, include_notes: notes,
+        notes: notes ? group.notes : "" });
+    };
+    ask.showModal();
+  }
+
   function render() {
     var needle = query.value.trim().toLowerCase();
     container.textContent = "";
@@ -225,19 +390,78 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
       head.appendChild(el("span", "meta", space.tabs.length + (space.tabs.length === 1 ? " tab" : " tabs")));
       if (space.active) head.appendChild(el("span", "current", "Current"));
       head.appendChild(el("span", "spacer"));
+      [false, true].forEach(function (project) {
+        var create = el("button", "add", project ? "New project" : "New group");
+        create.onclick = function () { edit(space, null, project); };
+        head.appendChild(create);
+      });
       var add = el("button", "add");
       add.innerHTML = svg(PLUS, 12);
       add.appendChild(document.createTextNode("New tab"));
       add.addEventListener("click", function () { post({ type: "new_tab", space: space.index }); });
       head.appendChild(add);
       section.appendChild(head);
-      var grid = el("div", "grid");
-      tabs.forEach(function (tab) {
-        var node = card(space, tab);
-        grid.appendChild(node);
-        visible.push({ space: space.index, tab: tab.index, node: node });
+      function draw(rows) {
+        var grid = el("div", "grid");
+        rows.forEach(function (tab) {
+          var node = card(space, tab);
+          grid.appendChild(node);
+          visible.push({ space: space.index, tab: tab.index, node: node });
+        });
+        if (rows.length) section.appendChild(grid);
+      }
+      var assigned = new Set();
+      space.collections.forEach(function (group) {
+        var rows = tabs.filter(function (tab) { return group.members.includes(tab.id); });
+        if (needle && !rows.length) return;
+        rows.forEach(function (tab) { assigned.add(tab.id); });
+        var bar = el("div", "collection");
+        var folded = !needle && group.collapsed;
+        var fold = el("button", "", (folded ? "\u203a " : "\u2304 ") + group.name);
+        fold.setAttribute("aria-expanded", String(!folded));
+        fold.disabled = !!needle;
+        fold.onclick = function () {
+          post({ type: "workspace", action: "fold", space_id: space.id, original: group.name });
+        };
+        bar.appendChild(fold);
+        bar.appendChild(el("small", "", (group.project ? "Project" : "Group") + " / " + rows.length));
+        var change = el("button", "", "Edit");
+        change.onclick = function () { edit(space, group, group.project); };
+        bar.appendChild(change);
+        if (group.project && space.active) {
+          var send = el("button", "", "Ask Agent");
+          send.onclick = function () { askProject(space, group); };
+          bar.appendChild(send);
+        }
+        section.appendChild(bar);
+        if (folded) return;
+        state.tasks.forEach(function (task) {
+          if (task.space_id !== space.id || task.project !== group.name) return;
+          var line = el("div", "collection");
+          var status = task.state + (task.total ? " " + task.done + "/" + task.total : "");
+          var open = el("button", "", task.title + " / " + status);
+          open.onclick = function () { post({ type: "project_task", action: "open", id: task.id }); };
+          line.appendChild(open);
+          if (["queued", "running", "waiting"].includes(task.state)) {
+            var queued = task.state === "queued";
+            var stop = el("button", "", queued ? "Remove" : "Stop");
+            stop.onclick = function () { post({ type: "project_task", action: queued ? "remove" : "stop", id: task.id }); };
+            line.appendChild(stop);
+          }
+          section.appendChild(line);
+        });
+        state.reports.forEach(function (report) {
+          if (!group.reports.includes(report.id)) return;
+          var link = el("button", "add", report.title);
+          link.onclick = function () { post({ type: "project_report", id: report.id,
+            space_id: space.id, original: group.name }); };
+          section.appendChild(link);
+        });
+        draw(rows);
       });
-      section.appendChild(grid);
+      var standalone = tabs.filter(function (tab) { return !assigned.has(tab.id); });
+      if (space.collections.length && standalone.length) section.appendChild(el("div", "collection", "Tabs"));
+      draw(standalone);
       section.addEventListener("dragover", function (event) {
         if (dragging && dragging.space !== space.index) { event.preventDefault(); section.classList.add("drop"); }
       });
@@ -253,7 +477,7 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
       container.appendChild(section);
     });
     document.getElementById("count").textContent = needle ? shown + " of " + total : total + (total === 1 ? " tab" : " tabs");
-    if (!visible.length) container.appendChild(el("div", "empty", needle ? "No tabs match \u201c" + query.value.trim() + "\u201d." : "No tabs yet."));
+    if (!shown) container.appendChild(el("div", "empty", needle ? "No tabs match \u201c" + query.value.trim() + "\u201d." : "No tabs yet."));
     // Keep the selection on the same tab when possible, else the first match.
     var keep = selected && visible.filter(function (v) { return v.space === selected.space && v.tab === selected.tab; })[0];
     select(keep || visible[0] || null, false);
@@ -287,6 +511,7 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
   }
 
   document.addEventListener("keydown", function (event) {
+    if (editor.open || ask.open || (event.target.closest("button") && event.key !== "Escape")) return;
     var index = currentIndex();
     var inSearch = document.activeElement === query;
     if (event.key === "Escape") {
@@ -356,6 +581,7 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
   }
 
   window.islandRender = function (next) {
+    if (next.ask_error) { askError.textContent = next.ask_error; return; }
     if (next.theme) applyTheme(next.theme);
     if (next.overview) {
       state = next.overview;

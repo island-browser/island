@@ -56,6 +56,10 @@ If a step fails, select it and click **Retry this step** in the Inspector. You c
 
 When the agent finishes, the final answer opens as a **Report** tab. It is grouped with the research in the sidebar. A report cites every claim.
 
+Choose **Edit** to change the Markdown and **Save version** to keep it. The editor
+lists up to five earlier versions. Choose one to load it into the editor and save
+again to restore it. **Cancel** discards your draft.
+
 In the report you can:
 
 * **Copy Markdown**.

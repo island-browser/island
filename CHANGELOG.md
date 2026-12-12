@@ -13,6 +13,23 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
+### Added
+
+- Create named tab groups and projects in All tabs. Collapse them in the sidebar, edit project
+  notes and choose which links or notes to share in a question to the configured agent.
+  Groups, notes and membership are saved locally with the space's session.
+- Link existing reports to projects and manage project questions in All tabs.
+  Edit Markdown reports and restore any of the five previous versions.
+
+### Changed
+
+- The start page now accepts web addresses as well as searches. The magnifier switches between
+  Search, Ask Agent and Research. Most visited links are optional.
+- The New tab button follows the last tab. Native uses a neutral selection and hides the
+  duplicate toolbar on a fresh start page until you edit the address.
+
 ## [0.10.0] - 2026-12-04
 
 ### Added
@@ -709,7 +726,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/island-browser/island/releases/tag/v0.11.0
 [0.10.0]: https://github.com/island-browser/island/releases/tag/v0.10.0
 [0.9.0]: https://github.com/island-browser/island/releases/tag/v0.9.0
 [0.8.1]: https://github.com/island-browser/island/releases/tag/v0.8.1

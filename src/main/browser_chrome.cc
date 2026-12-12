@@ -260,24 +260,7 @@ CefRefPtr<CefImage> DimmedImage(const CefRefPtr<CefImage>& source, double alpha)
     });
 }
 
-// A white copy of a monochrome glyph at |opacity|: the glyph's shape and alpha stay, its color
-// becomes white (premultiplied white has every channel equal to its alpha).
-CefRefPtr<CefImage> WhiteGlyphImage(const CefRefPtr<CefImage>& source, double opacity) {
-    return EditedImage(source, [opacity](std::vector<std::uint8_t>& pixels) {
-        for (std::size_t i = 0; i + 3 < pixels.size(); i += 4) {
-            const auto alpha =
-                static_cast<std::uint8_t>(static_cast<double>(pixels[i + 3]) * opacity + 0.5);
-            pixels[i] = alpha;
-            pixels[i + 1] = alpha;
-            pixels[i + 2] = alpha;
-            pixels[i + 3] = alpha;
-        }
-    });
-}
-
 constexpr double kSleepingIconAlpha = 0.42;
-// The close × on Native's selected (blue) row: white at 70%.
-constexpr double kSelectedCloseOpacity = 0.7;
 constexpr double kSleepingTitleMix = 0.55;
 
 // The title color of a sleeping row: faded toward the row fill.
@@ -717,11 +700,11 @@ int TopInsetFor(const ChromeTokens& tokens, int card_x, int base_inset) {
 ChromeGeometrySnapshot BrowserChrome::LayoutForBounds(DipRect root_bounds,
                                                       const ChromeTokens& tokens,
                                                       bool sidebar_expanded,
-                                                      bool agent_panel_open) {
+                                                      bool agent_panel_open, bool show_toolbar) {
     LayoutColumns columns = ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open);
     DipRect toolbar_bounds;
     int toolbar_leading_inset = 0;
-    if (tokens.look == LookPreset::kNative) {
+    if (show_toolbar && tokens.look == LookPreset::kNative) {
         const int toolbar = std::min(NativeToolbarHeightDip(), columns.content.height);
         const int toolbar_x = tokens.sidebar_side == SidebarSide::kRight
                                   ? root_bounds.x
@@ -999,7 +982,8 @@ class BrowserChrome::RootPanelDelegate final : public CefPanelDelegate {
                                             .y = new_bounds.y,
                                             .width = new_bounds.width,
                                             .height = new_bounds.height},
-                                           tokens_, sidebar_expanded_, agent_panel_open_);
+                                           tokens_, sidebar_expanded_, agent_panel_open_,
+                                           toolbar_ != nullptr && toolbar_->IsVisible());
         const DipRect column_bounds = ToDipRect(content_column_->GetBounds());
         const auto in_root = [&column_bounds](CefRefPtr<CefPanel> child) {
             if (child == nullptr) {
@@ -2204,7 +2188,8 @@ CefRefPtr<CefLabelButton> BrowserChrome::AddSectionHeader(const std::string& tex
 }
 
 void BrowserChrome::UpdateTabStripPreferredSize() {
-    const int count = static_cast<int>(tab_entries_.size());
+    const int count = static_cast<int>(std::count_if(
+        tab_entries_.begin(), tab_entries_.end(), [](const auto& entry) { return !entry.folded; }));
     // The global header row is already in favorite_block_height_dip_; only scope headers count.
     const int headers =
         (favorites_section_header_ != nullptr ? 1 : 0) + (tabs_section_header_ != nullptr ? 1 : 0);
@@ -2686,11 +2671,6 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         tabs_section_header_ =
             AddSectionHeader(title, ChromeViewId::kTabsSectionHeader, title + " section");
     }
-    // The New tab row sits directly under the tabs header, before the first tab row.
-    // The rebuilt row starts unhovered; a stale flag would keep the old hover fill and patch.
-    new_tab_hovered_ = false;
-    new_tab_button_ = AddNewTabRow();
-
     const int row_height = RowHeight();
     const std::optional<CefRefPtr<CefImage>> fallback_icon =
         icon_catalog_.Load(ChromeIcon::kLocation, FallbackFaviconIconTone(), ChromeIconSize::k16);
@@ -2698,9 +2678,26 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         icon_catalog_.Load(ChromeIcon::kClose, ChromeIconTone::kSecondary, ChromeIconSize::k13);
     const std::optional<CefRefPtr<CefImage>> pin_icon =
         icon_catalog_.Load(ChromeIcon::kPin, ChromeIconTone::kSecondary, ChromeIconSize::k13);
-    for (std::size_t index = 0; index < entries.size(); ++index) {
+    tab_entry_views_.resize(entries.size());
+    for (const auto [index, header] : WorkspaceRows(entries)) {
         const TabStripEntrySnapshot& entry = entries[index];
-        if (native && NeedsGroupKicker(entries, index)) {
+        if (header) {
+            CefRefPtr<CollectionButtonDelegate> delegate =
+                new CollectionButtonDelegate(this, CollectionButtonAction::kToggleCollection, index);
+            tab_button_delegates_.push_back(delegate);
+            CefRefPtr<CefLabelButton> toggle = CefLabelButton::CreateLabelButton(
+                delegate, std::string(entry.folded ? "\xE2\x80\xBA  " : "\xE2\x8C\x84  ") +
+                              TruncateCollectionTitle(entry.collection));
+            toggle->SetID(static_cast<int>(ChromeViewId::kWorkspaceHeader));
+            toggle->SetAccessibleName(std::string(entry.folded ? "Expand " : "Collapse ") +
+                                      entry.collection);
+            toggle->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+            toggle->SetFocusable(true);
+            toggle->SetMinimumSize(CefSize(0, GroupedTabKickerHeightDip()));
+            tab_strip_->AddChildView(toggle);
+            group_kickers_.push_back(toggle);
+        }
+        if (!entry.folded && native && NeedsGroupKicker(entries, index)) {
             // The branch label is its own line above the run, indented like the child rows.
             CefRefPtr<CefPanel> panel = CefPanel::CreatePanel(new PanelDelegate(this, CefSize()));
             panel->SetID(static_cast<int>(ChromeViewId::kTabGroupKicker));
@@ -2806,9 +2803,12 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
             button->SetInkDropEnabled(false);
         }
 
-        tab_entry_views_.push_back(views);
+        tab_entry_views_[index] = views;
+        views.row->SetVisible(!entry.folded);
         tab_strip_->AddChildView(views.row);
     }
+    new_tab_hovered_ = false;
+    new_tab_button_ = AddNewTabRow();
     UpdateTabStripPreferredSize();
     RebuildCollapsedTabs();
     ApplyCollectionTheme();
@@ -3177,6 +3177,16 @@ void BrowserChrome::OnNavigationChanged(const NavigationSnapshot& snapshot) {
     }
 }
 
+void BrowserChrome::SetStartSurface(bool start) {
+    start_surface_ = start;
+    if (detached_ || tokens_.look != LookPreset::kNative) return;
+    const bool show = !start || address_editing_;
+    if (toolbar_->IsVisible() == show) return;
+    toolbar_->SetVisible(show);
+    root_delegate_->OnLayoutChanged(root_, root_->GetBounds());
+    PushCornerPatches();
+}
+
 void BrowserChrome::OnAddressChanged(const AddressBarSnapshot& snapshot) {
     CEF_REQUIRE_UI_THREAD();
     if (!detached_) {
@@ -3328,7 +3338,7 @@ void BrowserChrome::ApplyLookStructure() {
         SetTabStripEntries(tabs);
         SetSpaceSwitcherEntries(spaces);
     }
-    toolbar_->SetVisible(native);
+    toolbar_->SetVisible(native && (!start_surface_ || address_editing_));
     const bool native_idle = native && !address_editing_;
     address_idle_label_->SetVisible(native_idle);
     address_field_->SetVisible(!native_idle);
@@ -3662,6 +3672,7 @@ void BrowserChrome::BeginAddressEditing() {
     }
     if (tokens_.look == LookPreset::kNative) {
         address_editing_ = true;
+        SetStartSurface(start_surface_);
         address_idle_label_->SetVisible(false);
         address_field_->SetVisible(true);
     }
@@ -3819,6 +3830,9 @@ void BrowserChrome::DispatchCollectionAction(CollectionButtonAction action, std:
         return;
     }
     switch (action) {
+        case CollectionButtonAction::kToggleCollection:
+            host_->ToggleCollection(index);
+            return;
         case CollectionButtonAction::kActivateTab:
             host_->SelectTab(index);
             return;
@@ -3922,6 +3936,7 @@ void BrowserChrome::ProjectNavigation(const NavigationSnapshot& snapshot) {
 void BrowserChrome::ProjectAddress(const AddressBarSnapshot& snapshot) {
     const bool editing = snapshot.mode != AddressBarMode::kResting;
     address_editing_ = editing;
+    SetStartSurface(start_surface_);
     const bool native_idle = tokens_.look == LookPreset::kNative && !editing;
     const std::string& text = editing ? snapshot.edit_text : snapshot.display_text;
     // Native projects the resting address through the label. An empty address shows the placeholder
@@ -4192,6 +4207,7 @@ void BrowserChrome::ApplyCollectionTheme() {
     }
     for (const CefRefPtr<CefLabelButton>& kicker : group_kickers_) {
         kicker->SetBackgroundColor(tokens_.canvas.argb);
+        kicker->SetTextColor(CEF_BUTTON_STATE_NORMAL, tokens_.text_secondary.argb);
         kicker->SetTextColor(CEF_BUTTON_STATE_DISABLED, tokens_.text_secondary.argb);
         kicker->SetFontList(FontList(GroupedTabKickerFontPx(), ChromeFontWeight::kRegular));
     }
@@ -4251,27 +4267,16 @@ void BrowserChrome::ApplyTabRowVisual(std::size_t index) {
              ? row_colors.title
              : (entry.sleeping ? SleepingTitleColor(colors.title, bg) : colors.title))
             .argb);
-    // Native's selected row is a blue fill with white text, so its glyphs turn white too; the
-    // close × is 70% white, the generic globe is full white.
-    const bool on_selection = tokens_.look == LookPreset::kNative && accent_selected;
-    views.close->SetEnabledTextColors(
-        (on_selection ? MixColor(bg, {.argb = 0xFFFFFFFFU}, kSelectedCloseOpacity)
-                      : colors.trailing)
-            .argb);
+    views.close->SetEnabledTextColors(colors.trailing.argb);
     if (views.favicon_source != nullptr) {
         CefRefPtr<CefImage> source = entry.sleeping
                                          ? DimmedImage(views.favicon_source, kSleepingIconAlpha)
                                          : views.favicon_source;
-        if (on_selection && !views.favicon_is_page) {
-            source = WhiteGlyphImage(source, 1.0);
-        }
         SetAllStateImages(views.favicon,
                           BuildFaviconImage(source, views.favicon_is_page, tokens_.plate));
     }
     if (views.trailing_source != nullptr) {
-        SetAllStateImages(views.close, on_selection ? WhiteGlyphImage(views.trailing_source,
-                                                                      kSelectedCloseOpacity)
-                                                    : views.trailing_source);
+        SetAllStateImages(views.close, views.trailing_source);
     }
 }
 
@@ -4306,10 +4311,6 @@ void BrowserChrome::ApplyCollapsedTabVisual(std::size_t position) {
         CefRefPtr<CefImage> source = entry.sleeping
                                          ? DimmedImage(views.favicon_source, kSleepingIconAlpha)
                                          : views.favicon_source;
-        // Match the expanded selected row: the generic globe is white on Native's blue plate.
-        if (tokens_.look == LookPreset::kNative && accent_selected && !views.favicon_is_page) {
-            source = WhiteGlyphImage(source, 1.0);
-        }
         SetAllStateImages(views.button,
                           BuildFaviconImage(source, views.favicon_is_page, tokens_.plate));
     }
@@ -4359,7 +4360,8 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
             add(InWindow(button));
         }
     }
-    const WindowRect address = InWindow(address_row_);
+    const WindowRect address = tokens_.look == LookPreset::kNative && !toolbar_->IsVisible()
+                                   ? WindowRect{} : InWindow(address_row_);
     if (const std::optional<CornerPatch> patch = AddressCornerPatch(
             tokens_,
             {.x = address.x, .y = address.y, .width = address.width, .height = address.height},
@@ -4434,7 +4436,7 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
         }
         for (std::size_t index = 0; index < tab_entry_views_.size() && index < tab_entries_.size();
              ++index) {
-            if (!filled(tab_entries_[index], tab_entry_views_[index].hovered)) {
+            if (tab_entries_[index].folded || !filled(tab_entries_[index], tab_entry_views_[index].hovered)) {
                 continue;
             }
             const WindowRect rect = InWindow(tab_entry_views_[index].row);

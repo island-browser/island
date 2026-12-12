@@ -107,7 +107,7 @@ TEST(BrowserChromeContractTest, GivenTabStripEntriesWhenProjectedThenEachEntryHa
 
     // The New tab row leads the list when there is no tabs header (Arc without favorites).
     ASSERT_EQ(tab_strip->children.size(), tabs.size() + 1);
-    EXPECT_EQ(tab_strip->children.front().id, ChromeViewId::kTabsNewTabRow);
+    EXPECT_EQ(tab_strip->children.back().id, ChromeViewId::kTabsNewTabRow);
     for (const ChromeViewTreeNode& entry : tab_strip->children) {
         if (entry.id == ChromeViewId::kTabsNewTabRow) {
             EXPECT_TRUE(entry.children.empty());
@@ -466,7 +466,7 @@ TEST(BrowserChromeNativeContractTest, GivenNativeRailWhenInspectedThenBottomHold
 }
 
 TEST(BrowserChromeNativeContractTest,
-     GivenNativeTabsWhenProjectedThenTheNewTabRowSitsUnderTheHeader) {
+     GivenNativeTabsWhenProjectedThenTheNewTabRowFollowsAllTabs) {
     // 0.9 owner feedback (2026-10-26) brings the "+ New tab" row back: exactly one, directly under
     // the tabs header and before the first tab row.
     const std::vector<SpaceSwitcherEntrySnapshot> spaces = {{.name = "Default", .active = true}};
@@ -487,8 +487,7 @@ TEST(BrowserChromeNativeContractTest,
             new_tab_rows += child.id == ChromeViewId::kTabsNewTabRow ? 1U : 0U;
         }
         EXPECT_EQ(new_tab_rows, 1U);
-        // Native shows the header whenever there are tabs, so the row follows it at index 1.
-        const std::size_t position = count == 0 ? 0U : 1U;
+        const std::size_t position = count == 0 ? 0U : count + 1U;
         ASSERT_LT(position, tab_strip->children.size());
         EXPECT_EQ(tab_strip->children[position].id, ChromeViewId::kTabsNewTabRow);
         EXPECT_EQ(tab_strip->children[position].name, "New tab");
@@ -811,10 +810,11 @@ TEST(BrowserChromeFavoritesContractTest, GivenFavoritesWhenProjectedThenTheStrip
                                                 ChromeViewId::kSpaceFavoriteRow,
                                                 ChromeViewId::kSpaceFavoriteRow,
                                                 ChromeViewId::kTabsSectionHeader,
-                                                ChromeViewId::kTabsNewTabRow,
+
                                                 ChromeViewId::kTabStripEntry,
                                                 ChromeViewId::kTabStripEntry,
-                                                ChromeViewId::kTabStripEntry};
+                                                ChromeViewId::kTabStripEntry,
+                                                ChromeViewId::kTabsNewTabRow};
     EXPECT_EQ(ChildIdsOf(strip), expected);
 }
 
@@ -928,8 +928,8 @@ TEST(BrowserChromeFavoritesContractTest, GivenNativePinnedTabsThenTheTabsHeaderP
 
     const std::vector<ChromeViewId> expected = {
         ChromeViewId::kFavoritesSectionHeader, ChromeViewId::kSpaceFavoriteRow,
-        ChromeViewId::kTabsSectionHeader,      ChromeViewId::kTabsNewTabRow,
-        ChromeViewId::kTabStripEntry,          ChromeViewId::kTabStripEntry};
+        ChromeViewId::kTabsSectionHeader,      ChromeViewId::kTabStripEntry,
+        ChromeViewId::kTabStripEntry,          ChromeViewId::kTabsNewTabRow};
     EXPECT_EQ(ChildIdsOf(strip), expected);
 }
 
@@ -940,7 +940,7 @@ TEST(BrowserChromeFavoritesContractTest, GivenAllTabsPinnedInNativeThenNoHeaderT
     const std::vector<ChromeViewId> children = ChildIdsOf(strip);
     ASSERT_FALSE(children.empty());
     EXPECT_EQ(children.front(), ChromeViewId::kTabsSectionHeader);
-    EXPECT_EQ(children.back(), ChromeViewId::kTabStripEntry);
+    EXPECT_EQ(children.back(), ChromeViewId::kTabsNewTabRow);
 }
 
 TEST(BrowserChromeFavoritesContractTest, GivenNoTabsThenNoTabsHeaderIsProjected) {
@@ -961,8 +961,8 @@ TEST(BrowserChromeFavoritesContractTest, GivenArcWithoutFavoritesThenNoTabsLabel
         BrowserChrome::SidebarCollectionContract(Collection(0, 1, 2), kWorkSpace, LookPreset::kArc);
     const std::vector<ChromeViewId> expected = {
         ChromeViewId::kFavoritesSectionHeader, ChromeViewId::kSpaceFavoriteRow,
-        ChromeViewId::kTabsSectionHeader,      ChromeViewId::kTabsNewTabRow,
-        ChromeViewId::kTabStripEntry,          ChromeViewId::kTabStripEntry};
+        ChromeViewId::kTabsSectionHeader,      ChromeViewId::kTabStripEntry,
+        ChromeViewId::kTabStripEntry,          ChromeViewId::kTabsNewTabRow};
     EXPECT_EQ(ChildIdsOf(with_space), expected);
 }
 
@@ -994,7 +994,7 @@ TEST(BrowserChromeFavoritesContractTest, GivenTheFavoriteIdsWhenComparedThenThey
 }
 
 TEST(BrowserChromeFavoritesContractTest, GivenFavoritesWhenProjectedThenOneNewTabControlPerLook) {
-    // The expanded row sits under the tabs header; the collapsed "+" closes the rail's list. The
+    // The expanded row follows all tabs; the collapsed "+" closes the rail's list. The
     // retired 1052 id never reappears.
     const ChromeViewTreeNode strip = BrowserChrome::SidebarCollectionContract(
         Collection(8, 2, 3), kWorkSpace, LookPreset::kNative);

@@ -11,6 +11,24 @@ Tabs hold pages. Spaces hold tabs. Use a space for each area of your life or wor
 * To jump to a tab by position, press ⌘1 to ⌘8. ⌘9 always selects the last tab.
 * To copy the page address of the current tab, press ⇧⌘C (Ctrl+Shift+C).
 
+## Groups and projects
+
+1. Open **All tabs** with ⇧⌘A (Ctrl+Shift+A).
+2. Choose **New group** or **New project** beside a space. Enter a name, check
+   the tabs to include and save. A tab belongs to one group or project at a time.
+3. Click the group name to collapse it. Search also finds folded tabs.
+4. Choose **Edit** to rename, move tabs, link reports or ungroup. Ungrouping
+   keeps the tabs open. Removing a project deletes its notes and keeps linked reports.
+
+Projects can be empty. A group disappears when its last tab leaves. Moving a tab
+to another space removes its membership. Notes are stored locally with the session.
+Closing a space removes its projects.
+
+For a project in the current space, choose **Ask Agent**. Only the links and
+notes you check are attached to this question. The agent continues in your
+existing conversation with its existing tool permissions. Expand the project
+in All tabs to see the task, stop it or remove a queued question.
+
 ## Pin a tab
 
 Pinned tabs sit at the top of the sidebar and stay put.

@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -185,11 +186,12 @@ enum class ChromeViewId : int {
     // at its trailing end (ruling a).
     kGlobalFavoritesHeaderRow = 1093,
     // 0.9 owner feedback (2026-10-26): the "+ New tab" row returns. kTabsNewTabRow is the expanded
-    // list's row, directly after the tabs header (or first when there is none);
+    // list's last row, below all open tabs;
     // kCollapsedRailNewTab is the rail's "+" icon after the tab favicons. Both open a tab exactly
     // like ⌘T. 1052 stays retired and is not reused.
     kTabsNewTabRow = 1094,
     kCollapsedRailNewTab = 1095,
+    kWorkspaceHeader = 1096,
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.
@@ -243,6 +245,8 @@ struct TabStripEntrySnapshot {
     // person sees, so it takes the neutral selected plate, not the accent, until the favorite
     // closes. `active` keeps its meaning (the space's selected tab).
     bool behind_favorite = false;
+    std::string collection;
+    bool folded = false;
 
     bool operator==(const TabStripEntrySnapshot&) const = default;
 };
@@ -334,6 +338,7 @@ struct AddressSelectionSnapshot {
 // delegate's definition into the header.
 enum class CollectionButtonAction : std::uint8_t {
     kActivateTab,
+    kToggleCollection,
     kCloseTab,
     kActivateSpace,
     kUnpinTab,
@@ -384,6 +389,7 @@ class BrowserChromeHost {
     // Collection-entry activation, reported by entry position in the current
     // projection. Hosts must keep these safe to call headless (no chrome).
     virtual void SelectTab(std::size_t index) = 0;
+    virtual void ToggleCollection(std::size_t) {}
     virtual void CloseTab(std::size_t index) = 0;
     virtual void SelectSpace(std::size_t index) = 0;
     // A click on the active space's segment (or rail icon) opens its menu (space_menu.h); a
@@ -478,8 +484,32 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static constexpr int GroupedTabIndentDip() { return 16; }
     [[nodiscard]] static constexpr int GroupedTabKickerFontPx() { return 10; }
     [[nodiscard]] static constexpr int GroupedTabKickerHeightDip() { return 16; }
-    // True when entry `index` is the first row of a run of grouped tabs with one label, which
-    // gets a kicker line above it.
+    // Order only the expanded views. Every delegate still targets the original tab index.
+    struct WorkspaceRow {
+        std::size_t index;
+        bool header;
+    };
+    [[nodiscard]] static std::vector<WorkspaceRow> WorkspaceRows(
+        const std::vector<TabStripEntrySnapshot>& tabs) {
+        std::map<std::string, std::size_t> first;
+        std::vector<std::vector<WorkspaceRow>> groups;
+        std::vector<WorkspaceRow> standalone;
+        for (std::size_t i = 0; i < tabs.size(); ++i) {
+            if (tabs[i].collection.empty()) {
+                standalone.push_back({i, false});
+                continue;
+            }
+            const auto [it, added] = first.emplace(tabs[i].collection, groups.size());
+            if (added) groups.emplace_back();
+            groups[it->second].push_back({i, added});
+        }
+        std::vector<WorkspaceRow> rows;
+        rows.reserve(tabs.size());
+        for (const auto& group : groups) rows.insert(rows.end(), group.begin(), group.end());
+        rows.insert(rows.end(), standalone.begin(), standalone.end());
+        return rows;
+    }
+
     [[nodiscard]] static bool NeedsGroupKicker(const std::vector<TabStripEntrySnapshot>& entries,
                                                std::size_t index) {
         const TabStripEntrySnapshot& entry = entries[index];
@@ -867,7 +897,8 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static ChromeGeometrySnapshot LayoutForBounds(DipRect root_bounds,
                                                                 const ChromeTokens& tokens,
                                                                 bool sidebar_expanded,
-                                                                bool agent_panel_open);
+                                                                bool agent_panel_open,
+                                                                bool show_toolbar = true);
     // Heights a fixed-width column reports to the root BoxLayout. CEF ignores a delegate size
     // with a zero width or height and falls back to the layout's own size, so a width-only size
     // lets the column's content (the agent panel's web view) pick its width instead.
@@ -1036,8 +1067,9 @@ class BrowserChrome final : public NavigationObserver {
         if (TabsHeaderBeforeFirstRow(look, tabs_precede, !tabs.empty())) {
             children.push_back({ChromeViewId::kTabsSectionHeader, {}});
         }
-        children.push_back({ChromeViewId::kTabsNewTabRow, {}, std::string(kNewTabAccessibleName)});
-        for (std::size_t i = 0; i < tabs.size(); ++i) {
+        for (const auto [i, header] : WorkspaceRows(tabs)) {
+            if (header) children.push_back({ChromeViewId::kWorkspaceHeader, {}, tabs[i].collection});
+            if (tabs[i].folded) continue;
             if (native && NeedsGroupKicker(tabs, i)) {
                 children.push_back({ChromeViewId::kTabGroupKicker, {}});
             }
@@ -1046,6 +1078,7 @@ class BrowserChrome final : public NavigationObserver {
                                  {ChromeViewId::kTabStripEntryTitle, {}},
                                  {ChromeViewId::kTabStripEntryClose, {}}}});
         }
+        children.push_back({ChromeViewId::kTabsNewTabRow, {}, std::string(kNewTabAccessibleName)});
         return children;
     }
 
@@ -1251,6 +1284,7 @@ class BrowserChrome final : public NavigationObserver {
     // the rail is never removed from the tree.
     // `expanded` selects the full 286 DIP sidebar; false shows the icon rail instead.
     void SetSidebarExpanded(bool expanded);
+    void SetStartSurface(bool start);
     [[nodiscard]] bool sidebar_expanded() const noexcept { return sidebar_expanded_; }
     // Hosts the agent panel's view in the kAgentPanel column (once) and opens
     // or closes the column.
@@ -1443,6 +1477,7 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefImage> location_icon_source_;
     CefRefPtr<CefImage> reload_icon_source_;
     CefRefPtr<CefTextfield> address_field_;
+    bool start_surface_ = false;
     bool address_editing_ = false;
     CefRefPtr<CefLabelButton> validation_message_;
     CefRefPtr<CefPanel> tab_strip_;

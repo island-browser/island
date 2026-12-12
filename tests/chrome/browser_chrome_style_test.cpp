@@ -381,7 +381,7 @@ TEST(BrowserChromeFavoritesStyleTest, GivenAFavoriteShownThenTheSelectedTabIsNeu
                            /*behind_favorite=*/false);
             ASSERT_TRUE(restored.has_value());
             const ArgbColor selected_fill =
-                look == LookPreset::kNative ? tokens.selection : tokens.selected;
+                look == LookPreset::kNative ? MixColor(tokens.canvas, tokens.text, 0.10) : tokens.selected;
             EXPECT_EQ(restored->argb, selected_fill.argb);
         }
     }

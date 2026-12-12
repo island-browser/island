@@ -13,6 +13,7 @@
 #include "include/cef_request_context.h"
 #include "tab.h"
 #include "tab_id.h"
+#include "workspace.h"
 
 namespace island {
 
@@ -36,6 +37,9 @@ struct SplitPairing {
 class Space {
   public:
     Space(SpaceId id, std::string name, SpaceColor color, std::string icon_id = {});
+
+    Workspace& workspace() noexcept { return workspace_; }
+    const Workspace& workspace() const noexcept { return workspace_; }
 
     Space(const Space&) = delete;
     Space& operator=(const Space&) = delete;
@@ -143,6 +147,7 @@ class Space {
   private:
     void MaintainActiveIndexAfterRemoval(std::size_t removed_index);
 
+    Workspace workspace_;
     SpaceId id_;
     std::string name_;
     SpaceColor color_;

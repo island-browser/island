@@ -293,6 +293,7 @@ TEST(PrefsStoreTest, GivenSearchSettingsWhenSavedThenTheyRoundTripAndStayOptiona
     PrefsState state;
     state.search_engine = "duckduckgo";
     state.start_mode = "agent";
+    state.show_start_tiles = true;
     const std::filesystem::path path = TempPath("search.json");
     ASSERT_EQ(PrefsStore::Save(path, state), PrefsError::kNone);
     const PrefsLoadResult loaded = PrefsStore::Load(path);

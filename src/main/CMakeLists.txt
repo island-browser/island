@@ -67,6 +67,7 @@ add_library(island_browser_core STATIC
     sidebar_state.cc
     space.cc
     space_routing.cc
+    workspace.cc
     peek_overlay.cc
     space_menu.cc
     link_open_policy.cc

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "tab_id.h"
+#include "workspace.h"
 
 namespace island {
 
@@ -65,6 +66,7 @@ struct SpaceState {
     std::string web_data_key;
     std::string import_key;
     std::vector<std::string> routes;
+    Workspace workspace;
 
     bool operator==(const SpaceState&) const = default;
 };

@@ -1,14 +1,14 @@
 # The start page
 
-A new tab opens on the start page. It has one search field with three modes, and a row of your most visited sites.
+A new tab opens on the start page. It has one field with three modes. Press ⌘L (Ctrl+L) to show the full address bar.
 
 ## Pick a mode
 
-Click a mode in the segmented control, or press Tab (Shift+Tab goes back) while the field has focus.
+Click the magnifier or mode name and choose a mode. With the keyboard, press Shift+Tab from the field, then Enter. Use the arrow keys to select a mode.
 
 | Mode | The field says | What Enter does |
 | --- | --- | --- |
-| **Search** | "Search with Google" (or your engine) | Searches the web, or opens the text if it is an address |
+| **Search** | "Search or enter an address" | Searches the web, or opens the text if it is an address |
 | **Ask Agent** | "Ask the agent anything" | Sends your question to the [agent](../agent/agent-panel.md) |
 | **Research** | "Research a question — you'll see the plan first" | Starts [Research](../agent/research-and-plan.md) |
 
@@ -41,4 +41,4 @@ Nothing runs until you approve. When it finishes, the report opens in a Report t
 
 ## Open a most visited site
 
-Below the field, up to six tiles show the sites you visit most, one per site, built from your on-device history. Click a tile to open it in the current tab. Clearing your history clears the tiles.
+Click the sliders and enable **Most visited**. Below the field, up to six links show the sites you visit most, one per site, built from your on-device history. Click a link to open it in the current tab. Clearing your history clears the links.

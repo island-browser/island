@@ -30,7 +30,7 @@ When you focus the address field from the rail with ⌘L (Ctrl+L), the sidebar e
 
 ## Open a new tab
 
-A **+ New tab** row sits under the space's tabs header, above your first tab. Click it to open a tab, the same as ⌘T (Ctrl+T). In the collapsed rail, the **+** button sits after the tab icons.
+A **+ New tab** row sits after the last tab. Click it to open a tab, the same as ⌘T (Ctrl+T). In the collapsed rail, the **+** button sits after the tab icons.
 
 ## Use the space menu
 

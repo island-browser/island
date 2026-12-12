@@ -49,6 +49,18 @@ Group tabs into spaces (work, travel, research), pin what you need, and reorder 
 or the menu. `⌘B` collapses the sidebar into a narrow rail of favicons. `⇧⌘A` shows every space's
 tabs as searchable cards. The sidebar can sit on the left or the right.
 
+Choose **New group** or **New project** in All tabs, name it and check the tabs
+to include. Click its name in the sidebar to collapse it. **Edit** changes the
+membership or returns tabs to the space. Removing a project also removes its
+notes. Closing the space removes its projects.
+
+For a project in the current space, **Ask Agent** sends only the links and notes
+you check with the question. It uses the existing conversation and tool permissions.
+Notes live in the local session file and may be included in profile backups.
+
+The [interactive prototype](prototype/README.md) previews additional workflows.
+See the [workspace design](docs/workspace-design.md) and [engine comparison](docs/engine-evaluation.md).
+
 <img src="docs/images/hero-dark.png" alt="The same window in dark theme" width="900">
 
 ### `⌘K`: one palette for everything
@@ -64,11 +76,9 @@ field, or type a URL. `⇧⌘K` sends a query to Google, ChatGPT, Perplexity, Cl
 <img src="docs/images/split.png" alt="Split view with MDN and Wikipedia side by side" width="900">
 
 ### A start page with three modes
-Every new tab opens on **Search**, **Ask Agent** or **Research**. Under the field, six
-speed-dial tiles come from the sites you visit most. They come from your on-device history, and
-clearing history clears them.
-
-<img src="docs/images/start.png" alt="The start page: Search, Ask Agent and Research modes and a row of speed-dial tiles" width="900">
+Enter an address or search query. The magnifier switches to **Ask Agent**
+or **Research**. Use the sliders to show links from your local history.
+Press `Cmd/Ctrl+L` to bring back the full address bar.
 
 ### The agent panel
 `⌘J` opens the agent. It shares the current tab as context (you can turn that off), renders

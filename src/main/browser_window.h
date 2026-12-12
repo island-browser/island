@@ -914,6 +914,7 @@ class BrowserWindow : public CefClient,
 
     void ExecuteBrowserCommand(BrowserCommand command) override;
     void SelectTab(std::size_t index) override;
+    void ToggleCollection(std::size_t index) override;
     void CloseTab(std::size_t index) override;
     void SelectSpace(std::size_t index) override;
     void ShowSpaceMenu(std::size_t index) override;
@@ -1396,6 +1397,7 @@ class BrowserWindow : public CefClient,
     void HandleSettingsMessage(const json::Value& message);
     [[nodiscard]] bool BrowserImportBlocked() const;
     void FinishArcSidebarFileImport(const std::filesystem::path& path);
+    bool AskProject(const json::Value& message);
     void HandleOverviewMessage(const json::Value& message);
     void HandleBookmarksMessage(const json::Value& message);
     // Settings > Updates: the page's update messages, the state it renders,
@@ -1763,6 +1765,8 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<agent::AgentSession> agent_session_;
     std::optional<AgentContextChip> context_chip_;
     // Agent work runs one task at a time from this queue (see src/agent/agent_task_queue.h).
+    // Queue IDs are local to the current process. Do not write them to session.json.
+    std::map<std::string, std::pair<SpaceId, std::string>> project_tasks_;
     agent::AgentTaskQueue agent_queue_{
         [this](const agent::AgentTask& task) { StartQueuedTask(task); }};
     // The task whose prompt the session accepted; its turn end is reported with this id.

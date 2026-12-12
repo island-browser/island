@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "json_util.h"
 #include "tab_id.h"
 
 namespace island {
@@ -62,6 +63,39 @@ SessionState BuildSampleState() {
 // ---------------------------------------------------------------------------
 // RED — Round-trip tests
 // ---------------------------------------------------------------------------
+
+TEST(SessionStore, WorkspaceRestoresMembershipNotesAndFoldsWithoutTouchingOtherSpaces) {
+    auto state = BuildSampleState();
+    auto& workspace = state.spaces[0].workspace;
+    const std::set<TabId> available{{10}, {11}, {12}};
+    const auto apply = [&](const char* text) {
+        const auto value = json::Parse(text);
+        return value && workspace.Apply(*value, available);
+    };
+    ASSERT_TRUE(apply(R"({"action":"save","name":"Reading","members":["10","11"]})"));
+    ASSERT_TRUE(apply(R"({"action":"save","name":"Book","project":true,"members":["10"],"notes":"Local","reports":["r123"]})"));
+    ASSERT_TRUE(apply(R"({"action":"fold","original":"Reading"})"));
+    EXPECT_EQ(workspace.ForTab({10})->name, "Book");
+    EXPECT_TRUE(workspace.ForTab({10})->reports.contains("r123"));
+    EXPECT_EQ(workspace.ForTab({11})->name, "Reading");
+    EXPECT_TRUE(workspace.ForTab({11})->collapsed);
+    const auto before = workspace;
+    EXPECT_FALSE(apply(R"({"action":"save","name":"Bad","members":["10","20"]})"));
+    EXPECT_FALSE(apply(R"({"action":"save","name":"Book","members":["11"]})"));
+    EXPECT_EQ(workspace, before);
+    const auto path = std::filesystem::temp_directory_path() / "island_test_workspace.json";
+    ASSERT_EQ(SessionStore::Save(path, state), SessionError::kNone);
+    const auto loaded = SessionStore::Load(path);
+    std::filesystem::remove(path);
+    ASSERT_EQ(loaded.error, SessionError::kNone);
+    EXPECT_EQ(loaded.state, state);
+    ASSERT_TRUE(apply(R"({"action":"save","original":"Reading","name":"Read","members":["11"]})"));
+    ASSERT_TRUE(apply(R"({"action":"remove","original":"Read"})"));
+    EXPECT_EQ(workspace.ForTab({11}), nullptr);
+    workspace.Detach({10});
+    EXPECT_EQ(workspace.Encode().array_val.size(), 1U);
+    EXPECT_EQ(workspace.Encode().array_val.front().StringOr("notes", ""), "Local");
+}
 
 TEST(SessionStore, SaveThenLoadRoundTripsASimpleSession) {
     // Given: a session with two spaces, four tabs, active selections, and a split
