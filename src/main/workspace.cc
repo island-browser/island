@@ -136,6 +136,20 @@ void Workspace::Retain(const std::set<TabId>& available) {
     std::erase_if(collections_, [](const auto& g) { return !g.project && g.members.empty(); });
 }
 
+bool Workspace::LinkReport(std::string_view name, const ReportState& reports,
+                           const std::string& id) {
+    if (!ReportStore::Find(reports, id)) return false;
+    for (auto& group : collections_) {
+        if (!group.project || group.name != name) continue;
+        std::erase_if(group.reports,
+                      [&](const auto& old) { return !ReportStore::Find(reports, old); });
+        group.reports.insert(id);
+        group.last_used = NowMillis();
+        return true;
+    }
+    return false;
+}
+
 bool Workspace::TouchProject(std::string_view name) {
     for (auto& group : collections_) {
         if (group.project && group.name == name) {

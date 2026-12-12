@@ -20,6 +20,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Create named tab groups and projects in All tabs. Collapse them in the sidebar, edit project
   notes and choose which links or notes to share in a question to the configured agent.
   Groups, notes and membership are saved locally with the space's session.
+- Format project replies with Markdown and keep permission decisions on one
+  line in the sidebar and project view.
+- Run project questions in parallel with separate ACP agents. Review each
+  permission request, stop a task, continue from a partial answer or save the
+  result as an editable report. The shared sidebar conversation remains available.
 - Choose which project memories to share with the agent. Review a proposed entry,
   remove it or opt in to saving new questions for that project.
 - Show favorites, recent projects and active tasks on new tabs. Open a project

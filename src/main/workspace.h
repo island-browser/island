@@ -14,6 +14,8 @@ namespace json {
 struct Value;
 }
 
+struct ReportState;
+
 struct ProjectMemory {
     bool automatic = false;
     std::vector<std::string> entries;
@@ -43,6 +45,7 @@ class Workspace {
     [[nodiscard]] const TabCollection* ForTab(TabId id) const;
     [[nodiscard]] bool Apply(const json::Value& change, const std::set<TabId>& available);
     bool RememberQuestion(std::string_view name, std::string_view question);
+    bool LinkReport(std::string_view name, const ReportState& reports, const std::string& id);
     bool TouchProject(std::string_view name);
     [[nodiscard]] std::vector<const TabCollection*> RecentProjects() const;
     void Detach(TabId id);

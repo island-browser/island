@@ -143,6 +143,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/sidebar_state.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space_routing.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/project_runs.cc"
     "${CMAKE_SOURCE_DIR}/src/main/workspace.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space_menu.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space_rename_overlay.cc"

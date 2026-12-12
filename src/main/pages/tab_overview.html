@@ -104,6 +104,29 @@ dialog footer { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: w
 dialog .add { padding: 7px 10px; }
 dialog [hidden], #problem:empty { display: none; }
 #problem, #memory-error { color: var(--danger); }
+#run { width: min(590px, 94vw); overflow-wrap: anywhere; }
+#run-log { max-height: 55vh; overflow-y: auto; white-space: pre-wrap; margin: 16px 0; }
+#run-log p { margin: 6px 0 16px; }
+#run-log .reply { white-space: normal; font-size: 14px; line-height: 1.55; margin: 6px 0 18px; }
+#run-log .reply > :first-child { margin-top: 0; }
+#run-log .reply :is(h1,h2,h3,h4,h5,h6) { font-size: 15px; margin: 16px 0 6px; }
+#run-log .reply p { margin: 4px 0 10px; }
+#run-log .reply :is(ul,ol) { padding-left: 20px; margin: 6px 0 12px; }
+#run-log .reply li + li { margin-top: 4px; }
+#run-log .reply :is(pre,.table-wrap) { overflow-x: auto; }
+#run-log .reply code { font: 12px/1.5 var(--mono); background: var(--surface-2); padding: 2px 4px; }
+#run-log .reply pre { padding: 12px; background: var(--surface-2); border-radius: 6px; }
+#run-log .reply blockquote { margin: 10px 0; padding-left: 12px; border-left: 2px solid var(--border); }
+#run-log .reply table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#run-log .reply :is(th,td) { text-align: left; padding: 6px; border-bottom: 1px solid var(--border); }
+#run-log .reply a { color: var(--accent); }
+#run-log .decision { font-size: 12px; color: var(--text-2); }
+#run-log .request { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+#run-log .request p { margin: 4px 0 10px; font-weight: 500; }
+#run-log .request button { margin-right: 6px; }
+#run small, #agent-hint { color: var(--text-2); }
+#provider { width: 100%; padding: 6px; border: 1px solid var(--border); border-radius: 6px;
+  color: inherit; background: var(--surface); font: inherit; }
 #memory-error:empty, #memories:empty { display: none; }
 #memories { max-height: 28vh; overflow: auto; }
 #memories div { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
@@ -157,11 +180,23 @@ dialog [hidden], #problem:empty { display: none; }
     </footer>
   </form>
 </dialog>
+<dialog id="run" aria-labelledby="run-title">
+  <h2 id="run-title"></h2>
+  <small id="run-status" role="status"></small>
+  <div id="run-log"></div>
+  <footer>
+    <button class="add" id="run-continue">Continue</button>
+    <button class="add" id="run-save">Save as report</button>
+    <button class="add" id="run-action"></button>
+    <button class="add" id="run-close" autofocus>Close</button>
+  </footer>
+</dialog>
 <dialog id="ask" aria-labelledby="ask-title">
   <form id="ask-form">
     <h2 id="ask-title">Ask Agent</h2>
     <textarea id="question" required rows="3" placeholder="Ask a question" aria-label="Question" autofocus></textarea>
-    <div>Share the sources you select with your configured agent in the current conversation.</div>
+    <select id="provider" aria-label="Agent and conversation"></select>
+    <small id="agent-hint"></small>
     <div id="sources"></div>
     <div id="ask-error" role="alert"></div>
     <footer>
@@ -322,7 +357,7 @@ dialog [hidden], #problem:empty { display: none; }
     remove.textContent = project ? "Remove project" : "Ungroup";
     remove.onclick = function () {
       if (project && remove.textContent !== "Confirm removal") {
-        problem.textContent = "Removing this project deletes its notes and memory. Its tabs stay open.";
+        problem.textContent = "Removing this project stops its independent tasks and deletes its notes and memory. Its tabs stay open.";
         remove.textContent = "Confirm removal";
         return;
       }
@@ -408,14 +443,131 @@ dialog [hidden], #problem:empty { display: none; }
     changeMemory("approve", text);
   };
 
+  var run = document.getElementById("run");
+  var runLog = document.getElementById("run-log");
+  // @@ISLAND_MARKDOWN@@
+
+  runLog.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href]");
+    if (!link) return;
+    event.preventDefault();
+    var href = link.getAttribute("href");
+    if (/^https?:\/\//i.test(href)) post({ type: "open_url", url: href });
+  });
+  var runKey = "";
+  function runAction(action, id) {
+    post({ type: "independent_task", action: action, id: id });
+  }
+  function showRun(task) {
+    if (!task) {
+      if (run.open) run.close();
+      runKey = "";
+      runLog.textContent = "";
+      return;
+    }
+    var key = JSON.stringify(task);
+    if (key === runKey) return;
+    runKey = key;
+    if (ask.open) ask.close();
+    document.getElementById("run-title").textContent = task.project;
+    document.getElementById("run-status").textContent = task.agent + " \u00b7 " + task.state;
+    var follow = !run.open || runLog.scrollHeight - runLog.clientHeight - runLog.scrollTop < 24;
+    runLog.textContent = "";
+    islandTranscript(task.items).forEach(function (item) {
+      if (item.kind === "agent") {
+        var reply = el("div", "reply");
+        try { reply.innerHTML = islandMarkdown(item.text); }
+        catch (error) { reply.textContent = item.text; reply.style.whiteSpace = "pre-wrap"; }
+        runLog.appendChild(reply);
+        return;
+      }
+      if (item.kind === "permission" && item.resolution) {
+        var decision = el("div", "decision", islandDecision(item));
+        decision.title = item.text;
+        runLog.appendChild(decision);
+        return;
+      }
+      if (item.kind === "tool") {
+        runLog.appendChild(el("div", "decision", islandToolTitle(item.text) + " / " + item.status));
+        return;
+      }
+      var label = { user: "You", agent: task.agent, permission: "Permission", tool: "Tool",
+        plan: "Plan", error: "Error", notice: "Notice" }[item.kind];
+      var block = el("div", item.kind === "permission" ? "request" : "");
+      block.appendChild(el("small", "", label));
+      var body = el("p", "", item.kind === "permission" ? islandToolTitle(item.text) : item.text);
+      body.title = item.text;
+      block.appendChild(body);
+      runLog.appendChild(block);
+      (item.plan || []).forEach(function (step) {
+        runLog.appendChild(el("p", "", step.status + " / " + step.content));
+      });
+      if (item.kind !== "permission") return;
+      if (task.state !== "waiting") return;
+      item.options.forEach(function (option) {
+        var answer = el("button", "add", option.name);
+        answer.onclick = function () {
+          post({ type: "independent_task", action: "permission", id: task.id,
+            request: item.request_id, option: option.id });
+        };
+        block.appendChild(answer);
+      });
+    });
+    if (task.error && !runLog.textContent.includes(task.error))
+      runLog.appendChild(el("p", "", task.error));
+    var active = task.state === "running" || task.state === "waiting";
+    var answer = task.items.filter(function (item) { return item.kind === "agent" && item.text; })
+      .map(function (item) { return item.text; }).join("\n\n");
+    var save = document.getElementById("run-save");
+    save.hidden = active || !answer;
+    save.disabled = !!task.report_id;
+    save.textContent = task.report_id ? "Saved to project" : "Save as report";
+    save.onclick = function () { save.disabled = true; runAction("save", task.id); };
+    var owner = state.spaces.find(function (s) { return s.id === task.space_id && s.active; });
+    var resume = document.getElementById("run-continue");
+    resume.hidden = active || !owner;
+    resume.textContent = answer ? "Continue" : "Retry";
+    resume.onclick = function () {
+      var group = owner.collections.find(function (g) { return g.name === task.project; });
+      if (!group) return;
+      runAction("close", task.id);
+      run.close();
+      askProject(owner, group, task, answer);
+    };
+    var action = document.getElementById("run-action");
+    action.textContent = active ? "Stop" : "Remove task";
+    action.onclick = function () {
+      if (active) runAction("stop", task.id);
+      else if (action.textContent === "Confirm removal") runAction("remove", task.id);
+      else action.textContent = "Confirm removal";
+    };
+    document.getElementById("run-close").onclick = function () { runAction("close", task.id); };
+    run.oncancel = function (event) { event.preventDefault(); runAction("close", task.id); };
+    if (!run.open) run.showModal();
+    if (follow) runLog.scrollTop = runLog.scrollHeight;
+  }
+
   var ask = document.getElementById("ask");
   var askError = document.getElementById("ask-error");
-  function askProject(space, group) {
+  function askProject(space, group, prior, answer) {
     var list = document.getElementById("sources");
     var question = document.getElementById("question");
+    var provider = document.getElementById("provider");
+    provider.textContent = "";
+    provider.add(new Option("New conversation with configured agent", "configured"));
+    state.providers.forEach(function (item) {
+      provider.add(new Option("New conversation with " + item.name, item.id));
+    });
+    provider.add(new Option("Current sidebar conversation", "panel"));
+    provider.onchange = function () {
+      document.getElementById("agent-hint").textContent = provider.value === "panel"
+        ? "Queue in the current chat with its history and browser tools."
+        : "Runs separately while Island is open. Island sends selected sources without connecting its browser tools. The agent may have its own tools.";
+    };
+    provider.onchange();
     var choices = [];
     list.textContent = "";
-    question.value = "";
+    question.value = prior ? prior.question : "";
     askError.textContent = "";
     function addChoice(title, tab, entry) {
       var label = el("label");
@@ -425,6 +577,11 @@ dialog [hidden], #problem:empty { display: none; }
       label.appendChild(el("span", "", title));
       list.appendChild(label);
       choices.push({ box: box, tab: tab, entry: entry });
+    }
+    var previous;
+    if (answer) {
+      addChoice("Previous answer", null);
+      previous = choices[0];
     }
     group.memory.forEach(function (entry) { addChoice("Memory \u00b7 " + entry, null, entry); });
     if (group.notes) addChoice("Project notes", null);
@@ -440,15 +597,18 @@ dialog [hidden], #problem:empty { display: none; }
       var selectedMemory = [];
       choices.forEach(function (item) {
         if (!item.box.checked) return;
+        if (item === previous) return;
         if (item.tab) links.push({ id: item.tab.id, url: item.tab.url });
         else if (item.entry) selectedMemory.push(item.entry);
         else notes = true;
       });
-      if (!question.value.trim() || (!notes && !links.length && !selectedMemory.length)) {
+      var includePrevious = previous && previous.box.checked;
+      if (!question.value.trim() || (!notes && !links.length && !selectedMemory.length && !includePrevious)) {
         askError.textContent = "Enter a question and choose a source."; return;
       }
       post({ type: "ask_project", space_id: space.id, original: group.name,
-        question: question.value.trim(), sources: links, memory: selectedMemory, include_notes: notes,
+        question: question.value.trim(), provider: provider.value, sources: links, memory: selectedMemory, include_notes: notes,
+        previous: includePrevious ? prior.id : "", previous_text: includePrevious ? answer : "",
         notes: notes ? group.notes : "" });
     };
     ask.showModal();
@@ -541,7 +701,8 @@ dialog [hidden], #problem:empty { display: none; }
           var line = el("div", "collection");
           var status = task.state + (task.total ? " " + task.done + "/" + task.total : "");
           var open = el("button", "", task.title + " / " + status);
-          open.onclick = function () { post({ type: "project_task", action: "open", id: task.id }); };
+          var taskType = task.independent ? "independent_task" : "project_task";
+          open.onclick = function () { post({ type: taskType, action: "open", id: task.id }); };
           line.appendChild(open);
           if (!group.auto_memory && !group.memory.includes(task.title)) {
             var propose = el("button", "", "Remember");
@@ -551,7 +712,7 @@ dialog [hidden], #problem:empty { display: none; }
           if (["queued", "running", "waiting"].includes(task.state)) {
             var queued = task.state === "queued";
             var stop = el("button", "", queued ? "Remove" : "Stop");
-            stop.onclick = function () { post({ type: "project_task", action: queued ? "remove" : "stop", id: task.id }); };
+            stop.onclick = function () { post({ type: taskType, action: queued ? "remove" : "stop", id: task.id }); };
             line.appendChild(stop);
           }
           section.appendChild(line);
@@ -617,7 +778,7 @@ dialog [hidden], #problem:empty { display: none; }
   }
 
   document.addEventListener("keydown", function (event) {
-    if (editor.open || memory.open || ask.open || (event.target.closest("button") && event.key !== "Escape")) return;
+    if (editor.open || memory.open || run.open || ask.open || (event.target.closest("button") && event.key !== "Escape")) return;
     var index = currentIndex();
     var inSearch = document.activeElement === query;
     if (event.key === "Escape") {
@@ -687,6 +848,11 @@ dialog [hidden], #problem:empty { display: none; }
   }
 
   window.islandRender = function (next) {
+    if (next.save_error) {
+      document.getElementById("run-status").textContent = "Could not save this answer. Reports must fit in 400 KiB.";
+      document.getElementById("run-save").disabled = false;
+      return;
+    }
     if (next.memory_error) {
       memoryError.textContent = "Check for duplicates or remove an entry if memory is full."; return;
     }
@@ -698,6 +864,7 @@ dialog [hidden], #problem:empty { display: none; }
         query.placeholder = next.overview.project ? "Search project tabs" : "Search tabs in every space";
       }
       state = next.overview;
+      showRun(state.run);
       if (memory.open) {
         var owner = state.spaces.find(function (s) { return s.id === target.space; });
         var current = owner && owner.collections.find(function (g) { return g.name === target.name; });

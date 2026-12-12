@@ -22,8 +22,8 @@
 #include "agent_providers.h"
 #include "agent_session.h"
 #include "agent_task_queue.h"
-#include "bookmark_import.h"
 #include "backup.h"
+#include "bookmark_import.h"
 #include "bookmark_store.h"
 #include "browser_chrome.h"
 #include "browser_command.h"
@@ -55,6 +55,7 @@
 #include "plan_edits.h"
 #include "plan_graph.h"
 #include "prefs_store.h"
+#include "project_runs.h"
 #include "reader_mode.h"
 #include "report_store.h"
 #include "research_prompt.h"
@@ -1398,6 +1399,7 @@ class BrowserWindow : public CefClient,
     void HandleSettingsMessage(const json::Value& message);
     [[nodiscard]] bool BrowserImportBlocked() const;
     void FinishArcSidebarFileImport(const std::filesystem::path& path);
+    bool SaveProjectAnswer(std::string_view id);
     bool AskProject(const json::Value& message);
     void HandleOverviewMessage(const json::Value& message);
     void HandleBookmarksMessage(const json::Value& message);
@@ -1745,6 +1747,7 @@ class BrowserWindow : public CefClient,
     // The sidebar agent: its panel view and the ACP session behind it.
     std::unique_ptr<LocalPage> agent_panel_;
     std::unique_ptr<LocalPage> overview_page_;
+    ProjectRuns project_runs_;
     std::string overview_project_;
     std::string focus_task_;
     std::unique_ptr<LocalPage> bookmarks_page_;

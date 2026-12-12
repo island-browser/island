@@ -61,6 +61,13 @@ write("reports.json", {
 
 async function run(restored) {
   const agent = path.resolve("tests/agent/fixtures/fake_acp_agent.py");
+  const trace = path.join(home, "synthetic-inputs.jsonl");
+  function sourceFor(question) {
+    const prompts = readFileSync(trace, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const input = prompts.find(blocks => blocks.at(-1).text === question);
+    assert(input && input.length === 2);
+    return input[0].text;
+  }
   const proc = spawn(
     "build/src/main/island_browser.app/Contents/MacOS/island_browser",
     [
@@ -68,10 +75,10 @@ async function run(restored) {
       "YES",
       "--island-dev-remote-debugging=" + (20000 + (process.pid % 20000)),
       restored ? "--island-dev-actions=wait:1" : "--island-dev-actions=wait:3,tab_overview",
-      "--island-dev-delay=10",
+      restored ? "--island-dev-delay=16" : "--island-dev-delay=10",
       "--island-dev-capture=" + path.join(home, "workspace.png"),
     ],
-    { env: { ...process.env, HOME: home, ISLAND_AGENT_COMMAND: 'python3 "' + agent + '"' }, stdio: ["ignore", "ignore", "pipe"] },
+    { env: { ...process.env, HOME: home, ISLAND_AGENT_COMMAND: 'python3 "' + agent + '" --workspace "' + trace + '"' }, stdio: ["ignore", "ignore", "pipe"] },
   );
   const done = once(proc, "exit");
   const stop = setTimeout(() => proc.kill("SIGTERM"), 35000);
@@ -120,13 +127,63 @@ async function run(restored) {
       assert.equal(await overview.locator(".card").count(), 2);
       assert.equal(await overview.getByText("Read", { exact: true }).count(), 0);
       overview.setDefaultTimeout(3000);
+      overview.on("pageerror", (e) => errors.push(e.message));
+      async function independent(question, choice) {
+        await overview.getByRole("button", { name: "Ask Agent" }).click();
+        assert.equal(await overview.inputValue("#provider"), "configured");
+        await overview.getByText(choice, { exact: true }).click();
+        await overview.fill("#question", question);
+        await overview.click("#ask button[type=submit]");
+        await overview.waitForSelector("#run-status:has-text('waiting')", { timeout: 5000 });
+        assert(await overview.locator("#run-log .reply strong").isVisible());
+        assert(!(await overview.innerText("#run-log")).includes("<memory>"));
+        return sourceFor(question);
+      }
+      const first = await independent("First comparison", "Project notes");
+      assert(first.includes("Local notes"));
+      assert(!first.includes("Prefer short reports"));
+      await overview.click("#run-close");
+      const second = await independent("Second comparison", "Memory · Prefer short reports");
+      assert(!second.includes("Local notes"));
+      assert(!second.includes("First comparison"));
+      await overview.click("#run-close");
+      await overview.waitForSelector(".collection button:has-text('Second comparison / waiting')");
+      await overview.locator(".collection").filter({ hasText: "First comparison" })
+        .getByRole("button", { name: "Stop" }).click();
+      await overview.waitForSelector(".collection button:has-text('First comparison / cancelled')");
+      await overview.click("#close");
+      await homePage.click("#tasks button:has-text('Second comparison')");
+      await overview.waitForSelector("#run-status:has-text('waiting')");
+      await overview.locator("#run").getByRole("button", { name: "Deny" }).click();
+      await overview.waitForSelector("#run-status:has-text('done')");
+      assert((await overview.innerText("#run-status")).includes("Fake Agent"));
+      assert.equal(await overview.locator("#run-log .reply li").count(), 2);
+      assert.equal(await overview.locator("#run-log .reply table tbody tr").count(), 2);
+      assert.equal(await overview.locator("#run-log .decision").innerText(), "List open tabs · Denied");
+      await overview.locator("#run").screenshot({ path: path.join(home, "project.png") });
+      await overview.click("#run-save");
+      await overview.waitForSelector("#run-save:has-text('Saved to project')");
+      await overview.click("#run-close");
+      await overview.click(".collection button:has-text('First comparison / cancelled')");
+      await overview.click("#run-continue");
+      await overview.getByText("Previous answer", { exact: true }).click();
+      await overview.fill("#question", "Continue first");
+      await overview.click("#ask button[type=submit]");
+      await overview.waitForSelector("#run-status:has-text('waiting')", { timeout: 5000 });
+      const resumed = sourceFor("Continue first");
+      assert(resumed.includes("**Compact view**"), resumed);
+      assert(!resumed.includes("Layout comparison"), resumed);
+      await overview.click("#run-action");
+      await overview.waitForSelector("#run-status:has-text('cancelled')");
+      await overview.click("#run-close");
       await overview.getByRole("button", { name: "Ask Agent" }).click();
+      await overview.selectOption("#provider", "panel");
       await overview.getByText("Memory · Prefer short reports").click();
       await overview.fill("#question", "Compare layouts");
       await overview.getByRole("button", { name: "Send", exact: true }).click();
       const panel = await pageWith("#log");
-      await panel.waitForSelector("#log:has-text('echo: Compare layouts')", { timeout: 5000 });
-      const reply = await panel.innerText("#log");
+      await panel.waitForSelector("#log .agent h3:has-text('Layout comparison')", { timeout: 5000 });
+      const reply = sourceFor("Compare layouts");
       assert(reply.includes("Prefer short reports"), reply);
       assert(!reply.includes("Local notes"), reply);
       assert(!reply.includes("Temporary entry"), reply);
@@ -134,10 +191,25 @@ async function run(restored) {
       await panel.waitForSelector("#tasks [data-task]:focus", { timeout: 2000 });
       await panel.getByRole("button", { name: "Deny", exact: true }).click({ timeout: 2000 });
       await homePage.waitForSelector("#tasks", { state: "hidden" });
+      assert.equal(await panel.locator("#log .resolved").innerText(), "List open tabs · Denied");
+      assert.equal(await panel.locator("#log .card.ask, #log .tool").count(), 0);
+      assert.equal(await panel.locator("#log .agent table").count(), 1);
+      assert(!(await panel.innerText("#log")).includes("<memory>"));
+      const bubble = await panel.locator("#log .user .bubble").boundingBox();
+      assert(bubble && bubble.height < 50);
+      await panel.locator("#log").screenshot({ path: path.join(home, "panel.png") });
       const [code] = await done;
       assert.equal(code, 0);
       const session = JSON.parse(readFileSync(path.join(data, "session.json")));
-      assert.deepEqual(session.spaces[0].workspace[0].memory, ["Prefer short reports", "Compare layouts"]);
+      assert.deepEqual(errors, []);
+      const result = JSON.parse(readFileSync(path.join(data, "reports.json"))).reports[0];
+      assert.equal(result.question, "Second comparison");
+      assert(result.markdown.includes("### Layout comparison"));
+      assert(!result.markdown.includes("First comparison"));
+      assert(session.spaces[0].workspace[0].reports.includes(result.id));
+      assert.deepEqual(session.spaces[0].workspace[0].memory, [
+        "Prefer short reports", "First comparison", "Second comparison", "Continue first", "Compare layouts",
+      ]);
       console.log("Restored workspace and local ACP source selection passed");
       return;
     }

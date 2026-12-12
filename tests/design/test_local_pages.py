@@ -133,14 +133,14 @@ class EveryLocalPage(unittest.TestCase):
             path.read_text(encoding="utf-8").encode("ascii")
 
     def test_the_shared_renderer_is_inlined_into_the_pages_that_render_agent_text(self) -> None:
-        for name in ("agent.html", "report.html"):
+        for name in ("agent.html", "report.html", "tab_overview.html"):
             with self.subTest(page=name):
                 self.assertEqual(page(name).count(PLACEHOLDER), 1)
                 built = built_page(name)
                 self.assertNotIn("@@ISLAND_MARKDOWN@@", built)
                 self.assertIn("function islandMarkdown(", built)
                 self.assertNotIn("function islandMarkdown(", page(name))
-        for name in ("bookmarks.html", "settings.html", "start.html", "tab_overview.html"):
+        for name in ("bookmarks.html", "settings.html", "start.html"):
             with self.subTest(page=name):
                 self.assertNotIn(PLACEHOLDER, page(name))
 

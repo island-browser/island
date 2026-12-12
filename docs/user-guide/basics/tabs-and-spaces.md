@@ -25,9 +25,31 @@ to another space removes its membership. Notes are stored locally with the sessi
 Closing a space removes its projects.
 
 For a project in the current space, choose **Ask Agent**. Only the links, notes and
-memory entries you check are attached to this question. The agent continues in your
-existing conversation with its existing tool permissions. Expand the project
-in All tabs to see the task, stop it or remove a queued question.
+memory entries you check are attached to this question. Each question starts
+a separate conversation by default. Choose a detected ACP agent or use the
+one configured in Settings. An agent command set by the environment takes
+precedence over the provider list.
+
+### Work on several questions
+
+You can start another question while the first one runs. Island gives each
+independent task a separate agent process and permission prompts. It does
+not connect Island's browser tools to that process. Your chosen agent may
+have other tools and access to files through its own configuration.
+
+* Close the task dialog to keep working. Reopen the task in its project or
+  from **Active tasks** on a new tab.
+* Choose **Stop** to end just that task. **Continue** opens a new request with
+  the question filled in. Select **Previous answer** if you want to send the
+  partial answer along with the sources you choose. **Retry** is available
+  when there is no answer yet.
+* Choose **Save as report** to keep an answer in the project for editing.
+  Otherwise independent conversations disappear when you quit Island or
+  remove the project. Removing a task leaves its saved report in place.
+
+Choose **Current sidebar conversation** for an agent that needs Island's
+browser tools or your existing conversation. These questions share the
+sidebar queue. Expand the project to stop a task or remove a queued question.
 
 ### Project memory
 
