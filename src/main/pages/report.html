@@ -90,6 +90,10 @@ h1.title { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -
 .doc.plain { white-space: pre-wrap; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Native look (N3): the kicker and table headers are sentence case, not mono uppercase. */
+/* Continue the Native toolbar surface through the top margin of the document. */
+:root[data-look="native"] body {
+  background: linear-gradient(var(--surface-2), var(--surface) 44px) no-repeat var(--surface);
+}
 :root[data-look="native"] .label,
 :root[data-look="native"] .doc thead th { font: 600 11px/1.4 var(--font); letter-spacing: 0; text-transform: none; }
 #draft { width: 100%; min-height: 48vh; resize: vertical; background: var(--surface);

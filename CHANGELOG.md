@@ -17,6 +17,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Save a local report from an approved project tab when its text changes, daily or on
+  Mondays. Pause, resume, run manually and review activity in Automations.
+- Native shows the report title in the toolbar until you focus the address field.
 - Create named tab groups and projects in All tabs. Collapse them in the sidebar, edit project
   notes and choose which links or notes to share in a question to the configured agent.
   Groups, notes and membership are saved locally with the space's session.

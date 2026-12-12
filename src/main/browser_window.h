@@ -1552,6 +1552,14 @@ class BrowserWindow : public CefClient,
     bool BeginSleepProbe(Tab& tab);
     void ExpireSleepProbe(const std::string& token);
     bool HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
+    bool HandleWorkflow(const json::Value& message, std::string id);
+    void CheckWorkflows();
+    void CaptureWorkflow(Space& space, const TabCollection& project,
+                         const ProjectWorkflow& workflow, bool manual);
+    void FinishWorkflow(SpaceId space_id, std::string project, ProjectWorkflow workflow,
+                        std::uint64_t token, bool manual, std::string text);
+    std::map<std::string, std::uint64_t> workflow_requests_;
+    std::uint64_t next_workflow_request_ = 0;
     void ScheduleSleepTick();
     void RunSleepTick();
     void TouchActiveTabs();

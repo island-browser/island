@@ -2904,6 +2904,12 @@ void BrowserWindow::HandleOverviewMessage(const json::Value& message) {
         }
         return;
     }
+    if (type == "workflow") {
+        if (!HandleWorkflow(message, RandomHexToken()) && overview_page_)
+            overview_page_->Render("{\"workflow_error\":true}");
+        ScheduleLocalPagesRender();
+        return;
+    }
     if (type == "independent_task") {
         if (message.StringOr("action", "") == "save") {
             if (!SaveProjectAnswer(message.StringOr("id", "")) && overview_page_) {
@@ -4687,9 +4693,14 @@ void BrowserWindow::UpdateAddressBarForNavigation(const NavigationSnapshot& snap
     } else if (!report_page_url_.empty() && url.size() > report_page_url_.size() + 1 &&
                url.compare(0, report_page_url_.size(), report_page_url_) == 0 &&
                url[report_page_url_.size()] == '#') {
+        const auto id = url.substr(report_page_url_.size() + 1);
+        const auto* report = ReportStore::Find(reports_, id);
+        std::string label;
+        if (prefs_.appearance.look == LookPreset::kNative && report && !report->title.empty())
+            label = "Report · " + report->title;
         address_bar_model_.UpdateInternalPage(
-            std::string(LocalPage::DisplayUrl(LocalPageKind::kReport)) +
-            url.substr(report_page_url_.size()));
+            std::string(LocalPage::DisplayUrl(LocalPageKind::kReport)) + "#" + id,
+            std::move(label));
     } else if (std::optional<std::string> query = SearchQueryFromResultsUrl(url);
                query.has_value()) {
         // The results page of a search engine shows its query; the URL stays in the tab.
@@ -7204,6 +7215,7 @@ void BrowserWindow::RunSleepTick() {
     if (closing_) {
         return;
     }
+    CheckWorkflows();
     const TabSleepPolicy::Clock::time_point now = TabSleepPolicy::Clock::now();
     TouchActiveTabs();
     for (const Space& space : spaces_) {

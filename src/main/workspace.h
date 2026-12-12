@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "project_workflow.h"
 #include "tab_id.h"
 
 namespace island {
@@ -34,6 +35,7 @@ struct TabCollection {
     std::string notes;
     std::set<std::string> reports;
     ProjectMemory memory;
+    std::vector<ProjectWorkflow> workflows;
     std::int64_t last_used = 0;
 
     bool operator==(const TabCollection&) const = default;
@@ -46,6 +48,7 @@ class Workspace {
     [[nodiscard]] bool Apply(const json::Value& change, const std::set<TabId>& available);
     bool RememberQuestion(std::string_view name, std::string_view question);
     bool LinkReport(std::string_view name, const ReportState& reports, const std::string& id);
+    std::vector<ProjectWorkflow>* WorkflowsFor(std::string_view project);
     bool TouchProject(std::string_view name);
     [[nodiscard]] std::vector<const TabCollection*> RecentProjects() const;
     void Detach(TabId id);

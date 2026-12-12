@@ -109,3 +109,20 @@ Spaces have a color in the Arc and Graphite looks, and none in Native. See [Appe
 ## Your tabs come back
 
 After a normal quit, Island restores your spaces, tabs and split pairs on the next launch. Plan and Report tabs from [Research](../agent/research-and-plan.md) are the exception: their pages come back as ordinary tabs.
+
+### Project automations
+
+In **All tabs**, choose **Automations** beside a project in the current space.
+Name the report, select an open web tab and choose a schedule. Check the URL
+before granting access. Island stores the URL and up to 64 KiB of page text in
+each local report. This can include private information on signed-in pages.
+
+* **On change** saves a first report immediately, then checks every 30 seconds.
+* **Daily** and **Mondays** run once on the selected day at or after 9 am local
+  time. **Run now** also counts toward that day's scheduled run.
+* Island must be running with the same tab awake at the approved URL. Island
+  does not reload the page, wake sleeping tabs or call an AI provider.
+* **Pause** stops checks. **Activity** shows the last 30 events. Removing a
+  tab from a project pauses its automations. Removing an automation keeps
+  saved reports. Each project can have 16 automations. If the Reports list
+  reaches 100 items, make room before resuming the automation.

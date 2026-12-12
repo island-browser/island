@@ -34,10 +34,11 @@ Ask a quick question in the side panel or expand it to work through a plan.
 Start in chat, the command bar or a page's context menu. Select text or type
 `@` to add a source. The task keeps its sources when you switch views.
 
-## Planned automations
+## Project automations
 
-Save a workflow to repeat it on a schedule or when a page changes. Each
-automation needs its own permissions, activity log and spending limit.
+The initial workflow saves text from an approved open tab on a schedule or
+when it changes. Each automation has a local activity log and costs $0.
+Paid workflows need an enforceable spending limit before they can run.
 
 ## Platform decisions still open
 

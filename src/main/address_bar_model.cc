@@ -19,8 +19,9 @@ void AddressBarModel::UpdateCommittedUrl(std::string url) {
                                                  : std::move(url));
 }
 
-void AddressBarModel::UpdateInternalPage(std::string display_url) {
+void AddressBarModel::UpdateInternalPage(std::string display_url, std::string label) {
     UpdateCommittedText(std::move(display_url));
+    if (!label.empty()) snapshot_.display_text = std::move(label);
 }
 
 void AddressBarModel::UpdateSearchQuery(std::string query) {
@@ -61,7 +62,7 @@ std::optional<std::string> AddressBarModel::Submit(const ValidatedAddress& addre
         return std::nullopt;
     }
 
-    committed_text_ = address.url;
+    UpdateCommittedText(address.url);
     RestoreCommittedState();
     return committed_text_;
 }
@@ -71,7 +72,6 @@ void AddressBarModel::Blur() { RestoreCommittedState(); }
 void AddressBarModel::Escape() { RestoreCommittedState(); }
 
 void AddressBarModel::RestoreCommittedState() {
-    snapshot_.display_text = committed_text_;
     snapshot_.edit_text = committed_text_;
     snapshot_.mode = AddressBarMode::kResting;
     snapshot_.validation_error.reset();

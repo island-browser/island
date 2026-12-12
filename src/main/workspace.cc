@@ -129,9 +129,19 @@ const TabCollection* Workspace::ForTab(TabId id) const {
     return nullptr;
 }
 
+static void PauseMissingSources(TabCollection& group) {
+    for (auto& workflow : group.workflows) {
+        if (workflow.enabled && !group.members.contains(workflow.tab)) {
+            workflow.enabled = false;
+            workflow.Record("Source removed", NowMillis());
+        }
+    }
+}
+
 void Workspace::Retain(const std::set<TabId>& available) {
     for (auto& group : collections_) {
         std::erase_if(group.members, [&](TabId id) { return !available.contains(id); });
+        PauseMissingSources(group);
     }
     std::erase_if(collections_, [](const auto& g) { return !g.project && g.members.empty(); });
 }
@@ -148,6 +158,13 @@ bool Workspace::LinkReport(std::string_view name, const ReportState& reports,
         return true;
     }
     return false;
+}
+
+std::vector<ProjectWorkflow>* Workspace::WorkflowsFor(std::string_view project) {
+    for (auto& group : collections_) {
+        if (group.project && group.name == project) return &group.workflows;
+    }
+    return nullptr;
 }
 
 bool Workspace::TouchProject(std::string_view name) {
@@ -172,7 +189,10 @@ std::vector<const TabCollection*> Workspace::RecentProjects() const {
 }
 
 void Workspace::Detach(TabId id) {
-    for (auto& group : collections_) group.members.erase(id);
+    for (auto& group : collections_) {
+        group.members.erase(id);
+        PauseMissingSources(group);
+    }
     std::erase_if(collections_, [](const auto& g) { return !g.project && g.members.empty(); });
 }
 
@@ -203,6 +223,7 @@ bool Workspace::Apply(const Value& change, const std::set<TabId>& available) {
     if (found != collections_.end()) {
         next.collapsed = found->collapsed;
         next.memory = found->memory;
+        next.workflows = found->workflows;
     }
     if (next.project) {
         next.notes = change.StringOr("notes", "");
@@ -234,7 +255,10 @@ Value Workspace::Encode() const {
         for (TabId id : group.members) members.Push(Value::String(std::to_string(id.value)));
         auto reports = Value::MakeArray();
         for (const auto& id : group.reports) reports.Push(Value::String(id));
+        auto workflows = Value::MakeArray();
+        for (const auto& workflow : group.workflows) workflows.Push(workflow.Encode());
         result.Push(Value::MakeObject()
+                        .Set("workflows", std::move(workflows))
                         .Set("last_used", Value::Int(group.last_used))
                         .Set("auto_memory", Value::Bool(group.memory.automatic))
                         .Set("memory", Strings(group.memory.entries))
@@ -254,6 +278,7 @@ Workspace Workspace::Decode(const Value& data, const std::set<TabId>& available)
     if (!data.IsArray()) return result;
     std::set<std::string> names;
     std::set<TabId> assigned;
+    std::set<std::string> workflow_ids;
     for (const auto& record : data.array_val) {
         if (!record.IsObject()) continue;
         TabCollection group;
@@ -269,6 +294,16 @@ Workspace Workspace::Decode(const Value& data, const std::set<TabId>& available)
             !ReadMembers(record, available, group, true) || !names.insert(group.name).second)
             continue;
         std::erase_if(group.members, [&](TabId id) { return !assigned.insert(id).second; });
+        if (const auto* rows = record.FindMember("workflows");
+            group.project && rows && rows->IsArray()) {
+            for (const auto& row : rows->array_val) {
+                auto workflow = ProjectWorkflow::Decode(row);
+                if (workflow && workflow_ids.insert(workflow->id).second) {
+                    if (!group.members.contains(workflow->tab)) workflow->enabled = false;
+                    group.workflows.push_back(std::move(*workflow));
+                }
+            }
+        }
         if (group.project || !group.members.empty())
             result.collections_.push_back(std::move(group));
     }

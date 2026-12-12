@@ -10,6 +10,20 @@ constexpr char kDraftUrl[] = "https://next.example.test/";
 
 ValidatedAddress ValidDraft() { return {.url = kDraftUrl}; }
 
+TEST(AddressBarModel, InternalLabelKeepsTheAddressForEditingOnly) {
+    AddressBarModel model;
+    model.UpdateInternalPage("island://report#r123", "Report · Decisions");
+    EXPECT_EQ(model.snapshot().display_text, "Report · Decisions");
+    model.Focus();
+    EXPECT_EQ(model.snapshot().edit_text, "island://report#r123");
+    model.SetEditText(kDraftUrl);
+    model.Escape();
+    EXPECT_EQ(model.snapshot().display_text, "Report · Decisions");
+    model.Focus();
+    ASSERT_TRUE(model.Submit(ValidDraft()));
+    EXPECT_EQ(model.snapshot().display_text, kDraftUrl);
+}
+
 TEST(AddressBarModel, NeverExposesAnUnknownDataPageUrl) {
     AddressBarModel model;
     model.UpdateCommittedUrl("data:text/html;charset=utf-8,Island%20Browser");

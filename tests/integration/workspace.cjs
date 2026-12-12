@@ -59,7 +59,7 @@ write("reports.json", {
   ],
 });
 
-async function run(restored) {
+async function run(restored, source = "") {
   const agent = path.resolve("tests/agent/fixtures/fake_acp_agent.py");
   const trace = path.join(home, "synthetic-inputs.jsonl");
   function sourceFor(question) {
@@ -75,13 +75,13 @@ async function run(restored) {
       "YES",
       "--island-dev-remote-debugging=" + (20000 + (process.pid % 20000)),
       restored ? "--island-dev-actions=wait:1" : "--island-dev-actions=wait:3,tab_overview",
-      restored ? "--island-dev-delay=16" : "--island-dev-delay=10",
+      source ? "--island-dev-delay=37" : restored ? "--island-dev-delay=16" : "--island-dev-delay=14",
       "--island-dev-capture=" + path.join(home, "workspace.png"),
     ],
     { env: { ...process.env, HOME: home, ISLAND_AGENT_COMMAND: 'python3 "' + agent + '" --workspace "' + trace + '"' }, stdio: ["ignore", "ignore", "pipe"] },
   );
   const done = once(proc, "exit");
-  const stop = setTimeout(() => proc.kill("SIGTERM"), 35000);
+  const stop = setTimeout(() => proc.kill("SIGTERM"), source ? 50000 : 35000);
   const errors = [];
   let browser;
   try {
@@ -96,7 +96,7 @@ async function run(restored) {
     browser = await chromium.connectOverCDP(endpoint);
     const context = browser.contexts()[0];
     const pageWith = async (selector) => {
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 180; i++) {
         for (const page of context.pages()) {
           if (
             await page
@@ -110,6 +110,40 @@ async function run(restored) {
       }
       throw Error("No page with " + selector);
     };
+    if (source) {
+      const fixture = await pageWith("#fixture");
+      const page = await pageWith("#spaces");
+      page.setDefaultTimeout(4500);
+      await page.getByRole("button", { name: "Automations" }).click();
+      const form = page.locator("#workflow-form");
+      await form.locator("input[type=text]").fill("Local capture");
+      await form.getByText("Create").click();
+      assert.equal(await page.locator("#workflow-list article").count(), 0);
+      await form.locator("input[type=checkbox]").check();
+      await form.getByText("Create").click();
+      const list = page.locator("#workflow-list");
+      await list.locator("article").waitFor();
+      await list.getByText("Saved report", {exact: false}).waitFor({state: "attached"});
+      await list.getByText("Pause", {exact: true}).click();
+      await list.getByText("Resume").click();
+      await list.getByText("Run now").waitFor();
+      await fixture.locator("#fixture").evaluate(node => node.textContent = "Second version");
+      await page.waitForFunction(() => document.getElementById("workflow-list")
+        .textContent.split("Saved report").length === 3, null, {timeout: 32000});
+      await fixture.evaluate(() => history.pushState(null, "", "/other"));
+      await list.getByText("Run now").click();
+      await page.waitForSelector("#workflow-error:not(:empty)");
+      const [code] = await done;
+      assert.equal(code, 0);
+      const project = JSON.parse(readFileSync(path.join(data, "session.json"))).spaces[0].workspace[0];
+      assert.equal(project.reports.length, 2);
+      assert.equal(project.workflows[0].url, source);
+      const reports = JSON.parse(readFileSync(path.join(data, "reports.json"))).reports;
+      assert.match(reports[0].markdown, /Second version/);
+      assert.match(reports[1].markdown, /First version/);
+      console.log("Native automations passed", home);
+      return;
+    }
     if (restored) {
       const homePage = await pageWith("#switch");
       homePage.setDefaultTimeout(3000);
@@ -281,6 +315,7 @@ async function run(restored) {
     const report = await pageWith("#edit");
     report.setDefaultTimeout(2200);
     report.on("pageerror", (e) => errors.push(e.message));
+    await report.waitForFunction(() => getComputedStyle(document.body).backgroundImage.includes("linear-gradient"));
     await report.click("#edit");
     await report.fill("#draft", "Revised");
     await report.click("#commit");
@@ -315,7 +350,25 @@ async function run(restored) {
     clearTimeout(stop);
   }
 }
-run(false).then(() => run(true)).catch((error) => {
+async function workflows() {
+  const server = require("node:http").createServer((req, res) => {
+    res.writeHead(200, {"Content-Type": "text/html"});
+    res.end('<title>Fixture</title><p id="fixture">First version</p>');
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const url = "http://127.0.0.1:" + server.address().port + "/";
+    write("session.json", { version: 1, active_space_id: 1, spaces: [{
+      id: 1, name: "Studio", color_argb: 4278255360, active_tab_id: 1, tabs: [{ id: 1, url }],
+      workspace: [{ name: "Design", project: true, members: ["1"] }]
+    }] });
+    await run(false, url);
+  } finally {
+    server.close();
+  }
+}
+(process.argv.includes("--workflows") ? workflows() : run(false).then(() => run(true))).catch((error) => {
   console.error(home, error);
   process.exitCode = 1;
 });

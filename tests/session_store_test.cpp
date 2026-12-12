@@ -806,5 +806,54 @@ TEST(SessionStore, UnknownMembersIgnored) {
     EXPECT_EQ(result.state.spaces[0].tabs[0].url, "https://a.test/");
 }
 
+TEST(ProjectWorkflow, ScheduleAndDigestSurviveRestart) {
+    ProjectWorkflow row;
+    row.id = "test";
+    row.tab = {10};
+    row.title = "Summary";
+    row.url = "https://example.org/";
+    row.trigger = "monday";
+    std::tm local{};
+    local.tm_year = 126;
+    local.tm_mon = 11;
+    local.tm_mday = 14;
+    local.tm_wday = 1;
+    local.tm_hour = 8;
+    EXPECT_FALSE(row.Due(local));
+    local.tm_hour = 9;
+    EXPECT_TRUE(row.Due(local));
+    row.Complete("one", local, 123);
+    EXPECT_FALSE(row.Due(local));
+    ++local.tm_mday;
+    ++local.tm_wday;
+    EXPECT_FALSE(row.Due(local));
+    row.trigger = "daily";
+    EXPECT_TRUE(row.Due(local));
+    row.trigger = "change";
+    auto restored = ProjectWorkflow::Decode(row.Encode());
+    ASSERT_EQ(restored, row);
+    EXPECT_FALSE(restored->Changed("one"));
+    EXPECT_TRUE(restored->Changed("two"));
+    restored->enabled = false;
+    EXPECT_FALSE(restored->Due(local));
+    row.url = "file:///private";
+    EXPECT_FALSE(ProjectWorkflow::Decode(row.Encode()));
+    EXPECT_EQ(ProjectWorkflow::Snapshot("a\n```\nb"), "````\na\n```\nb\n````");
+}
+
+TEST(ProjectWorkflow, RemovingSourceRevokesAccess) {
+    const auto data = json::Parse(R"([{"name":"A","project":true,"members":["10"],
+        "workflows":[{"id":"a","tab":"10","title":"Test","trigger":"daily",
+        "url":"https://example.org/","enabled":true}]}])");
+    ASSERT_TRUE(data);
+    auto workspace = Workspace::Decode(*data, {{10}});
+    ASSERT_TRUE(workspace.Find("A"));
+    ASSERT_EQ(workspace.Find("A")->workflows.size(), 1U);
+    EXPECT_TRUE(workspace.Find("A")->workflows.front().enabled);
+    workspace.Detach({10});
+    EXPECT_FALSE(workspace.Find("A")->workflows.front().enabled);
+    EXPECT_EQ(Workspace::Decode(workspace.Encode(), {}), workspace);
+}
+
 }  // namespace
 }  // namespace island

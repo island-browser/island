@@ -125,7 +125,14 @@ dialog [hidden], #problem:empty { display: none; }
 #run-log .request p { margin: 4px 0 10px; font-weight: 500; }
 #run-log .request button { margin-right: 6px; }
 #run small, #agent-hint { color: var(--text-2); }
-#provider { width: 100%; padding: 6px; border: 1px solid var(--border); border-radius: 6px;
+#workflows form { grid-template-columns: minmax(0, 1fr); }
+#workflow-list { max-height: 32vh; overflow-y: auto; overflow-wrap: anywhere; }
+#workflow-list article { margin: 12px 0; line-height: 1.6; }
+#workflow-list summary { cursor: pointer; }
+#workflows small, #workflow-list details { color: var(--text-2); }
+#workflow-error { color: var(--danger); }
+#workflow-error:empty { display: none; }
+#workflows select, #provider { width: 100%; padding: 6px; border: 1px solid var(--border); border-radius: 6px;
   color: inherit; background: var(--surface); font: inherit; }
 #memory-error:empty, #memories:empty { display: none; }
 #memories { max-height: 28vh; overflow: auto; }
@@ -161,6 +168,24 @@ dialog [hidden], #problem:empty { display: none; }
       <button class="add" type="button" id="cancel">Cancel</button>
       <button class="add" type="submit">Save</button>
     </footer>
+  </form>
+</dialog>
+<dialog id="workflows" aria-labelledby="workflow-title">
+  <h2 id="workflow-title">Automations</h2>
+  <div id="workflow-list"></div>
+  <form id="workflow-form">
+    <input type="text" name="label" required maxlength="80" placeholder="Report name" aria-label="Report name">
+    <select name="source" required aria-label="Source tab"></select>
+    <select name="trigger" aria-label="Schedule">
+      <option value="change">Now and when text changes</option>
+      <option value="daily">Daily at 9 am</option>
+      <option value="monday">Mondays at 9 am</option>
+    </select>
+    <small>Checks the open tab every 30 seconds. Uses local time and saves up to 64 KiB per report. No page refresh or model calls. Cost $0.</small>
+    <label><input type="checkbox" name="allow" required> Allow Island to read this tab at the selected URL and save its text locally</label>
+    <div id="workflow-error" role="alert"></div>
+    <footer><button type="button" class="add" id="workflow-done">Done</button>
+      <button class="add" type="submit">Create</button></footer>
   </form>
 </dialog>
 <dialog id="memory" aria-labelledby="memory-title">
@@ -387,6 +412,73 @@ dialog [hidden], #problem:empty { display: none; }
     name.select();
   }
 
+  var workflows = document.getElementById("workflows");
+  var form = document.getElementById("workflow-form");
+  var workflowError = document.getElementById("workflow-error");
+  var workflowTarget;
+  function sendWorkflow(action, values) {
+    workflowError.textContent = "";
+    post(Object.assign({ type: "workflow", action: action, space_id: workflowTarget.space,
+      original: workflowTarget.name }, values));
+  }
+  function showWorkflows(space, group) {
+    workflowTarget = { space: space.id, name: group.name };
+    var select = form.elements.source;
+    select.replaceChildren();
+    space.tabs.forEach(function (tab) {
+      if (group.members.includes(tab.id) && /^https?:\/\//i.test(tab.url))
+        select.add(new Option(tab.url, tab.id));
+    });
+    if (!select.length) select.add(new Option("Add a web tab to this project first", ""));
+    form.reset();
+    form.querySelector("[type=submit]").disabled = !select.value;
+    workflowError.textContent = "";
+    paintWorkflows(group);
+    workflows.showModal();
+  }
+  function paintWorkflows(group) {
+    var list = document.getElementById("workflow-list");
+    var key = JSON.stringify(group.workflows);
+    if (key === list.dataset.key) return;
+    list.dataset.key = key;
+    list.replaceChildren();
+    group.workflows.forEach(function (row) {
+      var card = el("article");
+      card.appendChild(el("strong", "", row.title + (row.enabled ? "" : " (paused)")));
+      var schedule = { change: "On change", daily: "Daily", monday: "Mondays" };
+      card.appendChild(el("div", "", schedule[row.trigger] + " \u00b7 " + row.url));
+      var log = el("details");
+      log.appendChild(el("summary", "", "Activity"));
+      row.log.slice().reverse().forEach(function (event) {
+        var i = event.indexOf(" ");
+        log.appendChild(el("div", "", new Date(Number(event.slice(0, i))).toLocaleString() + " " + event.slice(i+1)));
+      });
+      card.appendChild(log);
+      function button(title, action) {
+        var control = el("button", "add", title);
+        control.onclick = function () {
+          if (action === "remove" && control.textContent === title) {
+            control.textContent = "Confirm removal"; return;
+          }
+          sendWorkflow(action, { id: row.id });
+        };
+        card.appendChild(control);
+      }
+      if (row.enabled) button("Run now", "run");
+      button(row.enabled ? "Pause" : "Resume", row.enabled ? "pause" : "resume");
+      button("Remove", "remove");
+      list.appendChild(card);
+    });
+  }
+  document.getElementById("workflow-done").onclick = function () { workflows.close(); };
+  form.elements.source.onchange = function () { form.elements.allow.checked = false; };
+  form.onsubmit = function (event) {
+    event.preventDefault();
+    var fields = form.elements;
+    sendWorkflow("create", { title: fields.label.value.trim(), trigger: fields.trigger.value,
+      tab: fields.source.value, url: fields.source.selectedOptions[0].textContent, allow: fields.allow.checked });
+    fields.allow.checked = false;
+  };
   var memory = document.getElementById("memory");
   var memoryError = document.getElementById("memory-error");
   var suggestion = document.getElementById("suggestion");
@@ -690,6 +782,9 @@ dialog [hidden], #problem:empty { display: none; }
           bar.appendChild(remember);
         }
         if (group.project && space.active) {
+          var automate = el("button", "", "Automations");
+          automate.onclick = function () { showWorkflows(space, group); };
+          bar.appendChild(automate);
           var send = el("button", "", "Ask Agent");
           send.onclick = function () { askProject(space, group); };
           bar.appendChild(send);
@@ -778,7 +873,7 @@ dialog [hidden], #problem:empty { display: none; }
   }
 
   document.addEventListener("keydown", function (event) {
-    if (editor.open || memory.open || run.open || ask.open || (event.target.closest("button") && event.key !== "Escape")) return;
+    if (editor.open || workflows.open || memory.open || run.open || ask.open || (event.target.closest("button") && event.key !== "Escape")) return;
     var index = currentIndex();
     var inSearch = document.activeElement === query;
     if (event.key === "Escape") {
@@ -853,6 +948,9 @@ dialog [hidden], #problem:empty { display: none; }
       document.getElementById("run-save").disabled = false;
       return;
     }
+    if (next.workflow_error) {
+      workflowError.textContent = "Check the report name, the original tab and URL, and the 16 automation limit."; return;
+    }
     if (next.memory_error) {
       memoryError.textContent = "Check for duplicates or remove an entry if memory is full."; return;
     }
@@ -865,6 +963,12 @@ dialog [hidden], #problem:empty { display: none; }
       }
       state = next.overview;
       showRun(state.run);
+      if (workflows.open) {
+        var host = state.spaces.find(function (s) { return s.active && s.id === workflowTarget.space; });
+        var project = host && host.collections.find(function (g) { return g.name === workflowTarget.name; });
+        if (project) paintWorkflows(project);
+        else workflows.close();
+      }
       if (memory.open) {
         var owner = state.spaces.find(function (s) { return s.id === target.space; });
         var current = owner && owner.collections.find(function (g) { return g.name === target.name; });
