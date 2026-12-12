@@ -2,7 +2,20 @@
 
 ## Current state
 
-- Island 0.10 data and migration is in integration. Site data persists per space, session changes
+- Island 0.11.1 integrates #73, #74 and #75. Only the final version was selected for packaging.
+  For stacked releases, assemble the changes on an integration branch and merge the final
+  version once. Each qualifying push to main starts six builds. Verify locally and avoid
+  manual Actions runs unless requested. Check the release assets before declaring publication.
+- For workspace changes read `docs/workspace-design.md`. Test groups and projects in All tabs,
+  selected sources, independent tasks, project memory, scheduled local snapshots and editable
+  reports in the native app. Verify that switching versions retains separate drafts and saving
+  commits only the selected text. Discard clears unsaved drafts.
+- `prototype/index.html` is an offline reference with sample replies and session-only edits.
+  Run `CHROMIUM=/path/to/chromium node prototype/check.cjs` with playwright-core available
+  as described in `prototype/README.md`. Check native behavior separately. Model selection
+  in the demo does not establish live provider support or background execution after quit.
+
+- Island 0.10 data and migration is integrated. Site data persists per space, session changes
   save automatically, and Settings supports backup, staged restore, site routing and Arc import.
   CDP is off by default and can be enabled for one run with `--island-dev-remote-debugging`.
   See `docs/superpowers/specs/2026-10-27-island-0.10-data-migration-design.md` and its matching plan

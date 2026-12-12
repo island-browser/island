@@ -21,7 +21,8 @@ number and title. The arrow at the top expands the list.
 2. Send a question, expand the panel and select **Create research plan**.
    Edit the steps, check the sources and select **Run plan**. Save the edited
    report and reopen it in **Library**. To restore an earlier version, choose
-   it in **History** and save again.
+   it in **History** and save again. Switching versions keeps separate drafts
+   until you save. Saving keeps only the selected draft.
 3. Choose **More → Tasks** at the bottom of the sidebar. Stop one task,
    check the other task’s progress, then resume the stopped task.
 

@@ -664,7 +664,10 @@ function action(a) {
       );
     case "restore": {
       const r = s.reports[i];
-      r.draft = r.versions[Number(a.split(":")[2])];
+      r.drafts ??= [...r.versions];
+      r.drafts[r.activeVersion ?? r.versions.length - 1] = $("#edit textarea").value;
+      r.activeVersion = Number(a.split(":")[2]);
+      r.draft = r.drafts[r.activeVersion];
       $("#edit textarea").value = r.draft;
       $("#edit textarea").focus();
       return;
@@ -824,6 +827,8 @@ document.addEventListener("submit", (e) => {
       if (r.text !== data.text) r.versions.push(data.text);
       r.text = data.text;
       delete r.draft;
+      delete r.drafts;
+      delete r.activeVersion;
       render();
       $("#edit button").focus();
       return notify("Saved for this session");
