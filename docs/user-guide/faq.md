@@ -16,3 +16,10 @@ No. Island does not run browser extensions, including the Chrome Web Store's "Ad
 * Where is my data kept, and does anything leave my computer?
 * Which platforms are supported?
 * How do I get updates?
+
+## Where are my sign-ins stored?
+
+Each space keeps its cookies and website data under Island's `Web Data` profile directory.
+Files use private directory permissions. On macOS, Island uses Chromium's mock keychain.
+On Linux it uses the basic password store. Keep the profile inside your OS account, since
+these stores do not offer encryption tied to a login keychain.

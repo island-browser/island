@@ -29,14 +29,19 @@ Two independent test systems live side by side here:
 | `startup_options_test.cpp` | Command-line parsing |
 | `tab_test.cpp` | Move-only `Tab` model |
 | `keymap_test.cpp` | Shortcut parsing, defaults, overrides, conflicts, platform key mapping |
-| `browser_import_test.cpp` | mozLz4 decoding, Firefox bookmark trees, Arc sidebar parsing |
+| `browser_import_test.cpp` | mozLz4 decoding, Firefox bookmark trees, Arc sidebar parsing (pinned tabs, folders, favorites, space ids, `ImportArcFile`, fixture `fixtures/arc/synthetic-folders.json`) |
+| `scripts/test_anonymize_arc_sidebar.py` | Arc anonymizer script (R-I5): no original title or URL survives, ids and colours unchanged, counts match the C++ reader tests |
 | `bookmark_store_test.cpp` | Schema 2 `BookmarkStore`: v1 migration and its backup and write-failure policy, invalid-file backup, unreadable-file read-only, atomic save rollback, folders (including atomic delete-and-move/delete), favorites, import de-duplication, schema validation |
 | `browser_window_pages_test.cpp` | Headless Settings / All-tabs / Bookmarks-page state and message-dispatch, including partial Chrome-import result feedback / shortcut / agent-provider seams of `BrowserWindow`; Native ThemeJson look and palette command icon contracts |
 | `history_recorder_test.cpp` | History URL/privacy filtering, deduplication and visit ranking, cap compaction, reopen rebuild, and clear |
 | `local_page_test.cpp` | Local page `data:` URLs and the console-message bridge |
 | `updater_test.cpp` | Updater core: SHA-256 vectors, SemVer precedence, release/asset/checksum selection, URL allow-list, install detection, apply-script text (and a real run of the Linux script), the `Updater` state machine with a fake fetcher |
 | `prefs_store_test.cpp` | Preferences round-trip, optional keys (history, agent provider, shortcuts, update checks), agent-command migration, schema errors |
-| `session_store_test.cpp` | Session JSON round-trip, including optional `favorite_tabs` records (old files load with none) |
+| `session_store_test.cpp` | Session JSON round-trip, including optional `favorite_tabs` records (old files load with none), the 0.10 optional space members, the 0.9.0 fixture in `tests/fixtures/session/session-0.9.0.json` (`ISLAND_TEST_FIXTURE_DIR`), and unknown members being ignored |
+| `session_save_scheduler_test.cpp` | Debounce, max latency, clean after success, cancel after close, and retry after a failed save, with explicit `time_point`s (no real clock) |
+| `space_routing_test.cpp` | Host routing: subdomain and longest match, one space per host, non-web URLs, pattern normalization (URL, port, trailing dot, `www.`), rejected host forms, and no lookalike matches |
+| `web_data_test.cpp` | Per-space web data on a temp root: key validity and distinctness, tombstone removal, live-but-tombstoned kept with its stale marker cleared, orphans kept and reported, nothing swept after a session load error, non-key names untouched, owner-only directory mode |
+| `data_paths_test.cpp`, `support/scoped_data_home.h` | Data directory and web-data root rules. `ScopedDataHome` gives a test a fresh temp HOME, XDG_DATA_HOME, APPDATA, LOCALAPPDATA, USERPROFILE and `ISLAND_DEV_CACHE_DIR` (`<home>/web`), restores each variable exactly and removes the directory; use it instead of a local HOME swap. It changes the process environment, so such tests must not run in parallel |
 | `favorite_tabs_test.cpp` | CEF-free favorite virtual-tab registry: ensure, reset-on-close, disposal by key, bookmark and scope, and the session form |
 | `address_indicators_test.cpp` | Address-field shield count, its 9999+ cap and tooltip |
 | `appearance_test.cpp` | Appearance prefs round-trip and the Native look written by default |

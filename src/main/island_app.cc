@@ -1,6 +1,12 @@
+#include <chrono>
+#include <cstdio>
+
+#include "backup.h"
+#include "data_paths.h"
 #include "island_app.h"
 
 #include <string>
+#include <vector>
 
 #include "browser_window.h"
 #include "include/cef_browser.h"
@@ -9,10 +15,13 @@
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
 #include "lifecycle_config.h"
+#include "relaunch_args.h"
+#include "remote_debugging.h"
 
 namespace island {
 
-IslandApp::IslandApp(StartupOptions startup_options) : startup_options_(startup_options) {}
+IslandApp::IslandApp(StartupOptions startup_options, std::optional<int> remote_debugging_port)
+    : startup_options_(startup_options), remote_debugging_port_(remote_debugging_port) {}
 
 IslandApp::~IslandApp() = default;
 
@@ -24,8 +33,15 @@ void IslandApp::OnBeforeCommandLineProcessing(const CefString& process_type,
         return;
     }
     for (const std::string_view name : kBrowserProcessSwitches) {
-        command_line->AppendSwitch(std::string(name));
+        const auto separator = name.find('=');
+        if (separator == std::string_view::npos) {
+            command_line->AppendSwitch(std::string(name));
+        } else {
+            command_line->AppendSwitchWithValue(std::string(name.substr(0, separator)),
+                                               std::string(name.substr(separator + 1)));
+        }
     }
+    ApplyRemoteDebuggingPlan(PlanRemoteDebuggingSwitches(remote_debugging_port_), *command_line);
 }
 
 CefRefPtr<CefBrowserProcessHandler> IslandApp::GetBrowserProcessHandler() { return this; }
@@ -34,6 +50,18 @@ void IslandApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
 
     if (browser_window_ == nullptr) {
+        // CEF has acquired the single-instance lock before invoking this callback.
+        if (!startup_options_.is_smoke_test()) {
+            const auto directory = IslandDataDirectory();
+            const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch());
+            if (RestorePending(directory) &&
+                !ApplyPendingRestore(directory, std::to_string(seconds.count()))) {
+                std::fputs("Island could not finish restoring its profile.\n", stderr);
+                CefQuitMessageLoop();
+                return;
+            }
+        }
         // The smoke run starts from its fixed page and never touches the
         // session file, so it stays deterministic on any machine.
         browser_window_ =
@@ -44,12 +72,39 @@ void IslandApp::OnContextInitialized() {
     }
 }
 
+bool IslandApp::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line,
+                                            const CefString& /*current_directory*/) {
+    CEF_REQUIRE_UI_THREAD();
+
+    if (browser_window_ != nullptr && command_line != nullptr) {
+        std::vector<CefString> raw;
+        command_line->GetArguments(raw);
+        std::vector<std::string> arguments;
+        arguments.reserve(raw.size());
+        for (const CefString& argument : raw) {
+            arguments.push_back(argument.ToString());
+        }
+        browser_window_->HandleRelaunch(RelaunchUrls(arguments));
+    }
+    return true;
+}
+
 void IslandApp::ExecuteCommand(BrowserCommand command) {
     CEF_REQUIRE_UI_THREAD();
 
     if (browser_window_ != nullptr) {
         browser_window_->ExecuteCommand(command);
     }
+}
+
+void IslandApp::RouteCurrentSite() {
+    if (browser_window_ != nullptr) {
+        browser_window_->RouteCurrentSite();
+    }
+}
+
+std::string IslandApp::CurrentRouteMenuTitle() const {
+    return browser_window_ != nullptr ? browser_window_->CurrentRouteMenuTitle() : "";
 }
 
 void IslandApp::RunKeyAction(KeyAction action) {

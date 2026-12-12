@@ -1,6 +1,8 @@
 #ifndef ISLAND_SPACE_H_
 #define ISLAND_SPACE_H_
 
+#include <filesystem>
+#include <functional>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -48,6 +50,13 @@ class Space {
     void Rename(std::string name);
     void SetColor(SpaceColor color);
     void SetIconId(std::string icon_id);
+    [[nodiscard]] const std::string& import_key() const noexcept { return import_key_; }
+    void SetImportKey(std::string key);
+
+    // Host patterns that open tabs in this space (R-R1). Normalized by
+    // NormalizeRoutePattern (space_routing.h); the space only stores them.
+    [[nodiscard]] const std::vector<std::string>& routes() const noexcept;
+    void SetRoutes(std::vector<std::string> routes);
 
     [[nodiscard]] const std::vector<Tab>& tabs() const noexcept;
     [[nodiscard]] std::vector<Tab>& tabs() noexcept;
@@ -110,25 +119,42 @@ class Space {
     bool SetSplit(SplitPairing pairing);
     void ClearSplit();
 
-    // U2: returns the space's CefRequestContext, creating it lazily on first access.
-    [[nodiscard]] CefRefPtr<CefRequestContext> request_context() const noexcept;
+    [[nodiscard]] const std::string& web_data_key() const noexcept { return web_data_key_; }
+    void SetWebDataKey(std::string key);
+    void SetWebDataPath(std::filesystem::path path);
+    void ResetRequestContext();
+    [[nodiscard]] CefRefPtr<CefRequestContext> existing_request_context() const noexcept {
+        return request_context_;
+    }
+    [[nodiscard]] const std::filesystem::path& web_data_path() const noexcept {
+        return web_data_path_;
+    }
+    [[nodiscard]] static CefRequestContextSettings ContextSettingsFor(
+        const std::filesystem::path& path);
+
+    // Creates the context on first use and returns it only after CEF initializes the profile.
+    [[nodiscard]] CefRefPtr<CefRequestContext> ReadyRequestContext(
+        std::function<void(CefRefPtr<CefRequestContext>)> on_ready);
 
     // The color mode the space's pages see (prefers-color-scheme and scrollbars). Applied to the
     // context now when it exists, and when it is created.
     void SetWebColorScheme(cef_color_variant_t scheme);
 
   private:
-    void CreateRequestContextIfNeeded(const std::string& cache_path) const;
     void MaintainActiveIndexAfterRemoval(std::size_t removed_index);
 
     SpaceId id_;
     std::string name_;
     SpaceColor color_;
     std::string icon_id_;
+    std::string import_key_;
+    std::vector<std::string> routes_;
     std::vector<Tab> tabs_;
     std::size_t active_tab_index_ = 0;
     std::optional<SplitPairing> split_;
-    mutable CefRefPtr<CefRequestContext> request_context_;
+    std::string web_data_key_;
+    std::filesystem::path web_data_path_;
+    CefRefPtr<CefRequestContext> request_context_;
     cef_color_variant_t web_color_scheme_ = CEF_COLOR_VARIANT_SYSTEM;
 };
 

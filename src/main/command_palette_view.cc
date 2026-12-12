@@ -169,6 +169,9 @@ std::string PaletteRowDisplayText(const PaletteEntry& entry) {
 // The muted text after a row's title. A bookmark names its folder and favorite scopes here, so
 // the title keeps the text color and the metadata reads as secondary.
 std::string PaletteRowDetailText(const PaletteEntry& entry) {
+    if (entry.kind == PaletteEntryKind::kCommand) {
+        return entry.command.detail;
+    }
     if (entry.kind != PaletteEntryKind::kBookmark) {
         return "";
     }
@@ -662,6 +665,11 @@ void CommandPaletteView::Show(std::vector<PaletteTabEntry> tabs,
     tab_visuals_ = std::move(tab_visuals);
     model_.SetSpaces(std::move(spaces));
     model_.SetBookmarks(std::move(bookmarks));
+    const bool confirmation = !commands.empty() && !commands.front().group_title.empty();
+    query_field_->SetReadOnly(confirmation);
+    query_field_->SetPlaceholderText(confirmation
+                                        ? "Choose an action"
+                                        : "Search tabs, bookmarks, history, or type a URL");
     model_.SetCommands(std::move(commands));
     model_.SetReports(std::move(reports));
     // Worst case: every tab and every space matches plus the go-to-URL row
@@ -872,7 +880,9 @@ void CommandPaletteView::ProjectResults() {
         }
         const bool native = tokens_.look == LookPreset::kNative;
         const std::string_view group = PaletteGroupHeader(results[index]);
-        const bool starts_group = native && group != previous_group;
+        const bool custom_group = results[index].kind == PaletteEntryKind::kCommand &&
+                                  !results[index].command.group_title.empty();
+        const bool starts_group = (native || custom_group) && group != previous_group;
         result_headers_[index]->SetVisible(starts_group);
         result_header_labels_[index]->SetText(std::string(group));
         previous_group = group;
@@ -904,7 +914,10 @@ void CommandPaletteView::ProjectResults() {
         result_icons_[index]->SetBackgroundColor(fill.argb);
         result_labels_[index]->SetText(PaletteRowDisplayText(results[index]));
         result_labels_[index]->SetBackgroundColor(fill.argb);
-        result_labels_[index]->SetEnabledTextColors(tokens_.text.argb);
+        const bool destructive = results[index].kind == PaletteEntryKind::kCommand &&
+                                 results[index].command.destructive;
+        result_labels_[index]->SetEnabledTextColors(
+            (destructive ? tokens_.danger : tokens_.text).argb);
         result_labels_[index]->SetFontList(BrowserChrome::FontListForTokens(
             tokens_, (tokens_.look == LookPreset::kNative ? 13 : 14),
             highlighted ? ChromeFontWeight::kMedium : ChromeFontWeight::kRegular));
@@ -915,6 +928,7 @@ void CommandPaletteView::ProjectResults() {
         result_details_[index]->SetEnabledTextColors(tokens_.text_secondary.argb);
         result_details_[index]->SetFontList(BrowserChrome::FontListForTokens(
             tokens_, (tokens_.look == LookPreset::kNative ? 12 : 13), ChromeFontWeight::kRegular));
+        result_kinds_[index]->SetVisible(!custom_group);
         result_kinds_[index]->SetText(PaletteKindLabel(results[index], native));
         result_kinds_[index]->SetBackgroundColor(fill.argb);
         result_kinds_[index]->SetEnabledTextColors(tokens_.text_secondary.argb);
@@ -925,7 +939,7 @@ void CommandPaletteView::ProjectResults() {
         const BrowserChrome::KeycapColors keycap = BrowserChrome::NativeKeycapColors(tokens_);
         const bool show_shortcut = native && !shortcut.empty();
         // Native keeps the column on every row so the kind labels line up; only the plate hides.
-        result_shortcut_columns_[index]->SetVisible(native);
+        result_shortcut_columns_[index]->SetVisible(native && !custom_group);
         result_shortcut_columns_[index]->SetBackgroundColor(fill.argb);
         result_shortcut_columns_[index]->GetChildViewAt(0)->SetVisible(show_shortcut);
         result_shortcut_columns_[index]->GetChildViewAt(0)->SetBackgroundColor(fill.argb);

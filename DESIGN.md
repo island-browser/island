@@ -312,7 +312,7 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
   tab list; the collapsed rail's "+" sits after the tab icons in a wrapper with 4 DIP above and
   below it, so its ring keeps air from the favicon above. Clicking the active
   space's segment (or its rail icon) opens the space menu: Rename, Change icon, the five colour
-  presets, New space and, with another space present, Delete space. It is a palette listing shown
+  presets, New space and, with another space present, Delete space. Deleting a space requires confirmation. Closing its last tab leaves a fresh start page and preserves the space. It is a palette listing shown
   only while open, not a persistent overlay. In Arc and Graphite the footer's Agent button is a
   neutral plate at the row radius (8 DIP) and the control height, centered with the icon buttons and
   spaced like them: `hover` on hover, `segment_selected` while the panel is open, the label `text`

@@ -12,6 +12,7 @@
 
 #include "action_gate.h"
 #include "agent_providers.h"
+#include "data_paths.h"
 #include "json_util.h"
 #include "tab_sleep_policy.h"
 
@@ -53,6 +54,12 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
     PrefsState state;
     state.onboarding_completed = root.FindMember("onboarding_completed")->bool_val;
     state.theme = theme;
+    if (const auto* last_backup = root.FindMember("last_backup_at")) {
+        if (!last_backup->IsInt() || last_backup->int_val < 0) {
+            return Fail(PrefsError::kSchemaError);
+        }
+        state.last_backup_at = last_backup->int_val;
+    }
     // Optional keys: a wrong type is a schema error, absence keeps the default.
     if (const json::Value* command = root.FindMember("agent_command")) {
         if (!command->IsString()) {
@@ -211,6 +218,10 @@ std::string SerializeToJson(const PrefsState& state) {
     w.BoolValue(state.onboarding_completed);
     w.Key("theme");
     w.StringValue(ThemePreferenceToString(state.theme));
+    if (state.last_backup_at.has_value()) {
+        w.Key("last_backup_at");
+        w.Uint64Value(static_cast<std::uint64_t>(*state.last_backup_at));
+    }
     w.Key("agent_provider");
     w.StringValue(state.agent_provider);
     if (!state.agent_command.empty()) {
@@ -358,8 +369,10 @@ PrefsLoadResult PrefsStore::Load(const std::filesystem::path& path) {
     return ParsePrefsState(*root);
 }
 
+std::string PrefsStore::Serialize(const PrefsState& state) { return SerializeToJson(state); }
+
 PrefsError PrefsStore::Save(const std::filesystem::path& path, const PrefsState& state) {
-    const std::string json_text = SerializeToJson(state);
+    const std::string json_text = Serialize(state);
 
     // Atomic write, same discipline as SessionStore::Save: the target file is
     // either intact or absent, never truncated.
@@ -392,32 +405,7 @@ PrefsError PrefsStore::Save(const std::filesystem::path& path, const PrefsState&
 }
 
 std::filesystem::path PrefsStore::DefaultPrefsFilePath() {
-    // Lives beside session.json in the shared Island data directory.
-#if defined(_WIN32)
-    const char* const app_data = std::getenv("APPDATA");
-    std::filesystem::path base =
-        app_data != nullptr && *app_data != '\0'
-            ? std::filesystem::path(app_data)
-            : std::filesystem::path(std::getenv("USERPROFILE")) / "AppData" / "Roaming";
-    return base / "Island" / "prefs.json";
-#elif defined(__APPLE__)
-    const char* const home = std::getenv("HOME");
-    if (home == nullptr || *home == '\0') {
-        return std::filesystem::path("prefs.json");
-    }
-    return std::filesystem::path(home) / "Library" / "Application Support" / "Island" /
-           "prefs.json";
-#else
-    const char* const xdg_data_home = std::getenv("XDG_DATA_HOME");
-    if (xdg_data_home != nullptr && *xdg_data_home != '\0') {
-        return std::filesystem::path(xdg_data_home) / "Island" / "prefs.json";
-    }
-    const char* const home = std::getenv("HOME");
-    if (home == nullptr || *home == '\0') {
-        return std::filesystem::path("prefs.json");
-    }
-    return std::filesystem::path(home) / ".local" / "share" / "Island" / "prefs.json";
-#endif
+    return IslandDataDirectory() / "prefs.json";
 }
 
 }  // namespace island

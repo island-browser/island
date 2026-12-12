@@ -18,6 +18,11 @@ add_library(island_browser_core STATIC
     app_runtime.cc
     browser_chrome.cc
     browser_window.cc
+    browser_window_session.cc
+    browser_window_backup.cc
+    browser_window_web_data.cc
+    browser_window_arc_import.cc
+    browser_window_routing.cc
     browser_window_research.cc
     cef_address_parser.cc
     cef_content_blocker.cc
@@ -33,7 +38,11 @@ add_library(island_browser_core STATIC
     download_path.cc
     icon_catalog.cc
     history_recorder.cc
+    backup.cc
     island_app.cc
+    remote_debugging.cc
+    relaunch_args.cc
+    browser_window_relaunch.cc
     keymap.cc
     find_bar_model.cc
     cheatsheet_overlay.cc
@@ -43,6 +52,7 @@ add_library(island_browser_core STATIC
     navigation_state.cc
     prefs_store.cc
     collect_prompt.cc
+    data_paths.cc
     report_store.cc
     research_prompt.cc
     table_export.cc
@@ -51,10 +61,12 @@ add_library(island_browser_core STATIC
     search_engine.cc
     search_provider.cc
     start_tiles.cc
+    session_save_scheduler.cc
     session_store.cc
     sha256.cc
     sidebar_state.cc
     space.cc
+    space_routing.cc
     peek_overlay.cc
     space_menu.cc
     link_open_policy.cc
@@ -62,6 +74,7 @@ add_library(island_browser_core STATIC
     startup_options.cc
     dev_capture.cc
     welcome_flow.cc
+    web_data.cc
     window_agent_host.cc
     tab.cc
     updater.cc
@@ -114,6 +127,13 @@ if(APPLE)
     SET_EXECUTABLE_TARGET_PROPERTIES(island_browser)
     island_stage_chrome_resources(island_browser "${CEF_APP}/Contents/Resources/island")
 
+    # CEF's copy macro follows existing directory symlinks when recreating them.
+    # Restage the generated framework so incremental links match a clean build.
+    add_custom_command(TARGET island_browser POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -rf
+            "${CEF_APP}/Contents/Frameworks/Chromium Embedded Framework.framework"
+        VERBATIM
+    )
     COPY_MAC_FRAMEWORK(island_browser "${CEF_BINARY_DIR}" "${CEF_APP}")
 
     foreach(_suffix_list ${CEF_HELPER_APP_SUFFIXES})

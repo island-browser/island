@@ -1,6 +1,7 @@
 #include "space.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "include/cef_request_context_handler.h"
 #include "space_icon.h"
@@ -11,6 +12,10 @@ Space::Space(SpaceId id, std::string name, SpaceColor color, std::string icon_id
     : id_(id), name_(std::move(name)), color_(color), icon_id_(NormalizeSpaceIconId(icon_id)) {}
 
 SpaceId Space::id() const noexcept { return id_; }
+
+const std::vector<std::string>& Space::routes() const noexcept { return routes_; }
+
+void Space::SetRoutes(std::vector<std::string> routes) { routes_ = std::move(routes); }
 
 const std::string& Space::name() const noexcept { return name_; }
 
@@ -23,6 +28,8 @@ void Space::Rename(std::string name) { name_ = std::move(name); }
 void Space::SetColor(SpaceColor color) { color_ = color; }
 
 void Space::SetIconId(std::string icon_id) { icon_id_ = NormalizeSpaceIconId(icon_id); }
+
+void Space::SetImportKey(std::string key) { import_key_ = std::move(key); }
 
 const std::vector<Tab>& Space::tabs() const noexcept { return tabs_; }
 
@@ -312,22 +319,63 @@ bool Space::SetSplit(SplitPairing pairing) {
 
 void Space::ClearSplit() { split_.reset(); }
 
-void Space::CreateRequestContextIfNeeded(const std::string& cache_path) const {
-    if (request_context_) {
-        return;
-    }
+void Space::SetWebDataKey(std::string key) { web_data_key_ = std::move(key); }
+
+void Space::SetWebDataPath(std::filesystem::path path) { web_data_path_ = std::move(path); }
+
+void Space::ResetRequestContext() { request_context_ = nullptr; }
+
+CefRequestContextSettings Space::ContextSettingsFor(const std::filesystem::path& path) {
     CefRequestContextSettings settings;
-    if (!cache_path.empty()) {
-        CefString(&settings.cache_path) = cache_path;
+    if (!path.empty()) {
+        CefString(&settings.cache_path) = path.u16string();
+        settings.persist_session_cookies = true;
     }
-    // Always create a fresh per-space context. Using the global CEF request
-    // context (via CreateContext(GetGlobalContext(), ...)) segfaults when CEF
-    // is not yet initialized (e.g. in tests) because it dereferences a null
-    // global context reference.
-    request_context_ = CefRequestContext::CreateContext(settings, nullptr);
-    if (web_color_scheme_ != CEF_COLOR_VARIANT_SYSTEM) {
-        request_context_->SetChromeColorScheme(web_color_scheme_, 0);
+    return settings;
+}
+
+namespace {
+
+class SpaceContextHandler final : public CefRequestContextHandler {
+  public:
+    void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
+        ready = true;
+        if (auto callback = std::exchange(on_ready, {})) {
+            callback(std::move(context));
+        }
     }
+
+    bool ready = false;
+    std::function<void(CefRefPtr<CefRequestContext>)> on_ready;
+
+  private:
+    IMPLEMENT_REFCOUNTING(SpaceContextHandler);
+};
+
+}  // namespace
+
+CefRefPtr<CefRequestContext> Space::ReadyRequestContext(
+    std::function<void(CefRefPtr<CefRequestContext>)> on_ready) {
+    if (!request_context_) {
+        request_context_ =
+            CefRequestContext::CreateContext(ContextSettingsFor(web_data_path_),
+                                             new SpaceContextHandler());
+        if (!request_context_) {
+            return nullptr;
+        }
+        if (web_color_scheme_ != CEF_COLOR_VARIANT_SYSTEM) {
+            request_context_->SetChromeColorScheme(web_color_scheme_, 0);
+        }
+    }
+    const auto handler = request_context_->GetHandler();
+    auto* space_handler = static_cast<SpaceContextHandler*>(handler.get());
+    if (space_handler->ready) {
+        return request_context_;
+    }
+    if (!space_handler->on_ready) {
+        space_handler->on_ready = std::move(on_ready);
+    }
+    return nullptr;
 }
 
 void Space::SetWebColorScheme(cef_color_variant_t scheme) {
@@ -337,11 +385,6 @@ void Space::SetWebColorScheme(cef_color_variant_t scheme) {
     if (request_context_ && request_context_->GetChromeColorSchemeMode() != scheme) {
         request_context_->SetChromeColorScheme(scheme, 0);
     }
-}
-
-CefRefPtr<CefRequestContext> Space::request_context() const noexcept {
-    CreateRequestContextIfNeeded("");
-    return request_context_;
 }
 
 void Space::MaintainActiveIndexAfterRemoval(std::size_t removed_index) {

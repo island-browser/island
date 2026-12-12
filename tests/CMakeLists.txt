@@ -36,11 +36,13 @@ add_executable(island_tests
     command_palette_test.cpp
     content_blocker_policy_test.cpp
     content_blocker_test.cpp
+    data_paths_test.cpp
     design_tokens_test.cpp
     displayed_tab_test.cpp
     download_path_test.cpp
     favicon_policy_test.cpp
     history_recorder_test.cpp
+    backup_test.cpp
     find_bar_model_test.cpp
     agent_context_test.cpp
     keymap_test.cpp
@@ -62,16 +64,21 @@ add_executable(island_tests
     search_provider_test.cpp
     start_tiles_test.cpp
     session_store_test.cpp
+    session_save_scheduler_test.cpp
     sidebar_state_test.cpp
     space_icon_cache_test.cpp
     space_menu_test.cpp
+    space_routing_test.cpp
     space_test.cpp
     startup_options_test.cpp
     dev_capture_test.cpp
+    island_app_test.cpp
+    relaunch_args_test.cpp
     icon_catalog_test.cpp
     tab_sleep_policy_test.cpp
     tab_test.cpp
     updater_test.cpp
+    web_data_test.cpp
     window_agent_host_test.cpp
 
     "${CMAKE_SOURCE_DIR}/src/main/address_bar_model.cc"
@@ -89,6 +96,11 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_import.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_chrome.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_session.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_routing.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_research.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_content_blocker.cc"
@@ -97,6 +109,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/command_palette_view.cc"
     "${CMAKE_SOURCE_DIR}/src/main/content_blocker.cc"
     "${CMAKE_SOURCE_DIR}/src/main/content_blocker_policy.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/data_paths.cc"
     "${CMAKE_SOURCE_DIR}/src/main/design_tokens.cc"
     "${CMAKE_SOURCE_DIR}/src/main/displayed_tab.cc"
     "${CMAKE_SOURCE_DIR}/src/main/row_raster.cc"
@@ -104,6 +117,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/download_path.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
     "${CMAKE_SOURCE_DIR}/src/main/history_recorder.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/keymap.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_model.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cheatsheet_overlay.cc"
@@ -123,26 +137,37 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/search_engine.cc"
     "${CMAKE_SOURCE_DIR}/src/main/search_provider.cc"
     "${CMAKE_SOURCE_DIR}/src/main/start_tiles.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/session_save_scheduler.cc"
     "${CMAKE_SOURCE_DIR}/src/main/session_store.cc"
     "${CMAKE_SOURCE_DIR}/src/main/sha256.cc"
     "${CMAKE_SOURCE_DIR}/src/main/sidebar_state.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/space_routing.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space_menu.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space_rename_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/welcome_flow.cc"
     "${CMAKE_SOURCE_DIR}/src/main/startup_options.cc"
     "${CMAKE_SOURCE_DIR}/src/main/dev_capture.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/island_app.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/remote_debugging.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/relaunch_args.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_relaunch.cc"
     "${CMAKE_SOURCE_DIR}/src/main/tab.cc"
     "${CMAKE_SOURCE_DIR}/src/main/updater.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/window_agent_host.cc"
 )
 
 target_compile_features(island_tests PRIVATE cxx_std_20)
+target_compile_definitions(island_tests PRIVATE
+    ISLAND_TEST_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
 target_compile_options(island_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_include_directories(island_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/main"
                            "${CMAKE_SOURCE_DIR}/tests" "${CEF_ROOT}")
 target_link_libraries(island_tests PRIVATE libcef_dll_wrapper ${CEF_STANDARD_LIBS} GTest::gtest_main
                       island_agent island_search island_content_blocker_ffi)
+target_compile_definitions(island_tests PRIVATE
+                           ISLAND_ARC_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/arc")
 if(SQLite3_FOUND)
     target_compile_definitions(island_tests PRIVATE ISLAND_HAS_SQLITE3=1)
     target_link_libraries(island_tests PRIVATE SQLite::SQLite3)
@@ -239,7 +264,12 @@ else()
         )
     endif()
 endif()
-gtest_discover_tests(island_cef_tests)
+# Concurrent macOS CEF initializations can be routed to an existing test process.
+if(APPLE)
+    gtest_discover_tests(island_cef_tests PROPERTIES RESOURCE_LOCK macos_cef_startup)
+else()
+    gtest_discover_tests(island_cef_tests)
+endif()
 
 include(GoogleTest)
 

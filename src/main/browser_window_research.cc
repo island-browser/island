@@ -1201,7 +1201,7 @@ void BrowserWindow::HandleReportPageMessage(const json::Value& message, std::str
     if (type == "open_url") {
         const std::string_view url = message.StringOr("url", "");
         if (url.rfind("https://", 0) == 0 || url.rfind("http://", 0) == 0) {
-            static_cast<void>(OpenNewTab(url));
+            static_cast<void>(OpenNewTab(url, /*route=*/false));
         }
         return;
     }

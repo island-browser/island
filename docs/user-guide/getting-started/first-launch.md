@@ -20,8 +20,9 @@ Under **Import**, Island lists the browsers it found on this computer. It can re
 
 Nothing leaves your computer. Browsers without a local profile are not listed; a detected profile
 that Island cannot open is shown with the specific reason. A profile with no bookmarks is not
-listed. If Island finds no readable bookmarks, the card says so. Firefox can be open while
-importing: Island reads a temporary copy of its profile database and its current changes.
+listed. If Island finds no readable bookmarks, the card says so. Island can import while Firefox
+is open. Builds with SQLite support read a temporary copy of the Firefox profile database.
+Island can also import from Firefox's automatic bookmark backups.
 
 Imported bookmarks show up in the [command palette](../search/command-palette.md). Arc spaces become Island spaces with their colors and pinned tabs.
 
@@ -34,3 +35,5 @@ On macOS, choose **Browser > Show Welcome…**. You can also import later in **S
 A new tab opens on the [start page](../search/start-page.md). The sidebar lists your tabs and spaces.
 
 To learn the keys, press ⌘/ (Ctrl+/ on Windows and Linux). A card in the bottom-right corner lists the ten most-used shortcuts. Press ⌘/ or Esc again to close it. The full list is in [Keyboard shortcuts](../reference/keyboard-shortcuts.md).
+
+For the full Arc migration, see [Moving from Arc](moving-from-arc.md).

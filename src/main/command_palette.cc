@@ -109,6 +109,9 @@ std::string PaletteKindLabel(const PaletteEntry& entry, bool sentence_case) {
 }
 
 std::string_view PaletteGroupHeader(const PaletteEntry& entry) noexcept {
+    if (entry.kind == PaletteEntryKind::kCommand && !entry.command.group_title.empty()) {
+        return entry.command.group_title;
+    }
     if (entry.kind == PaletteEntryKind::kCommand && entry.command.bookmark_group) {
         return PaletteKindStyleFor(PaletteEntryKind::kBookmark).group_header;
     }

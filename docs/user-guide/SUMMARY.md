@@ -6,6 +6,7 @@
 
 * [Install Island](getting-started/install.md)
 * [First launch](getting-started/first-launch.md)
+* [Moving from Arc](getting-started/moving-from-arc.md)
 
 ## Basics
 

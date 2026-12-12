@@ -21,6 +21,17 @@ void WriteFile(const std::filesystem::path& path, const std::string& content) {
     out << content;
 }
 
+TEST(PrefsStoreTest, LastBackupAtRoundTripsAndIsOptional) {
+    const auto path = TempPath("last_backup_at.json");
+    PrefsState prefs;
+    ASSERT_EQ(PrefsStore::Save(path, prefs), PrefsError::kNone);
+    EXPECT_FALSE(PrefsStore::Load(path).state.last_backup_at.has_value());
+    prefs.last_backup_at = 1796432400;
+    ASSERT_EQ(PrefsStore::Save(path, prefs), PrefsError::kNone);
+    EXPECT_EQ(PrefsStore::Load(path).state.last_backup_at, prefs.last_backup_at);
+    std::filesystem::remove(path);
+}
+
 TEST(PrefsStoreTest, GivenFreshInstallWhenLoadedThenDefaultsAndReadError) {
     const PrefsLoadResult result = PrefsStore::Load(TempPath("missing.json"));
     EXPECT_EQ(result.error, PrefsError::kFileReadError);
