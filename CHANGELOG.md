@@ -13,6 +13,12 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
+### Fixed
+
+- Switching between report versions keeps each draft until you save the selected version or discard all edits.
+
 ## [0.11.0] - 2026-12-12
 
 ### Added
@@ -740,7 +746,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/island-browser/island/releases/tag/v0.11.1
 [0.11.0]: https://github.com/island-browser/island/releases/tag/v0.11.0
 [0.10.0]: https://github.com/island-browser/island/releases/tag/v0.10.0
 [0.9.0]: https://github.com/island-browser/island/releases/tag/v0.9.0
