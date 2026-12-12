@@ -71,8 +71,7 @@ struct GlobalStripLayout {
 // Favorites", except Graphite, which reads "Favorites".
 [[nodiscard]] std::string GlobalFavoritesHeaderTitle(LookPreset look);
 [[nodiscard]] std::string SpaceFavoritesHeaderTitle(LookPreset look, std::string_view space_name);
-// The tabs header: "<Space> · Tabs" in Native; Arc and Graphite show a small "Tabs" label (ruling
-// c).
+// The footer already identifies the space.
 [[nodiscard]] std::string TabsHeaderTitle(LookPreset look, std::string_view space_name);
 
 // Whether the tabs header sits before the first tab row (pinned or not). Native always carries it

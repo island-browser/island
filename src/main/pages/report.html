@@ -90,8 +90,16 @@ h1.title { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -
 .doc.plain { white-space: pre-wrap; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Native look (N3): the kicker and table headers are sentence case, not mono uppercase. */
+/* Continue the Native toolbar surface through the top margin of the document. */
+:root[data-look="native"] body {
+  background: linear-gradient(var(--surface-2), var(--surface) 44px) no-repeat var(--surface);
+}
 :root[data-look="native"] .label,
 :root[data-look="native"] .doc thead th { font: 600 11px/1.4 var(--font); letter-spacing: 0; text-transform: none; }
+#draft { width: 100%; min-height: 48vh; resize: vertical; background: var(--surface);
+  color: var(--text); border: 1px solid var(--border); padding: 14px; border-radius: 8px;
+  font: 14px/1.6 var(--mono); }
+#versions { margin: 0 0 12px; color: var(--text); background: var(--surface); }
 </style>
 </head>
 <body>
@@ -109,9 +117,14 @@ h1.title { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -
         <button type="button" role="menuitem" id="export-md" data-format="md">Markdown (.md)</button>
       </div>
     </div>
+    <button class="btn" type="button" id="edit">Edit</button>
+    <button class="btn" type="button" id="commit" hidden>Save version</button>
+    <button class="btn" type="button" id="discard" hidden>Cancel</button>
     <button class="btn" id="continue" type="button">Continue in agent panel</button>
     <span class="status" id="status" role="status" aria-live="polite"></span>
   </div>
+  <select id="versions" aria-label="Load an earlier version into the editor" hidden></select>
+  <textarea id="draft" aria-label="Report Markdown" hidden></textarea>
   <article class="doc" id="doc" aria-label="Report"></article>
   <div class="empty" id="empty" hidden>
     <p>This report is no longer in your Reports list.</p>
@@ -153,12 +166,47 @@ h1.title { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -
     try { return new Date(ms).toLocaleString(); } catch (error) { return ""; }
   }
 
+  var edit = document.getElementById("edit");
+  var draft = document.getElementById("draft");
+  var versions = document.getElementById("versions");
+  var base = "";
+  var editing = false;
+  function setEditing(on) {
+    editing = on;
+    draft.hidden = !on;
+    versions.hidden = !on || versions.length < 2;
+    edit.hidden = on;
+    document.getElementById("commit").hidden = !on;
+    document.getElementById("discard").hidden = !on;
+    render();
+  }
+  edit.onclick = function () {
+    base = state.report.markdown;
+    draft.value = base;
+    versions.replaceChildren(new Option("Current version", "0"));
+    (state.report.history || []).forEach(function (_, index) {
+      versions.add(new Option("Previous version " + (index + 1), String(index + 1)));
+    });
+    setEditing(true);
+    draft.focus();
+  };
+  versions.onchange = function () {
+    var index = versions.selectedIndex;
+    draft.value = index ? state.report.history[index - 1] : base;
+    draft.focus();
+  };
+  document.getElementById("discard").onclick = function () { setEditing(false); edit.focus(); };
+  document.getElementById("commit").onclick = function () {
+    post({ type: "edit_report", base: base, markdown: draft.value });
+  };
+
   function render() {
     var report = state.report;
     var has = !!report;
     document.getElementById("empty").hidden = has || !state.loaded;
-    doc.hidden = !has;
-    buttons.forEach(function (button) { button.disabled = !has; });
+    doc.hidden = !has || editing;
+    edit.disabled = !has;
+    buttons.forEach(function (button) { button.disabled = !has || editing; });
     if (!has) {
       setExportOpen(false);
       document.getElementById("title").textContent = "Report";
@@ -269,7 +317,8 @@ h1.title { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -
   window.islandFocus = function () { document.getElementById("copy").focus(); };
   // Native reports how copy / save went: "copied", "saved", "cancelled" or an error text.
   window.islandReportResult = function (kind, text) {
-    if (kind === "copied") say("Markdown copied.");
+    if (kind === "edited") { setEditing(false); edit.focus(); say("Version saved."); }
+    else if (kind === "copied") say("Markdown copied.");
     else if (kind === "saved") say(text ? "Saved to " + text : "Saved.");
     else if (kind === "cancelled") say("");
     else say(text || "That did not work.", true);

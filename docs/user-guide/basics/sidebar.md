@@ -16,6 +16,14 @@ To switch, open **Settings > Appearance** and choose a value under **Look**. The
 
 If you used Island before the Native look arrived and had saved Appearance settings, you keep Arc until you choose another look.
 
+## Hide the sidebar on new tabs
+
+In the Native look, a fresh profile opens new tabs with the sidebar hidden.
+Use the panel button at the top left to show or hide it. This choice is
+saved separately from the sidebar width used on websites. If you already
+had a saved sidebar width, your sidebar stays visible until you hide it.
+Split view and tabs with navigation history keep their controls.
+
 ## Collapse the sidebar
 
 Press ⌘B (Ctrl+B). The sidebar shrinks to a 52 DIP icon rail:
@@ -30,7 +38,7 @@ When you focus the address field from the rail with ⌘L (Ctrl+L), the sidebar e
 
 ## Open a new tab
 
-A **+ New tab** row sits under the space's tabs header, above your first tab. Click it to open a tab, the same as ⌘T (Ctrl+T). In the collapsed rail, the **+** button sits after the tab icons.
+A **+ New tab** row sits after the last tab. Click it to open a tab, the same as ⌘T (Ctrl+T). In the collapsed rail, the **+** button sits after the tab icons.
 
 ## Use the space menu
 

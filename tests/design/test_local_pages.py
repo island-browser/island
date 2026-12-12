@@ -133,14 +133,14 @@ class EveryLocalPage(unittest.TestCase):
             path.read_text(encoding="utf-8").encode("ascii")
 
     def test_the_shared_renderer_is_inlined_into_the_pages_that_render_agent_text(self) -> None:
-        for name in ("agent.html", "report.html"):
+        for name in ("agent.html", "report.html", "tab_overview.html"):
             with self.subTest(page=name):
                 self.assertEqual(page(name).count(PLACEHOLDER), 1)
                 built = built_page(name)
                 self.assertNotIn("@@ISLAND_MARKDOWN@@", built)
                 self.assertIn("function islandMarkdown(", built)
                 self.assertNotIn("function islandMarkdown(", page(name))
-        for name in ("bookmarks.html", "settings.html", "start.html", "tab_overview.html"):
+        for name in ("bookmarks.html", "settings.html", "start.html"):
             with self.subTest(page=name):
                 self.assertNotIn(PLACEHOLDER, page(name))
 
@@ -463,18 +463,19 @@ class StartPage(unittest.TestCase):
         self.assertNotIn("Geist", self.html)
 
     def test_placeholders_follow_the_mode_verbatim(self) -> None:
-        self.assertIn('placeholder="Search with Google"', self.html)
+        self.assertIn('placeholder="Search or enter an address"', self.html)
         self.assertIn('"Search with " + state.engine', self.html)
         self.assertIn('"Ask the agent anything"', self.html)
         self.assertNotIn("Ask about this tab", self.html)
         self.assertIn('"Research a question \\u2014 you\'ll see the plan first"', self.html)
 
-    def test_tab_cycles_the_segments_only_from_the_field(self) -> None:
-        self.assertIn('input.addEventListener("keydown"', self.html)
-        self.assertIn('event.key !== "Tab"', self.html)
-        self.assertIn("event.shiftKey ? -1 : 1", self.html)
-        self.assertIn("% MODES.length", self.html)
-        self.assertIn("event.preventDefault()", self.html)
+    def test_tab_leaves_the_field_and_arrow_keys_change_mode_in_the_menu(self) -> None:
+        self.assertNotIn('input.addEventListener("keydown"', self.html)
+        self.assertIn('aria-controls="modes"', self.html)
+        self.assertIn('event.key === "ArrowDown"', self.html)
+        self.assertIn("menu.hidePopover()", self.html)
+        self.assertIn('type: "set_start_tiles"', self.html)
+        self.assertIn('!state.showTiles', self.html)
 
     def test_speed_dial_tiles_are_buttons_with_accessible_names(self) -> None:
         self.assertIn('id="tiles"', self.html)
@@ -490,9 +491,12 @@ class StartPage(unittest.TestCase):
     def test_tiles_row_hides_when_there_is_no_history(self) -> None:
         self.assertIn('tiles.hidden = !list.length', self.html)
 
-    def test_the_shortcut_list_is_gone_and_the_page_ends_after_the_speed_dial(self) -> None:
-        # The Native start page has no shortcut section (spec 4.1, S2-Start).
-        self.assertNotIn("shortcuts", self.html)
+    def test_new_tab_hides_workspace_lists_and_has_no_keyboard_cheat_sheet(self) -> None:
+        for section in ("favorites", "projects", "tasks"):
+            with self.subTest(section=section):
+                self.assertIn(f'<section id="{section}" hidden>', self.html)
+                self.assertIn(f'data-section="{section}" aria-pressed="false"', self.html)
+        self.assertNotIn('id="shortcuts"', self.html)
         self.assertNotIn("<kbd", self.html)
         self.assertNotIn("Cmd/Ctrl", self.html)
         self.assertNotIn("Command palette", self.html)

@@ -8,6 +8,7 @@
 #include <iterator>
 #include <optional>
 #include <ostream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -100,6 +101,10 @@ void WriteSpaceState(json::Writer& w, const SpaceState& space) {
         w.EndArray();
     }
 
+    if (space.workspace != Workspace{}) {
+        w.Key("workspace");
+        w.WriteValue(space.workspace.Encode());
+    }
     w.Key("tabs");
     w.StartArray();
     for (const auto& tab : space.tabs) {
@@ -292,6 +297,11 @@ LoadResult ParseSessionState(const json::Value& root) {
             space_state.tabs.push_back(std::move(tab_state));
         }
 
+        if (const auto* workspace = space_val.FindMember("workspace")) {
+            std::set<TabId> available;
+            for (const auto& tab : space_state.tabs) available.insert(tab.id);
+            space_state.workspace = Workspace::Decode(*workspace, available);
+        }
         // Optional active_tab_id
         const json::Value* atid = space_val.FindMember("active_tab_id");
         if (atid != nullptr) {

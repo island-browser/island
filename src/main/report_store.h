@@ -27,6 +27,9 @@ struct ResearchReport {
     // writes "kind" only for collections; a report without it loads as "research".
     std::string kind = std::string(kReportKindResearch);
 
+    // Newest previous Markdown first. The live document stays at the same report ID.
+    std::vector<std::string> history;
+
     bool operator==(const ResearchReport&) const = default;
 };
 
@@ -34,6 +37,7 @@ struct ReportState {
     static constexpr int kCurrentSchemaVersion = 1;
     // Oldest reports beyond this many are dropped on Add().
     static constexpr std::size_t kMaxReports = 100;
+    static constexpr std::size_t kMaxRevisions = 5;
     // A single report is clipped to this many bytes (on a UTF-8 boundary).
     static constexpr std::size_t kMaxMarkdownBytes = 400 * 1024;
 

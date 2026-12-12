@@ -116,8 +116,8 @@ TEST(SidebarHeaders, SpaceFavoritesHeaderIsTheSpaceNameDotFavoritesExceptGraphit
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kNative, ""), "Favorites");
 }
 
-TEST(SidebarHeaders, TabsHeaderNamesTheSpaceOnlyInNative) {
-    EXPECT_EQ(TabsHeaderTitle(LookPreset::kNative, "Work"), "Work \xC2\xB7 Tabs");
+TEST(SidebarHeaders, SpaceNameIsReservedForTheSwitcher) {
+    EXPECT_EQ(TabsHeaderTitle(LookPreset::kNative, "Work"), "Tabs");
     EXPECT_EQ(TabsHeaderTitle(LookPreset::kNative, ""), "Tabs");
     // Ruling c: Arc and Graphite show a small "Tabs" label.
     EXPECT_EQ(TabsHeaderTitle(LookPreset::kArc, "Work"), "Tabs");
@@ -224,7 +224,7 @@ TEST(TabRowFill, GivenAShownFavoriteThenTheSelectedTabLosesTheAccentWhileItStays
         TabRowFill(tokens, /*active=*/true, /*pinned=*/false, /*hovered=*/false,
                    /*behind_favorite=*/false);
     ASSERT_TRUE(selected.has_value());
-    EXPECT_EQ(selected->argb, tokens.selection.argb);
+    EXPECT_EQ(*selected, MixColor(tokens.canvas, tokens.text, 0.10));
 }
 
 TEST(BookmarkStatus, GivenTheFailureRowThenItsSurfaceIsTheWarningSurface) {

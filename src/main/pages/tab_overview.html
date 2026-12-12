@@ -84,6 +84,63 @@ main { padding: 20px 28px 48px; }
 kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
   padding: 0 4px; background: var(--surface); color: var(--text); margin: 0 1px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.space-head, .collection { flex-wrap: wrap; }
+.collection { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; }
+.collection button { border: 0; background: transparent; padding: 5px; color: var(--text-2);
+  overflow-wrap: anywhere; }
+.collection button:hover { color: var(--text); background: var(--surface-2); }
+.collection button:first-child { font-weight: 600; color: var(--text); }
+dialog { width: min(390px, 94vw); color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
+dialog::backdrop { background: #0003; }
+dialog h2 { font-size: 16px; margin: 0; }
+dialog form, #members, #sources { display: grid; gap: 12px; }
+dialog input[type=text], dialog textarea { background: var(--surface-2); border: 1px solid var(--border);
+  color: inherit; font: inherit; padding: 8px; border-radius: 6px; width: 100%; }
+#members, #sources { max-height: 36vh; overflow: auto; padding: 4px; }
+#members label, #sources label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+#members small { margin-left: auto; color: var(--text-2); }
+dialog footer { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+dialog .add { padding: 7px 10px; }
+dialog [hidden], #problem:empty { display: none; }
+#problem, #memory-error { color: var(--danger); }
+#run { width: min(590px, 94vw); overflow-wrap: anywhere; }
+#run-log { max-height: 55vh; overflow-y: auto; white-space: pre-wrap; margin: 16px 0; }
+#run-log p { margin: 6px 0 16px; }
+#run-log .reply { white-space: normal; font-size: 14px; line-height: 1.55; margin: 6px 0 18px; }
+#run-log .reply > :first-child { margin-top: 0; }
+#run-log .reply :is(h1,h2,h3,h4,h5,h6) { font-size: 15px; margin: 16px 0 6px; }
+#run-log .reply p { margin: 4px 0 10px; }
+#run-log .reply :is(ul,ol) { padding-left: 20px; margin: 6px 0 12px; }
+#run-log .reply li + li { margin-top: 4px; }
+#run-log .reply :is(pre,.table-wrap) { overflow-x: auto; }
+#run-log .reply code { font: 12px/1.5 var(--mono); background: var(--surface-2); padding: 2px 4px; }
+#run-log .reply pre { padding: 12px; background: var(--surface-2); border-radius: 6px; }
+#run-log .reply blockquote { margin: 10px 0; padding-left: 12px; border-left: 2px solid var(--border); }
+#run-log .reply table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#run-log .reply :is(th,td) { text-align: left; padding: 6px; border-bottom: 1px solid var(--border); }
+#run-log .reply a { color: var(--accent); }
+#run-log .decision { font-size: 12px; color: var(--text-2); }
+#run-log .request { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+#run-log .request p { margin: 4px 0 10px; font-weight: 500; }
+#run-log .request button { margin-right: 6px; }
+#run small, #agent-hint { color: var(--text-2); }
+#workflows form { grid-template-columns: minmax(0, 1fr); }
+#workflow-list { max-height: 32vh; overflow-y: auto; overflow-wrap: anywhere; }
+#workflow-list article { margin: 12px 0; line-height: 1.6; }
+#workflow-list summary { cursor: pointer; }
+#workflows small, #workflow-list details { color: var(--text-2); }
+#workflow-error { color: var(--danger); }
+#workflow-error:empty { display: none; }
+#workflows select, #provider { width: 100%; padding: 6px; border: 1px solid var(--border); border-radius: 6px;
+  color: inherit; background: var(--surface); font: inherit; }
+#memory-error:empty, #memories:empty { display: none; }
+#memories { max-height: 28vh; overflow: auto; }
+#memories div { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+#memories span { flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; }
+#memory small, #history { color: var(--text-2); }
+#history { max-height: 16vh; overflow: auto; }
+#memory summary { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -99,6 +156,80 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
 </div>
 <main id="spaces" aria-live="polite"></main>
 <div class="hint"><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd><kbd>&rarr;</kbd> move &middot; <kbd>Enter</kbd> open &middot; <kbd>Del</kbd> close tab &middot; <kbd>P</kbd> pin &middot; drag a tab onto another space to move it</div>
+<dialog id="editor" aria-labelledby="edit-title">
+  <form id="collection-form">
+    <h2 id="edit-title"></h2>
+    <input type="text" aria-label="Name" id="name" maxlength="80" placeholder="Name" required autofocus>
+    <textarea id="notes" rows="4" placeholder="Private project notes" aria-label="Project notes"></textarea>
+    <div id="members"></div>
+    <div id="problem" role="alert"></div>
+    <footer>
+      <button class="add" type="button" id="remove">Ungroup</button>
+      <button class="add" type="button" id="cancel">Cancel</button>
+      <button class="add" type="submit">Save</button>
+    </footer>
+  </form>
+</dialog>
+<dialog id="workflows" aria-labelledby="workflow-title">
+  <h2 id="workflow-title">Automations</h2>
+  <div id="workflow-list"></div>
+  <form id="workflow-form">
+    <input type="text" name="label" required maxlength="80" placeholder="Report name" aria-label="Report name">
+    <select name="source" required aria-label="Source tab"></select>
+    <select name="trigger" aria-label="Schedule">
+      <option value="change">Now and when text changes</option>
+      <option value="daily">Daily at 9 am</option>
+      <option value="monday">Mondays at 9 am</option>
+    </select>
+    <small>Checks the open tab every 30 seconds. Uses local time and saves up to 64 KiB per report. No page refresh or model calls. Cost $0.</small>
+    <label><input type="checkbox" name="allow" required> Allow Island to read this tab at the selected URL and save its text locally</label>
+    <div id="workflow-error" role="alert"></div>
+    <footer><button type="button" class="add" id="workflow-done">Done</button>
+      <button class="add" type="submit">Create</button></footer>
+  </form>
+</dialog>
+<dialog id="memory" aria-labelledby="memory-title">
+  <form id="memory-form">
+    <h2 id="memory-title">Project memory</h2>
+    <div id="memories"></div>
+    <textarea id="suggestion" rows="3" placeholder="What should this project remember?"
+      aria-label="Suggested memory" required autofocus></textarea>
+    <label><input type="checkbox" id="automatic"> Automatically save project questions</label>
+    <small>Saved on this device. Choose which entries to share when you ask.
+      Up to 32 entries, each up to 1 KiB.</small>
+    <details><summary>Recent changes</summary><div id="history"></div></details>
+    <div id="memory-error" role="alert"></div>
+    <footer>
+      <button class="add" type="button" id="done">Done</button>
+      <button class="add" type="submit">Approve and save</button>
+    </footer>
+  </form>
+</dialog>
+<dialog id="run" aria-labelledby="run-title">
+  <h2 id="run-title"></h2>
+  <small id="run-status" role="status"></small>
+  <div id="run-log"></div>
+  <footer>
+    <button class="add" id="run-continue">Continue</button>
+    <button class="add" id="run-save">Save as report</button>
+    <button class="add" id="run-action"></button>
+    <button class="add" id="run-close" autofocus>Close</button>
+  </footer>
+</dialog>
+<dialog id="ask" aria-labelledby="ask-title">
+  <form id="ask-form">
+    <h2 id="ask-title">Ask Agent</h2>
+    <textarea id="question" required rows="3" placeholder="Ask a question" aria-label="Question" autofocus></textarea>
+    <select id="provider" aria-label="Agent and conversation"></select>
+    <small id="agent-hint"></small>
+    <div id="sources"></div>
+    <div id="ask-error" role="alert"></div>
+    <footer>
+      <button class="add" type="button" id="cancel-ask">Cancel</button>
+      <button class="add" type="submit">Send</button>
+    </footer>
+  </form>
+</dialog>
 <script>
 "use strict";
 (function () {
@@ -206,14 +337,395 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
     return node;
   }
 
+  var editor = document.getElementById("editor");
+  function edit(space, group, project) {
+    var name = document.getElementById("name");
+    var notes = document.getElementById("notes");
+    var members = document.getElementById("members");
+    var problem = document.getElementById("problem");
+    var remove = document.getElementById("remove");
+    var original = group ? group.name : "";
+    document.getElementById("edit-title").textContent =
+      (group ? "Edit " : "New ") + (project ? "project" : "tab group");
+    name.value = original;
+    notes.hidden = !project;
+    notes.value = group ? group.notes : "";
+    members.textContent = "";
+    problem.textContent = "";
+    space.tabs.forEach(function (tab) {
+      var label = el("label");
+      var box = el("input");
+      box.type = "checkbox";
+      box.value = tab.id;
+      box.checked = group ? group.members.includes(tab.id) : tab.active;
+      label.appendChild(box);
+      label.appendChild(el("span", "", tab.title));
+      var owner = space.collections.find(function (c) { return c.members.includes(tab.id); });
+      if (owner && owner !== group) label.appendChild(el("small", "", owner.name));
+      members.appendChild(label);
+    });
+    if (project && state.reports.length) {
+      members.appendChild(el("strong", "", "Reports"));
+      state.reports.forEach(function (report) {
+        var label = el("label");
+        var box = el("input");
+        box.type = "checkbox";
+        box.name = "report";
+        box.value = report.id;
+        box.checked = !!group && group.reports.includes(report.id);
+        label.appendChild(box);
+        label.appendChild(el("span", "", report.title));
+        members.appendChild(label);
+      });
+    }
+    remove.hidden = !group;
+    remove.textContent = project ? "Remove project" : "Ungroup";
+    remove.onclick = function () {
+      if (project && remove.textContent !== "Confirm removal") {
+        problem.textContent = "Removing this project stops its independent tasks and deletes its notes and memory. Its tabs stay open.";
+        remove.textContent = "Confirm removal";
+        return;
+      }
+      post({ type: "workspace", action: "remove", space_id: space.id, original: original });
+      editor.close();
+    };
+    document.getElementById("cancel").onclick = function () { editor.close(); };
+    document.getElementById("collection-form").onsubmit = function (event) {
+      event.preventDefault();
+      var title = name.value.trim();
+      var ids = Array.from(members.querySelectorAll("input:checked:not([name=report])"), function (box) { return box.value; });
+      var bytes = new TextEncoder();
+      if (!title || bytes.encode(title).length > 160 || /[\x00-\x1f]/.test(title)) {
+        problem.textContent = "Enter a shorter, nonempty name."; return;
+      }
+      if (space.collections.some(function (c) { return c !== group && c.name === title; })) {
+        problem.textContent = "This name is already in use."; return;
+      }
+      if (!project && !ids.length) { problem.textContent = "Choose at least one tab."; return; }
+      if (bytes.encode(notes.value).length > 32768) { problem.textContent = "Notes exceed 32 KiB."; return; }
+      post({ type: "workspace", action: "save", space_id: space.id, original: original,
+        name: title, project: project, notes: notes.value, members: ids,
+        reports: Array.from(members.querySelectorAll("[name=report]:checked"), function (box) { return box.value; }) });
+      editor.close();
+    };
+    editor.showModal();
+    name.select();
+  }
+
+  var workflows = document.getElementById("workflows");
+  var form = document.getElementById("workflow-form");
+  var workflowError = document.getElementById("workflow-error");
+  var workflowTarget;
+  function sendWorkflow(action, values) {
+    workflowError.textContent = "";
+    post(Object.assign({ type: "workflow", action: action, space_id: workflowTarget.space,
+      original: workflowTarget.name }, values));
+  }
+  function showWorkflows(space, group) {
+    workflowTarget = { space: space.id, name: group.name };
+    var select = form.elements.source;
+    select.replaceChildren();
+    space.tabs.forEach(function (tab) {
+      if (group.members.includes(tab.id) && /^https?:\/\//i.test(tab.url))
+        select.add(new Option(tab.url, tab.id));
+    });
+    if (!select.length) select.add(new Option("Add a web tab to this project first", ""));
+    form.reset();
+    form.querySelector("[type=submit]").disabled = !select.value;
+    workflowError.textContent = "";
+    paintWorkflows(group);
+    workflows.showModal();
+  }
+  function paintWorkflows(group) {
+    var list = document.getElementById("workflow-list");
+    var key = JSON.stringify(group.workflows);
+    if (key === list.dataset.key) return;
+    list.dataset.key = key;
+    list.replaceChildren();
+    group.workflows.forEach(function (row) {
+      var card = el("article");
+      card.appendChild(el("strong", "", row.title + (row.enabled ? "" : " (paused)")));
+      var schedule = { change: "On change", daily: "Daily", monday: "Mondays" };
+      card.appendChild(el("div", "", schedule[row.trigger] + " \u00b7 " + row.url));
+      var log = el("details");
+      log.appendChild(el("summary", "", "Activity"));
+      row.log.slice().reverse().forEach(function (event) {
+        var i = event.indexOf(" ");
+        log.appendChild(el("div", "", new Date(Number(event.slice(0, i))).toLocaleString() + " " + event.slice(i+1)));
+      });
+      card.appendChild(log);
+      function button(title, action) {
+        var control = el("button", "add", title);
+        control.onclick = function () {
+          if (action === "remove" && control.textContent === title) {
+            control.textContent = "Confirm removal"; return;
+          }
+          sendWorkflow(action, { id: row.id });
+        };
+        card.appendChild(control);
+      }
+      if (row.enabled) button("Run now", "run");
+      button(row.enabled ? "Pause" : "Resume", row.enabled ? "pause" : "resume");
+      button("Remove", "remove");
+      list.appendChild(card);
+    });
+  }
+  document.getElementById("workflow-done").onclick = function () { workflows.close(); };
+  form.elements.source.onchange = function () { form.elements.allow.checked = false; };
+  form.onsubmit = function (event) {
+    event.preventDefault();
+    var fields = form.elements;
+    sendWorkflow("create", { title: fields.label.value.trim(), trigger: fields.trigger.value,
+      tab: fields.source.value, url: fields.source.selectedOptions[0].textContent, allow: fields.allow.checked });
+    fields.allow.checked = false;
+  };
+  var memory = document.getElementById("memory");
+  var memoryError = document.getElementById("memory-error");
+  var suggestion = document.getElementById("suggestion");
+  var automatic = document.getElementById("automatic");
+  var target;
+  function changeMemory(method, text) {
+    memoryError.textContent = "";
+    post({ type: "workspace", action: "memory", method: method, text: text,
+      space_id: target.space, original: target.name });
+  }
+  function showMemory(space, group, proposal) {
+    target = { space: space.id, name: group.name };
+    document.getElementById("memory-title").textContent = group.name + " \u00b7 Memory";
+    memoryError.textContent = "";
+    suggestion.value = proposal || "";
+    memory.querySelector("details").open = false;
+    paintMemory(group);
+    memory.showModal();
+  }
+  function paintMemory(group) {
+    automatic.checked = group.auto_memory;
+    var list = document.getElementById("memories");
+    list.textContent = "";
+    group.memory.forEach(function (text) {
+      var line = el("div");
+      var remove = el("button", "add", "Remove");
+      remove.type = "button";
+      remove.onclick = function () {
+        if (remove.textContent === "Confirm removal") changeMemory("forget", text);
+        else remove.textContent = "Confirm removal";
+      };
+      line.appendChild(el("span", "", text));
+      line.appendChild(remove);
+      list.appendChild(line);
+    });
+    var log = document.getElementById("history");
+    log.textContent = group.memory_log.length ? "" : "No changes yet";
+    var verbs = { approve: "Approved", forget: "Removed", automatic: "Saved automatically",
+      enable: "Automatic saving on", disable: "Automatic saving off" };
+    group.memory_log.slice().reverse().forEach(function (entry) {
+      var fields = entry.split(" ");
+      log.appendChild(el("div", "", new Date(Number(fields[0])).toLocaleString() +
+        " \u00b7 " + verbs[fields[1]]));
+    });
+  }
+  automatic.onchange = function () { changeMemory(automatic.checked ? "enable" : "disable"); };
+  document.getElementById("done").onclick = function () { memory.close(); };
+  document.getElementById("memory-form").onsubmit = function (event) {
+    event.preventDefault();
+    var text = suggestion.value.trim();
+    if (!text || new TextEncoder().encode(text).length > 1024) {
+      memoryError.textContent = "Enter a memory up to 1 KiB."; return;
+    }
+    changeMemory("approve", text);
+  };
+
+  var run = document.getElementById("run");
+  var runLog = document.getElementById("run-log");
+  // @@ISLAND_MARKDOWN@@
+
+  runLog.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href]");
+    if (!link) return;
+    event.preventDefault();
+    var href = link.getAttribute("href");
+    if (/^https?:\/\//i.test(href)) post({ type: "open_url", url: href });
+  });
+  var runKey = "";
+  function runAction(action, id) {
+    post({ type: "independent_task", action: action, id: id });
+  }
+  function showRun(task) {
+    if (!task) {
+      if (run.open) run.close();
+      runKey = "";
+      runLog.textContent = "";
+      return;
+    }
+    var key = JSON.stringify(task);
+    if (key === runKey) return;
+    runKey = key;
+    if (ask.open) ask.close();
+    document.getElementById("run-title").textContent = task.project;
+    document.getElementById("run-status").textContent = task.agent + " \u00b7 " + task.state;
+    var follow = !run.open || runLog.scrollHeight - runLog.clientHeight - runLog.scrollTop < 24;
+    runLog.textContent = "";
+    islandTranscript(task.items).forEach(function (item) {
+      if (item.kind === "agent") {
+        var reply = el("div", "reply");
+        try { reply.innerHTML = islandMarkdown(item.text); }
+        catch (error) { reply.textContent = item.text; reply.style.whiteSpace = "pre-wrap"; }
+        runLog.appendChild(reply);
+        return;
+      }
+      if (item.kind === "permission" && item.resolution) {
+        var decision = el("div", "decision", islandDecision(item));
+        decision.title = item.text;
+        runLog.appendChild(decision);
+        return;
+      }
+      if (item.kind === "tool") {
+        runLog.appendChild(el("div", "decision", islandToolTitle(item.text) + " / " + item.status));
+        return;
+      }
+      var label = { user: "You", agent: task.agent, permission: "Permission", tool: "Tool",
+        plan: "Plan", error: "Error", notice: "Notice" }[item.kind];
+      var block = el("div", item.kind === "permission" ? "request" : "");
+      block.appendChild(el("small", "", label));
+      var body = el("p", "", item.kind === "permission" ? islandToolTitle(item.text) : item.text);
+      body.title = item.text;
+      block.appendChild(body);
+      runLog.appendChild(block);
+      (item.plan || []).forEach(function (step) {
+        runLog.appendChild(el("p", "", step.status + " / " + step.content));
+      });
+      if (item.kind !== "permission") return;
+      if (task.state !== "waiting") return;
+      item.options.forEach(function (option) {
+        var answer = el("button", "add", option.name);
+        answer.onclick = function () {
+          post({ type: "independent_task", action: "permission", id: task.id,
+            request: item.request_id, option: option.id });
+        };
+        block.appendChild(answer);
+      });
+    });
+    if (task.error && !runLog.textContent.includes(task.error))
+      runLog.appendChild(el("p", "", task.error));
+    var active = task.state === "running" || task.state === "waiting";
+    var answer = task.items.filter(function (item) { return item.kind === "agent" && item.text; })
+      .map(function (item) { return item.text; }).join("\n\n");
+    var save = document.getElementById("run-save");
+    save.hidden = active || !answer;
+    save.disabled = !!task.report_id;
+    save.textContent = task.report_id ? "Saved to project" : "Save as report";
+    save.onclick = function () { save.disabled = true; runAction("save", task.id); };
+    var owner = state.spaces.find(function (s) { return s.id === task.space_id && s.active; });
+    var resume = document.getElementById("run-continue");
+    resume.hidden = active || !owner;
+    resume.textContent = answer ? "Continue" : "Retry";
+    resume.onclick = function () {
+      var group = owner.collections.find(function (g) { return g.name === task.project; });
+      if (!group) return;
+      runAction("close", task.id);
+      run.close();
+      askProject(owner, group, task, answer);
+    };
+    var action = document.getElementById("run-action");
+    action.textContent = active ? "Stop" : "Remove task";
+    action.onclick = function () {
+      if (active) runAction("stop", task.id);
+      else if (action.textContent === "Confirm removal") runAction("remove", task.id);
+      else action.textContent = "Confirm removal";
+    };
+    document.getElementById("run-close").onclick = function () { runAction("close", task.id); };
+    run.oncancel = function (event) { event.preventDefault(); runAction("close", task.id); };
+    if (!run.open) run.showModal();
+    if (follow) runLog.scrollTop = runLog.scrollHeight;
+  }
+
+  var ask = document.getElementById("ask");
+  var askError = document.getElementById("ask-error");
+  function askProject(space, group, prior, answer) {
+    var list = document.getElementById("sources");
+    var question = document.getElementById("question");
+    var provider = document.getElementById("provider");
+    provider.textContent = "";
+    provider.add(new Option("New conversation with configured agent", "configured"));
+    state.providers.forEach(function (item) {
+      provider.add(new Option("New conversation with " + item.name, item.id));
+    });
+    provider.add(new Option("Current sidebar conversation", "panel"));
+    provider.onchange = function () {
+      document.getElementById("agent-hint").textContent = provider.value === "panel"
+        ? "Queue in the current chat with its history and browser tools."
+        : "Runs separately while Island is open. Island sends selected sources without connecting its browser tools. The agent may have its own tools.";
+    };
+    provider.onchange();
+    var choices = [];
+    list.textContent = "";
+    question.value = prior ? prior.question : "";
+    askError.textContent = "";
+    function addChoice(title, tab, entry) {
+      var label = el("label");
+      var box = el("input");
+      box.type = "checkbox";
+      label.appendChild(box);
+      label.appendChild(el("span", "", title));
+      list.appendChild(label);
+      choices.push({ box: box, tab: tab, entry: entry });
+    }
+    var previous;
+    if (answer) {
+      addChoice("Previous answer", null);
+      previous = choices[0];
+    }
+    group.memory.forEach(function (entry) { addChoice("Memory \u00b7 " + entry, null, entry); });
+    if (group.notes) addChoice("Project notes", null);
+    space.tabs.forEach(function (tab) {
+      if (group.members.includes(tab.id) && /^https?:\/\//i.test(tab.url)) addChoice(tab.url, tab);
+    });
+    if (!choices.length) askError.textContent = "Add a memory, web tab or note to this project first.";
+    document.getElementById("cancel-ask").onclick = function () { ask.close(); };
+    document.getElementById("ask-form").onsubmit = function (event) {
+      event.preventDefault();
+      var links = [];
+      var notes = false;
+      var selectedMemory = [];
+      choices.forEach(function (item) {
+        if (!item.box.checked) return;
+        if (item === previous) return;
+        if (item.tab) links.push({ id: item.tab.id, url: item.tab.url });
+        else if (item.entry) selectedMemory.push(item.entry);
+        else notes = true;
+      });
+      var includePrevious = previous && previous.box.checked;
+      if (!question.value.trim() || (!notes && !links.length && !selectedMemory.length && !includePrevious)) {
+        askError.textContent = "Enter a question and choose a source."; return;
+      }
+      post({ type: "ask_project", space_id: space.id, original: group.name,
+        question: question.value.trim(), provider: provider.value, sources: links, memory: selectedMemory, include_notes: notes,
+        previous: includePrevious ? prior.id : "", previous_text: includePrevious ? answer : "",
+        notes: notes ? group.notes : "" });
+    };
+    ask.showModal();
+  }
+
   function render() {
     var needle = query.value.trim().toLowerCase();
     container.textContent = "";
     visible = [];
     var total = 0, shown = 0;
+    var focused = state.project && state.spaces.find(function (s) { return s.active; });
+    var project = focused && focused.collections.find(function (g) {
+      return g.project && g.name === state.project;
+    });
+    if (project) {
+      var back = el("button", "add", "All tabs");
+      back.onclick = function () { post({ type: "all_projects" }); };
+      container.appendChild(back);
+    }
     (state.spaces || []).forEach(function (space) {
-      total += space.tabs.length;
-      var tabs = space.tabs.filter(function (tab) { return matches(tab, needle); });
+      if (project && !space.active) return;
+      total += project ? project.members.length : space.tabs.length;
+      var tabs = space.tabs.filter(function (tab) {
+        return (!project || project.members.includes(tab.id)) && matches(tab, needle);
+      });
       if (needle && !tabs.length) return;
       shown += tabs.length;
       var section = el("section", "space");
@@ -225,19 +737,93 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
       head.appendChild(el("span", "meta", space.tabs.length + (space.tabs.length === 1 ? " tab" : " tabs")));
       if (space.active) head.appendChild(el("span", "current", "Current"));
       head.appendChild(el("span", "spacer"));
+      if (!project) [false, true].forEach(function (project) {
+        var create = el("button", "add", project ? "New project" : "New group");
+        create.onclick = function () { edit(space, null, project); };
+        head.appendChild(create);
+      });
       var add = el("button", "add");
       add.innerHTML = svg(PLUS, 12);
       add.appendChild(document.createTextNode("New tab"));
       add.addEventListener("click", function () { post({ type: "new_tab", space: space.index }); });
-      head.appendChild(add);
+      if (!project) head.appendChild(add);
       section.appendChild(head);
-      var grid = el("div", "grid");
-      tabs.forEach(function (tab) {
-        var node = card(space, tab);
-        grid.appendChild(node);
-        visible.push({ space: space.index, tab: tab.index, node: node });
+      function draw(rows) {
+        var grid = el("div", "grid");
+        rows.forEach(function (tab) {
+          var node = card(space, tab);
+          grid.appendChild(node);
+          visible.push({ space: space.index, tab: tab.index, node: node });
+        });
+        if (rows.length) section.appendChild(grid);
+      }
+      var assigned = new Set();
+      space.collections.forEach(function (group) {
+        if (project && project !== group) return;
+        var rows = tabs.filter(function (tab) { return group.members.includes(tab.id); });
+        if (needle && !rows.length) return;
+        rows.forEach(function (tab) { assigned.add(tab.id); });
+        var bar = el("div", "collection");
+        var folded = !project && !needle && group.collapsed;
+        var fold = el("button", "", (folded ? "\u203a " : "\u2304 ") + group.name);
+        fold.setAttribute("aria-expanded", String(!folded));
+        fold.disabled = !!needle;
+        fold.onclick = function () {
+          post({ type: "workspace", action: "fold", space_id: space.id, original: group.name });
+        };
+        bar.appendChild(project ? el("strong", "", group.name) : fold);
+        bar.appendChild(el("small", "", (group.project ? "Project" : "Group") + " / " + rows.length));
+        var change = el("button", "", "Edit");
+        change.onclick = function () { edit(space, group, group.project); };
+        bar.appendChild(change);
+        if (group.project) {
+          var remember = el("button", "", "Memory");
+          remember.onclick = function () { showMemory(space, group); };
+          bar.appendChild(remember);
+        }
+        if (group.project && space.active) {
+          var automate = el("button", "", "Automations");
+          automate.onclick = function () { showWorkflows(space, group); };
+          bar.appendChild(automate);
+          var send = el("button", "", "Ask Agent");
+          send.onclick = function () { askProject(space, group); };
+          bar.appendChild(send);
+        }
+        section.appendChild(bar);
+        if (folded) return;
+        state.tasks.forEach(function (task) {
+          if (task.space_id !== space.id || task.project !== group.name) return;
+          var line = el("div", "collection");
+          var status = task.state + (task.total ? " " + task.done + "/" + task.total : "");
+          var open = el("button", "", task.title + " / " + status);
+          var taskType = task.independent ? "independent_task" : "project_task";
+          open.onclick = function () { post({ type: taskType, action: "open", id: task.id }); };
+          line.appendChild(open);
+          if (!group.auto_memory && !group.memory.includes(task.title)) {
+            var propose = el("button", "", "Remember");
+            propose.onclick = function () { showMemory(space, group, task.title); };
+            line.appendChild(propose);
+          }
+          if (["queued", "running", "waiting"].includes(task.state)) {
+            var queued = task.state === "queued";
+            var stop = el("button", "", queued ? "Remove" : "Stop");
+            stop.onclick = function () { post({ type: taskType, action: queued ? "remove" : "stop", id: task.id }); };
+            line.appendChild(stop);
+          }
+          section.appendChild(line);
+        });
+        state.reports.forEach(function (report) {
+          if (!group.reports.includes(report.id)) return;
+          var link = el("button", "add", report.title);
+          link.onclick = function () { post({ type: "project_report", id: report.id,
+            space_id: space.id, original: group.name }); };
+          section.appendChild(link);
+        });
+        draw(rows);
       });
-      section.appendChild(grid);
+      var standalone = tabs.filter(function (tab) { return !assigned.has(tab.id); });
+      if (space.collections.length && standalone.length) section.appendChild(el("div", "collection", "Tabs"));
+      draw(standalone);
       section.addEventListener("dragover", function (event) {
         if (dragging && dragging.space !== space.index) { event.preventDefault(); section.classList.add("drop"); }
       });
@@ -253,7 +839,7 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
       container.appendChild(section);
     });
     document.getElementById("count").textContent = needle ? shown + " of " + total : total + (total === 1 ? " tab" : " tabs");
-    if (!visible.length) container.appendChild(el("div", "empty", needle ? "No tabs match \u201c" + query.value.trim() + "\u201d." : "No tabs yet."));
+    if (!shown) container.appendChild(el("div", "empty", needle ? "No tabs match \u201c" + query.value.trim() + "\u201d." : "No tabs yet."));
     // Keep the selection on the same tab when possible, else the first match.
     var keep = selected && visible.filter(function (v) { return v.space === selected.space && v.tab === selected.tab; })[0];
     select(keep || visible[0] || null, false);
@@ -287,6 +873,7 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
   }
 
   document.addEventListener("keydown", function (event) {
+    if (editor.open || workflows.open || memory.open || run.open || ask.open || (event.target.closest("button") && event.key !== "Escape")) return;
     var index = currentIndex();
     var inSearch = document.activeElement === query;
     if (event.key === "Escape") {
@@ -356,9 +943,42 @@ kbd { font: 10.5px var(--mono); border: 1px solid var(--border); border-bottom-w
   }
 
   window.islandRender = function (next) {
+    if (next.save_error) {
+      document.getElementById("run-status").textContent = "Could not save this answer. Reports must fit in 400 KiB.";
+      document.getElementById("run-save").disabled = false;
+      return;
+    }
+    if (next.workflow_error) {
+      workflowError.textContent = "Check the report name, the original tab and URL, and the 16 automation limit."; return;
+    }
+    if (next.memory_error) {
+      memoryError.textContent = "Check for duplicates or remove an entry if memory is full."; return;
+    }
+    if (next.ask_error) { askError.textContent = next.ask_error; return; }
     if (next.theme) applyTheme(next.theme);
     if (next.overview) {
+      if (next.overview.project !== state.project) {
+        query.value = "";
+        query.placeholder = next.overview.project ? "Search project tabs" : "Search tabs in every space";
+      }
       state = next.overview;
+      showRun(state.run);
+      if (workflows.open) {
+        var host = state.spaces.find(function (s) { return s.active && s.id === workflowTarget.space; });
+        var project = host && host.collections.find(function (g) { return g.name === workflowTarget.name; });
+        if (project) paintWorkflows(project);
+        else workflows.close();
+      }
+      if (memory.open) {
+        var owner = state.spaces.find(function (s) { return s.id === target.space; });
+        var current = owner && owner.collections.find(function (g) { return g.name === target.name; });
+        if (!current) memory.close();
+        else {
+          if (current.memory.includes(suggestion.value.trim()) && !memoryError.textContent)
+            suggestion.value = "";
+          paintMemory(current);
+        }
+      }
       if (!selected) {
         var active = (state.spaces || []).filter(function (s) { return s.active; })[0];
         var tab = active && active.tabs.filter(function (t) { return t.active; })[0];

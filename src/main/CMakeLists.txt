@@ -19,6 +19,7 @@ add_library(island_browser_core STATIC
     browser_chrome.cc
     browser_window.cc
     browser_window_session.cc
+    browser_window_workflows.cc
     browser_window_backup.cc
     browser_window_web_data.cc
     browser_window_arc_import.cc
@@ -67,6 +68,9 @@ add_library(island_browser_core STATIC
     sidebar_state.cc
     space.cc
     space_routing.cc
+    project_runs.cc
+    project_workflow.cc
+    workspace.cc
     peek_overlay.cc
     space_menu.cc
     link_open_policy.cc

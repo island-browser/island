@@ -1154,7 +1154,10 @@ std::string BrowserWindow::ReportPageStateJson(std::string_view id) const {
     using json::Value;
     Value report = Value::Null();
     if (const ResearchReport* found = ReportStore::Find(reports_, id)) {
+        Value history = Value::MakeArray();
+        for (const auto& text : found->history) history.Push(Value::String(text));
         report = Value::MakeObject()
+                     .Set("history", std::move(history))
                      .Set("id", Value::String(found->id))
                      .Set("title", Value::String(found->title))
                      .Set("question", Value::String(found->question))
@@ -1208,6 +1211,37 @@ void BrowserWindow::HandleReportPageMessage(const json::Value& message, std::str
     const ResearchReport* report = ReportStore::Find(reports_, id);
     if (report == nullptr) {
         ReportPageResult(source, "error", "This report is no longer in your Reports list.");
+        return;
+    }
+    if (type == "edit_report") {
+        const auto text = message.StringOr("markdown", "");
+        if (Trimmed(text).empty() || text.size() > ReportState::kMaxMarkdownBytes) {
+            ReportPageResult(source, "error", "Enter a nonempty report up to 400 KiB.");
+            return;
+        }
+        if (message.StringOr("base", "") != report->markdown) {
+            ReportPageResult(source, "error",
+                             "This report changed. Copy your draft before reloading.");
+            return;
+        }
+        if (text != report->markdown) {
+            auto& current =
+                reports_.reports[static_cast<std::size_t>(report - reports_.reports.data())];
+            ResearchReport previous = current;
+            current.history.insert(current.history.begin(), current.markdown);
+            if (current.history.size() > ReportState::kMaxRevisions)
+                current.history.resize(ReportState::kMaxRevisions);
+            current.markdown = text;
+            if (!reports_path_.empty() &&
+                ReportStore::Save(reports_path_, reports_) != ReportError::kNone) {
+                current = std::move(previous);
+                ReportPageResult(source, "error", "Could not save this version. Try again.");
+                return;
+            }
+            RenderStartPages();
+            ScheduleLocalPagesRender();
+        }
+        ReportPageResult(source, "edited", "");
         return;
     }
     if (type == "copy_report") {

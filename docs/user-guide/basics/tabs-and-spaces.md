@@ -11,6 +11,61 @@ Tabs hold pages. Spaces hold tabs. Use a space for each area of your life or wor
 * To jump to a tab by position, press ⌘1 to ⌘8. ⌘9 always selects the last tab.
 * To copy the page address of the current tab, press ⇧⌘C (Ctrl+Shift+C).
 
+## Groups and projects
+
+1. Open **All tabs** with ⇧⌘A (Ctrl+Shift+A).
+2. Choose **New group** or **New project** beside a space. Enter a name, check
+   the tabs to include and save. A tab belongs to one group or project at a time.
+3. Click the group name to collapse it. Search also finds folded tabs.
+4. Choose **Edit** to rename, move tabs, link reports or ungroup. Ungrouping
+   keeps the tabs open. Removing a project deletes its notes and memory. Linked reports stay in Reports.
+
+Projects can be empty. A group disappears when its last tab leaves. Moving a tab
+to another space removes its membership. Notes are stored locally with the session.
+Closing a space removes its projects.
+
+For a project in the current space, choose **Ask Agent**. Only the links, notes and
+memory entries you check are attached to this question. Each question starts
+a separate conversation by default. Choose a detected ACP agent or use the
+one configured in Settings. An agent command set by the environment takes
+precedence over the provider list.
+
+### Work on several questions
+
+You can start another question while the first one runs. Island gives each
+independent task a separate agent process and permission prompts. It does
+not connect Island's browser tools to that process. Your chosen agent may
+have other tools and access to files through its own configuration.
+
+* Close the task dialog to keep working. Reopen the task in its project or
+  from **Active tasks** on a new tab.
+* Choose **Stop** to end just that task. **Continue** opens a new request with
+  the question filled in. Select **Previous answer** if you want to send the
+  partial answer along with the sources you choose. **Retry** is available
+  when there is no answer yet.
+* Choose **Save as report** to keep an answer in the project for editing.
+  Otherwise independent conversations disappear when you quit Island or
+  remove the project. Removing a task leaves its saved report in place.
+
+Choose **Current sidebar conversation** for an agent that needs Island's
+browser tools or your existing conversation. These questions share the
+sidebar queue. Expand the project to stop a task or remove a queued question.
+
+### Project memory
+
+In **All tabs**, open **Memory** beside a project. Enter a fact or preference,
+then choose **Approve and save**. You can also choose **Remember** on a project
+task to review and edit its suggested title before saving. To forget an entry,
+choose **Remove** and confirm. **Recent changes** shows the last 50 actions.
+The log keeps the time and action without a copy of the text.
+
+**Automatically save project questions** is off by default. When enabled for
+a project it saves new questions locally as they enter the queue. Each project
+holds up to 32 distinct entries of up to 1 KiB each. Larger questions and
+questions sent when the list is full still go to the agent but stay out of memory.
+You still choose which saved entries to include in a future question. Removing
+an entry does not erase it from a conversation you already sent.
+
 ## Pin a tab
 
 Pinned tabs sit at the top of the sidebar and stay put.
@@ -54,3 +109,20 @@ Spaces have a color in the Arc and Graphite looks, and none in Native. See [Appe
 ## Your tabs come back
 
 After a normal quit, Island restores your spaces, tabs and split pairs on the next launch. Plan and Report tabs from [Research](../agent/research-and-plan.md) are the exception: their pages come back as ordinary tabs.
+
+### Project automations
+
+In **All tabs**, choose **Automations** beside a project in the current space.
+Name the report, select an open web tab and choose a schedule. Check the URL
+before granting access. Island stores the URL and up to 64 KiB of page text in
+each local report. This can include private information on signed-in pages.
+
+* **On change** saves a first report immediately, then checks every 30 seconds.
+* **Daily** and **Mondays** run once on the selected day at or after 9 am local
+  time. **Run now** also counts toward that day's scheduled run.
+* Island must be running with the same tab awake at the approved URL. Island
+  does not reload the page, wake sleeping tabs or call an AI provider.
+* **Pause** stops checks. **Activity** shows the last 30 events. Removing a
+  tab from a project pauses its automations. Removing an automation keeps
+  saved reports. Each project can have 16 automations. If the Reports list
+  reaches 100 items, make room before resuming the automation.

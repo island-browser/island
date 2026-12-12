@@ -34,6 +34,22 @@ TEST(AgentTranscriptTest, StreamsChunksIntoOneBubblePerRun) {
     EXPECT_EQ(transcript.items()[2].text, "Hello");
 }
 
+TEST(AgentTranscriptTest, PermissionUsesOnlyTheMatchingToolInTheCurrentTurn) {
+    AgentTranscript transcript;
+    transcript.Apply(Tool(AcpEvent::Type::kToolCall, "t1", "List tabs", "pending"));
+    auto request = Tool(AcpEvent::Type::kPermissionRequest, "t1", "", "");
+    transcript.Apply(request);
+    EXPECT_EQ(transcript.items().back().text, "List tabs");
+    EXPECT_NE(transcript.ToJson().find(R"("tool_id":"t1")"), std::string::npos);
+    request.title = "List work tabs";
+    transcript.Apply(request);
+    EXPECT_EQ(transcript.items().back().text, request.title);
+    transcript.AddUserPrompt("Different task");
+    request.title.clear();
+    transcript.Apply(request);
+    EXPECT_NE(transcript.items().back().text, "List tabs");
+}
+
 TEST(AgentTranscriptTest, ToolCallsUpdateInPlace) {
     AgentTranscript transcript;
     transcript.Apply(Tool(AcpEvent::Type::kToolCall, "t1", "Open tab", "pending"));

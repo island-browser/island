@@ -38,6 +38,8 @@ struct PrefsState {
     // Whether Cmd/Ctrl+B left the sidebar collapsed to the icon rail. Optional key (absent
     // means expanded); a transient expansion for address editing is never saved.
     bool sidebar_collapsed = false;
+    // Independent of the width chosen for browsing.
+    bool show_start_sidebar = false;
     // Keyboard shortcut overrides: {action id, binding} pairs that differ
     // from the built-in keymap (an empty binding unbinds). Optional key.
     std::vector<std::pair<std::string, std::string>> keybindings;
@@ -53,6 +55,10 @@ struct PrefsState {
     // values are resolved to the defaults where they are read.
     std::string search_engine = "google";
     std::string start_mode = "search";
+    bool show_start_tiles = false;
+    bool show_start_projects = false;
+    bool show_start_tasks = false;
+    bool show_start_favorites = false;
     // Browsing-history capture is opt-out. Existing history remains searchable
     // while disabled and can be removed separately from Settings.
     bool remember_history = true;

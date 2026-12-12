@@ -116,23 +116,23 @@ header { position: relative; }
 #log > * { flex: none; }
 #log::-webkit-scrollbar { width: 8px; }
 #log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
-.item { animation: rise .2s cubic-bezier(.16, 1, .3, 1); }
-@keyframes rise { from { opacity: 0; transform: translateY(3px); } }
+.item { min-width: 0; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #log { scroll-behavior: auto; } }
 .user { display: flex; justify-content: flex-end; }
-.user-turn { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; max-width: 100%; }
+.user-turn { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; width: 100%; min-width: 0; }
 .sent-chips { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px; max-width: 88%; }
 .sent-page-chip { border: 1px solid var(--border); }
 .user .bubble {
-  background: var(--accent-soft); color: var(--accent-text); padding: 10px 12px; max-width: 88%;
+  background: var(--surface-2); color: var(--text); padding: 8px 12px; max-width: 88%;
   border-radius: 8px; white-space: pre-wrap; word-wrap: break-word;
 }
-.agent { padding: 0 2px; word-wrap: break-word; }
+.agent { padding: 0 2px; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+.agent > :first-child { margin-top: 0; }
 .agent p { margin: 0 0 8px; }
 .agent p:last-child { margin-bottom: 0; }
 .agent h1, .agent h2, .agent h3, .agent h4, .agent h5, .agent h6 { font-size: 13.5px; font-weight: 600;
   letter-spacing: -.01em; margin: 14px 0 6px; }
-.agent h1 { font-size: 15.5px; } .agent h2 { font-size: 14.5px; }
+.agent h1 { font-size: 17px; } .agent h2 { font-size: 16px; } .agent h3 { font-size: 15px; }
 .agent h5, .agent h6 { color: var(--text-2); }
 .agent.plain { white-space: pre-wrap; }
 .agent blockquote { margin: 6px 0 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border);
@@ -146,8 +146,7 @@ header { position: relative; }
   border-radius: var(--radius-sm); }
 .agent table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .agent th, .agent td { padding: 5px 10px; text-align: left; border-top: 1px solid var(--border); vertical-align: top; }
-.agent thead th { border-top: 0; background: var(--surface-2); font: 500 10.5px/1.4 var(--mono);
-  letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.agent thead th { border-top: 0; background: var(--surface-2); font: 600 12px/1.5 var(--font); }
 .agent ul, .agent ol { margin: 4px 0 8px; padding-left: 18px; }
 .agent li { margin: 2px 0; }
 .agent li::marker { color: var(--text-2); }
@@ -192,7 +191,9 @@ pre code { background: none; border: 0; padding: 0; font-size: 12px; }
 .plan li[data-status="completed"] span { color: var(--text-2); text-decoration: line-through; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 12px; }
-.card.ask { border-color: var(--text-2); box-shadow: var(--shadow); }
+.card.ask { border-color: var(--border); box-shadow: none; }
+.card.ask h4 { font: 500 12px/1.4 var(--font); text-transform: none; letter-spacing: normal; }
+.card.ask p { overflow-wrap: anywhere; font-weight: 500; }
 .card p { margin: 0 0 10px; }
 /* The approval card: a surface plate with an amber hairline and an amber kicker */
 /* The container takes the composer's 12 px inset, so the card lines up with it and nothing clips. */
@@ -216,7 +217,7 @@ pre code { background: none; border: 0; padding: 0; font-size: 12px; }
 .btn:active { background: var(--segment-selected); }
 .btn.primary { background: var(--text); border-color: var(--text); color: var(--surface); }
 .btn.primary:hover { opacity: .88; background: var(--text); }
-.resolved { font: 11px/1.4 var(--mono); color: var(--text-2); }
+.resolved { font: 12px/1.5 var(--font); color: var(--text-2); overflow-wrap: anywhere; }
 .notice { text-align: center; font: 11px/1.4 var(--mono); color: var(--text-2); }
 .error { white-space: pre-wrap; font: 12px/1.5 var(--mono); color: var(--danger);
   border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
@@ -490,13 +491,16 @@ textarea::placeholder { color: var(--text-3); }
   }
 
   function permissionNode(item) {
-    var node = el("div", "card ask");
-    node.appendChild(el("h4", "", "Permission"));
-    node.appendChild(el("p", "", item.text));
     if (item.resolution) {
-      node.appendChild(el("div", "resolved", item.resolution));
-      return node;
+      var result = el("div", "resolved", islandDecision(item));
+      result.title = item.text;
+      return result;
     }
+    var node = el("div", "card ask");
+    node.appendChild(el("h4", "", "Permission requested"));
+    var title = el("p", "", islandToolTitle(item.text));
+    title.title = item.text;
+    node.appendChild(title);
     var actions = el("div", "actions");
     (item.options || []).forEach(function (option, index) {
       var allow = option.kind && option.kind.indexOf("allow") === 0;
@@ -560,7 +564,9 @@ textarea::placeholder { color: var(--text-3); }
   function taskNode(task, queuedIndex, queuedCount) {
     var row = el("li", "task");
     row.setAttribute("data-state", task.state);
-    row.appendChild(el("span", "title", task.title));
+    row.dataset.task = task.id;
+    row.tabIndex = -1;
+    row.appendChild(el("span", "title", (task.project ? task.project + " / " : "") + task.title));
     // Every row states its status in words: "Running \u00b7 3/7", "Queued \u00b7 #1", "Needs you".
     var meta = TASK_STATE[task.state] || task.state;
     if (task.state === "running" && task.total > 0) {
@@ -969,7 +975,7 @@ textarea::placeholder { color: var(--text-3); }
     document.getElementById("status").textContent = pill.text;
     document.getElementById("dot").setAttribute("data-state", stateName);
 
-    var items = session.items || [];
+    var items = islandTranscript(session.items || []);
     var showSetup = session.state === "failed" || (session.state === "idle" && !!session.error);
     var tasks = state.tasks || [];
     renderTasks(tasks);
@@ -1185,6 +1191,14 @@ textarea::placeholder { color: var(--text-3); }
     if ("env_override" in next) state.env_override = !!next.env_override;
     if ("env_command" in next) state.env_command = next.env_command || "";
     render();
+    if (next.focus_task) {
+      tasksBox.querySelectorAll("[data-task]").forEach(function (row) {
+        if (row.dataset.task === next.focus_task) {
+          row.focus();
+          row.scrollIntoView({ block: "nearest" });
+        }
+      });
+    }
   };
   window.islandFocus = function () { input.focus(); };
 

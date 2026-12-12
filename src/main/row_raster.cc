@@ -37,12 +37,10 @@ bool Inside(double sx, double sy, double w, double h, double tl, double tr, doub
 RowColors ResolveRowColors(const ChromeTokens& tokens, bool selected, bool hovered,
                            bool slept) noexcept {
     const bool native = tokens.look == LookPreset::kNative;
-    const ArgbColor fill = selected ? (native ? tokens.selection : tokens.selected)
-                                    : (hovered ? tokens.hover : tokens.canvas);
+    const ArgbColor fill =
+        selected ? (native ? MixColor(tokens.canvas, tokens.text, 0.10) : tokens.selected)
+                 : (hovered ? tokens.hover : tokens.canvas);
     ArgbColor title = native ? tokens.text : (selected ? tokens.text : tokens.text_secondary);
-    if (native && selected) {
-        title = {.argb = 0xFFFFFFFFU};
-    }
     if (slept) {
         title = tokens.text_tertiary;
     }

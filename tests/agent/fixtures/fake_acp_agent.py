@@ -8,6 +8,7 @@ A prompt of "crash" exits with status 3 after writing to stderr.
 """
 import json
 import sys
+from pathlib import Path
 
 
 def send(message):
@@ -48,11 +49,28 @@ def main():
                 sys.stderr.write("boom: simulated failure\n")
                 sys.stderr.flush()
                 sys.exit(3)
+            if len(sys.argv) == 3 and sys.argv[1] == "--workspace":
+                # Keep the synthetic inputs available to assertions, off the rendered page.
+                with Path(sys.argv[2]).open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(blocks) + "\n")
+                reply = (
+                    "### Layout comparison\n\n"
+                    "The **compact sidebar** leaves more room for the page.\n\n"
+                    "- Use icons when you know the sites.\n"
+                    "- Expand the list to read tab titles.\n\n"
+                    "| Layout | Best for |\n| --- | --- |\n"
+                    "| Compact | Reading |\n| Expanded | Research |"
+                )
+                if text == "First comparison":
+                    reply = "**Compact view** keeps the page in focus."
+            else:
+                reply = "echo: " + text
+                if len(blocks) > 1:
+                    update("s1", {"sessionUpdate": "agent_message_chunk",
+                                  "content": {"type": "text", "text": reply}})
+                    reply = " | ctx: " + blocks[0]["text"]
             update("s1", {"sessionUpdate": "agent_message_chunk",
-                          "content": {"type": "text", "text": "echo: " + text}})
-            if len(blocks) > 1:
-                update("s1", {"sessionUpdate": "agent_message_chunk",
-                              "content": {"type": "text", "text": " | ctx: " + blocks[0]["text"]}})
+                          "content": {"type": "text", "text": reply}})
             update("s1", {"sessionUpdate": "tool_call", "toolCallId": "t1",
                           "title": "browser_list_tabs", "kind": "fetch", "status": "pending"})
             send({"jsonrpc": "2.0", "id": "perm-1", "method": "session/request_permission",

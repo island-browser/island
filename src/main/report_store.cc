@@ -55,6 +55,13 @@ ReportLoadResult ParseState(const json::Value& root) {
         if (kind != nullptr && kind->IsString() && kind->string_val == kReportKindCollection) {
             report.kind = std::string(kReportKindCollection);
         }
+        if (const auto* history = value.FindMember("history"); history && history->IsArray()) {
+            for (const auto& entry : history->array_val) {
+                if (report.history.size() == ReportState::kMaxRevisions) break;
+                if (entry.IsString() && entry.string_val.size() <= ReportState::kMaxMarkdownBytes)
+                    report.history.push_back(entry.string_val);
+            }
+        }
         state.reports.push_back(std::move(report));
     }
     return {ReportError::kNone, std::move(state)};
@@ -79,6 +86,15 @@ std::string Serialize(const ReportState& state) {
         w.StringValue(report.question);
         w.Key("markdown");
         w.StringValue(report.markdown);
+        if (!report.history.empty()) {
+            w.Key("history");
+            w.StartArray();
+            for (const auto& text : report.history) {
+                w.ArrayElement();
+                w.StringValue(text);
+            }
+            w.EndArray();
+        }
         w.Key("created_ms");
         w.IntValue(report.created_ms);
         // Only collections carry "kind". Research reports are written exactly as version 1 always

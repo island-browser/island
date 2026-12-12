@@ -33,7 +33,7 @@ class AddressBarModel {
     [[nodiscard]] const AddressBarSnapshot& snapshot() const noexcept;
 
     void UpdateCommittedUrl(std::string url);
-    void UpdateInternalPage(std::string display_url);
+    void UpdateInternalPage(std::string display_url, std::string label = {});
     // A results page of a search engine: the field shows the query it was opened for.
     void UpdateSearchQuery(std::string query);
     void Focus();

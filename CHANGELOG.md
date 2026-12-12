@@ -13,6 +13,37 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
+### Added
+
+- Save a local report from an approved project tab when its text changes, daily or on
+  Mondays. Pause, resume, run manually and review activity in Automations.
+- Native shows the report title in the toolbar until you focus the address field.
+- Create named tab groups and projects in All tabs. Collapse them in the sidebar, edit project
+  notes and choose which links or notes to share in a question to the configured agent.
+  Groups, notes and membership are saved locally with the space's session.
+- Start fresh Native profiles with the sidebar hidden on new tabs. Show it
+  or open the agent directly from the page. Existing sidebar choices are preserved.
+- Format project replies with Markdown and keep permission decisions on one
+  line in the sidebar and project view.
+- Run project questions in parallel with separate ACP agents. Review each
+  permission request, stop a task, continue from a partial answer or save the
+  result as an editable report. The shared sidebar conversation remains available.
+- Choose which project memories to share with the agent. Review a proposed entry,
+  remove it or opt in to saving new questions for that project.
+- Show favorites, recent projects and active tasks on new tabs. Open a project
+  or jump to a task in the agent panel. These lists start hidden.
+- Link existing reports to projects and manage project questions in All tabs.
+  Edit Markdown reports and restore any of the five previous versions.
+
+### Changed
+
+- The start page now accepts web addresses as well as searches. The magnifier switches between
+  Search, Ask Agent and Research. Most visited links are optional.
+- The New tab button follows the last tab. Native uses a neutral selection and hides the
+  duplicate toolbar on a fresh start page until you edit the address.
+
 ## [0.10.0] - 2026-12-04
 
 ### Added
@@ -709,7 +740,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/island-browser/island/releases/tag/v0.11.0
 [0.10.0]: https://github.com/island-browser/island/releases/tag/v0.10.0
 [0.9.0]: https://github.com/island-browser/island/releases/tag/v0.9.0
 [0.8.1]: https://github.com/island-browser/island/releases/tag/v0.8.1

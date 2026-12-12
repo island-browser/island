@@ -98,9 +98,16 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
         }
         state.agent_panel_open = open->bool_val;
     }
+    // Older builds stored the rail width but always showed the rail on new tabs.
+    state.show_start_sidebar = root.FindMember("sidebar_collapsed") != nullptr;
     for (const auto& [key, field] : {std::pair{"auto_check_updates", &state.auto_check_updates},
+                                     std::pair{"show_start_sidebar", &state.show_start_sidebar},
                                      std::pair{"include_prereleases", &state.include_prereleases},
                                      std::pair{"sidebar_collapsed", &state.sidebar_collapsed},
+                                     std::pair{"show_start_tiles", &state.show_start_tiles},
+                                     std::pair{"show_start_projects", &state.show_start_projects},
+                                     std::pair{"show_start_tasks", &state.show_start_tasks},
+                                     std::pair{"show_start_favorites", &state.show_start_favorites},
                                      std::pair{"remember_history", &state.remember_history},
                                      std::pair{"block_ads", &state.block_ads},
                                      std::pair{"block_trackers", &state.block_trackers}}) {
@@ -239,6 +246,8 @@ std::string SerializeToJson(const PrefsState& state) {
         }
         w.EndObject();
     }
+    w.Key("show_start_sidebar");
+    w.BoolValue(state.show_start_sidebar);
     w.Key("sidebar_collapsed");
     w.BoolValue(state.sidebar_collapsed);
     w.Key("auto_check_updates");
@@ -251,6 +260,14 @@ std::string SerializeToJson(const PrefsState& state) {
     w.IntValue(state.tab_sleep_minutes);
     w.Key("start_mode");
     w.StringValue(state.start_mode);
+    w.Key("show_start_tiles");
+    w.BoolValue(state.show_start_tiles);
+    w.Key("show_start_projects");
+    w.BoolValue(state.show_start_projects);
+    w.Key("show_start_tasks");
+    w.BoolValue(state.show_start_tasks);
+    w.Key("show_start_favorites");
+    w.BoolValue(state.show_start_favorites);
     w.Key("remember_history");
     w.BoolValue(state.remember_history);
     w.Key("block_ads");

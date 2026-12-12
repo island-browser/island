@@ -208,3 +208,29 @@
     return blocks(String(text).replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"));
   }
   // --- Markdown (END MARKDOWN) ---
+
+  // The tool row and its permission are two events describing the same action.
+  // Keep the outcome visible, and keep unrelated tool failures separate.
+  function islandTranscript(items) {
+    return items.filter(function (item, i) {
+      var next = items[i + 1];
+      if (item.kind !== "tool" || !item.id || !next || next.kind !== "permission" ||
+          next.tool_id !== item.id || next.text !== item.text) return true;
+      return !!next.resolution && !/^(deny|denied|reject|rejected|cancelled)$/i.test(next.resolution);
+    });
+  }
+
+  function islandToolTitle(text) {
+    var name = text.replace(/^mcp__\S+?__(?=\S)/, "");
+    if (name === "browser_list_tabs") return "List open tabs";
+    if (!/^(browser|page|tab)_[a-z0-9_]+$/.test(name)) return text;
+    var words = name.replace(/^browser_/, "").replace(/_/g, " ");
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  function islandDecision(item) {
+    var action = item.resolution;
+    if (action === "Deny") action = "Denied";
+    if (action === "Allow") action = "Allowed";
+    return islandToolTitle(item.text) + " \u00b7 " + action;
+  }

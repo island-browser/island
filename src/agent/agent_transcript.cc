@@ -128,15 +128,17 @@ void AgentTranscript::Apply(const AcpEvent& event) {
             Push({.kind = Kind::kPlan, .plan = event.plan});
             return;
         }
-        case AcpEvent::Type::kPermissionRequest:
+        case AcpEvent::Type::kPermissionRequest: {
+            const auto* tool = event.tool_call_id.empty() ? nullptr : FindTool(event.tool_call_id);
+            const auto title = event.title.empty() && tool ? tool->text : event.title;
             Push({.kind = Kind::kPermission,
-                  .text = event.title.empty() ? std::string("The agent asks for permission")
-                                              : event.title,
+                  .text = title.empty() ? std::string("The agent asks for permission") : title,
                   .tool_call_id = event.tool_call_id,
                   .tool_kind = event.kind,
                   .request_id = event.request_id,
                   .options = event.options});
             return;
+        }
         case AcpEvent::Type::kTurnEnded:
             NoteTurnEnded(event.text.empty() ? "end_turn" : event.text);
             CancelOpenPermissions();
@@ -191,6 +193,8 @@ void AgentTranscript::Clear() {
 
 TranscriptItem* AgentTranscript::FindTool(std::string_view tool_call_id) {
     for (auto it = items_.rbegin(); it != items_.rend(); ++it) {
+        // Providers can reuse a tool id on a later turn.
+        if (it->kind == TranscriptItem::Kind::kUser) break;
         if (it->kind == TranscriptItem::Kind::kTool && it->tool_call_id == tool_call_id) {
             return &*it;
         }
@@ -242,7 +246,8 @@ std::string AgentTranscript::ToJson() const {
                                  .Set("name", Value::String(option.name))
                                  .Set("kind", Value::String(option.kind)));
             }
-            entry.Set("request_id", Value::Int(item.request_id))
+            entry.Set("tool_id", Value::String(item.tool_call_id))
+                .Set("request_id", Value::Int(item.request_id))
                 .Set("options", std::move(options))
                 .Set("resolution", Value::String(item.resolution));
         }

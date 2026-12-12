@@ -126,7 +126,7 @@ class RecordingNavigationObserver final : public NavigationObserver {
     std::vector<NavigationSnapshot> snapshots_;
 };
 
-TEST(BrowserWindowTest, GivenNativeTokensWhenTabRowsResolveThenSelectionUsesWhiteOnSelection) {
+TEST(BrowserWindowTest, GivenNativeTokensWhenTabRowsResolveThenSelectionUsesNeutralFill) {
     const ChromeTokens tokens = ChromeTokens::ForLook(LookPreset::kNative, ChromeTheme::kLight);
 
     const RowColors selected =
@@ -134,8 +134,8 @@ TEST(BrowserWindowTest, GivenNativeTokensWhenTabRowsResolveThenSelectionUsesWhit
     const RowColors unselected =
         ResolveRowColors(tokens, /*selected=*/false, /*hovered=*/false, /*slept=*/false);
 
-    EXPECT_EQ(selected.fill, tokens.selection);
-    EXPECT_EQ(selected.title, (ArgbColor{.argb = 0xFFFFFFFFU}));
+    EXPECT_EQ(selected.fill, MixColor(tokens.canvas, tokens.text, 0.10));
+    EXPECT_EQ(selected.title, tokens.text);
     EXPECT_EQ(unselected.title, tokens.text);
 }
 
@@ -351,14 +351,12 @@ TEST(BrowserWindowTest, GivenNativeCollectionsWhenProjectedThenSectionHeadersAre
     const ChromeViewTreeNode* tab_strip = FindChromeView(tree, ChromeViewId::kTabStrip);
 
     ASSERT_NE(tab_strip, nullptr);
-    // The list holds its headers, the New tab row (directly under the tabs header, 0.9 owner
-    // feedback 2026-10-26) and the tab rows. With no favorites above them, the tabs header leads
-    // the pinned rows too (spec §6): a pinned tab never sits under a favorites header.
+    // Pinned tabs follow the header. New tab always closes the list.
     ASSERT_EQ(tab_strip->children.size(), 4U);
     EXPECT_EQ(tab_strip->children[0].id, ChromeViewId::kTabsSectionHeader);
-    EXPECT_EQ(tab_strip->children[1].id, ChromeViewId::kTabsNewTabRow);
+    EXPECT_EQ(tab_strip->children[1].id, ChromeViewId::kTabStripEntry);
     EXPECT_EQ(tab_strip->children[2].id, ChromeViewId::kTabStripEntry);
-    EXPECT_EQ(tab_strip->children[3].id, ChromeViewId::kTabStripEntry);
+    EXPECT_EQ(tab_strip->children[3].id, ChromeViewId::kTabsNewTabRow);
 }
 
 TEST(BrowserWindowTest, GivenGroupedTabsWhenProjectedThenKickersSitUnderTheTabsHeader) {
@@ -385,9 +383,9 @@ TEST(BrowserWindowTest, GivenGroupedTabsWhenProjectedThenKickersSitUnderTheTabsH
     const ChromeViewId kicker = ChromeViewId::kTabGroupKicker;
     // The tabs header comes before the first (pinned) row, so the pinned rows read as tabs, and
     // every kicker sits under it.
-    EXPECT_EQ(ids, (std::vector<ChromeViewId>{ChromeViewId::kTabsSectionHeader,
-                                              ChromeViewId::kTabsNewTabRow, entry, entry, kicker,
-                                              entry, entry, kicker, entry, entry}));
+    EXPECT_EQ(ids, (std::vector<ChromeViewId>{ChromeViewId::kTabsSectionHeader, entry, entry,
+                                              kicker, entry, entry, kicker, entry, entry,
+                                              ChromeViewId::kTabsNewTabRow}));
 }
 
 TEST(BrowserWindowTest, GivenOnlyGroupedUnpinnedTabsThenTheTabsHeaderStillComesFirst) {
@@ -404,10 +402,10 @@ TEST(BrowserWindowTest, GivenOnlyGroupedUnpinnedTabsThenTheTabsHeaderStillComesF
     ASSERT_NE(tab_strip, nullptr);
     ASSERT_EQ(tab_strip->children.size(), 5U);
     EXPECT_EQ(tab_strip->children[0].id, ChromeViewId::kTabsSectionHeader);
-    EXPECT_EQ(tab_strip->children[1].id, ChromeViewId::kTabsNewTabRow);
-    EXPECT_EQ(tab_strip->children[2].id, ChromeViewId::kTabStripEntry);
-    EXPECT_EQ(tab_strip->children[3].id, ChromeViewId::kTabGroupKicker);
-    EXPECT_EQ(tab_strip->children[4].id, ChromeViewId::kTabStripEntry);
+    EXPECT_EQ(tab_strip->children[1].id, ChromeViewId::kTabStripEntry);
+    EXPECT_EQ(tab_strip->children[2].id, ChromeViewId::kTabGroupKicker);
+    EXPECT_EQ(tab_strip->children[3].id, ChromeViewId::kTabStripEntry);
+    EXPECT_EQ(tab_strip->children[4].id, ChromeViewId::kTabsNewTabRow);
 }
 
 TEST(BrowserWindowTest, GivenFramelessNativeToolbarWhenRailDoesNotClearLightsThenInsetDoes) {

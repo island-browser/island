@@ -22,8 +22,8 @@
 #include "agent_providers.h"
 #include "agent_session.h"
 #include "agent_task_queue.h"
-#include "bookmark_import.h"
 #include "backup.h"
+#include "bookmark_import.h"
 #include "bookmark_store.h"
 #include "browser_chrome.h"
 #include "browser_command.h"
@@ -55,6 +55,7 @@
 #include "plan_edits.h"
 #include "plan_graph.h"
 #include "prefs_store.h"
+#include "project_runs.h"
 #include "reader_mode.h"
 #include "report_store.h"
 #include "research_prompt.h"
@@ -914,6 +915,7 @@ class BrowserWindow : public CefClient,
 
     void ExecuteBrowserCommand(BrowserCommand command) override;
     void SelectTab(std::size_t index) override;
+    void ToggleCollection(std::size_t index) override;
     void CloseTab(std::size_t index) override;
     void SelectSpace(std::size_t index) override;
     void ShowSpaceMenu(std::size_t index) override;
@@ -1308,11 +1310,12 @@ class BrowserWindow : public CefClient,
     // Edge-triggered OnWaiting: a card is open or the research waits for approval.
     void SyncQueueWaiting();
     void HandleTaskMessage(std::string_view type, const json::Value& message);
-    [[nodiscard]] json::Value TasksStateJson() const;
+    [[nodiscard]] json::Value TasksStateJson(bool live_only = false) const;
     void RefreshAgentButtonLabel();
     // Pushes StartPageStateJson to every tab currently showing the start page
     // (and each open report page its report and theme).
     void RenderStartPages();
+    void RenderStartShortcuts();
     [[nodiscard]] bool RenderSettingsPages();
     [[nodiscard]] bool RenderSettingsFrame(Tab& tab, CefRefPtr<CefFrame> frame);
     [[nodiscard]] std::optional<std::string> SettingsRenderState(const Tab& tab) const;
@@ -1396,6 +1399,8 @@ class BrowserWindow : public CefClient,
     void HandleSettingsMessage(const json::Value& message);
     [[nodiscard]] bool BrowserImportBlocked() const;
     void FinishArcSidebarFileImport(const std::filesystem::path& path);
+    bool SaveProjectAnswer(std::string_view id);
+    bool AskProject(const json::Value& message);
     void HandleOverviewMessage(const json::Value& message);
     void HandleBookmarksMessage(const json::Value& message);
     // Settings > Updates: the page's update messages, the state it renders,
@@ -1500,6 +1505,9 @@ class BrowserWindow : public CefClient,
     void PublishChromeSnapshot();
     void DetachChromeAndObservers();
     void ApplySidebarState();
+    void SetStartSurface(bool start);
+    bool StartSidebarHidden() const;
+    void SetStartSidebarVisible(bool visible);
     // Frameless window: the sidebar's top band and the canvas margin above the cards drag it.
     void ApplyDragRegions();
     // Settings > Appearance: `key`/`value` come from the page and are validated here. Persists
@@ -1544,6 +1552,14 @@ class BrowserWindow : public CefClient,
     bool BeginSleepProbe(Tab& tab);
     void ExpireSleepProbe(const std::string& token);
     bool HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
+    bool HandleWorkflow(const json::Value& message, std::string id);
+    void CheckWorkflows();
+    void CaptureWorkflow(Space& space, const TabCollection& project,
+                         const ProjectWorkflow& workflow, bool manual);
+    void FinishWorkflow(SpaceId space_id, std::string project, ProjectWorkflow workflow,
+                        std::uint64_t token, bool manual, std::string text);
+    std::map<std::string, std::uint64_t> workflow_requests_;
+    std::uint64_t next_workflow_request_ = 0;
     void ScheduleSleepTick();
     void RunSleepTick();
     void TouchActiveTabs();
@@ -1663,6 +1679,7 @@ class BrowserWindow : public CefClient,
     };
     std::map<TabId, ReaderSession> reader_sessions_;
     SidebarState sidebar_state_;
+    bool start_surface_ = false;
     NavigationObserver* navigation_observer_ = nullptr;
     ChromeObserver* chrome_observer_ = nullptr;
     ChromeSnapshot chrome_snapshot_;
@@ -1742,6 +1759,9 @@ class BrowserWindow : public CefClient,
     // The sidebar agent: its panel view and the ACP session behind it.
     std::unique_ptr<LocalPage> agent_panel_;
     std::unique_ptr<LocalPage> overview_page_;
+    ProjectRuns project_runs_;
+    std::string overview_project_;
+    std::string focus_task_;
     std::unique_ptr<LocalPage> bookmarks_page_;
     std::optional<LocalPageKind> internal_page_;
     // Set while an overview action mutates tabs, so the re-attach that
@@ -1763,6 +1783,8 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<agent::AgentSession> agent_session_;
     std::optional<AgentContextChip> context_chip_;
     // Agent work runs one task at a time from this queue (see src/agent/agent_task_queue.h).
+    // Queue IDs are local to the current process. Do not write them to session.json.
+    std::map<std::string, std::pair<SpaceId, std::string>> project_tasks_;
     agent::AgentTaskQueue agent_queue_{
         [this](const agent::AgentTask& task) { StartQueuedTask(task); }};
     // The task whose prompt the session accepted; its turn end is reported with this id.
