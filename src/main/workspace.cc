@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <utility>
 
 #include "json_util.h"
@@ -10,6 +11,47 @@
 namespace island {
 namespace {
 using json::Value;
+
+constexpr std::size_t kMaxEntries = 32;
+constexpr std::size_t kMaxHistory = 50;
+
+std::int64_t NowMillis() {
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    return std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+}
+
+bool ValidEntry(std::string_view text) {
+    return text.size() <= 1024 && text.find_first_not_of(" \t\n\r") != std::string_view::npos &&
+           text.find('\0') == std::string_view::npos;
+}
+
+Value Strings(const std::vector<std::string>& values) {
+    auto result = Value::MakeArray();
+    for (const auto& text : values) result.Push(Value::String(text));
+    return result;
+}
+
+ProjectMemory ReadMemory(const Value& record) {
+    ProjectMemory result;
+    result.automatic = record.BoolOr("auto_memory", false);
+    if (const auto* entries = record.FindMember("memory"); entries && entries->IsArray()) {
+        for (const auto& entry : entries->array_val) {
+            if (result.entries.size() >= kMaxEntries) break;
+            if (entry.IsString() && ValidEntry(entry.string_val) &&
+                std::find(result.entries.begin(), result.entries.end(), entry.string_val) ==
+                    result.entries.end())
+                result.entries.push_back(entry.string_val);
+        }
+    }
+    if (const auto* log = record.FindMember("memory_log"); log && log->IsArray()) {
+        for (const auto& event : log->array_val) {
+            if (result.history.size() >= kMaxHistory) break;
+            if (event.IsString() && event.string_val.size() <= 64)
+                result.history.push_back(event.string_val);
+        }
+    }
+    return result;
+}
 
 bool ValidName(std::string_view name) {
     return !name.empty() && name.size() <= 160 && name.front() != ' ' && name.back() != ' ' &&
@@ -45,6 +87,34 @@ bool ReadMembers(const Value& data, const std::set<TabId>& available, TabCollect
 }
 }  // namespace
 
+bool ProjectMemory::Apply(std::string_view action, std::string_view text) {
+    const auto it = std::find(entries.begin(), entries.end(), text);
+    if (action == "approve" || action == "automatic") {
+        if ((action == "automatic" && !automatic) || !ValidEntry(text) ||
+            entries.size() >= kMaxEntries || it != entries.end())
+            return false;
+        entries.emplace_back(text);
+    } else if (action == "forget") {
+        if (it == entries.end()) return false;
+        entries.erase(it);
+    } else if (action == "enable" || action == "disable") {
+        automatic = action == "enable";
+    } else {
+        return false;
+    }
+    // Never keep a second copy of deleted content in the activity log.
+    history.push_back(std::to_string(NowMillis()) + " " + std::string(action));
+    if (history.size() > kMaxHistory) history.erase(history.begin());
+    return true;
+}
+
+bool Workspace::RememberQuestion(std::string_view name, std::string_view question) {
+    for (auto& group : collections_) {
+        if (group.project && group.name == name) return group.memory.Apply("automatic", question);
+    }
+    return false;
+}
+
 const TabCollection* Workspace::Find(std::string_view name) const {
     for (const auto& group : collections_) {
         if (group.name == name) return &group;
@@ -66,6 +136,27 @@ void Workspace::Retain(const std::set<TabId>& available) {
     std::erase_if(collections_, [](const auto& g) { return !g.project && g.members.empty(); });
 }
 
+bool Workspace::TouchProject(std::string_view name) {
+    for (auto& group : collections_) {
+        if (group.project && group.name == name) {
+            group.last_used = NowMillis();
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<const TabCollection*> Workspace::RecentProjects() const {
+    std::vector<const TabCollection*> projects;
+    for (const auto& group : collections_) {
+        if (group.project) projects.push_back(&group);
+    }
+    std::stable_sort(projects.begin(), projects.end(),
+                     [](auto* a, auto* b) { return a->last_used > b->last_used; });
+    if (projects.size() > 3) projects.resize(3);
+    return projects;
+}
+
 void Workspace::Detach(TabId id) {
     for (auto& group : collections_) group.members.erase(id);
     std::erase_if(collections_, [](const auto& g) { return !g.project && g.members.empty(); });
@@ -77,6 +168,11 @@ bool Workspace::Apply(const Value& change, const std::set<TabId>& available) {
     auto found = std::find_if(collections_.begin(), collections_.end(),
                               [&](const auto& g) { return g.name == old; });
     if (!old.empty() && found == collections_.end()) return false;
+    if (operation == "memory") {
+        const auto method = change.StringOr("method", "");
+        return found != collections_.end() && found->project && method != "automatic" &&
+               found->memory.Apply(method, change.StringOr("text", ""));
+    }
     if (operation == "remove" || operation == "fold") {
         if (found == collections_.end()) return false;
         if (operation == "remove") {
@@ -90,8 +186,14 @@ bool Workspace::Apply(const Value& change, const std::set<TabId>& available) {
     TabCollection next;
     next.name = change.StringOr("name", "");
     next.project = found == collections_.end() ? change.BoolOr("project", false) : found->project;
-    if (found != collections_.end()) next.collapsed = found->collapsed;
-    if (next.project) next.notes = change.StringOr("notes", "");
+    if (found != collections_.end()) {
+        next.collapsed = found->collapsed;
+        next.memory = found->memory;
+    }
+    if (next.project) {
+        next.notes = change.StringOr("notes", "");
+        next.last_used = NowMillis();
+    }
     if (!ValidName(next.name) || next.notes.size() > 32768 ||
         !ReadMembers(change, available, next, false))
         return false;
@@ -119,6 +221,10 @@ Value Workspace::Encode() const {
         auto reports = Value::MakeArray();
         for (const auto& id : group.reports) reports.Push(Value::String(id));
         result.Push(Value::MakeObject()
+                        .Set("last_used", Value::Int(group.last_used))
+                        .Set("auto_memory", Value::Bool(group.memory.automatic))
+                        .Set("memory", Strings(group.memory.entries))
+                        .Set("memory_log", Strings(group.memory.history))
                         .Set("reports", std::move(reports))
                         .Set("name", Value::String(group.name))
                         .Set("project", Value::Bool(group.project))
@@ -139,6 +245,10 @@ Workspace Workspace::Decode(const Value& data, const std::set<TabId>& available)
         TabCollection group;
         group.name = record.StringOr("name", "");
         group.project = record.BoolOr("project", false);
+        if (group.project) {
+            group.memory = ReadMemory(record);
+            group.last_used = record.IntOr("last_used", 0);
+        }
         group.collapsed = record.BoolOr("collapsed", false);
         if (group.project) group.notes = record.StringOr("notes", "");
         if (!ValidName(group.name) || group.notes.size() > 32768 ||

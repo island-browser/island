@@ -20,6 +20,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Create named tab groups and projects in All tabs. Collapse them in the sidebar, edit project
   notes and choose which links or notes to share in a question to the configured agent.
   Groups, notes and membership are saved locally with the space's session.
+- Choose which project memories to share with the agent. Review a proposed entry,
+  remove it or opt in to saving new questions for that project.
+- Show favorites, recent projects and active tasks on new tabs. Open a project
+  or jump to a task in the agent panel. These lists start hidden.
 - Link existing reports to projects and manage project questions in All tabs.
   Edit Markdown reports and restore any of the five previous versions.
 

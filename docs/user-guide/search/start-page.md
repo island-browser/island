@@ -2,6 +2,16 @@
 
 A new tab opens on the start page. It has one field with three modes. Press ⌘L (Ctrl+L) to show the full address bar.
 
+## Customize a new tab
+
+Open the sliders in the upper right to turn each list on or off. They all
+start hidden. **Favorites** shows global favorites and the current space's
+favorites. **Recent projects** shows up to three projects in this space.
+Select a project to see its tabs, reports and tasks, then choose **All tabs**
+to return to the full overview. **Active tasks** shows running, waiting and
+queued work. Select a task to focus its controls in the agent panel.
+Empty lists stay hidden.
+
 ## Pick a mode
 
 Click the magnifier or mode name and choose a mode. With the keyboard, press Shift+Tab from the field, then Enter. Use the arrow keys to select a mode.

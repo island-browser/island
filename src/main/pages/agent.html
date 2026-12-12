@@ -560,6 +560,8 @@ textarea::placeholder { color: var(--text-3); }
   function taskNode(task, queuedIndex, queuedCount) {
     var row = el("li", "task");
     row.setAttribute("data-state", task.state);
+    row.dataset.task = task.id;
+    row.tabIndex = -1;
     row.appendChild(el("span", "title", (task.project ? task.project + " / " : "") + task.title));
     // Every row states its status in words: "Running \u00b7 3/7", "Queued \u00b7 #1", "Needs you".
     var meta = TASK_STATE[task.state] || task.state;
@@ -1185,6 +1187,14 @@ textarea::placeholder { color: var(--text-3); }
     if ("env_override" in next) state.env_override = !!next.env_override;
     if ("env_command" in next) state.env_command = next.env_command || "";
     render();
+    if (next.focus_task) {
+      tasksBox.querySelectorAll("[data-task]").forEach(function (row) {
+        if (row.dataset.task === next.focus_task) {
+          row.focus();
+          row.scrollIntoView({ block: "nearest" });
+        }
+      });
+    }
   };
   window.islandFocus = function () { input.focus(); };
 

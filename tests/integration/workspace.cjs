@@ -34,6 +34,18 @@ write("session.json", {
   ],
 });
 
+write("bookmarks.json", {
+  version: 2,
+  next_id: 5,
+  global_favorite_ids: [2],
+  space_favorite_ids: { "1": [3], "2": [4] },
+  folders: [{ id: 1, name: "Library", bookmark_ids: [2, 3, 4] }],
+  bookmarks: [
+    { id: 2, title: "Global", url: "https://example.org/global" },
+    { id: 3, title: "Studio link", url: "https://example.org/studio" },
+    { id: 4, title: "Other space", url: "https://example.org/other" },
+  ],
+});
 write("reports.json", {
   version: 1,
   reports: [
@@ -47,18 +59,19 @@ write("reports.json", {
   ],
 });
 
-async function run() {
+async function run(restored) {
+  const agent = path.resolve("tests/agent/fixtures/fake_acp_agent.py");
   const proc = spawn(
     "build/src/main/island_browser.app/Contents/MacOS/island_browser",
     [
       "-ApplePersistenceIgnoreState",
       "YES",
       "--island-dev-remote-debugging=" + (20000 + (process.pid % 20000)),
-      "--island-dev-actions=wait:3,tab_overview",
-      "--island-dev-delay=7",
+      restored ? "--island-dev-actions=wait:1" : "--island-dev-actions=wait:3,tab_overview",
+      "--island-dev-delay=10",
       "--island-dev-capture=" + path.join(home, "workspace.png"),
     ],
-    { env: { ...process.env, HOME: home }, stdio: ["ignore", "ignore", "pipe"] },
+    { env: { ...process.env, HOME: home, ISLAND_AGENT_COMMAND: 'python3 "' + agent + '"' }, stdio: ["ignore", "ignore", "pipe"] },
   );
   const done = once(proc, "exit");
   const stop = setTimeout(() => proc.kill("SIGTERM"), 35000);
@@ -90,6 +103,44 @@ async function run() {
       }
       throw Error("No page with " + selector);
     };
+    if (restored) {
+      const homePage = await pageWith("#switch");
+      homePage.setDefaultTimeout(3000);
+      assert(await homePage.locator("#projects").isHidden());
+      await homePage.click("#customize");
+      await homePage.click('[data-section="projects"]');
+      await homePage.click('[data-section="tasks"]');
+      await homePage.click('[data-section="favorites"]');
+      await homePage.keyboard.press("Escape");
+      await homePage.waitForSelector("#favorites button:has-text('Studio link')");
+      assert.deepEqual(await homePage.locator("#favorites button").allTextContents(), ["Global", "Studio link"]);
+      await homePage.click("#projects button:has-text('Design')");
+      const overview = await pageWith("#spaces");
+      await overview.waitForSelector(".collection strong:has-text('Design')", { timeout: 3000 });
+      assert.equal(await overview.locator(".card").count(), 2);
+      assert.equal(await overview.getByText("Read", { exact: true }).count(), 0);
+      overview.setDefaultTimeout(3000);
+      await overview.getByRole("button", { name: "Ask Agent" }).click();
+      await overview.getByText("Memory · Prefer short reports").click();
+      await overview.fill("#question", "Compare layouts");
+      await overview.getByRole("button", { name: "Send", exact: true }).click();
+      const panel = await pageWith("#log");
+      await panel.waitForSelector("#log:has-text('echo: Compare layouts')", { timeout: 5000 });
+      const reply = await panel.innerText("#log");
+      assert(reply.includes("Prefer short reports"), reply);
+      assert(!reply.includes("Local notes"), reply);
+      assert(!reply.includes("Temporary entry"), reply);
+      await homePage.click("#tasks button:has-text('Compare layouts')");
+      await panel.waitForSelector("#tasks [data-task]:focus", { timeout: 2000 });
+      await panel.getByRole("button", { name: "Deny", exact: true }).click({ timeout: 2000 });
+      await homePage.waitForSelector("#tasks", { state: "hidden" });
+      const [code] = await done;
+      assert.equal(code, 0);
+      const session = JSON.parse(readFileSync(path.join(data, "session.json")));
+      assert.deepEqual(session.spaces[0].workspace[0].memory, ["Prefer short reports", "Compare layouts"]);
+      console.log("Restored workspace and local ACP source selection passed");
+      return;
+    }
     const start = await pageWith("#switch");
     start.on("pageerror", (e) => errors.push(e.message));
     start.setDefaultTimeout(2000);
@@ -112,7 +163,22 @@ async function run() {
     await page.locator("#members [name=report]").check();
     await page.locator("#members input").first().check();
     await button("Save").click();
+    await button("Memory").click();
+    assert.equal(await page.isChecked("#automatic"), false);
+    await page.fill("#suggestion", "Temporary entry");
+    await button("Approve and save").click();
+    await button("Remove").click();
+    await button("Confirm removal").click();
+    await page.waitForSelector("#memories div", { state: "detached" });
+    await page.fill("#suggestion", "Prefer short reports");
+    await button("Approve and save").click();
+    await page.waitForSelector("#memories span:has-text('Prefer short reports')");
+    await page.check("#automatic");
+    await page.waitForFunction(() => document.querySelector("#history").textContent.includes("saving on"));
+    await button("Done").click();
     await button("Ask Agent").click();
+    assert.equal(await page.locator("#sources input").count(), 2);
+    assert(await page.getByText("Memory · Prefer short reports").isVisible());
     assert.equal(await page.locator("#sources input:checked").count(), 0);
     await button("Cancel").click();
     await page.locator(".collection button").first().click();
@@ -142,9 +208,14 @@ async function run() {
     const [exitCode] = await done;
     assert.equal(exitCode, 0);
     const session = JSON.parse(readFileSync(path.join(data, "session.json")));
+    assert(session.spaces[0].tabs.every((tab) => tab.url === ""));
     const [project, group] = session.spaces[0].workspace;
     assert.deepEqual(project.members, ["1", "3"]);
     assert.equal(project.notes, "Local notes");
+    assert.deepEqual(project.memory, ["Prefer short reports"]);
+    assert.equal(project.auto_memory, true);
+    assert.equal(project.memory_log.length, 4);
+    assert.deepEqual(group.memory, []);
     assert.equal(project.collapsed, false);
     assert.deepEqual(project.reports, ["r123"]);
     const stored = JSON.parse(readFileSync(path.join(data, "reports.json"))).reports[0];
@@ -158,7 +229,7 @@ async function run() {
     clearTimeout(stop);
   }
 }
-run().catch((error) => {
+run(false).then(() => run(true)).catch((error) => {
   console.error(home, error);
   process.exitCode = 1;
 });

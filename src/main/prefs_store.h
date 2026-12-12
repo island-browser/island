@@ -54,6 +54,9 @@ struct PrefsState {
     std::string search_engine = "google";
     std::string start_mode = "search";
     bool show_start_tiles = false;
+    bool show_start_projects = false;
+    bool show_start_tasks = false;
+    bool show_start_favorites = false;
     // Browsing-history capture is opt-out. Existing history remains searchable
     // while disabled and can be removed separately from Settings.
     bool remember_history = true;

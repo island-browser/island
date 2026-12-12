@@ -491,9 +491,12 @@ class StartPage(unittest.TestCase):
     def test_tiles_row_hides_when_there_is_no_history(self) -> None:
         self.assertIn('tiles.hidden = !list.length', self.html)
 
-    def test_the_shortcut_list_is_gone_and_the_page_ends_after_the_speed_dial(self) -> None:
-        # The Native start page has no shortcut section (spec 4.1, S2-Start).
-        self.assertNotIn("shortcuts", self.html)
+    def test_new_tab_hides_workspace_lists_and_has_no_keyboard_cheat_sheet(self) -> None:
+        for section in ("favorites", "projects", "tasks"):
+            with self.subTest(section=section):
+                self.assertIn(f'<section id="{section}" hidden>', self.html)
+                self.assertIn(f'data-section="{section}" aria-pressed="false"', self.html)
+        self.assertNotIn('id="shortcuts"', self.html)
         self.assertNotIn("<kbd", self.html)
         self.assertNotIn("Cmd/Ctrl", self.html)
         self.assertNotIn("Command palette", self.html)

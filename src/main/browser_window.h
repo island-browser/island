@@ -1309,11 +1309,12 @@ class BrowserWindow : public CefClient,
     // Edge-triggered OnWaiting: a card is open or the research waits for approval.
     void SyncQueueWaiting();
     void HandleTaskMessage(std::string_view type, const json::Value& message);
-    [[nodiscard]] json::Value TasksStateJson() const;
+    [[nodiscard]] json::Value TasksStateJson(bool live_only = false) const;
     void RefreshAgentButtonLabel();
     // Pushes StartPageStateJson to every tab currently showing the start page
     // (and each open report page its report and theme).
     void RenderStartPages();
+    void RenderStartShortcuts();
     [[nodiscard]] bool RenderSettingsPages();
     [[nodiscard]] bool RenderSettingsFrame(Tab& tab, CefRefPtr<CefFrame> frame);
     [[nodiscard]] std::optional<std::string> SettingsRenderState(const Tab& tab) const;
@@ -1744,6 +1745,8 @@ class BrowserWindow : public CefClient,
     // The sidebar agent: its panel view and the ACP session behind it.
     std::unique_ptr<LocalPage> agent_panel_;
     std::unique_ptr<LocalPage> overview_page_;
+    std::string overview_project_;
+    std::string focus_task_;
     std::unique_ptr<LocalPage> bookmarks_page_;
     std::optional<LocalPageKind> internal_page_;
     // Set while an overview action mutates tabs, so the re-attach that

@@ -64,6 +64,57 @@ SessionState BuildSampleState() {
 // RED — Round-trip tests
 // ---------------------------------------------------------------------------
 
+TEST(SessionStore, RecentProjectsUsesSavedOrderOfActivityAndSkipsTabGroups) {
+    const auto data = json::Parse(R"([
+        {"name":"A","project":true,"members":[],"last_used":2},
+        {"name":"B","project":true,"members":[],"last_used":4},
+        {"name":"C","project":true,"members":[],"last_used":1},
+        {"name":"D","project":true,"members":[],"last_used":3},
+        {"name":"Tabs","members":["10"],"last_used":5}
+    ])");
+    ASSERT_TRUE(data.has_value());
+    auto workspace = Workspace::Decode(*data, {{10}});
+    const auto recent = workspace.RecentProjects();
+    ASSERT_EQ(recent.size(), 3U);
+    EXPECT_EQ(recent[0]->name, "B");
+    EXPECT_EQ(recent[1]->name, "D");
+    EXPECT_EQ(recent[2]->name, "A");
+    EXPECT_FALSE(workspace.TouchProject("Tabs"));
+    ASSERT_TRUE(workspace.TouchProject("C"));
+    const auto restored = Workspace::Decode(workspace.Encode(), {{10}});
+    ASSERT_EQ(restored.RecentProjects().size(), 3U);
+    EXPECT_EQ(restored.RecentProjects()[0]->name, "C");
+}
+
+TEST(SessionStore, MemoryRequiresApprovalAndStaysWithTheRenamedProject) {
+    Workspace workspace;
+    const auto apply = [&](const char* text) {
+        const auto value = json::Parse(text);
+        return value && workspace.Apply(*value, {{10}});
+    };
+    ASSERT_TRUE(apply(R"({"action":"save","name":"One","project":true,"members":[]})"));
+    ASSERT_TRUE(apply(R"({"action":"save","name":"Two","project":true,"members":[]})"));
+    ASSERT_TRUE(apply(R"({"action":"save","name":"Tabs","members":["10"]})"));
+    EXPECT_FALSE(workspace.RememberQuestion("One", "Private"));
+    EXPECT_FALSE(apply(R"({"action":"memory","original":"Tabs","method":"enable"})"));
+    ASSERT_TRUE(apply(R"({"action":"memory","original":"One","method":"approve","text":"Local"})"));
+    EXPECT_FALSE(
+        apply(R"({"action":"memory","original":"One","method":"approve","text":"Local"})"));
+    ASSERT_TRUE(apply(R"({"action":"memory","original":"One","method":"enable"})"));
+    EXPECT_TRUE(workspace.RememberQuestion("One", "Second"));
+    EXPECT_FALSE(workspace.RememberQuestion("One", std::string(1025, 'x')));
+    EXPECT_FALSE(workspace.RememberQuestion("Two", "Private"));
+    ASSERT_TRUE(apply(R"({"action":"save","original":"One","name":"Book","members":[]})"));
+    ASSERT_TRUE(apply(R"({"action":"memory","original":"Book","method":"forget","text":"Local"})"));
+    EXPECT_TRUE(workspace.Find("Two")->memory.entries.empty());
+    EXPECT_EQ(workspace.Find("Book")->memory.entries, std::vector<std::string>{"Second"});
+    EXPECT_EQ(workspace.Find("Book")->memory.history.size(), 4U);
+    EXPECT_EQ(json::Serialize(workspace.Encode()).find("Local"), std::string::npos);
+    EXPECT_EQ(Workspace::Decode(workspace.Encode(), {{10}}), workspace);
+    ASSERT_TRUE(apply(R"({"action":"memory","original":"Book","method":"disable"})"));
+    EXPECT_FALSE(workspace.RememberQuestion("Book", "Private"));
+}
+
 TEST(SessionStore, WorkspaceRestoresMembershipNotesAndFoldsWithoutTouchingOtherSpaces) {
     auto state = BuildSampleState();
     auto& workspace = state.spaces[0].workspace;

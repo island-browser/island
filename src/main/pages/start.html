@@ -63,7 +63,9 @@ button svg { width: 18px; height: 18px; flex: none; }
   box-shadow: 0 4px 16px #0001; }
 [popover] button { width: 100%; text-align: left; }
 #options { inset: 52px 12px auto auto; }
-#tiles-toggle[aria-pressed=true]::before { content: "\2713\00a0"; }
+#options { width: min(185px, 92vw); }
+#options button { display: block; }
+#options button[aria-pressed=true]::before { content: "\2713\00a0"; }
 .modes { min-width: 138px; }
 .modes button[aria-checked="true"] { background: var(--segment-selected);
   box-shadow: inset 0 0 0 1px var(--segment-outline); }
@@ -83,6 +85,14 @@ button svg { width: 18px; height: 18px; flex: none; }
   border-top-color: var(--text); animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+main:has(section:not([hidden])) { margin-top: max(56px, 27vh - 26px); padding-bottom: 36px; }
+main > * { min-width: 0; }
+section h2 { font-size: 12px; font-weight: 500; color: var(--text-2); margin: 0 8px 4px; }
+section button { display: flex; width: 100%; align-items: center; gap: 12px; text-align: left; }
+section button span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+section small { color: var(--text-2); }
+#favorites div { display: flex; gap: 4px; flex-wrap: wrap; }
+#favorites button { width: auto; max-width: 155px; }
 .tiles { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .tile { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
 .tile-plate { display: none; }
@@ -95,7 +105,12 @@ button svg { width: 18px; height: 18px; flex: none; }
     <path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>
   </svg>
 </button>
-<div id="options" popover><button id="tiles-toggle" aria-pressed="false">Most visited</button></div>
+<div id="options" popover>
+  <button id="tiles-toggle" aria-pressed="false">Most visited</button>
+  <button data-section="favorites" aria-pressed="false">Favorites</button>
+  <button data-section="projects" aria-pressed="false">Recent projects</button>
+  <button data-section="tasks" aria-pressed="false">Active tasks</button>
+</div>
 <main>
   <div class="modes" role="radiogroup" aria-label="Input mode" id="modes" popover>
     <button type="button" role="radio" data-mode="search" aria-checked="true">Search</button>
@@ -123,6 +138,9 @@ button svg { width: 18px; height: 18px; flex: none; }
     <button class="btn" id="research-cancel" type="button" hidden>Cancel</button>
   </div>
   <div class="tiles" id="tiles" role="group" aria-label="Most visited" hidden></div>
+  <section id="favorites" hidden><h2>Favorites</h2><div></div></section>
+  <section id="projects" hidden><h2>Recent projects</h2><div></div></section>
+  <section id="tasks" hidden><h2>Active tasks</h2><div></div></section>
 </main>
 <template id="globe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></template>
 <script>
@@ -218,6 +236,45 @@ button svg { width: 18px; height: 18px; flex: none; }
       button.appendChild(label);
       button.addEventListener("click", function () { post({ type: "open_tile", url: tile.url }); });
       tiles.appendChild(button);
+    });
+  }
+
+  var sections = document.querySelectorAll("[data-section]");
+  sections.forEach(function (button) {
+    button.onclick = function () {
+      post({ type: "set_start_section", section: button.dataset.section,
+        enabled: button.getAttribute("aria-pressed") !== "true" });
+    };
+  });
+
+  function shortcuts(data) {
+    sections.forEach(function (toggle) {
+      var key = toggle.dataset.section;
+      var section = document.getElementById(key);
+      var rows = data[key] || [];
+      var signature = JSON.stringify([data.space, rows]);
+      if (section.dataset.signature === signature) return;
+      section.dataset.signature = signature;
+      var list = section.querySelector("div");
+      list.textContent = "";
+      section.hidden = !rows.length;
+      rows.forEach(function (row) {
+        var button = document.createElement("button");
+        var text = document.createElement("span");
+        text.textContent = button.title = row.title;
+        button.appendChild(text);
+        if (key !== "favorites") {
+          var meta = document.createElement("small");
+          meta.textContent = key === "projects" ? row.count + (row.count === 1 ? " tab" : " tabs")
+            : row.state + (row.total ? " " + row.done + "/" + row.total : "");
+          button.appendChild(meta);
+        }
+        button.onclick = function () {
+          post({ type: "start_shortcut", section: key, space: data.space,
+            id: row.id, global: row.global });
+        };
+        list.appendChild(button);
+      });
     });
   }
 
@@ -347,7 +404,18 @@ button svg { width: 18px; height: 18px; flex: none; }
 
   window.islandRender = function (next) {
     if (next.theme) applyTheme(next.theme);
+    if (next.shortcuts) { shortcuts(next.shortcuts); return; }
     if (next.start) {
+      sections.forEach(function (toggle) {
+        var key = toggle.dataset.section;
+        toggle.setAttribute("aria-pressed", String(!!next.start[key]));
+        if (!next.start[key]) {
+          var section = document.getElementById(key);
+          section.hidden = true;
+          section.querySelector("div").textContent = "";
+          delete section.dataset.signature;
+        }
+      });
       state.mode = MODES.indexOf(next.start.mode) >= 0 ? next.start.mode : "search";
       state.engine = next.start.engine || "Google";
       state.showTiles = next.start.show_tiles === true;

@@ -18,16 +18,31 @@ Tabs hold pages. Spaces hold tabs. Use a space for each area of your life or wor
    the tabs to include and save. A tab belongs to one group or project at a time.
 3. Click the group name to collapse it. Search also finds folded tabs.
 4. Choose **Edit** to rename, move tabs, link reports or ungroup. Ungrouping
-   keeps the tabs open. Removing a project deletes its notes and keeps linked reports.
+   keeps the tabs open. Removing a project deletes its notes and memory. Linked reports stay in Reports.
 
 Projects can be empty. A group disappears when its last tab leaves. Moving a tab
 to another space removes its membership. Notes are stored locally with the session.
 Closing a space removes its projects.
 
-For a project in the current space, choose **Ask Agent**. Only the links and
-notes you check are attached to this question. The agent continues in your
+For a project in the current space, choose **Ask Agent**. Only the links, notes and
+memory entries you check are attached to this question. The agent continues in your
 existing conversation with its existing tool permissions. Expand the project
 in All tabs to see the task, stop it or remove a queued question.
+
+### Project memory
+
+In **All tabs**, open **Memory** beside a project. Enter a fact or preference,
+then choose **Approve and save**. You can also choose **Remember** on a project
+task to review and edit its suggested title before saving. To forget an entry,
+choose **Remove** and confirm. **Recent changes** shows the last 50 actions.
+The log keeps the time and action without a copy of the text.
+
+**Automatically save project questions** is off by default. When enabled for
+a project it saves new questions locally as they enter the queue. Each project
+holds up to 32 distinct entries of up to 1 KiB each. Larger questions and
+questions sent when the list is full still go to the agent but stay out of memory.
+You still choose which saved entries to include in a future question. Removing
+an entry does not erase it from a conversation you already sent.
 
 ## Pin a tab
 

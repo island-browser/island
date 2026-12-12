@@ -103,7 +103,14 @@ dialog input[type=text], dialog textarea { background: var(--surface-2); border:
 dialog footer { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 dialog .add { padding: 7px 10px; }
 dialog [hidden], #problem:empty { display: none; }
-#problem { color: var(--danger); }
+#problem, #memory-error { color: var(--danger); }
+#memory-error:empty, #memories:empty { display: none; }
+#memories { max-height: 28vh; overflow: auto; }
+#memories div { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+#memories span { flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; }
+#memory small, #history { color: var(--text-2); }
+#history { max-height: 16vh; overflow: auto; }
+#memory summary { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -133,11 +140,28 @@ dialog [hidden], #problem:empty { display: none; }
     </footer>
   </form>
 </dialog>
+<dialog id="memory" aria-labelledby="memory-title">
+  <form id="memory-form">
+    <h2 id="memory-title">Project memory</h2>
+    <div id="memories"></div>
+    <textarea id="suggestion" rows="3" placeholder="What should this project remember?"
+      aria-label="Suggested memory" required autofocus></textarea>
+    <label><input type="checkbox" id="automatic"> Automatically save project questions</label>
+    <small>Saved on this device. Choose which entries to share when you ask.
+      Up to 32 entries, each up to 1 KiB.</small>
+    <details><summary>Recent changes</summary><div id="history"></div></details>
+    <div id="memory-error" role="alert"></div>
+    <footer>
+      <button class="add" type="button" id="done">Done</button>
+      <button class="add" type="submit">Approve and save</button>
+    </footer>
+  </form>
+</dialog>
 <dialog id="ask" aria-labelledby="ask-title">
   <form id="ask-form">
     <h2 id="ask-title">Ask Agent</h2>
     <textarea id="question" required rows="3" placeholder="Ask a question" aria-label="Question" autofocus></textarea>
-    <div>Share selected links and notes with your configured agent in the current conversation.</div>
+    <div>Share the sources you select with your configured agent in the current conversation.</div>
     <div id="sources"></div>
     <div id="ask-error" role="alert"></div>
     <footer>
@@ -298,7 +322,7 @@ dialog [hidden], #problem:empty { display: none; }
     remove.textContent = project ? "Remove project" : "Ungroup";
     remove.onclick = function () {
       if (project && remove.textContent !== "Confirm removal") {
-        problem.textContent = "Removing this project deletes its notes. Its tabs stay open.";
+        problem.textContent = "Removing this project deletes its notes and memory. Its tabs stay open.";
         remove.textContent = "Confirm removal";
         return;
       }
@@ -328,6 +352,62 @@ dialog [hidden], #problem:empty { display: none; }
     name.select();
   }
 
+  var memory = document.getElementById("memory");
+  var memoryError = document.getElementById("memory-error");
+  var suggestion = document.getElementById("suggestion");
+  var automatic = document.getElementById("automatic");
+  var target;
+  function changeMemory(method, text) {
+    memoryError.textContent = "";
+    post({ type: "workspace", action: "memory", method: method, text: text,
+      space_id: target.space, original: target.name });
+  }
+  function showMemory(space, group, proposal) {
+    target = { space: space.id, name: group.name };
+    document.getElementById("memory-title").textContent = group.name + " \u00b7 Memory";
+    memoryError.textContent = "";
+    suggestion.value = proposal || "";
+    memory.querySelector("details").open = false;
+    paintMemory(group);
+    memory.showModal();
+  }
+  function paintMemory(group) {
+    automatic.checked = group.auto_memory;
+    var list = document.getElementById("memories");
+    list.textContent = "";
+    group.memory.forEach(function (text) {
+      var line = el("div");
+      var remove = el("button", "add", "Remove");
+      remove.type = "button";
+      remove.onclick = function () {
+        if (remove.textContent === "Confirm removal") changeMemory("forget", text);
+        else remove.textContent = "Confirm removal";
+      };
+      line.appendChild(el("span", "", text));
+      line.appendChild(remove);
+      list.appendChild(line);
+    });
+    var log = document.getElementById("history");
+    log.textContent = group.memory_log.length ? "" : "No changes yet";
+    var verbs = { approve: "Approved", forget: "Removed", automatic: "Saved automatically",
+      enable: "Automatic saving on", disable: "Automatic saving off" };
+    group.memory_log.slice().reverse().forEach(function (entry) {
+      var fields = entry.split(" ");
+      log.appendChild(el("div", "", new Date(Number(fields[0])).toLocaleString() +
+        " \u00b7 " + verbs[fields[1]]));
+    });
+  }
+  automatic.onchange = function () { changeMemory(automatic.checked ? "enable" : "disable"); };
+  document.getElementById("done").onclick = function () { memory.close(); };
+  document.getElementById("memory-form").onsubmit = function (event) {
+    event.preventDefault();
+    var text = suggestion.value.trim();
+    if (!text || new TextEncoder().encode(text).length > 1024) {
+      memoryError.textContent = "Enter a memory up to 1 KiB."; return;
+    }
+    changeMemory("approve", text);
+  };
+
   var ask = document.getElementById("ask");
   var askError = document.getElementById("ask-error");
   function askProject(space, group) {
@@ -337,35 +417,38 @@ dialog [hidden], #problem:empty { display: none; }
     list.textContent = "";
     question.value = "";
     askError.textContent = "";
-    function addChoice(title, tab) {
+    function addChoice(title, tab, entry) {
       var label = el("label");
       var box = el("input");
       box.type = "checkbox";
       label.appendChild(box);
       label.appendChild(el("span", "", title));
       list.appendChild(label);
-      choices.push({ box: box, tab: tab });
+      choices.push({ box: box, tab: tab, entry: entry });
     }
+    group.memory.forEach(function (entry) { addChoice("Memory \u00b7 " + entry, null, entry); });
     if (group.notes) addChoice("Project notes", null);
     space.tabs.forEach(function (tab) {
       if (group.members.includes(tab.id) && /^https?:\/\//i.test(tab.url)) addChoice(tab.url, tab);
     });
-    if (!choices.length) askError.textContent = "Add a web tab or a note to this project first.";
+    if (!choices.length) askError.textContent = "Add a memory, web tab or note to this project first.";
     document.getElementById("cancel-ask").onclick = function () { ask.close(); };
     document.getElementById("ask-form").onsubmit = function (event) {
       event.preventDefault();
       var links = [];
       var notes = false;
+      var selectedMemory = [];
       choices.forEach(function (item) {
         if (!item.box.checked) return;
         if (item.tab) links.push({ id: item.tab.id, url: item.tab.url });
+        else if (item.entry) selectedMemory.push(item.entry);
         else notes = true;
       });
-      if (!question.value.trim() || (!notes && !links.length)) {
+      if (!question.value.trim() || (!notes && !links.length && !selectedMemory.length)) {
         askError.textContent = "Enter a question and choose a source."; return;
       }
       post({ type: "ask_project", space_id: space.id, original: group.name,
-        question: question.value.trim(), sources: links, include_notes: notes,
+        question: question.value.trim(), sources: links, memory: selectedMemory, include_notes: notes,
         notes: notes ? group.notes : "" });
     };
     ask.showModal();
@@ -376,9 +459,21 @@ dialog [hidden], #problem:empty { display: none; }
     container.textContent = "";
     visible = [];
     var total = 0, shown = 0;
+    var focused = state.project && state.spaces.find(function (s) { return s.active; });
+    var project = focused && focused.collections.find(function (g) {
+      return g.project && g.name === state.project;
+    });
+    if (project) {
+      var back = el("button", "add", "All tabs");
+      back.onclick = function () { post({ type: "all_projects" }); };
+      container.appendChild(back);
+    }
     (state.spaces || []).forEach(function (space) {
-      total += space.tabs.length;
-      var tabs = space.tabs.filter(function (tab) { return matches(tab, needle); });
+      if (project && !space.active) return;
+      total += project ? project.members.length : space.tabs.length;
+      var tabs = space.tabs.filter(function (tab) {
+        return (!project || project.members.includes(tab.id)) && matches(tab, needle);
+      });
       if (needle && !tabs.length) return;
       shown += tabs.length;
       var section = el("section", "space");
@@ -390,7 +485,7 @@ dialog [hidden], #problem:empty { display: none; }
       head.appendChild(el("span", "meta", space.tabs.length + (space.tabs.length === 1 ? " tab" : " tabs")));
       if (space.active) head.appendChild(el("span", "current", "Current"));
       head.appendChild(el("span", "spacer"));
-      [false, true].forEach(function (project) {
+      if (!project) [false, true].forEach(function (project) {
         var create = el("button", "add", project ? "New project" : "New group");
         create.onclick = function () { edit(space, null, project); };
         head.appendChild(create);
@@ -399,7 +494,7 @@ dialog [hidden], #problem:empty { display: none; }
       add.innerHTML = svg(PLUS, 12);
       add.appendChild(document.createTextNode("New tab"));
       add.addEventListener("click", function () { post({ type: "new_tab", space: space.index }); });
-      head.appendChild(add);
+      if (!project) head.appendChild(add);
       section.appendChild(head);
       function draw(rows) {
         var grid = el("div", "grid");
@@ -412,22 +507,28 @@ dialog [hidden], #problem:empty { display: none; }
       }
       var assigned = new Set();
       space.collections.forEach(function (group) {
+        if (project && project !== group) return;
         var rows = tabs.filter(function (tab) { return group.members.includes(tab.id); });
         if (needle && !rows.length) return;
         rows.forEach(function (tab) { assigned.add(tab.id); });
         var bar = el("div", "collection");
-        var folded = !needle && group.collapsed;
+        var folded = !project && !needle && group.collapsed;
         var fold = el("button", "", (folded ? "\u203a " : "\u2304 ") + group.name);
         fold.setAttribute("aria-expanded", String(!folded));
         fold.disabled = !!needle;
         fold.onclick = function () {
           post({ type: "workspace", action: "fold", space_id: space.id, original: group.name });
         };
-        bar.appendChild(fold);
+        bar.appendChild(project ? el("strong", "", group.name) : fold);
         bar.appendChild(el("small", "", (group.project ? "Project" : "Group") + " / " + rows.length));
         var change = el("button", "", "Edit");
         change.onclick = function () { edit(space, group, group.project); };
         bar.appendChild(change);
+        if (group.project) {
+          var remember = el("button", "", "Memory");
+          remember.onclick = function () { showMemory(space, group); };
+          bar.appendChild(remember);
+        }
         if (group.project && space.active) {
           var send = el("button", "", "Ask Agent");
           send.onclick = function () { askProject(space, group); };
@@ -442,6 +543,11 @@ dialog [hidden], #problem:empty { display: none; }
           var open = el("button", "", task.title + " / " + status);
           open.onclick = function () { post({ type: "project_task", action: "open", id: task.id }); };
           line.appendChild(open);
+          if (!group.auto_memory && !group.memory.includes(task.title)) {
+            var propose = el("button", "", "Remember");
+            propose.onclick = function () { showMemory(space, group, task.title); };
+            line.appendChild(propose);
+          }
           if (["queued", "running", "waiting"].includes(task.state)) {
             var queued = task.state === "queued";
             var stop = el("button", "", queued ? "Remove" : "Stop");
@@ -511,7 +617,7 @@ dialog [hidden], #problem:empty { display: none; }
   }
 
   document.addEventListener("keydown", function (event) {
-    if (editor.open || ask.open || (event.target.closest("button") && event.key !== "Escape")) return;
+    if (editor.open || memory.open || ask.open || (event.target.closest("button") && event.key !== "Escape")) return;
     var index = currentIndex();
     var inSearch = document.activeElement === query;
     if (event.key === "Escape") {
@@ -581,10 +687,27 @@ dialog [hidden], #problem:empty { display: none; }
   }
 
   window.islandRender = function (next) {
+    if (next.memory_error) {
+      memoryError.textContent = "Check for duplicates or remove an entry if memory is full."; return;
+    }
     if (next.ask_error) { askError.textContent = next.ask_error; return; }
     if (next.theme) applyTheme(next.theme);
     if (next.overview) {
+      if (next.overview.project !== state.project) {
+        query.value = "";
+        query.placeholder = next.overview.project ? "Search project tabs" : "Search tabs in every space";
+      }
       state = next.overview;
+      if (memory.open) {
+        var owner = state.spaces.find(function (s) { return s.id === target.space; });
+        var current = owner && owner.collections.find(function (g) { return g.name === target.name; });
+        if (!current) memory.close();
+        else {
+          if (current.memory.includes(suggestion.value.trim()) && !memoryError.textContent)
+            suggestion.value = "";
+          paintMemory(current);
+        }
+      }
       if (!selected) {
         var active = (state.spaces || []).filter(function (s) { return s.active; })[0];
         var tab = active && active.tabs.filter(function (t) { return t.active; })[0];

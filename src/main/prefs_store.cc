@@ -102,6 +102,9 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
                                      std::pair{"include_prereleases", &state.include_prereleases},
                                      std::pair{"sidebar_collapsed", &state.sidebar_collapsed},
                                      std::pair{"show_start_tiles", &state.show_start_tiles},
+                                     std::pair{"show_start_projects", &state.show_start_projects},
+                                     std::pair{"show_start_tasks", &state.show_start_tasks},
+                                     std::pair{"show_start_favorites", &state.show_start_favorites},
                                      std::pair{"remember_history", &state.remember_history},
                                      std::pair{"block_ads", &state.block_ads},
                                      std::pair{"block_trackers", &state.block_trackers}}) {
@@ -254,6 +257,12 @@ std::string SerializeToJson(const PrefsState& state) {
     w.StringValue(state.start_mode);
     w.Key("show_start_tiles");
     w.BoolValue(state.show_start_tiles);
+    w.Key("show_start_projects");
+    w.BoolValue(state.show_start_projects);
+    w.Key("show_start_tasks");
+    w.BoolValue(state.show_start_tasks);
+    w.Key("show_start_favorites");
+    w.BoolValue(state.show_start_favorites);
     w.Key("remember_history");
     w.BoolValue(state.remember_history);
     w.Key("block_ads");

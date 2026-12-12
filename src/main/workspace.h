@@ -1,6 +1,7 @@
 #ifndef ISLAND_WORKSPACE_H_
 #define ISLAND_WORKSPACE_H_
 
+#include <cstdint>
 #include <set>
 #include <string>
 #include <string_view>
@@ -13,6 +14,15 @@ namespace json {
 struct Value;
 }
 
+struct ProjectMemory {
+    bool automatic = false;
+    std::vector<std::string> entries;
+    std::vector<std::string> history;
+
+    bool Apply(std::string_view action, std::string_view text);
+    bool operator==(const ProjectMemory&) const = default;
+};
+
 // Membership refers to ordinary tab IDs, independently of research parentage.
 struct TabCollection {
     std::string name;
@@ -21,6 +31,8 @@ struct TabCollection {
     std::set<TabId> members;
     std::string notes;
     std::set<std::string> reports;
+    ProjectMemory memory;
+    std::int64_t last_used = 0;
 
     bool operator==(const TabCollection&) const = default;
 };
@@ -30,6 +42,9 @@ class Workspace {
     [[nodiscard]] const TabCollection* Find(std::string_view name) const;
     [[nodiscard]] const TabCollection* ForTab(TabId id) const;
     [[nodiscard]] bool Apply(const json::Value& change, const std::set<TabId>& available);
+    bool RememberQuestion(std::string_view name, std::string_view question);
+    bool TouchProject(std::string_view name);
+    [[nodiscard]] std::vector<const TabCollection*> RecentProjects() const;
     void Detach(TabId id);
     void Retain(const std::set<TabId>& available);
     [[nodiscard]] json::Value Encode() const;
