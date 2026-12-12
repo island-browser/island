@@ -699,8 +699,8 @@ int TopInsetFor(const ChromeTokens& tokens, int card_x, int base_inset) {
 
 ChromeGeometrySnapshot BrowserChrome::LayoutForBounds(DipRect root_bounds,
                                                       const ChromeTokens& tokens,
-                                                      bool sidebar_expanded,
-                                                      bool agent_panel_open, bool show_toolbar) {
+                                                      bool sidebar_expanded, bool agent_panel_open,
+                                                      bool show_toolbar) {
     LayoutColumns columns = ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open);
     DipRect toolbar_bounds;
     int toolbar_leading_inset = 0;
@@ -2682,8 +2682,8 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
     for (const auto [index, header] : WorkspaceRows(entries)) {
         const TabStripEntrySnapshot& entry = entries[index];
         if (header) {
-            CefRefPtr<CollectionButtonDelegate> delegate =
-                new CollectionButtonDelegate(this, CollectionButtonAction::kToggleCollection, index);
+            CefRefPtr<CollectionButtonDelegate> delegate = new CollectionButtonDelegate(
+                this, CollectionButtonAction::kToggleCollection, index);
             tab_button_delegates_.push_back(delegate);
             CefRefPtr<CefLabelButton> toggle = CefLabelButton::CreateLabelButton(
                 delegate, std::string(entry.folded ? "\xE2\x80\xBA  " : "\xE2\x8C\x84  ") +
@@ -4361,7 +4361,8 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
         }
     }
     const WindowRect address = tokens_.look == LookPreset::kNative && !toolbar_->IsVisible()
-                                   ? WindowRect{} : InWindow(address_row_);
+                                   ? WindowRect{}
+                                   : InWindow(address_row_);
     if (const std::optional<CornerPatch> patch = AddressCornerPatch(
             tokens_,
             {.x = address.x, .y = address.y, .width = address.width, .height = address.height},
@@ -4436,7 +4437,8 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
         }
         for (std::size_t index = 0; index < tab_entry_views_.size() && index < tab_entries_.size();
              ++index) {
-            if (tab_entries_[index].folded || !filled(tab_entries_[index], tab_entry_views_[index].hovered)) {
+            if (tab_entries_[index].folded ||
+                !filled(tab_entries_[index], tab_entry_views_[index].hovered)) {
                 continue;
             }
             const WindowRect rect = InWindow(tab_entry_views_[index].row);

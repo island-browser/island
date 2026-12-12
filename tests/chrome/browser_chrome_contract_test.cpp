@@ -465,8 +465,7 @@ TEST(BrowserChromeNativeContractTest, GivenNativeRailWhenInspectedThenBottomHold
     EXPECT_EQ(static_cast<int>(ChromeViewId::kRailSwitcherRow), 1076);
 }
 
-TEST(BrowserChromeNativeContractTest,
-     GivenNativeTabsWhenProjectedThenTheNewTabRowFollowsAllTabs) {
+TEST(BrowserChromeNativeContractTest, GivenNativeTabsWhenProjectedThenTheNewTabRowFollowsAllTabs) {
     // 0.9 owner feedback (2026-10-26) brings the "+ New tab" row back: exactly one, directly under
     // the tabs header and before the first tab row.
     const std::vector<SpaceSwitcherEntrySnapshot> spaces = {{.name = "Default", .active = true}};

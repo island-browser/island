@@ -1220,11 +1220,13 @@ void BrowserWindow::HandleReportPageMessage(const json::Value& message, std::str
             return;
         }
         if (message.StringOr("base", "") != report->markdown) {
-            ReportPageResult(source, "error", "This report changed. Copy your draft before reloading.");
+            ReportPageResult(source, "error",
+                             "This report changed. Copy your draft before reloading.");
             return;
         }
         if (text != report->markdown) {
-            auto& current = reports_.reports[static_cast<std::size_t>(report - reports_.reports.data())];
+            auto& current =
+                reports_.reports[static_cast<std::size_t>(report - reports_.reports.data())];
             ResearchReport previous = current;
             current.history.insert(current.history.begin(), current.markdown);
             if (current.history.size() > ReportState::kMaxRevisions)

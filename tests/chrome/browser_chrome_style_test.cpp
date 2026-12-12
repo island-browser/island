@@ -380,8 +380,9 @@ TEST(BrowserChromeFavoritesStyleTest, GivenAFavoriteShownThenTheSelectedTabIsNeu
                 TabRowFill(tokens, /*active=*/true, /*pinned=*/false, /*hovered=*/false,
                            /*behind_favorite=*/false);
             ASSERT_TRUE(restored.has_value());
-            const ArgbColor selected_fill =
-                look == LookPreset::kNative ? MixColor(tokens.canvas, tokens.text, 0.10) : tokens.selected;
+            const ArgbColor selected_fill = look == LookPreset::kNative
+                                                ? MixColor(tokens.canvas, tokens.text, 0.10)
+                                                : tokens.selected;
             EXPECT_EQ(restored->argb, selected_fill.argb);
         }
     }

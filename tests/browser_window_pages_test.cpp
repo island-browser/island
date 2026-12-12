@@ -519,13 +519,14 @@ TEST(BrowserWindowPagesTest, ProjectQuestionsShareOnlyCurrentCheckedSources) {
                     .Set("members", Value::MakeArray().Push(Value::String(tab)));
     window->OnLocalPageMessage(LocalPageKind::kTabOverview, save);
     const auto ask = [&](std::string id, std::string url) {
-        auto source = Value::MakeObject().Set("id", Value::String(id)).Set("url", Value::String(url));
+        auto source =
+            Value::MakeObject().Set("id", Value::String(id)).Set("url", Value::String(url));
         auto message = Value::MakeObject()
-                    .Set("type", Value::String("ask_project"))
-                    .Set("space_id", Value::String(space_id))
-                    .Set("original", Value::String("Test"))
-                    .Set("question", Value::String("Summarize"))
-                    .Set("sources", Value::MakeArray().Push(source));
+                           .Set("type", Value::String("ask_project"))
+                           .Set("space_id", Value::String(space_id))
+                           .Set("original", Value::String("Test"))
+                           .Set("question", Value::String("Summarize"))
+                           .Set("sources", Value::MakeArray().Push(source));
         window->OnLocalPageMessage(LocalPageKind::kTabOverview, message);
     };
     ask(tab, "https://stale.test/");
@@ -542,8 +543,9 @@ TEST(BrowserWindowPagesTest, ProjectQuestionsShareOnlyCurrentCheckedSources) {
     ASSERT_EQ(tasks.size(), 1U);
     EXPECT_EQ(tasks.front().StringOr("project", ""), "Test");
     EXPECT_EQ(tasks.front().StringOr("space_id", ""), space_id);
-    window->OnLocalPageMessage(LocalPageKind::kTabOverview,
-                               *json::Parse(R"({"type":"project_task","action":"stop","id":"stale"})"));
+    window->OnLocalPageMessage(
+        LocalPageKind::kTabOverview,
+        *json::Parse(R"({"type":"project_task","action":"stop","id":"stale"})"));
     ASSERT_NE(window->agent_queue().current(), nullptr);
 }
 
@@ -552,12 +554,13 @@ TEST(BrowserWindowPagesTest, OverviewGroupsFollowTabIdentityAndReleaseMovedTabs)
     ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
     const auto& space = SpaceAt(*window, 0);
     const TabId tab = space.tabs()[1].id();
-    const auto change = Value::MakeObject()
-                            .Set("type", Value::String("workspace"))
-                            .Set("action", Value::String("save"))
-                            .Set("space_id", Value::String(std::to_string(space.id().value)))
-                            .Set("name", Value::String("Test"))
-                            .Set("members", Value::MakeArray().Push(Value::String(std::to_string(tab.value))));
+    const auto change =
+        Value::MakeObject()
+            .Set("type", Value::String("workspace"))
+            .Set("action", Value::String("save"))
+            .Set("space_id", Value::String(std::to_string(space.id().value)))
+            .Set("name", Value::String("Test"))
+            .Set("members", Value::MakeArray().Push(Value::String(std::to_string(tab.value))));
     window->OnLocalPageMessage(LocalPageKind::kTabOverview, change);
     ASSERT_NE(space.workspace().ForTab(tab), nullptr);
     ASSERT_TRUE(window->MoveTabWithinSpace(0, 1, 0));
@@ -1341,7 +1344,8 @@ TEST(BrowserWindowPagesTest, EditedReportsPersistHistoryAndRejectStaleDrafts) {
     auto window = MakeWindow();
     window->SetReportPageUrlForTest(std::string(kReportUrl));
     const auto file = std::filesystem::temp_directory_path() /
-        ("island_revisions_" + std::to_string(update::CurrentProcessId())) / "reports.json";
+                      ("island_revisions_" + std::to_string(update::CurrentProcessId())) /
+                      "reports.json";
     window->SetReportsFileForTest(file);
     window->SetResearchTaskForTest("Topic");
     window->CompleteResearch(ReportOutcome("First"));

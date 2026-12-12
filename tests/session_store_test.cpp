@@ -73,7 +73,8 @@ TEST(SessionStore, WorkspaceRestoresMembershipNotesAndFoldsWithoutTouchingOtherS
         return value && workspace.Apply(*value, available);
     };
     ASSERT_TRUE(apply(R"({"action":"save","name":"Reading","members":["10","11"]})"));
-    ASSERT_TRUE(apply(R"({"action":"save","name":"Book","project":true,"members":["10"],"notes":"Local","reports":["r123"]})"));
+    ASSERT_TRUE(apply(
+        R"({"action":"save","name":"Book","project":true,"members":["10"],"notes":"Local","reports":["r123"]})"));
     ASSERT_TRUE(apply(R"({"action":"fold","original":"Reading"})"));
     EXPECT_EQ(workspace.ForTab({10})->name, "Book");
     EXPECT_TRUE(workspace.ForTab({10})->reports.contains("r123"));

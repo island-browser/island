@@ -144,9 +144,7 @@ std::string SpaceFavoritesHeaderTitle(LookPreset look, std::string_view space_na
     return std::string(space_name) + " \xC2\xB7 Favorites";
 }
 
-std::string TabsHeaderTitle(LookPreset, std::string_view) {
-    return "Tabs";
-}
+std::string TabsHeaderTitle(LookPreset, std::string_view) { return "Tabs"; }
 
 bool TabsHeaderBeforeFirstRow(LookPreset look, bool favorites_precede, bool has_tabs) {
     if (!has_tabs) {

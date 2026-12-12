@@ -1068,7 +1068,8 @@ class BrowserChrome final : public NavigationObserver {
             children.push_back({ChromeViewId::kTabsSectionHeader, {}});
         }
         for (const auto [i, header] : WorkspaceRows(tabs)) {
-            if (header) children.push_back({ChromeViewId::kWorkspaceHeader, {}, tabs[i].collection});
+            if (header)
+                children.push_back({ChromeViewId::kWorkspaceHeader, {}, tabs[i].collection});
             if (tabs[i].folded) continue;
             if (native && NeedsGroupKicker(tabs, i)) {
                 children.push_back({ChromeViewId::kTabGroupKicker, {}});

@@ -1996,13 +1996,12 @@ std::string BrowserWindow::TabOverviewStateJson() const {
                         .Set("active", Value::Bool(space_index == active_space_index_))
                         .Set("tabs", std::move(tabs)));
     }
-    return json::Serialize(
-        Value::MakeObject()
-            .Set("theme", ThemeJson())
-            .Set("overview", Value::MakeObject()
-                                 .Set("spaces", std::move(spaces))
-                                 .Set("reports", ReportsListJson())
-                                 .Set("tasks", TasksStateJson())));
+    return json::Serialize(Value::MakeObject()
+                               .Set("theme", ThemeJson())
+                               .Set("overview", Value::MakeObject()
+                                                    .Set("spaces", std::move(spaces))
+                                                    .Set("reports", ReportsListJson())
+                                                    .Set("tasks", TasksStateJson())));
 }
 
 std::string BrowserWindow::BookmarksStateJson() const {
@@ -2726,8 +2725,9 @@ bool BrowserWindow::AskProject(const json::Value& message) {
     const auto* sources = message.FindMember("sources");
     const auto question = message.StringOr("question", "");
     if (!group || !group->project || !sources || !sources->IsArray() ||
-        sources->array_val.size() > group->members.size() ||
-        question.size() > 8192 || TrimmedCopy(question).empty()) return false;
+        sources->array_val.size() > group->members.size() || question.size() > 8192 ||
+        TrimmedCopy(question).empty())
+        return false;
     // Revalidate the exact selection against the live space before enqueuing. Never
     // substitute the currently displayed page for a stale or empty source list.
     std::string context;
@@ -2739,7 +2739,7 @@ bool BrowserWindow::AskProject(const json::Value& message) {
         if (!source.IsObject()) return false;
         const auto id = source.StringOr("id", "");
         const auto it = std::find_if(group->members.begin(), group->members.end(),
-            [id](TabId tab) { return std::to_string(tab.value) == id; });
+                                     [id](TabId tab) { return std::to_string(tab.value) == id; });
         if (it == group->members.end()) return false;
         const auto* tab = space.FindTab(*it);
         if (!tab) return false;
@@ -2806,9 +2806,10 @@ void BrowserWindow::HandleOverviewMessage(const json::Value& message) {
         return;
     }
     if (type == "ask_project") {
-        if (!AskProject(message) && overview_page_ && internal_page_ == LocalPageKind::kTabOverview) {
-            overview_page_->Render(json::Serialize(json::Value::MakeObject()
-                .Set("ask_error", json::Value::String("Check the selected sources and try again."))));
+        if (!AskProject(message) && overview_page_ &&
+            internal_page_ == LocalPageKind::kTabOverview) {
+            overview_page_->Render(json::Serialize(json::Value::MakeObject().Set(
+                "ask_error", json::Value::String("Check the selected sources and try again."))));
         }
         return;
     }
@@ -3484,9 +3485,8 @@ void BrowserWindow::HandleTaskMessage(std::string_view type, const json::Value& 
     } else if (type == "tasks_clear_finished") {
         agent_queue_.ClearFinished();
     }
-    std::erase_if(project_tasks_, [this](const auto& pair) {
-        return !TaskKindOf(pair.first).has_value();
-    });
+    std::erase_if(project_tasks_,
+                  [this](const auto& pair) { return !TaskKindOf(pair.first).has_value(); });
     ScheduleLocalPagesRender();
 }
 
@@ -4173,11 +4173,12 @@ void BrowserWindow::ToggleCollection(std::size_t index) {
     const auto& space = active_space();
     const auto* group = space.workspace().ForTab(space.tabs()[index].id());
     if (!group) return;
-    HandleOverviewMessage(json::Value::MakeObject()
-                              .Set("type", json::Value::String("workspace"))
-                              .Set("action", json::Value::String("fold"))
-                              .Set("space_id", json::Value::String(std::to_string(space.id().value)))
-                              .Set("original", json::Value::String(group->name)));
+    HandleOverviewMessage(
+        json::Value::MakeObject()
+            .Set("type", json::Value::String("workspace"))
+            .Set("action", json::Value::String("fold"))
+            .Set("space_id", json::Value::String(std::to_string(space.id().value)))
+            .Set("original", json::Value::String(group->name)));
 }
 
 void BrowserWindow::SelectTab(std::size_t index) {
