@@ -171,8 +171,14 @@ h1.title { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -
   var versions = document.getElementById("versions");
   var base = "";
   var editing = false;
+  var drafts = [];
+  var activeVersion = 0;
   function setEditing(on) {
     editing = on;
+    if (!on) {
+      drafts = [];
+      draft.value = "";
+    }
     draft.hidden = !on;
     versions.hidden = !on || versions.length < 2;
     edit.hidden = on;
@@ -182,6 +188,8 @@ h1.title { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -
   }
   edit.onclick = function () {
     base = state.report.markdown;
+    drafts = [base].concat(state.report.history || []);
+    activeVersion = 0;
     draft.value = base;
     versions.replaceChildren(new Option("Current version", "0"));
     (state.report.history || []).forEach(function (_, index) {
@@ -191,8 +199,9 @@ h1.title { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -
     draft.focus();
   };
   versions.onchange = function () {
-    var index = versions.selectedIndex;
-    draft.value = index ? state.report.history[index - 1] : base;
+    drafts[activeVersion] = draft.value;
+    activeVersion = versions.selectedIndex;
+    draft.value = drafts[activeVersion];
     draft.focus();
   };
   document.getElementById("discard").onclick = function () { setEditing(false); edit.focus(); };
