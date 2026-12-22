@@ -915,7 +915,7 @@ bool BrowserWindow::NavigateTab(std::optional<std::size_t> index, std::string_vi
     // not a favorite virtual tab that may be covering it.
     Tab& tab = space.tabs()[index.value_or(space.active_tab_index())];
     if (research_ && !research_->awaiting_approval && plan_tab_ && tab.group_parent() == plan_tab_)
-        ReportStore::AddSource(research_->sources, *url);
+        ReportStore::AddSource(plan_sources_, *url);
     if (index.value_or(space.active_tab_index()) == space.active_tab_index()) {
         // The active tab goes through the address model so the rail shows the
         // committed URL exactly as for typed navigation.
@@ -1086,7 +1086,7 @@ bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::stri
     }
     Tab& tab = spaces_[ref.space].tabs()[ref.tab];
     if (research_ && !research_->awaiting_approval && plan_tab_ && tab.group_parent() == plan_tab_)
-        ReportStore::AddSource(research_->sources, *url);
+        ReportStore::AddSource(plan_sources_, *url);
     if (tab.browser() != nullptr && tab.browser()->GetMainFrame() != nullptr) {
         tab.browser()->GetMainFrame()->LoadURL(*url);
     } else {
@@ -2818,14 +2818,16 @@ bool BrowserWindow::AskProject(const json::Value& message) {
             config.provider_name = chosen->provider->name;
             config.command = chosen->command;
         }
-        project_runs_.Start(
-            owner.first, owner.second, std::string(question), std::move(context), std::move(links),
-            std::move(config),
-            [](std::function<void()> task) {
+        agent::AgentSession::Dispatcher dispatch = project_dispatch_for_test_;
+        if (!dispatch) {
+            dispatch = [](std::function<void()> task) {
                 CefPostTask(TID_UI,
                             CefCreateClosureTask(base::BindOnce(&RunAgentTask, std::move(task))));
-            },
-            [this] { ScheduleLocalPagesRender(); });
+            };
+        }
+        project_runs_.Start(owner.first, owner.second, std::string(question), std::move(context),
+                            std::move(links), std::move(config), std::move(dispatch),
+                            [this] { ScheduleLocalPagesRender(); });
         if (active_space().workspace().RememberQuestion(owner.second, question)) MarkSessionDirty();
         ScheduleLocalPagesRender();
         return true;

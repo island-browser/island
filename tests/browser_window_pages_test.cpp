@@ -4,11 +4,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -1700,6 +1703,127 @@ TEST(BrowserWindowPagesTest, RetryOfAFailedStepContinuesTheRunOutsideTheApproval
     EXPECT_EQ(sent[0], "Retry step a.");
     EXPECT_EQ(window->research_status().state, "running");
     EXPECT_TRUE(window->research_running());
+}
+
+#if !defined(_WIN32)
+TEST(BrowserWindowPagesTest, SavedProjectAnswerKeepsItsLinksAndThoseOfThePreviousAnswer) {
+    const auto agent =
+        std::filesystem::path(__FILE__).parent_path() / "agent/fixtures/fake_acp_agent.py";
+    ScopedNoAgentEnv no_agent_env;
+    setenv("ISLAND_AGENT_COMMAND", ("python3 \"" + agent.string() + "\"").c_str(), 1);
+    std::mutex mutex;
+    std::condition_variable posted;
+    std::deque<std::function<void()>> tasks;
+
+    auto window = MakeWindow();
+    window->SetProjectDispatcherForTest([&](std::function<void()> task) {
+        const std::lock_guard<std::mutex> lock(mutex);
+        tasks.push_back(std::move(task));
+        posted.notify_all();
+    });
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    ASSERT_TRUE(window->OpenNewTab("https://b.test/"));
+    const auto& space = SpaceAt(*window, 0);
+    const auto space_id = std::to_string(space.id().value);
+    const auto first = std::to_string(space.tabs()[1].id().value);
+    const auto second = std::to_string(space.tabs()[2].id().value);
+    window->OnLocalPageMessage(
+        LocalPageKind::kTabOverview,
+        Value::MakeObject()
+            .Set("type", Value::String("workspace"))
+            .Set("action", Value::String("save"))
+            .Set("space_id", Value::String(space_id))
+            .Set("name", Value::String("Test"))
+            .Set("project", Value::Bool(true))
+            .Set("members",
+                 Value::MakeArray().Push(Value::String(first)).Push(Value::String(second))));
+
+    const auto run_and_save = [&](const std::string& tab, const std::string& url,
+                                  const std::string& run, const std::string& previous,
+                                  const std::string& previous_text) {
+        window->OnLocalPageMessage(
+            LocalPageKind::kTabOverview,
+            Value::MakeObject()
+                .Set("type", Value::String("ask_project"))
+                .Set("space_id", Value::String(space_id))
+                .Set("original", Value::String("Test"))
+                .Set("question", Value::String("Summarize"))
+                .Set("provider", Value::String("configured"))
+                .Set("previous", Value::String(previous))
+                .Set("previous_text", Value::String(previous_text))
+                .Set("sources", Value::MakeArray().Push(Value::MakeObject()
+                                                            .Set("id", Value::String(tab))
+                                                            .Set("url", Value::String(url)))));
+        const auto before = window->reports().reports.size();
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (window->reports().reports.size() == before &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::function<void()> task;
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                posted.wait_for(lock, std::chrono::milliseconds(20),
+                                [&] { return !tasks.empty(); });
+                if (!tasks.empty()) {
+                    task = std::move(tasks.front());
+                    tasks.pop_front();
+                }
+            }
+            if (task) task();
+            // The fake agent asks for one permission before it ends the turn.
+            window->OnLocalPageMessage(
+                LocalPageKind::kTabOverview,
+                *json::Parse(R"({"type":"independent_task","action":"permission","id":")" + run +
+                             R"(","request":1,"option":"yes"})"));
+            window->OnLocalPageMessage(
+                LocalPageKind::kTabOverview,
+                *json::Parse(R"({"type":"independent_task","action":"save","id":")" + run +
+                             R"("})"));
+        }
+        ASSERT_EQ(window->reports().reports.size(), before + 1);
+    };
+
+    run_and_save(first, "https://a.test/", "project-1", "", "");
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(window->reports().reports.front().sources,
+              (std::vector<std::string>{"https://a.test/"}));
+    const std::string answer = window->reports().reports.front().markdown;
+    run_and_save(second, "https://b.test/", "project-2", "project-1", answer);
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(window->reports().reports.front().sources,
+              (std::vector<std::string>{"https://b.test/", "https://a.test/"}));
+}
+#endif
+
+TEST(BrowserWindowPagesTest, RetryAfterTheRunEndedKeepsTheEarlierSources) {
+    auto window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    window->SetReportPageUrlForTest(std::string(kReportUrl));
+    window->SetAgentSendForTest([](std::string) { return true; });
+    window->SetResearchTaskForTest("q");
+    window->OpenPlanFixtureTab();  // links are recorded for pages under the Plan tab
+    ResearchOutcome proposed;
+    proposed.kind = ResearchOutcome::Kind::kAwaitingApproval;
+    window->CompleteResearch(proposed);
+    SendPlanMessage(*window, R"({"type":"run"})");
+    std::vector<agent::AcpPlanEntry> plan = agent::SpecPlan();
+    plan[2].status = "failed";
+    window->SetPlanEntriesForTest(std::move(plan));
+    ASSERT_TRUE(window->OpenAgentTab("https://reviews.test/first"));
+    ResearchOutcome failed;
+    failed.kind = ResearchOutcome::Kind::kFailed;
+    failed.message = "A step failed";
+    window->CompleteResearch(failed);
+    ASSERT_FALSE(window->research_running());
+
+    SendPlanMessage(*window, R"({"type":"retry","id":"a"})");
+    ASSERT_TRUE(window->research_running());
+    ASSERT_TRUE(window->OpenAgentTab("https://reviews.test/second"));
+    window->CompleteResearch(ReportOutcome("Done"));
+
+    ASSERT_EQ(window->reports().reports.size(), 1U);
+    EXPECT_EQ(
+        window->reports().reports.front().sources,
+        (std::vector<std::string>{"https://reviews.test/first", "https://reviews.test/second"}));
 }
 
 TEST(BrowserWindowPagesTest, RetryWhileTheRunGoesOnIsNotRefusedAsAPlanEdit) {
