@@ -336,8 +336,8 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
     `text`, so it never reads as the small `text_2` section header. Hover is the neutral row plate.
     Its tabs indent their icon and title by 16 DIP; the selected and hover fills keep the full row
     width. In compact density the step is 12 DIP and the title drops its own side padding, so it is
-    as wide as outside a group. A research branch inside a group indents one more step. Named
-    groups come before the ungrouped tabs.
+    as wide as outside a group. Research branches step the same way outside a
+    group, and one step more inside one. Named groups come before the ungrouped tabs.
 - **Collapsed rail, Arc and Graphite:** the rail shows only tabs and spaces (no Back, Forward or
   address controls). This is the intended toolbar-less rail for those looks, not a defect.
 - **Collapsed icon rail (native):** Cmd/Ctrl+B swaps the 286 DIP sidebar for a 52 DIP rail on the

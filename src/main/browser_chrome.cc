@@ -2770,7 +2770,9 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         icon_catalog_.Load(ChromeIcon::kClose, ChromeIconTone::kSecondary, ChromeIconSize::k13);
     const std::optional<CefRefPtr<CefImage>> pin_icon =
         icon_catalog_.Load(ChromeIcon::kPin, ChromeIconTone::kSecondary, ChromeIconSize::k13);
-    tab_entry_views_.resize(entries.size());
+    // Building a row can already report a button state change (a disabled kicker does), which runs
+    // RefreshRowHover. The rows are published only when every one has its buttons.
+    std::vector<TabEntryViews> entry_views(entries.size());
     for (const auto [index, header] : WorkspaceRows(entries)) {
         const TabStripEntrySnapshot& entry = entries[index];
         const int indent = TabRowIndentDip(entry, tokens_.density);
@@ -2886,10 +2888,11 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
             button->SetInkDropEnabled(false);
         }
 
-        tab_entry_views_[index] = views;
+        entry_views[index] = views;
         views.row->SetVisible(!entry.folded);
         tab_strip_->AddChildView(views.row);
     }
+    tab_entry_views_ = std::move(entry_views);
     new_tab_hovered_ = false;
     new_tab_button_ = AddNewTabRow();
     UpdateTabStripPreferredSize();
