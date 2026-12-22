@@ -23,9 +23,9 @@ bool StartsWithIgnoreCase(std::string_view text, std::string_view prefix) {
 // Last labels that name file types rather than top-level domains. `notes.txt` from a shell is a
 // file, so it must not become https://notes.txt. Top-level domains that look like extensions
 // (.zip, .mov, .py, .sh, .md) are not listed, so those addresses still open.
-constexpr std::array<std::string_view, 14> kFileExtensions = {
-    "csv", "doc", "docx", "exe", "gif", "htm", "html", "jpeg", "jpg", "json", "pdf", "png", "txt",
-    "xml"};
+constexpr std::array<std::string_view, 14> kFileExtensions = {"csv", "doc",  "docx", "exe", "gif",
+                                                              "htm", "html", "jpeg", "jpg", "json",
+                                                              "pdf", "png",  "txt",  "xml"};
 
 bool HasFileExtension(std::string_view host) {
     const std::size_t dot = host.rfind('.');
