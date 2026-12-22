@@ -154,19 +154,25 @@ TEST(BrowserWindowTest, GivenNativeRowStatesWhenResolvedThenHoverAndSleepUseThei
 }
 
 TEST(BrowserWindowTest, GivenAGroupedTabThenItsSidebarMetricsMatchThePlanSpec) {
-    EXPECT_EQ(BrowserChrome::GroupedTabIndentDip(), 16);
+    EXPECT_EQ(BrowserChrome::GroupedTabIndentDip(Density::kComfortable), 16);
+    EXPECT_EQ(BrowserChrome::GroupedTabIndentDip(Density::kCompact), 12);
     EXPECT_EQ(BrowserChrome::GroupedTabKickerFontPx(), 10);
 }
 
 TEST(BrowserWindowTest, GivenATabInANamedGroupThenItIsIndentedUnderTheGroupHeader) {
-    const int step = BrowserChrome::GroupedTabIndentDip();
-    EXPECT_EQ(BrowserChrome::TabRowIndentDip({.title = "Loose"}), 0);
-    EXPECT_EQ(BrowserChrome::TabRowIndentDip({.title = "Fixture", .collection = "Design"}), step);
-    EXPECT_EQ(BrowserChrome::TabRowIndentDip({.title = "A1", .group_parent = TabId{1}}), step);
-    // A research branch inside a named group keeps both levels apart.
-    EXPECT_EQ(BrowserChrome::TabRowIndentDip(
-                  {.title = "A1", .group_parent = TabId{1}, .collection = "Design"}),
-              2 * step);
+    const TabStripEntrySnapshot loose{.title = "Loose"};
+    const TabStripEntrySnapshot grouped{.title = "Fixture", .collection = "Design"};
+    const TabStripEntrySnapshot branch{.title = "A1", .group_parent = TabId{1}};
+    const TabStripEntrySnapshot nested{
+        .title = "A1", .group_parent = TabId{1}, .collection = "Design"};
+    for (const Density density : {Density::kComfortable, Density::kCompact}) {
+        const int step = BrowserChrome::GroupedTabIndentDip(density);
+        EXPECT_EQ(BrowserChrome::TabRowIndentDip(loose, density), 0);
+        EXPECT_EQ(BrowserChrome::TabRowIndentDip(grouped, density), step);
+        EXPECT_EQ(BrowserChrome::TabRowIndentDip(branch, density), step);
+        // A research branch inside a named group keeps both levels apart.
+        EXPECT_EQ(BrowserChrome::TabRowIndentDip(nested, density), 2 * step);
+    }
 }
 
 TEST(BrowserWindowTest, GivenARightChevronWhenRotatedClockwiseThenItPointsDown) {

@@ -481,14 +481,19 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static constexpr int NativeAddressHeightDip() { return 30; }
     [[nodiscard]] static constexpr int NativeAddressRadiusDip() { return 8; }
     [[nodiscard]] static constexpr int NativeSectionHeaderHeightDip() { return 20; }
-    [[nodiscard]] static constexpr int GroupedTabIndentDip() { return 16; }
+    // Compact steps 12: with the title's own insets dropped (SetTabStripEntries), a grouped title
+    // keeps the width it has outside a group in the 200 DIP sidebar.
+    [[nodiscard]] static constexpr int GroupedTabIndentDip(Density density) {
+        return density == Density::kCompact ? 12 : 16;
+    }
     [[nodiscard]] static constexpr int GroupedTabKickerFontPx() { return 10; }
     [[nodiscard]] static constexpr int GroupedTabKickerHeightDip() { return 16; }
     // How far a tab row's icon and title move right: one step inside a named group, one step for a
     // research branch. The row's fill keeps the full width.
-    [[nodiscard]] static int TabRowIndentDip(const TabStripEntrySnapshot& entry) {
-        return (entry.collection.empty() ? 0 : GroupedTabIndentDip()) +
-               (entry.group_parent.has_value() ? GroupedTabIndentDip() : 0);
+    [[nodiscard]] static int TabRowIndentDip(const TabStripEntrySnapshot& entry,
+                                             Density density) {
+        const int step = GroupedTabIndentDip(density);
+        return (entry.collection.empty() ? 0 : step) + (entry.group_parent.has_value() ? step : 0);
     }
     // Order only the expanded views. Every delegate still targets the original tab index.
     struct WorkspaceRow {

@@ -2773,6 +2773,7 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
     tab_entry_views_.resize(entries.size());
     for (const auto [index, header] : WorkspaceRows(entries)) {
         const TabStripEntrySnapshot& entry = entries[index];
+        const int indent = TabRowIndentDip(entry, tokens_.density);
         if (header) {
             AddWorkspaceHeader(entry, index);
         }
@@ -2783,7 +2784,7 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
             CefBoxLayoutSettings panel_settings;
             panel_settings.horizontal = static_cast<int>(true);
             panel_settings.between_child_spacing = 0;
-            panel_settings.inside_border_insets = CefInsets(0, TabRowIndentDip(entry), 0, 0);
+            panel_settings.inside_border_insets = CefInsets(0, indent, 0, 0);
             CefRefPtr<CefBoxLayout> panel_layout = panel->SetToBoxLayout(panel_settings);
             CefRefPtr<CefLabelButton> kicker =
                 CefLabelButton::CreateLabelButton(button_delegate_, entry.group_label);
@@ -2810,7 +2811,7 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         CefBoxLayoutSettings row_settings;
         row_settings.horizontal = static_cast<int>(true);
         row_settings.between_child_spacing = 0;
-        row_settings.inside_border_insets = CefInsets(0, TabRowIndentDip(entry), 0, 0);
+        row_settings.inside_border_insets = CefInsets(0, indent, 0, 0);
         CefRefPtr<CefBoxLayout> row_layout = views.inner->SetToBoxLayout(row_settings);
         views.row->AddChildView(views.inner);
         outline_layout->SetFlexForView(views.inner, 1);
@@ -2850,6 +2851,10 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         views.title->SetMinimumSize(CefSize(tokens_.spacing_6_dip * 2, slot));
         views.title->SetFontList(
             FontList(13, entry.active ? ChromeFontWeight::kMedium : ChromeFontWeight::kRegular));
+        if (indent > 0 && tokens_.density == Density::kCompact) {
+            // The favicon and close cells keep their own padding, so the title can give its up.
+            views.title->SetInsets(CefInsets());
+        }
         views.inner->AddChildView(views.title);
         row_layout->SetFlexForView(views.title, 1);
 
