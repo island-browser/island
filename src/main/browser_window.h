@@ -571,7 +571,6 @@ class BrowserWindow : public CefClient,
     // creating the panel and its session on first use. No-op without chrome.
     void ToggleAgentPanel() override;
     void SetAgentPanelOpen(bool open);
-    void SetFullAgent(bool full);
     [[nodiscard]] bool agent_panel_open() const noexcept;
     // The agent the panel launches: ISLAND_AGENT_COMMAND when set, else the
     // selected provider's preset (or the custom command).
