@@ -13,6 +13,12 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Fixed
+
+- A file name such as `notes.txt` passed to a second launch is no longer opened as a website.
+- With `--island-dev-remote-debugging`, any other `--remote-debugging-port` or
+  `--remote-debugging-pipe` on the command line is now removed.
+
 ## [0.11.1] - 2026-12-12
 
 ### Fixed
