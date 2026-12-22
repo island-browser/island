@@ -82,7 +82,7 @@ pgrep -fl island_browser || true
 
 The default suite reports **242 tests** (browser ctest with `ISLAND_ENABLE_SEARCH` off). The Phase
 S0 search kernel builds and tests separately (148 tests, still gated behind `ISLAND_ENABLE_SEARCH`
-— see the root `AGENTS.md`), and the Python suites report 70 passed plus 89 subtests:
+— see `src/search/AGENTS.md`), and the Python suites report 70 passed plus 89 subtests:
 
 ```bash
 python3 -m pytest tests/deps tests/package tests/design
