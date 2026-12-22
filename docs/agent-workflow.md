@@ -97,7 +97,8 @@ The models are split so that work goes faster: smaller ones write, a larger one 
 - **Review by Opus.** The reviewer did not write the change. It reads the whole diff against the
   issue and `AGENTS.md`, and looks for bugs, missing tests and anything outside the task.
 - The findings go in one comment on the pull request, with the commit they apply to. The author
-  fixes them. The owner is asked to look once nothing important is open.
+  fixes them, and the reviewer checks the fixes of anything important. Then the owner is asked to
+  look.
 
 ## Stopping early
 

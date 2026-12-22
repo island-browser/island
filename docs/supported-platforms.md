@@ -27,8 +27,10 @@ All packages are unsigned. See `docs/release-process.md`.
 
 ## Use by hand
 
-Only macOS on Apple Silicon is run by hand during development. No recorded manual check covers
-Windows, Linux or Intel Macs.
+Only macOS on Apple Silicon is run by hand during development. On Linux x64, the app was run on a
+virtual display for 0.10: start page, Settings, cookies, a second launch, backup and Arc import. The
+results are in `docs/0.10-acceptance.md` and were not repeated for 0.11.1. No recorded manual check
+covers Windows, Linux ARM64 or Intel Macs.
 
 These acceptance checklists have no recorded results on any target yet:
 
@@ -40,7 +42,7 @@ These acceptance checklists have no recorded results on any target yet:
 
 | Feature | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Agent panel, Research and the MCP endpoint | Yes | No: not implemented (#106) | Yes, not checked by hand |
+| Agent panel, Research and the MCP endpoint | Yes | No: not implemented (#106) | Yes, no recorded check by hand |
 | Copy the page address with the shortcut | Yes | No (#92) | No (#92) |
 | Import from Safari | Yes | Not applicable | Not applicable |
 | Rounded page card and window without a title bar | Yes | No: square corners, system frame | No: square corners, system frame |

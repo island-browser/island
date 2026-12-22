@@ -231,8 +231,8 @@ The full list, with Windows and Linux keys, is in
   prerelease are not signed. Stable public release is blocked until signing and notarization
   verification exist.
 - **Platforms.** The intended targets are `macosarm64`, `macosx64`, `windows64`, `windowsarm64`,
-  `linux64` and `linuxarm64`. Only macOS arm64 is built, tested and run by hand. The other five
-  need native GitHub Actions evidence before they count as supported; see
+  `linux64` and `linuxarm64`. All six build and pass their tests in GitHub Actions. Only macOS
+  arm64 is used by hand during development; see
   [docs/supported-platforms.md](docs/supported-platforms.md).
 - **Not in scope:** browser extensions (they need CEF's Chrome runtime; Island uses Alloy), sync,
   profiles and accounts, and more than one top-level window.

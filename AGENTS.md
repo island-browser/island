@@ -32,8 +32,8 @@ The repository is public. History and past decisions: `docs/history.md`.
 
 ## Which model does what
 
-- Haiku writes small, clearly described changes. Sonnet writes larger ones and takes over what Haiku
-  did not manage.
+- Haiku writes small, clearly described code changes. Sonnet writes larger ones and takes over what
+  Haiku did not manage. Opus does not write code.
 - Opus reviews every pull request before it goes to the owner. The reviewer is never the author.
 - Test runs, interface checks and screenshots go to Sonnet or Haiku.
 
@@ -57,7 +57,7 @@ The repository is public. History and past decisions: `docs/history.md`.
 ./scripts/setup_deps.sh                      # once: CEF and fonts
 cmake -B build -S . && cmake --build build
 ctest --test-dir build --output-on-failure
-python3 -m pytest tests/deps tests/package tests/design tests/version
+python3 -m pytest tests/deps tests/package tests/design tests/version tests/scripts
 
 # Agent code alone, without CEF
 cmake -B build-agent -S src/agent && cmake --build build-agent

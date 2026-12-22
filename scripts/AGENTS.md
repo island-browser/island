@@ -45,7 +45,8 @@ modules until they land.
 `code_graph.sh` wraps [CodeGraph](https://github.com/colbymchenry/codegraph), a free tool that runs
 locally. It is optional: nothing in the build needs it. The script indexes the current worktree on
 the first run (a few seconds, about 40 MB in `.codegraph-island/`, ignored by git), refreshes it
-before every answer and keeps telemetry off.
+before every answer and keeps telemetry off. If the index is not complete, it gives no answer and
+points to a normal search.
 
 ```bash
 npm install -g @colbymchenry/codegraph@1.6.7     # once per computer
