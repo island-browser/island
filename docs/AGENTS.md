@@ -34,9 +34,8 @@ each accepted phase.
 
 ### Working In This Directory
 
-- `supported-platforms.md` is a claims document. Only macOS arm64 has local build/run/package
-  evidence; every other target needs native GitHub Actions evidence before its row changes. Do not
-  upgrade a claim because the code looks portable.
+- `supported-platforms.md` is a claims document. A row changes only with a finished
+  native run or a recorded manual check. Do not upgrade a claim because the code looks portable.
 - The visual acceptance documents define the evidence template that the checklists in
   `tests/manual/` are walked against. Keep the pairs in sync.
 - `release-process.md` owns the signing/notarization blocker that gates any stable release claim.
