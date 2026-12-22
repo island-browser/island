@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Fixed
+
+- Tab groups in the sidebar read as groups: the header is a full row with a proper chevron,
+  its tabs are indented under it, and New tab lines up with the tab titles.
+
 ## [0.11.1] - 2026-12-12
 
 ### Fixed

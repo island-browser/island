@@ -484,6 +484,12 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static constexpr int GroupedTabIndentDip() { return 16; }
     [[nodiscard]] static constexpr int GroupedTabKickerFontPx() { return 10; }
     [[nodiscard]] static constexpr int GroupedTabKickerHeightDip() { return 16; }
+    // How far a tab row's icon and title move right: one step inside a named group, one step for a
+    // research branch. The row's fill keeps the full width.
+    [[nodiscard]] static int TabRowIndentDip(const TabStripEntrySnapshot& entry) {
+        return (entry.collection.empty() ? 0 : GroupedTabIndentDip()) +
+               (entry.group_parent.has_value() ? GroupedTabIndentDip() : 0);
+    }
     // Order only the expanded views. Every delegate still targets the original tab index.
     struct WorkspaceRow {
         std::size_t index;
@@ -1390,11 +1396,20 @@ class BrowserChrome final : public NavigationObserver {
     }
     // The active space's name as a header shows it (truncated), or empty when it has none.
     [[nodiscard]] std::string ActiveSpaceHeaderName() const;
-    // The "+ New tab" row (expanded, after the tabs header) and the collapsed rail's "+" icon.
+    // The "+ New tab" row (expanded, after the last tab) and the collapsed rail's "+" icon.
     // Both use the neutral row plate: hover paints the tokens' hover fill, never the accent.
     CefRefPtr<CefLabelButton> AddNewTabRow();
     CefRefPtr<CefLabelButton> AddCollapsedNewTab();
     void ApplyNewTabVisual(const CefRefPtr<CefLabelButton>& button, bool hovered);
+    // A named group's header row: a chevron in the favicon column, then the name at the tab titles'
+    // x. It is as tall as a tab row and takes the same hover plate.
+    struct WorkspaceHeaderView {
+        CefRefPtr<CefLabelButton> button;
+        bool folded = false;
+        bool hovered = false;
+    };
+    void AddWorkspaceHeader(const TabStripEntrySnapshot& entry, std::size_t index);
+    void ApplyWorkspaceHeaderVisual(const WorkspaceHeaderView& header);
     // Creates one section header label (no focus, no ink) and appends it to tab_strip_.
     CefRefPtr<CefLabelButton> AddSectionHeader(const std::string& text, ChromeViewId id,
                                                const std::string& accessible_name);
@@ -1509,6 +1524,7 @@ class BrowserChrome final : public NavigationObserver {
     // Branch labels of grouped tab runs and their indent panels (rebuilt with the tab strip).
     std::vector<CefRefPtr<CefPanel>> group_kicker_panels_;
     std::vector<CefRefPtr<CefLabelButton>> group_kickers_;
+    std::vector<WorkspaceHeaderView> workspace_headers_;
     // The collapsed icon rail. `collapsed_rail_` is the panel shown instead of `sidebar_`;
     // the tab list scrolls inside `collapsed_tab_scroll_`, the "+" button and the space
     // dots sit in the bottom group.

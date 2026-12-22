@@ -126,4 +126,18 @@ void CompositePremultiplied(RasterBitmap& bitmap, const std::uint8_t* src, int s
     }
 }
 
+std::vector<std::uint8_t> RotateClockwise(const std::vector<std::uint8_t>& src, int src_w,
+                                          int src_h) {
+    std::vector<std::uint8_t> turned(src.size());
+    for (int y = 0; y < src_h; ++y) {
+        for (int x = 0; x < src_w; ++x) {
+            const std::size_t from = (static_cast<std::size_t>(y) * src_w + x) * 4;
+            const std::size_t to = (static_cast<std::size_t>(x) * src_h + (src_h - 1 - y)) * 4;
+            std::copy_n(src.begin() + static_cast<std::ptrdiff_t>(from), 4,
+                        turned.begin() + static_cast<std::ptrdiff_t>(to));
+        }
+    }
+    return turned;
+}
+
 }  // namespace island
