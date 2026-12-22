@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- Expand the agent conversation across the window from the panel header, and return to the side
+  panel with the same button.
+
 ## [0.11.1] - 2026-12-12
 
 ### Fixed

@@ -879,6 +879,7 @@ std::optional<std::string> BrowserWindow::ResolveNewTabTarget(std::string_view t
 
 bool BrowserWindow::OpenNewTab(std::string_view text, bool route) {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (closing_) {
         return false;
     }
@@ -1241,6 +1242,16 @@ bool BrowserWindow::agent_panel_open() const noexcept {
 
 void BrowserWindow::ToggleAgentPanel() { SetAgentPanelOpen(!agent_panel_open()); }
 
+void BrowserWindow::SetFullAgent(bool full) {
+    if (closing_ || full_agent_ == full || (chrome_ && !agent_panel_open())) return;
+    full_agent_ = full;
+    if (!chrome_) return;
+    chrome_->SetAgentPanelOpen(true, full);
+    ApplySidebarState();
+    PublishChromeSnapshot();
+    ScheduleLocalPagesRender();
+}
+
 void BrowserWindow::SetAgentPanelOpen(bool open) {
     CEF_REQUIRE_UI_THREAD();
     if (!open) {
@@ -1258,7 +1269,8 @@ void BrowserWindow::SetAgentPanelOpen(bool open) {
         agent_panel_ = std::make_unique<LocalPage>(LocalPageKind::kAgent, *this);
         chrome_->SetAgentPanelView(agent_panel_->view());
     }
-    chrome_->SetAgentPanelOpen(open);
+    full_agent_ = full_agent_ && open;
+    chrome_->SetAgentPanelOpen(open, full_agent_);
     ApplySidebarState();
     PublishChromeSnapshot();
     if (prefs_.agent_panel_open != open) {
@@ -1505,6 +1517,7 @@ std::string BrowserWindow::AgentPanelStateJson() const {
         json::Value::MakeObject()
             .Set("theme", std::move(theme))
             .Set("context", std::move(context))
+            .Set("full_agent", json::Value::Bool(full_agent_))
             .Set("context_chip", std::move(context_chip))
             .Set("endpoint",
                  json::Value::String(endpoint != nullptr && endpoint->running() ? endpoint->url()
@@ -1664,6 +1677,7 @@ void BrowserWindow::OpenSettings() { OpenSettingsTab(); }
 
 void BrowserWindow::OpenBookmarksPage() {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (internal_page_ == LocalPageKind::kBookmarks) {
         if (bookmarks_page_ != nullptr) {
             bookmarks_page_->Focus();
@@ -1690,6 +1704,7 @@ std::optional<std::pair<std::size_t, std::size_t>> BrowserWindow::SettingsTabLoc
 
 void BrowserWindow::OpenSettingsTab() {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     // Headless tests cannot ask CEF to build the data document. Tests of Settings tabs inject
     // that exact URL through SetSettingsPageUrlForTest; other headless command tests keep the
     // historical no-chrome no-op behavior.
@@ -1723,6 +1738,7 @@ bool BrowserWindow::CloseSettingsTab() {
 
 void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (closing_ || chrome_ == nullptr || kind == LocalPageKind::kAgent ||
         kind == LocalPageKind::kSettings || kind == LocalPageKind::kStart ||
         kind == LocalPageKind::kReport || kind == LocalPageKind::kPlan) {
@@ -3273,6 +3289,10 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
         static_cast<void>(OpenNewTab(message.StringOr("url", ""), /*route=*/false));
         return;
     }
+    if (type == "full_agent") {
+        SetFullAgent(message.BoolOr("enabled", false));
+        return;
+    }
     if (type == "close_panel") {
         SetAgentPanelOpen(false);
         return;
@@ -4261,6 +4281,7 @@ void BrowserWindow::ShutdownAgentHost() {
 
 bool BrowserWindow::SelectActiveSpaceTabIndex(std::size_t index) {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (closing_) {
         return false;
     }
@@ -4297,6 +4318,7 @@ void BrowserWindow::SelectTabWithOneAttach(std::size_t space, std::size_t tab) {
 
 bool BrowserWindow::SelectSpaceIndex(std::size_t index) {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (closing_ || index >= spaces_.size()) {
         return false;
     }
@@ -4513,6 +4535,7 @@ void BrowserWindow::ExecuteBrowserCommand(BrowserCommand command) { ExecuteComma
 
 void BrowserWindow::BeginAddressEditing() {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (closing_) {
         return;
     }
@@ -8550,7 +8573,8 @@ void BrowserWindow::ApplySidebarState() {
     // The open agent panel takes its column out of the published content
     // width exactly like BrowserChrome::LayoutForBounds does.
     const int panel_width =
-        agent_panel_open()
+        full_agent_ ? std::max(0, window_width - rail_width)
+        : agent_panel_open()
             ? std::clamp(window_width - rail_width - BrowserChrome::MinimumBrowserContentWidthDip(),
                          0, BrowserChrome::AgentPanelWidthDip())
             : 0;

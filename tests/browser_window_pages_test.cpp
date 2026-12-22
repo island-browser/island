@@ -549,6 +549,32 @@ TEST(BrowserWindowPagesTest, ProjectQuestionsShareOnlyCurrentCheckedSources) {
     ASSERT_NE(window->agent_queue().current(), nullptr);
 }
 
+TEST(BrowserWindowPagesTest, ExpandedConversationStaysWhileTheAgentOpensPages) {
+    auto window = MakeWindow();
+    window->SetFullAgent(true);
+    ASSERT_TRUE(window->OpenAgentTab("https://a.test/"));
+    EXPECT_TRUE(window->full_agent());
+}
+
+TEST(BrowserWindowPagesTest, ThePersonsNavigationEndsTheExpandedConversation) {
+    auto window = MakeWindow();
+    window->SetSettingsPageUrlForTest("data:text/html,settings-document");
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    const auto expanded_then = [&window](const std::function<void()>& act) {
+        window->SetFullAgent(true);
+        act();
+        return !window->full_agent();
+    };
+    EXPECT_TRUE(expanded_then([&] { window->SelectTab(1); })) << "the current tab";
+    EXPECT_TRUE(expanded_then([&] { window->SelectTab(0); })) << "another tab";
+    EXPECT_TRUE(expanded_then([&] { window->SelectSpace(0); })) << "the current space";
+    EXPECT_TRUE(expanded_then([&] { ASSERT_TRUE(window->OpenNewTab("https://b.test/")); }));
+    window->OpenSettings();
+    EXPECT_TRUE(expanded_then([&] { window->OpenSettings(); })) << "Settings already open";
+    window->OpenBookmarksPage();
+    EXPECT_TRUE(expanded_then([&] { window->OpenBookmarksPage(); })) << "Bookmarks already open";
+}
+
 TEST(BrowserWindowPagesTest, OverviewGroupsFollowTabIdentityAndReleaseMovedTabs) {
     auto window = MakeWindow();
     ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
