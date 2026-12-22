@@ -13,8 +13,11 @@ The repository is public. History and past decisions: `docs/history.md`.
   Create and label them yourself.
 - Plan format, labels and handing work between agents: `docs/agent-workflow.md`.
 - Read the `AGENTS.md` of the directory you change. It holds the details this file leaves out.
-- Before editing, find who uses the code: ask the code map (CodeGraph) if it is available,
-  otherwise search. The map can be stale, so confirm with a search and a build before deleting code.
+- Before changing a function or class, see who uses it: `scripts/code_graph.sh callers <symbol>` and
+  `impact <symbol>`. Give it exact names. For anything else, or if it is not installed, use a normal
+  search.
+- "No callers" from the code map does not prove that code is unused. Before deleting code, also
+  search for the name, build and run the tests. Details: `scripts/AGENTS.md`, "Code map".
 
 ## Decide or ask
 

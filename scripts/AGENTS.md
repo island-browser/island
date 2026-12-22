@@ -13,6 +13,7 @@ Every non-CMake entrypoint: vendoring the binary dependencies and packaging unsi
 |------|-------------|
 | `setup_deps.sh` | POSIX entrypoint that vendors CEF into `third_party/cef/` and Geist into `assets/fonts/`; supports `--dry-run` |
 | `setup_deps.ps1` | Windows PowerShell equivalent |
+| `code_graph.sh` | Asks CodeGraph who calls a symbol and what a change touches; keeps one index per worktree (see "Code map") |
 | `deps.py` | CLI over the `deps/` package: resolve, install, `verify` |
 | `package.py` | Builds a per-target unsigned artifact; `uv run`-compatible PEP 723 header, stdlib only |
 | `version.py` | Version tooling over the root `VERSION` file: `show`, `bump major\|minor\|patch\|pre\|release [--pre LABEL]` (rotates `CHANGELOG.md`), `sync` (Windows manifest), `check [--tag vX.Y.Z]`, `notes [VERSION\|vVERSION\|Unreleased]` (prints that `CHANGELOG.md` section; the release body); `REPO_URL` is the one place the GitHub repository URL is written; the site repository's build imports `read_version`, `check`, `render_changelog_html` and the changelog markers, so keep them stable; stdlib only |
@@ -38,6 +39,38 @@ modules until they land.
 - Stdlib only. No third-party runtime dependencies in any script here.
 - `setup_deps.sh` outputs stay gitignored. Do not replace the vendoring with CMake `FetchContent`
   and do not commit the binaries.
+
+### Code map
+
+`code_graph.sh` wraps [CodeGraph](https://github.com/colbymchenry/codegraph), a free tool that runs
+locally. It is optional: nothing in the build needs it. The script indexes the current worktree on
+the first run (a few seconds, about 40 MB in `.codegraph-island/`, ignored by git), refreshes it
+before every answer and keeps telemetry off.
+
+```bash
+npm install -g @colbymchenry/codegraph@1.6.7     # once per computer
+scripts/code_graph.sh query PageCard             # find the exact name first
+scripts/code_graph.sh callers ApplyPageCardStyle
+scripts/code_graph.sh impact ApplyPageCardStyle
+```
+
+| Question | Use |
+| --- | --- |
+| Who calls this function? What does a change touch? | The code map, with an exact symbol name |
+| Where is the code that does something, described in words? | Normal search |
+| Text, settings, HTML and JavaScript in `pages/`, CMake, documentation | Normal search |
+| Is this code unused? | Both, then a build and the tests |
+
+Known gaps, seen with 1.6.7 on Island:
+
+- A function with a macOS version and a stub has its calls listed under only one of them, usually
+  the stub. `callers ApplyPageCardStyle` shows no callers for the `.mm` version, which macOS runs.
+- A function used without a direct call is missed. `callers CopyTextToClipboard` finds nothing,
+  although `browser_window.h` stores it in `clipboard_writer_`.
+
+Do not run `codegraph install`: it changes the agent settings of the whole computer. Do not connect
+it as an MCP server either, because it would answer from the folder where the session started, not
+from your worktree.
 
 ### Testing Requirements
 
