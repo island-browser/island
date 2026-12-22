@@ -17,7 +17,8 @@ the next agent does not know it. Issues are written in Russian, code and pull re
 4. **Do it** on that branch. If the plan changes, edit the plan comment.
 5. **Open the pull request** with `Closes #n`, or `Part of #n` when something remains. Keep
    `в работе` until it is merged or closed.
-6. **Close the loop.** Every leftover is listed in the issue or has an issue of its own.
+6. **Get a review.** Opus reads the change before the owner is asked to look (see "Review").
+7. **Close the loop.** Every leftover is listed in the issue or has an issue of its own.
    After the merge, remove `в работе`, and tick the task in #113 if it is still unticked.
 
 ## The plan comment
@@ -86,6 +87,17 @@ Use a comment on the pull request. Ask with the commit, what to build and what t
 The answer names the same commit, the system, the commands and the result, with the failing output
 if there is any. A result applies only to that commit, so new code needs a new check. The author
 fixes what was found. The checking agent does not edit the branch.
+
+## Review
+
+The models are split so that work goes faster: smaller ones write, a larger one checks.
+
+- **Task for Haiku.** Name the files, the expected result and how to check it. If that cannot be
+  written down in a few lines, or Haiku's attempt fails, give the task to Sonnet.
+- **Review by Opus.** The reviewer did not write the change. It reads the whole diff against the
+  issue and `AGENTS.md`, and looks for bugs, missing tests and anything outside the task.
+- The findings go in one comment on the pull request, with the commit they apply to. The author
+  fixes them. The owner is asked to look once nothing important is open.
 
 ## Stopping early
 

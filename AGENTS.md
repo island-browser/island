@@ -30,6 +30,13 @@ The repository is public. History and past decisions: `docs/history.md`.
 - Only the owner merges.
 - Out of scope: browser-store extensions, sync, accounts and multiple top-level windows.
 
+## Which model does what
+
+- Haiku writes small, clearly described changes. Sonnet writes larger ones and takes over what Haiku
+  did not manage.
+- Opus reviews every pull request before it goes to the owner. The reviewer is never the author.
+- Test runs, interface checks and screenshots go to Sonnet or Haiku.
+
 ## Interface
 
 - `DESIGN.md` is the source for sizes, spacing and colors. Do not invent values in code. If the
@@ -45,7 +52,6 @@ The repository is public. History and past decisions: `docs/history.md`.
 - Build locally. Do not start GitHub Actions by hand unless asked.
 - Never open Island windows, run interface tests or capture the screen on the owner's main
   display. Use a separate display, and only after the owner says it is a good moment.
-- Test runs, interface checks and screenshots are done by a Sonnet or Haiku model.
 
 ```bash
 ./scripts/setup_deps.sh                      # once: CEF and fonts
