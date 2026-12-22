@@ -10,7 +10,7 @@ digest, plus the lock that pins each stage per architecture.
 
 ## Status
 
-Untracked, together with `scripts/container_runner.py` and `tests/container/`. The governing
+On `main`, together with `scripts/container_runner.py` and `tests/container/`. The governing
 document is `docs/build-execution-policy.md`.
 
 ## Key Files

@@ -13,6 +13,7 @@ each accepted phase.
 
 | File | Description |
 |------|-------------|
+| `history.md` | What shipped, when and why, moved from the root `AGENTS.md`; background, not rules |
 | `supported-platforms.md` | Which targets are claimed supported and what evidence backs each claim |
 | `dependency-update-process.md` | How a lock-file bump is proposed, verified, and accepted |
 | `release-process.md` | Release gating, including the signing/notarization blocker |

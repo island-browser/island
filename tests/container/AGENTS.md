@@ -11,7 +11,7 @@ enforce the container's security constraints.
 
 ## Status
 
-Untracked, alongside the `scripts/` container modules and `docker/` it covers. The behaviour it
+On `main`, alongside the `scripts/` container modules and `docker/` it covers. The behaviour it
 pins is described in `docs/build-execution-policy.md`.
 
 ## Key Files
