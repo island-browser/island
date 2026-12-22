@@ -6,8 +6,12 @@ The repository is public. History and past decisions: `docs/history.md`.
 ## Start a task
 
 - Work is tracked in GitHub issues. The order is in issue #113.
-- One issue, one branch, one small pull request with `Closes #n`. New problems you notice
-  become new issues, not extra changes in the same pull request.
+- Before changing code, check that no one else has the issue or its files, add the label `в работе`
+  and post your plan as a comment with the branch name.
+- One issue, one branch, one small pull request with `Closes #n`.
+- Bugs, leftovers and ideas you find become new issues, not extra changes in the same pull request.
+  Create and label them yourself.
+- Plan format, labels and handing work between agents: `docs/agent-workflow.md`.
 - Read the `AGENTS.md` of the directory you change. It holds the details this file leaves out.
 - Before editing, find who uses the code: ask the code map (CodeGraph) if it is available,
   otherwise search. The map can be stale, so confirm with a search and a build before deleting code.
@@ -72,8 +76,8 @@ These open a window: `island_browser.app`, also with `--island-smoke-test` or
   not check.
 - README and the user guide describe only what works, and name the systems where it works.
 - Add user-visible changes to `[Unreleased]` in `CHANGELOG.md`.
-- Leave nothing on one computer only. Push the branch, or write in the issue what is left and
-  where. Never run `git worktree prune` or `git gc` while unsaved work may exist.
+- Leave nothing on one computer only. Push the branch, and write in the issue what is done
+  and what is left. Never run `git worktree prune` or `git gc` while unsaved work may exist.
 - Keep local paths, personal data and secrets out of issues, commits and pull requests.
 
 ## Release

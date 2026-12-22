@@ -13,6 +13,7 @@ each accepted phase.
 
 | File | Description |
 |------|-------------|
+| `agent-workflow.md` | How agents claim issues, write plans, set labels and hand work over |
 | `history.md` | What shipped, when and why, moved from the root `AGENTS.md`; background, not rules |
 | `supported-platforms.md` | Which targets are claimed supported and what evidence backs each claim |
 | `dependency-update-process.md` | How a lock-file bump is proposed, verified, and accepted |
