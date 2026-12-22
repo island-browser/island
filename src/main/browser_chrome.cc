@@ -702,9 +702,17 @@ int TopInsetFor(const ChromeTokens& tokens, int card_x, int base_inset) {
 ChromeGeometrySnapshot BrowserChrome::LayoutForBounds(DipRect root_bounds,
                                                       const ChromeTokens& tokens,
                                                       bool sidebar_expanded, bool agent_panel_open,
-                                                      bool show_toolbar, bool show_sidebar) {
+                                                      bool show_toolbar, bool show_sidebar,
+                                                      bool full_agent) {
     LayoutColumns columns =
         ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open, show_sidebar);
+    if (agent_panel_open && full_agent) {
+        columns.agent.x = std::min(columns.agent.x, columns.content.x);
+        columns.agent.width += columns.content.width;
+        return {.root_bounds = root_bounds,
+                .rail_bounds = columns.rail,
+                .agent_panel_bounds = columns.agent};
+    }
     DipRect toolbar_bounds;
     int toolbar_leading_inset = 0;
     if (show_toolbar && tokens.look == LookPreset::kNative) {
@@ -986,7 +994,8 @@ class BrowserChrome::RootPanelDelegate final : public CefPanelDelegate {
              .width = new_bounds.width,
              .height = new_bounds.height},
             tokens_, sidebar_expanded_, agent_panel_open_,
-            toolbar_ != nullptr && toolbar_->IsVisible(), rail_host_->IsVisible());
+            toolbar_ != nullptr && toolbar_->IsVisible(), rail_host_->IsVisible(),
+            chrome_ && chrome_->full_agent());
         const DipRect column_bounds = ToDipRect(content_column_->GetBounds());
         const auto in_root = [&column_bounds](CefRefPtr<CefPanel> child) {
             if (child == nullptr) {
@@ -3529,12 +3538,14 @@ void BrowserChrome::SetAgentPanelView(CefRefPtr<CefView> view) {
     }
 }
 
-void BrowserChrome::SetAgentPanelOpen(bool open) {
+void BrowserChrome::SetAgentPanelOpen(bool open, bool full) {
     CEF_REQUIRE_UI_THREAD();
     if (detached_) {
         return;
     }
     agent_panel_open_ = open;
+    full_agent_ = open && full;
+    content_column_->SetVisible(!full_agent_);
     agent_panel_->SetVisible(open);
     ApplyRailButtonTheme();
     PushCornerPatches();

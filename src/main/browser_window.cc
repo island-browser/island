@@ -914,6 +914,8 @@ bool BrowserWindow::NavigateTab(std::optional<std::size_t> index, std::string_vi
     // Agent tab indices address ordinary tabs. With no index the target is the stored selection,
     // not a favorite virtual tab that may be covering it.
     Tab& tab = space.tabs()[index.value_or(space.active_tab_index())];
+    if (research_ && !research_->awaiting_approval && plan_tab_ && tab.group_parent() == plan_tab_)
+        ReportStore::AddSource(research_->sources, *url);
     if (index.value_or(space.active_tab_index()) == space.active_tab_index()) {
         // The active tab goes through the address model so the rail shows the
         // committed URL exactly as for typed navigation.
@@ -1083,6 +1085,8 @@ bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::stri
         return false;
     }
     Tab& tab = spaces_[ref.space].tabs()[ref.tab];
+    if (research_ && !research_->awaiting_approval && plan_tab_ && tab.group_parent() == plan_tab_)
+        ReportStore::AddSource(research_->sources, *url);
     if (tab.browser() != nullptr && tab.browser()->GetMainFrame() != nullptr) {
         tab.browser()->GetMainFrame()->LoadURL(*url);
     } else {
@@ -1240,6 +1244,14 @@ bool BrowserWindow::agent_panel_open() const noexcept {
 }
 
 void BrowserWindow::ToggleAgentPanel() { SetAgentPanelOpen(!agent_panel_open()); }
+
+void BrowserWindow::SetFullAgent(bool full) {
+    if (closing_ || !agent_panel_open() || chrome_->full_agent() == full) return;
+    chrome_->SetAgentPanelOpen(true, full);
+    ApplySidebarState();
+    PublishChromeSnapshot();
+    ScheduleLocalPagesRender();
+}
 
 void BrowserWindow::SetAgentPanelOpen(bool open) {
     CEF_REQUIRE_UI_THREAD();
@@ -1505,6 +1517,7 @@ std::string BrowserWindow::AgentPanelStateJson() const {
         json::Value::MakeObject()
             .Set("theme", std::move(theme))
             .Set("context", std::move(context))
+            .Set("full_agent", json::Value::Bool(chrome_ && chrome_->full_agent()))
             .Set("context_chip", std::move(context_chip))
             .Set("endpoint",
                  json::Value::String(endpoint != nullptr && endpoint->running() ? endpoint->url()
@@ -1723,6 +1736,7 @@ bool BrowserWindow::CloseSettingsTab() {
 
 void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (closing_ || chrome_ == nullptr || kind == LocalPageKind::kAgent ||
         kind == LocalPageKind::kSettings || kind == LocalPageKind::kStart ||
         kind == LocalPageKind::kReport || kind == LocalPageKind::kPlan) {
@@ -2773,6 +2787,7 @@ bool BrowserWindow::AskProject(const json::Value& message) {
         }
     }
     if (context.size() > 65536) return false;
+    std::vector<std::string> links;
     for (const auto& source : sources->array_val) {
         if (!source.IsObject()) return false;
         const auto id = source.StringOr("id", "");
@@ -2783,6 +2798,7 @@ bool BrowserWindow::AskProject(const json::Value& message) {
         if (!tab) return false;
         const auto url = EffectiveUrl(*tab);
         if (!IsWebTileUrl(url) || url != source.StringOr("url", "")) return false;
+        ReportStore::AddSource(links, url);
         context += "<url>" + EscapeUntrusted(url) + "</url>\n";
         if (context.size() > 65536) return false;
     }
@@ -2792,6 +2808,7 @@ bool BrowserWindow::AskProject(const json::Value& message) {
         if (!answer || answer->space != space.id() || answer->project != group->name ||
             answer->markdown != message.StringOr("previous_text", ""))
             return false;
+        for (const auto& url : answer->sources) ReportStore::AddSource(links, url);
         context += "<previous_answer>" + EscapeUntrusted(answer->markdown) + "</previous_answer>\n";
     }
     if (context.empty() || context.size() > 65536) return false;
@@ -2812,7 +2829,8 @@ bool BrowserWindow::AskProject(const json::Value& message) {
             config.command = chosen->command;
         }
         project_runs_.Start(
-            owner.first, owner.second, std::string(question), std::move(context), std::move(config),
+            owner.first, owner.second, std::string(question), std::move(context), std::move(links),
+            std::move(config),
             [](std::function<void()> task) {
                 CefPostTask(TID_UI,
                             CefCreateClosureTask(base::BindOnce(&RunAgentTask, std::move(task))));
@@ -2848,6 +2866,7 @@ bool BrowserWindow::SaveProjectAnswer(std::string_view id) {
         ResearchReport report;
         report.question = answer->question;
         report.markdown = answer->markdown;
+        report.sources = answer->sources;
         report.title = ReportTitle(report.markdown, report.question);
         report.created_ms = static_cast<std::int64_t>(UnixNowMs());
         auto next = reports_;
@@ -3271,6 +3290,10 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
     }
     if (type == "open_url") {
         static_cast<void>(OpenNewTab(message.StringOr("url", ""), /*route=*/false));
+        return;
+    }
+    if (type == "full_agent") {
+        SetFullAgent(message.BoolOr("enabled", false));
         return;
     }
     if (type == "close_panel") {
@@ -4513,6 +4536,7 @@ void BrowserWindow::ExecuteBrowserCommand(BrowserCommand command) { ExecuteComma
 
 void BrowserWindow::BeginAddressEditing() {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (closing_) {
         return;
     }
@@ -5907,6 +5931,7 @@ std::optional<TabId> BrowserWindow::shown_tab_id() const noexcept {
 
 void BrowserWindow::AttachActiveTabObservers() {
     CEF_REQUIRE_UI_THREAD();
+    SetFullAgent(false);
     if (closing_) {
         return;
     }
@@ -8550,7 +8575,8 @@ void BrowserWindow::ApplySidebarState() {
     // The open agent panel takes its column out of the published content
     // width exactly like BrowserChrome::LayoutForBounds does.
     const int panel_width =
-        agent_panel_open()
+        chrome_ && chrome_->full_agent() ? std::max(0, window_width - rail_width)
+        : agent_panel_open()
             ? std::clamp(window_width - rail_width - BrowserChrome::MinimumBrowserContentWidthDip(),
                          0, BrowserChrome::AgentPanelWidthDip())
             : 0;

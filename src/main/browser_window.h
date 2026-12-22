@@ -571,6 +571,7 @@ class BrowserWindow : public CefClient,
     // creating the panel and its session on first use. No-op without chrome.
     void ToggleAgentPanel() override;
     void SetAgentPanelOpen(bool open);
+    void SetFullAgent(bool full);
     [[nodiscard]] bool agent_panel_open() const noexcept;
     // The agent the panel launches: ISLAND_AGENT_COMMAND when set, else the
     // selected provider's preset (or the custom command).
@@ -1626,6 +1627,7 @@ class BrowserWindow : public CefClient,
         // Stop arrived while the turn was open: whatever that turn ends with is the end of
         // the research (a cancel the agent did not honor in time must not wait for approval).
         bool stopped = false;
+        std::vector<std::string> sources;
     };
     std::optional<ResearchTask> research_;
     bool research_finish_posted_ = false;

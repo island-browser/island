@@ -1759,6 +1759,24 @@ TEST(BrowserWindowPagesTest, RetryOfAStepThatDidNotFailSendsNothing) {
     EXPECT_TRUE(sent.empty());
 }
 
+TEST(BrowserWindowPagesTest, ReportKeepsResearchLinksAcrossNavigationAndEdits) {
+    auto window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    window->SetReportPageUrlForTest(std::string(kReportUrl));
+    window->SetResearchTaskForTest("sample");
+    window->OpenPlanFixtureTab();
+    ASSERT_TRUE(window->OpenAgentTab("https://reviews.test/laptop"));
+    ASSERT_TRUE(window->NavigateAgentTab(std::nullopt, "https://reviews.test/prices"));
+    window->CompleteResearch(ReportOutcome("Initial"));
+    ASSERT_EQ(window->reports().reports.size(), 1U);
+    const auto id = window->reports().reports.front().id;
+    SendReport(*window, id, R"({"type":"edit_report","base":"Initial","markdown":"Edited"})");
+    const auto& report = window->reports().reports.front();
+    EXPECT_EQ(report.markdown, "Edited");
+    EXPECT_EQ(report.sources, (std::vector<std::string>{"https://reviews.test/laptop",
+                                                        "https://reviews.test/prices"}));
+}
+
 TEST(BrowserWindowPagesTest, ResearchPagesAreGroupedAndSelectingTheirNodeActivatesThem) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     window->SetPlanPageUrlForTest(std::string(kPlanUrl));

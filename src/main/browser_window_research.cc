@@ -407,6 +407,7 @@ void BrowserWindow::CompleteResearch(const ResearchOutcome& outcome) {
     report.title = ReportTitle(outcome.markdown, task.question);
     report.question = task.question;
     report.markdown = outcome.markdown;
+    report.sources = task.sources;
     report.created_ms = NowMs();
     const std::string id = ReportStore::Add(reports_, std::move(report));
     SaveReports();
@@ -669,6 +670,7 @@ bool BrowserWindow::OpenAgentTab(std::string_view text) {
     // previously attached page's browser exists (AttachedBrowserStillCreating), so pages opened
     // in quick succession are loaded one after the other and the ones the agent has already moved
     // past are loaded only when shown (page tools then answer "no live page").
+    ReportStore::AddSource(research_->sources, *url);
     static_cast<void>(AppendPlanChildTab(std::move(*url), node.has_value() ? node->id : "", label,
                                          /*activate=*/true));
     return true;
@@ -1154,9 +1156,12 @@ std::string BrowserWindow::ReportPageStateJson(std::string_view id) const {
     using json::Value;
     Value report = Value::Null();
     if (const ResearchReport* found = ReportStore::Find(reports_, id)) {
+        Value sources = Value::MakeArray();
+        for (const auto& url : found->sources) sources.Push(Value::String(url));
         Value history = Value::MakeArray();
         for (const auto& text : found->history) history.Push(Value::String(text));
         report = Value::MakeObject()
+                     .Set("sources", std::move(sources))
                      .Set("history", std::move(history))
                      .Set("id", Value::String(found->id))
                      .Set("title", Value::String(found->title))
