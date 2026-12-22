@@ -49,10 +49,11 @@ int RunIslandMainProcess(const CefMainArgs& main_args, CefRefPtr<IslandApp>&& ap
     if (release_observer != nullptr) {
         release_observer->OnBeforeIslandAppRelease();
     }
+    const int exit_code = app->dev_display_refused() ? EXIT_FAILURE : EXIT_SUCCESS;
     app = nullptr;
     CefShutdown();
     font_registry.Unregister();
-    return 0;
+    return exit_code;
 }
 
 }  // namespace island

@@ -131,6 +131,10 @@ enum class TabPlacement {
     kAfterActive,
 };
 
+// The size a new window opens at.
+inline constexpr int kChromeWindowWidth = 1440;
+inline constexpr int kChromeWindowHeight = 900;
+
 class BrowserWindow : public CefClient,
                       public CefDisplayHandler,
                       public CefDownloadHandler,
@@ -157,7 +161,9 @@ class BrowserWindow : public CefClient,
     // |persist_session| stays false for the smoke run (a deterministic fixed
     // page, never reading or overwriting the real session file) and the
     // headless test seam (tests pin the fresh-install shape).
-    static CefRefPtr<BrowserWindow> Create(std::string initial_url, bool persist_session = true);
+    // |background_bounds| (--island-dev-display) opens the window there without activating it.
+    static CefRefPtr<BrowserWindow> Create(std::string initial_url, bool persist_session = true,
+                                           std::optional<CefRect> background_bounds = std::nullopt);
     // Test seam: constructs the window headless — no CefWindow, no chrome, no
     // CefBrowserView — so command dispatch, space/tab bookkeeping, and the
     // fallbacks below are exercisable without a CEF runtime. Production entry
@@ -1046,6 +1052,7 @@ class BrowserWindow : public CefClient,
     void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override;
     void OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool chrome_theme) override;
     CefSize GetMinimumSize(CefRefPtr<CefView> view) override;
+    CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
     bool CanClose(CefRefPtr<CefWindow> window) override;
     // Arc-style: on macOS the window is frameless with the traffic lights over the sidebar.
     bool IsFrameless(CefRefPtr<CefWindow> window) override;
@@ -1701,6 +1708,8 @@ class BrowserWindow : public CefClient,
     // False for the smoke run and the headless test seam: the session file is
     // neither read at startup nor written on clean quit.
     bool persist_session_ = true;
+    // Set only by --island-dev-display.
+    std::optional<CefRect> background_bounds_;
     std::filesystem::path session_path_;
     std::filesystem::path chosen_backup_;
     std::optional<RestoreSummary> restore_summary_;
