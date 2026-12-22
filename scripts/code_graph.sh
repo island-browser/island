@@ -76,12 +76,12 @@ if [ "$1" = affected ]; then
 fi
 
 # A build in another process may hold the lock, so retry sync for up to CODE_GRAPH_WAIT tries.
-# Only the last try shows its errors.
+# Only the last try shows its errors (sync --quiet prints none).
 sync_index() {
     local max="${CODE_GRAPH_WAIT:-30}" attempt=1
     while :; do
         if [ "$attempt" -ge "$max" ]; then
-            codegraph sync --quiet . >&2 && return 0
+            codegraph sync . >&2 && return 0
             return 1
         fi
         codegraph sync --quiet . >/dev/null 2>&1 && return 0
@@ -98,7 +98,12 @@ not_ready() {
 if [ -f "$CODEGRAPH_DIR/codegraph.db" ]; then
     sync_index || not_ready
 else
-    codegraph init --yes --local-only . >&2 || not_ready
+    if ! codegraph init --yes --local-only . >&2; then
+        # Another process may be building the index right now, so init fails with "database is
+        # locked". If the database is already there, sync it instead. Without it, do not wait.
+        [ -f "$CODEGRAPH_DIR/codegraph.db" ] || not_ready
+        sync_index || not_ready
+    fi
 fi
 
 # A build killed halfway leaves a database that exists but is incomplete.

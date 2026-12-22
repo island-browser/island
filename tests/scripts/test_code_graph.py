@@ -9,10 +9,19 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "code_graph.sh"
 # sync fails for the first FAKE_SYNC_FAILS calls; the count lives in FAKE_COUNT.
+# FAKE_INIT: ok (default), partial (writes the db, then fails like a lock), none (fails, no db).
 FAKE = """#!/bin/sh
 echo "$CODEGRAPH_DIR $CODEGRAPH_TELEMETRY $*" >> "$FAKE_LOG"
 case "$1" in
-    init) mkdir -p "$CODEGRAPH_DIR" && touch "$CODEGRAPH_DIR/codegraph.db" ;;
+    init)
+        case "${FAKE_INIT:-ok}" in
+            ok) mkdir -p "$CODEGRAPH_DIR" && touch "$CODEGRAPH_DIR/codegraph.db" ;;
+            partial)
+                mkdir -p "$CODEGRAPH_DIR" && touch "$CODEGRAPH_DIR/codegraph.db"
+                echo "database is locked" >&2
+                exit 1 ;;
+            none) echo "database is locked" >&2; exit 1 ;;
+        esac ;;
     sync)
         n=$(cat "$FAKE_COUNT" 2>/dev/null || echo 0)
         n=$((n + 1))
@@ -87,6 +96,34 @@ def test_sync_that_fails_once_then_answers(repo):
     assert result.returncode == 0
     assert result.stdout == "answer\n"
     assert (repo.parent / "count").read_text().strip() == "2"
+
+
+def test_last_sync_try_shows_its_errors(repo):
+    run(repo, "status")
+    result = run(repo, "callers", "Foo", FAKE_SYNC_FAILS="999", CODE_GRAPH_WAIT="2")
+    assert result.returncode == 1
+    assert "lock held" in result.stderr
+    assert calls(repo)[-1] == ".codegraph-island 0 sync ."
+    assert any(line.endswith("sync --quiet .") for line in calls(repo))
+
+
+def test_init_that_fails_after_writing_db_syncs_instead(repo):
+    result = run(repo, "callers", "Foo", FAKE_INIT="partial")
+    assert result.returncode == 0
+    assert result.stdout == "answer\n"
+    assert calls(repo)[:3] == [
+        ".codegraph-island 0 init --yes --local-only .",
+        ".codegraph-island 0 sync --quiet .",
+        ".codegraph-island 0 status --strict .",
+    ]
+
+
+def test_init_that_fails_without_db_exits_1_without_sync(repo):
+    result = run(repo, "callers", "Foo", FAKE_INIT="none", CODE_GRAPH_WAIT="5")
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "git grep" in result.stderr
+    assert calls(repo) == [".codegraph-island 0 init --yes --local-only ."]
 
 
 def test_failing_status_check_exits_1_without_answer(repo):
