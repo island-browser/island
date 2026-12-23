@@ -21,7 +21,8 @@ When Island was started with `--island-dev-remote-debugging`, About also shows a
 
 * **Check for updates** looks for a new version in Island's GitHub releases.
 * **Check automatically** is on by default. Island checks when it starts, at most once a day.
-* **Include pre-releases** also offers test versions. It is off by default.
+* **Include pre-releases** also offers test versions. It is off by default. If the version you run
+  is itself a pre-release, Island offers newer ones even with the switch off.
 * **Release notes** opens the notes for the release.
 
 An update is never installed without you. Choose **Download and install**, then
@@ -33,7 +34,7 @@ cannot be moved into place. Island removes that copy the next time it starts.
 
 ## When Island cannot update itself
 
-Island says why under the update controls:
+When Island finds a newer version that it cannot install, it says why under the update controls:
 
 * It runs from a CMake build directory. Update your source and build again.
 * It was not installed from a release package.
