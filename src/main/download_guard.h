@@ -21,6 +21,8 @@ class DownloadGuard {
     void Update(int browser_id, std::uint32_t id, bool in_progress, std::int64_t total_bytes);
     // The page is gone and CEF reports nothing more about its downloads, which still run.
     void BrowserClosed(int browser_id);
+    // Whether this page has a download that is not over.
+    [[nodiscard]] bool Downloading(int browser_id) const;
     // Downloads still running. One whose page is gone counts until its file has the full size;
     // the file has its final name from the start, so its presence proves nothing.
     [[nodiscard]] std::size_t Running() const;

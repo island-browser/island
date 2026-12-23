@@ -86,3 +86,22 @@ TEST(HeldQuitTest, IsOnlyARepeatOfCommandQ) {
 
 }  // namespace
 }  // namespace island
+
+namespace island {
+namespace {
+
+TEST(DownloadGuardTest, APageIsDownloadingUntilEachOfItsDownloadsEnds) {
+    DownloadGuard guard;
+    EXPECT_FALSE(guard.Downloading(2));
+    guard.Start(2, 7, "a");
+    guard.Start(3, 1, "b");
+    EXPECT_TRUE(guard.Downloading(2));
+    EXPECT_FALSE(guard.Downloading(1));
+
+    guard.Update(2, 7, /*in_progress=*/false, 0);
+    EXPECT_FALSE(guard.Downloading(2));
+    EXPECT_TRUE(guard.Downloading(3));
+}
+
+}  // namespace
+}  // namespace island

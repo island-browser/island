@@ -19,6 +19,9 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
         download_browsers_[browser->GetIdentifier()] = browser;
         downloads_.Update(browser->GetIdentifier(), download_item->GetId(),
                           download_item->IsInProgress(), download_item->GetTotalBytes());
+        if (!download_item->IsInProgress()) {
+            ScheduleRetiredPageRelease();
+        }
         RefreshCloseQuestion();
     }
 }

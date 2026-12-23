@@ -15,8 +15,6 @@
 #include <utility>
 #include <vector>
 
-#include "close_card_overlay.h"
-#include "download_guard.h"
 #include "active_tab_provider.h"
 #include "address_indicators.h"
 #include "address_input.h"
@@ -36,15 +34,19 @@
 #include "cheatsheet_overlay.h"
 #include "chrome_snapshot.h"
 #include "clipboard.h"
+#include "close_card_overlay.h"
 #include "collect_prompt.h"
 #include "command_palette.h"
 #include "command_palette_view.h"
 #include "displayed_tab.h"
+#include "download_guard.h"
 #include "favorite_tabs.h"
 #include "find_bar_model.h"
 #include "find_bar_overlay.h"
 #include "history_recorder.h"
 #include "include/cef_client.h"
+#include "include/cef_focus_handler.h"
+#include "include/cef_jsdialog_handler.h"
 #include "include/cef_keyboard_handler.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
@@ -64,6 +66,7 @@
 #include "reader_mode.h"
 #include "report_store.h"
 #include "research_prompt.h"
+#include "retired_pages.h"
 #include "search_engine.h"
 #include "search_palette.h"
 #include "session_save_scheduler.h"
@@ -146,6 +149,8 @@ class BrowserWindow : public CefClient,
                       public CloseCardHost,
                       public CefAudioHandler,
                       public CefFindHandler,
+                      public CefFocusHandler,
+                      public CefJSDialogHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler,
@@ -1068,7 +1073,23 @@ class BrowserWindow : public CefClient,
     // Page full screen (browser_window_fullscreen.cc).
     void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
     CefRefPtr<CefRequestHandler> PeekRequestHandler() override { return this; }
+    CefRefPtr<CefJSDialogHandler> PeekJSDialogHandler() override { return this; }
+    CefRefPtr<CefLoadHandler> PeekLoadHandler() override { return this; }
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
+                                   int error_code, const CefString& error_string) override;
     CefRefPtr<CefFindHandler> GetFindHandler() override;
+    CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+    // Cancels CEF's focus request for a page that is retired or not in the window: CEF asks for
+    // focus after a navigation and crashes on a view that has no window.
+    bool OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource source) override;
+    // For retired pages only; every other dialog keeps CEF's own handling.
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString& message_text,
+                              bool is_reload, CefRefPtr<CefJSDialogCallback> callback) override;
+    bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                    JSDialogType dialog_type, const CefString& message_text,
+                    const CefString& default_prompt_text, CefRefPtr<CefJSDialogCallback> callback,
+                    bool& suppress_message) override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
     void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
                       const CefRect& selection_rect, int active_match_ordinal,
@@ -1775,9 +1796,21 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<PeekOverlay> peek_;
     TabSleepPolicy sleep_policy_;
     std::unordered_map<std::string, SleepProbe> sleep_probes_;
-    // Identifiers of browsers closed on purpose for tab sleep: their OnBeforeClose is neither
-    // a tab teardown nor, during shutdown, the window's final close.
-    std::unordered_set<int> sleep_closing_browser_ids_;
+    // Identifiers of browsers given up on purpose: their OnBeforeClose is neither a tab teardown
+    // nor, during shutdown, the window's final close.
+    std::unordered_set<int> retired_browser_ids_;
+    RetiredPages<CefRefPtr<CefBrowserView>> retired_pages_;
+    // Retired pages that still show their document and must not.
+    std::vector<CefRefPtr<CefBrowser>> pages_to_empty_;
+    // Destroying a browser with a JavaScript dialog crashes CEF, and CEF does not say when its own
+    // dialog closes. A page that has shown one is emptied first (a navigation closes the dialog)
+    // and kept until it has a new document.
+    std::unordered_set<int> dialog_browser_ids_;
+    std::unordered_set<int> awaiting_blank_ids_;
+    // Quitting waits this long for those pages before it destroys them anyway.
+    static constexpr int kDialogCloseWaitMs = 2000;
+    bool close_waits_for_dialogs_ = false;
+    bool close_dialog_deadline_passed_ = false;
     bool sleep_tick_scheduled_ = false;
     // Find in page (browser_window_find_reader.cc). The bar belongs to one tab: switching tabs
     // closes it.
@@ -1961,6 +1994,18 @@ class BrowserWindow : public CefClient,
     DownloadGuard downloads_;
     // The pages that started downloads, to notice the ones that have since closed (Peek too).
     std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
+    // Destroys a page its tab no longer holds. With `keep_downloads`, a page with a running
+    // download is emptied and muted, and goes when the download is over.
+    void RetirePage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view,
+                    bool keep_downloads);
+    void ScheduleRetiredPageRelease();
+    void ReleaseRetiredPages();
+    // The browser has a new document or no renderer, so no dialog of the old one is left.
+    void ForgetDialog(int browser_id);
+    [[nodiscard]] bool HoldCloseForDialogs();
+    [[nodiscard]] bool IsInWindow(const CefRefPtr<CefBrowserView>& view) const;
+    [[nodiscard]] bool AwaitsBlank(const CefRefPtr<CefBrowserView>& view) const;
+    void RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view) override;
     std::unique_ptr<CloseCardOverlay> close_card_;
     // Set while the card waits for its answer.
     std::function<void()> proceed_after_card_;
