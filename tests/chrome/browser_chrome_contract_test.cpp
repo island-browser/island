@@ -408,6 +408,24 @@ TEST(BrowserChromeContractTest, GivenSpacePillsWhenLabeledThenOnlyTheActiveOneSh
     EXPECT_EQ(BrowserChrome::SpacePillLabel({.name = "", .active = false}), "?");
 }
 
+TEST(BrowserChromeContractTest, ExpandedConversationUsesAllSpaceOutsideTheSidebar) {
+    auto tokens = ChromeTokens::ForTheme(ChromeTheme::kLight);
+    const DipRect root = {.x = 0, .y = 0, .width = 1240, .height = 800};
+    for (auto side : {SidebarSide::kLeft, SidebarSide::kRight}) {
+        tokens.sidebar_side = side;
+        for (bool visible : {true, false}) {
+            const auto view =
+                BrowserChrome::LayoutForBounds(root, tokens, true, true, true, visible, true);
+            EXPECT_EQ(view.agent_panel_bounds.width, root.width - view.rail_bounds.width);
+            EXPECT_EQ(view.agent_panel_bounds.x,
+                      side == SidebarSide::kLeft ? view.rail_bounds.width : 0);
+            EXPECT_EQ(view.agent_panel_bounds.height, root.height);
+            EXPECT_EQ(view.browser_content_bounds.width, 0);
+            EXPECT_EQ(view.toolbar_bounds.height, 0);
+        }
+    }
+}
+
 TEST(BrowserChromeContractTest, GivenAnOpenAgentPanelWhenLaidOutThenItTakesTheRightColumn) {
     ChromeTokens tokens = ChromeTokens::ForTheme(ChromeTheme::kLight);
     const DipRect root = {.x = 0, .y = 0, .width = 1440, .height = 900};
