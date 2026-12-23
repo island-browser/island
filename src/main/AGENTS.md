@@ -17,13 +17,15 @@ This file holds the rules and the traps that apply to any change here. How one p
 
 | Read | Before changing |
 |------|-----------------|
-| `notes/sidebar.md` | `browser_chrome.*`, the sidebar and collapsed rail, `sidebar_collection.*`, `space_menu.*`, page card corners, fullscreen |
-| `notes/tabs.md` | `tab.*`, `space.*`, tab sleep, Peek, link opens, Research and the Plan and Report tabs |
+| `notes/sidebar.md` | `browser_chrome.*`, the sidebar and collapsed rail, `sidebar_collection.*`, `space_menu.*`, `space_rename_overlay.*`, page card corners, fullscreen |
+| `notes/tabs.md` | `tab.*`, `space.*`, `workspace.*`, tab sleep, Peek, link opens, Research and the Plan and Report tabs |
 | `notes/bookmarks.md` | `bookmark_store.*`, `favorite_tabs.*`, `displayed_tab.*`, `pages/bookmarks.html`, browser import. Also before any new `Tab` lookup |
 | `notes/agent.md` | `window_agent_host.*`, confirmations, the task queue, context-menu asks, Collect, export, agent dev fixtures |
 | `notes/storage.md` | `session_store.*` and saving, `prefs_store.*`, `space_routing.*`, `web_data.*`, `data_paths.*`, backup, request contexts |
-| `notes/ui.md` | Address field and search, local pages, command palette, overlays, welcome, shortcuts, find, Reader, space icons, theme colors |
+| `notes/ui.md` | Address field and search, local pages, command palette, `search_palette*`, overlays, welcome (`welcome_flow.*`), shortcuts, find, Reader, space icons, theme colors |
 | `notes/services.md` | Remote debugging, relaunch, updater, content blocker, history, `--island-dev-display` |
+
+`project_*` and `download_path.*` have no note yet.
 
 ## Core Files
 
@@ -118,7 +120,7 @@ The agent kernel's own extension points are in `src/agent/AGENTS.md`. The window
 ```bash
 cmake --build build
 ctest --test-dir build --output-on-failure
-open build/src/main/island_browser.app --args --island-smoke-test
+open build/src/main/island_browser.app --args --island-smoke-test  # opens a window
 pgrep -fl island_browser || true
 ```
 
