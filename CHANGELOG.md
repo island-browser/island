@@ -27,6 +27,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Quitting, closing the window or restarting for an update while a download is running asks first
+  instead of stopping the download without a word.
 - A client connected through `island_mcp_bridge` keeps working after you restart Island.
 - "Allow for this task" grants are cleared when a task ends, and the option appears only for the
   agent in Island's own panel.
