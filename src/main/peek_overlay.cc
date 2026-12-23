@@ -103,15 +103,31 @@ class PeekOverlay::Client final : public CefClient,
                                   public CefLifeSpanHandler,
                                   public CefDisplayHandler,
                                   public CefKeyboardHandler,
+                                  public CefRequestHandler,
                                   public CefBrowserViewDelegate {
   public:
-    explicit Client(PeekOverlay* overlay) : overlay_(overlay) {}
+    explicit Client(PeekOverlay* overlay)
+        : overlay_(overlay), requests_(overlay->host_->PeekRequestHandler()) {}
 
     void Detach() { overlay_ = nullptr; }
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+    CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+
+    // Runs on the IO thread, so it reads only what was fixed at construction. Only resource
+    // requests are passed on: the window's other request callbacks are about its tabs.
+    CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
+        CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+        bool is_navigation, bool is_download, const CefString& request_initiator,
+        bool& disable_default_handling) override {
+        return requests_ == nullptr ? nullptr
+                                    : requests_->GetResourceRequestHandler(
+                                          browser, frame, request, is_navigation, is_download,
+                                          request_initiator, disable_default_handling);
+    }
+
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override {
         return overlay_ != nullptr ? overlay_->host_->PeekDownloadHandler() : nullptr;
     }
@@ -174,6 +190,7 @@ class PeekOverlay::Client final : public CefClient,
 
   private:
     PeekOverlay* overlay_;
+    const CefRefPtr<CefRequestHandler> requests_;
 
     IMPLEMENT_REFCOUNTING(Client);
 };
