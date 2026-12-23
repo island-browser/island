@@ -5246,6 +5246,11 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
 
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
+    // The old page's sound ends with it, and so does any question about it.
+    owner->SetUnexplainedSound(false);
+    std::erase_if(sleep_probes_, [id = owner->id()](const auto& entry) {
+        return entry.second.tab == id && entry.second.sound_check;
+    });
     if (ShownTab() == owner) {
         RefreshAddressIndicators();
     }
@@ -7205,6 +7210,7 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
             input.sleeping = tab.sleeping();
             input.has_browser = tab.browser() != nullptr;
             input.web_page = !WebUrlOf(tab).empty();
+            input.playing_audio = tab.unexplained_sound();
             inputs.push_back(input);
         }
     }
@@ -7217,6 +7223,7 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
         input.sleeping = tab.sleeping();
         input.has_browser = tab.browser() != nullptr;
         input.web_page = !WebUrlOf(tab).empty();
+        input.playing_audio = tab.unexplained_sound();
         inputs.push_back(input);
     }
     return inputs;
@@ -7314,19 +7321,39 @@ std::size_t BrowserWindow::SleepInactiveTabsNow() {
     return started;
 }
 
-bool BrowserWindow::BeginSleepProbe(Tab& tab) {
+bool BrowserWindow::GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioParameters&) {
+    CEF_REQUIRE_UI_THREAD();
+    Tab* tab = closing_ ? nullptr : FindTabByBrowser(browser);
+    if (tab != nullptr && !tab->unexplained_sound() &&
+        !BeginSleepProbe(*tab, /*sound_check=*/true)) {
+        FinishSoundCheck(tab->id(), std::nullopt);
+    }
+    return false;  // capturing would take the sound away from the speakers
+}
+
+void BrowserWindow::FinishSoundCheck(TabId id, std::optional<bool> element_playing) {
+    CEF_REQUIRE_UI_THREAD();
+    Tab* tab = closing_ ? nullptr : FindTabById(id);
+    // A playing element is left to the sleep probe, so a paused video can still sleep.
+    if (tab != nullptr && !element_playing.value_or(false)) {
+        tab->SetUnexplainedSound(true);
+    }
+}
+
+bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check) {
     const CefRefPtr<CefBrowser> browser = tab.browser();
     const CefRefPtr<CefFrame> frame = browser != nullptr ? browser->GetMainFrame() : nullptr;
     if (frame == nullptr) {
         return false;
     }
     for (const auto& [token, probe] : sleep_probes_) {
-        if (probe.tab == tab.id()) {
+        if (probe.tab == tab.id() && probe.sound_check == sound_check) {
             return false;  // already asking
         }
     }
     const std::string token = RandomHexToken();
-    sleep_probes_[token] = {.tab = tab.id(), .browser_id = browser->GetIdentifier()};
+    sleep_probes_[token] = {
+        .tab = tab.id(), .browser_id = browser->GetIdentifier(), .sound_check = sound_check};
     frame->ExecuteJavaScript(SleepProbeScript(token), frame->GetURL(), 0);
     CefPostDelayedTask(TID_UI,
                        CefCreateClosureTask(base::BindOnce(&BrowserWindow::ExpireSleepProbe,
@@ -7337,7 +7364,15 @@ bool BrowserWindow::BeginSleepProbe(Tab& tab) {
 
 void BrowserWindow::ExpireSleepProbe(const std::string& token) {
     // A page that did not answer in time is busy or hostile: it stays awake this round.
-    sleep_probes_.erase(token);
+    const auto found = sleep_probes_.find(token);
+    if (found == sleep_probes_.end()) {
+        return;
+    }
+    const SleepProbe probe = found->second;
+    sleep_probes_.erase(found);
+    if (probe.sound_check) {
+        FinishSoundCheck(probe.tab, std::nullopt);
+    }
 }
 
 bool BrowserWindow::HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser,
@@ -7362,9 +7397,19 @@ bool BrowserWindow::HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser,
         char* end = nullptr;
         field = std::strtod(cursor, &end);
         if (end == cursor) {
+            if (probe.sound_check) FinishSoundCheck(probe.tab, std::nullopt);
             return true;
         }
         cursor = *end == ',' ? end + 1 : end;
+    }
+    if (probe.sound_check) {
+        FinishSoundCheck(probe.tab, fields[3] != 0.0);
+        return true;
+    }
+    for (const auto& [other, pending] : sleep_probes_) {
+        if (pending.tab == probe.tab && pending.sound_check) {
+            return true;  // it just became audible: decide on a later round
+        }
     }
     if (fields[2] != 0.0 || fields[3] != 0.0) {
         return true;  // unsaved input or playing media: skip this round

@@ -2726,6 +2726,21 @@ TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile)
     EXPECT_NE(window->PeekDownloadHandler().get(), nullptr);
 }
 
+TEST(BrowserWindowTest, GivenATabThatBecameAudibleWhenNoElementPlaysThenItStaysAwake) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    AppendTabs(*window, 2);
+    const TabId first = window->SleepInputsForTest()[0].id;
+    const TabId second = window->SleepInputsForTest()[1].id;
+
+    window->FinishSoundCheck(first, true);  // a video element: the sleep probe covers it
+    EXPECT_FALSE(SleepInputFor(*window, first).playing_audio);
+
+    window->FinishSoundCheck(first, false);          // a script or a frame
+    window->FinishSoundCheck(second, std::nullopt);  // the page did not answer
+    EXPECT_TRUE(SleepInputFor(*window, first).playing_audio);
+    EXPECT_TRUE(SleepInputFor(*window, second).playing_audio);
+}
+
 TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroUntilExit) {
     // The traffic-light inset follows fullscreen: macOS hides the lights there, so the tokens
     // reserve no band; on exit the band returns (frameless platforms only).

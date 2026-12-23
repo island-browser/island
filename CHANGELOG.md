@@ -25,6 +25,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A tab whose sound comes from a script or an embedded frame no longer goes to sleep while it
+  plays. Such a tab stays awake until it opens another page.
 - A download started in Peek is saved instead of being cancelled without a word.
 - On macOS, Escape stops a loading page again: the menu item had lost its key.
 

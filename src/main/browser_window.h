@@ -138,6 +138,7 @@ inline constexpr int kChromeWindowHeight = 900;
 class BrowserWindow : public CefClient,
                       public CefDisplayHandler,
                       public CefDownloadHandler,
+                      public CefAudioHandler,
                       public CefFindHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler,
@@ -761,6 +762,9 @@ class BrowserWindow : public CefClient,
     // Puts |id| to sleep unconditionally (exclusions are the caller's job): the model keeps
     // its URL, title and favicon, the browser and view are released. False when it cannot.
     bool SleepTab(TabId id, double scroll_x = 0.0, double scroll_y = 0.0);
+    // What the check after a tab became audible found: whether an audio or video element is
+    // playing, or nothing when the page did not answer.
+    void FinishSoundCheck(TabId id, std::optional<bool> element_playing);
     [[nodiscard]] std::size_t sleeping_tab_count() const;
     [[nodiscard]] int tab_sleep_minutes() const noexcept { return prefs_.tab_sleep_minutes; }
     bool SetTabSleepMinutes(int minutes);
@@ -999,6 +1003,13 @@ class BrowserWindow : public CefClient,
 
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override;
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override;
+    CefRefPtr<CefAudioHandler> GetAudioHandler() override { return this; }
+    // Used only as the sign that a tab became audible; it never captures.
+    bool GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioParameters& params) override;
+    void OnAudioStreamStarted(CefRefPtr<CefBrowser>, const CefAudioParameters&, int) override {}
+    void OnAudioStreamPacket(CefRefPtr<CefBrowser>, const float**, int, int64_t) override {}
+    void OnAudioStreamStopped(CefRefPtr<CefBrowser>) override {}
+    void OnAudioStreamError(CefRefPtr<CefBrowser>, const CefString&) override {}
     CefRefPtr<CefDownloadHandler> PeekDownloadHandler() override { return this; }
     CefRefPtr<CefFindHandler> GetFindHandler() override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
@@ -1575,11 +1586,13 @@ class BrowserWindow : public CefClient,
     struct SleepProbe {
         TabId tab;
         int browser_id = 0;
+        // Asked because the tab became audible, not to put it to sleep.
+        bool sound_check = false;
     };
     [[nodiscard]] std::vector<TabSleepInput> CollectSleepInputs() const;
     [[nodiscard]] Tab* FindTabById(TabId id) noexcept;
     [[nodiscard]] const Tab* FindTabById(TabId id) const noexcept;
-    bool BeginSleepProbe(Tab& tab);
+    bool BeginSleepProbe(Tab& tab, bool sound_check = false);
     void ExpireSleepProbe(const std::string& token);
     bool HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
     bool HandleWorkflow(const json::Value& message, std::string id);

@@ -118,6 +118,10 @@ class Tab {
     // Tab sleep: a sleeping tab has released its CefBrowser (and view) but keeps its model state
     // (URL via startup_url/navigation snapshot, title, favicon). The scroll offset read from the
     // page just before it closed is replayed once the woken page finishes loading.
+    // The page made a sound that no audio or video element accounts for (a script, or an embedded
+    // frame). Nothing says when it stops, so the tab stays awake until the main page navigates.
+    void SetUnexplainedSound(bool heard) noexcept { unexplained_sound_ = heard; }
+    [[nodiscard]] bool unexplained_sound() const noexcept { return unexplained_sound_; }
     void SetSleeping(bool sleeping) noexcept { sleeping_ = sleeping; }
     [[nodiscard]] bool sleeping() const noexcept { return sleeping_; }
     void SetSavedScroll(double x, double y) noexcept {
@@ -133,6 +137,7 @@ class Tab {
   private:
     TabId id_;
     bool sleeping_ = false;
+    bool unexplained_sound_ = false;
     bool has_saved_scroll_ = false;
     double saved_scroll_x_ = 0.0;
     double saved_scroll_y_ = 0.0;
