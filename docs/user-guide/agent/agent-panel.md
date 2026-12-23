@@ -70,7 +70,7 @@ Some actions can change a page or your tabs in ways you cannot undo easily. Befo
 The card offers these answers:
 
 * **Allow once** lets this one action run.
-* **Allow for this task** lets the same kind of action run on this site until the current task ends. It is offered only while a task from the panel is running.
+* **Allow for this task** lets the same kind of action run on this site until the current task ends. It is offered only while a task from the panel is running, and only to the agent in the panel: outside clients are asked every time unless the site is trusted.
 * **Trust this site** lets the agent act on this site without asking, from now on. You can undo it in Settings (see [Trusted sites](#trusted-sites)).
 * **Cancel** declines the action. Pressing Esc also declines the oldest card.
 

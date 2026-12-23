@@ -121,6 +121,9 @@ struct ConfirmationRequest {
     bool task_grant_allowed = true;
 };
 
+// Who sent a tool call: the agent in Island's own panel, or any other client of the endpoint.
+enum class AgentCaller : std::uint8_t { kOutside, kPanel };
+
 // Browser operations the tool layer needs. Tab indices are positions in the
 // active space's tab list; std::nullopt means "the active tab".
 class AgentBrowserHost {
@@ -237,7 +240,9 @@ class BrowserToolbox {
 
     // Runs a tool. `done` is called exactly once; unknown tools and invalid
     // arguments report an error result rather than failing the call.
-    void Call(std::string_view name, const json::Value& arguments, ToolCallback done);
+    // "Allow for this task" is offered and honoured only for calls from kPanel.
+    void Call(std::string_view name, const json::Value& arguments, ToolCallback done,
+              AgentCaller caller = AgentCaller::kOutside);
 
     // Forgets the "Allow for this task" grants. A grant also lapses when its task ends.
     void ResetTaskGrants();
@@ -258,7 +263,7 @@ class BrowserToolbox {
     // `after_wait`, when set, replaces `run` once the person was asked: the page may have changed
     // during the wait, so it re-reads the target, compares it with what was approved and acts on
     // the fresh state.
-    void Gate(GateInput input, std::optional<std::size_t> tab,
+    void Gate(AgentCaller caller, GateInput input, std::optional<std::size_t> tab,
               std::function<void(ToolCallback)> run, ToolCallback done,
               std::function<void(ToolCallback)> after_wait = nullptr);
     // The gate's decision for `input`, with the page origin the page reports winning over the tab
@@ -275,18 +280,18 @@ class BrowserToolbox {
     // or nothing is focused.
     void ReadFocusedFacts(std::optional<std::size_t> tab,
                           std::function<void(std::optional<ElementFacts>)> done);
-    void Click(const json::Value& args, ToolCallback done);
-    void TypeText(const json::Value& args, ToolCallback done);
-    void PressKey(const json::Value& args, ToolCallback done);
+    void Click(const json::Value& args, ToolCallback done, AgentCaller caller);
+    void TypeText(const json::Value& args, ToolCallback done, AgentCaller caller);
+    void PressKey(const json::Value& args, ToolCallback done, AgentCaller caller);
     void Scroll(const json::Value& args, ToolCallback done);
-    void EvaluateTool(const json::Value& args, ToolCallback done);
+    void EvaluateTool(const json::Value& args, ToolCallback done, AgentCaller caller);
     void Screenshot(const json::Value& args, ToolCallback done);
     void ListBookmarks(const json::Value& args, ToolCallback done);
     void ListFavorites(const json::Value& args, ToolCallback done);
-    void AddBookmark(const json::Value& args, ToolCallback done);
-    void RemoveBookmark(const json::Value& args, ToolCallback done);
-    void AddFavorite(const json::Value& args, ToolCallback done);
-    void RemoveFavorite(const json::Value& args, ToolCallback done);
+    void AddBookmark(const json::Value& args, ToolCallback done, AgentCaller caller);
+    void RemoveBookmark(const json::Value& args, ToolCallback done, AgentCaller caller);
+    void AddFavorite(const json::Value& args, ToolCallback done, AgentCaller caller);
+    void RemoveFavorite(const json::Value& args, ToolCallback done, AgentCaller caller);
     void WithBookmark(std::uint64_t id, std::function<void(AgentBookmarkInfo, ToolCallback)> run,
                       ToolCallback done);
 

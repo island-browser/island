@@ -105,7 +105,7 @@ rule 5.
 
 Not in the table: a Plan tab is refused before the gate asks anyone (`AgentTabInfo::refusal`), and a
 page with no host or origin is never trusted or granted. "Allow for this task" grants are keyed by
-(host, rule, scope) and belong to the task named by `AgentBrowserHost::RunningTaskId`: they lapse when it changes, and none is offered or kept while it is empty; `task_grant_allowed`
+(host, rule, scope) and belong to Island's own agent only (`AgentCaller::kPanel`, the request that carries `AgentEndpoint::panel_token`), and to the task named by `AgentBrowserHost::RunningTaskId`: they lapse when it changes, and none is offered or kept while it is empty; `task_grant_allowed`
 controls whether a card offers that grant, while `trusted_allowed` controls only "Trust this site".
 `kBookmarkMutation` permits Allow for this task but never a trusted-site bypass, with a grant
 narrowly bound to the operation, saved bookmark id and scope. Cards render "Allow for this task"

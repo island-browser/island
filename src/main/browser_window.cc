@@ -1168,7 +1168,7 @@ agent::AgentSessionConfig BrowserWindow::AgentConfig() const {
     if (endpoint != nullptr && endpoint->running()) {
         config.mcp_servers.push_back({.name = "island-browser",
                                       .url = endpoint->url(),
-                                      .bearer_token = endpoint->token(),
+                                      .bearer_token = endpoint->panel_token(),
                                       .bridge_command = McpBridgePath()});
     }
     return config;
