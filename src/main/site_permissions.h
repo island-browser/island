@@ -4,6 +4,10 @@
 // CEF-free rules for what a site may use, and the answers the person gave. An answer belongs to one
 // space, one origin and one kind, and stays until it is removed. Only the kinds listed here can
 // ever be asked about; a request with anything else in it is refused.
+//
+// A space is named by its web_data_key, not its SpaceId: a restored backup reuses ids but gives
+// every space a new key, so an old answer can never apply to another space. `permissions.json`
+// names sites the person visited and is deliberately not part of backups.
 
 #include <cstdint>
 #include <filesystem>
@@ -11,8 +15,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "tab_id.h"
 
 namespace island {
 
@@ -32,7 +34,7 @@ struct PermissionRequest {
 };
 
 struct SitePermission {
-    SpaceId space;
+    std::string space_key;
     std::string origin;
     PermissionKind kind = PermissionKind::kCamera;
     bool allow = false;
@@ -47,18 +49,18 @@ struct SitePermission {
 class SitePermissions {
   public:
     // `page_url` is the tab's address, `requesting_url` the frame that asks.
-    [[nodiscard]] PermissionDecision Decide(SpaceId space, std::string_view page_url,
+    [[nodiscard]] PermissionDecision Decide(std::string_view space_key, std::string_view page_url,
                                             std::string_view requesting_url,
                                             const PermissionRequest& request) const;
 
-    // `origin` comes from PermissionOrigin. Replaces an earlier answer for the same three.
-    void Remember(SpaceId space, std::string_view origin, PermissionKind kind, bool allow);
-    bool Forget(SpaceId space, std::string_view origin, PermissionKind kind);
-    void RemoveSpace(SpaceId space);
+    // Replaces an earlier answer for the same three. False, and nothing is kept, unless the key is
+    // a web data key and `origin` is what PermissionOrigin returns for it.
+    bool Remember(std::string_view space_key, std::string_view origin, PermissionKind kind,
+                  bool allow);
+    bool Forget(std::string_view space_key, std::string_view origin, PermissionKind kind);
+    void RemoveSpace(std::string_view space_key);
 
     [[nodiscard]] const std::vector<SitePermission>& entries() const noexcept { return entries_; }
-    // The largest space id in use, so that a new space never takes over old answers.
-    [[nodiscard]] std::uint64_t MaxSpaceKey() const noexcept;
 
     bool operator==(const SitePermissions&) const = default;
 
@@ -74,7 +76,9 @@ struct SitePermissionsLoadResult {
     SitePermissions permissions;
 };
 
-// `permissions.json`. A missing file is an empty list and no error.
+// `permissions.json`, readable by its owner only. A missing file is an empty list and no error.
+// Entries of an unknown kind (from a newer Island) are skipped. After an error the caller must not
+// save over the file without keeping a copy, as the bookmark store does with `.invalid.bak`.
 [[nodiscard]] SitePermissionsLoadResult LoadSitePermissions(const std::filesystem::path& path);
 [[nodiscard]] SitePermissionsError SaveSitePermissions(const std::filesystem::path& path,
                                                        const SitePermissions& permissions);

@@ -9,8 +9,8 @@
 namespace island {
 namespace {
 
-constexpr SpaceId kWork{1};
-constexpr SpaceId kHome{2};
+constexpr std::string_view kWork = "0123456789abcdef0123456789abcdef";
+constexpr std::string_view kHome = "fedcba9876543210fedcba9876543210";
 constexpr std::string_view kPage = "https://meet.example.com/room";
 constexpr std::string_view kOrigin = "https://meet.example.com";
 
@@ -87,7 +87,6 @@ TEST_F(SitePermissionsFileTest, GivenSavedAnswersWhenLoadedThenTheyRoundTrip) {
     const SitePermissionsLoadResult loaded = LoadSitePermissions(path_);
     EXPECT_EQ(loaded.error, SitePermissionsError::kNone);
     EXPECT_EQ(loaded.permissions, saved);
-    EXPECT_EQ(loaded.permissions.MaxSpaceKey(), 2U);
 }
 
 TEST_F(SitePermissionsFileTest, GivenNoFileWhenLoadedThenTheListIsEmptyWithoutError) {
@@ -97,12 +96,53 @@ TEST_F(SitePermissionsFileTest, GivenNoFileWhenLoadedThenTheListIsEmptyWithoutEr
 TEST_F(SitePermissionsFileTest, GivenADamagedFileWhenLoadedThenNothingIsAllowed) {
     std::filesystem::create_directories(directory_);
     std::ofstream(path_)
-        << R"({"version":1,"permissions":[{"space":1,"origin":"https://a.example",)"
-        << R"("kind":"camera","allow":"yes"}]})";
+        << R"({"version":1,"permissions":[{"space":"0123456789abcdef0123456789abcdef",)"
+        << R"("origin":"https://a.example","kind":"camera","allow":"yes"}]})";
 
     const SitePermissionsLoadResult loaded = LoadSitePermissions(path_);
     EXPECT_EQ(loaded.error, SitePermissionsError::kInvalid);
     EXPECT_TRUE(loaded.permissions.entries().empty());
+}
+
+TEST_F(SitePermissionsFileTest, GivenAnUnknownKindWhenLoadedThenOnlyThatEntryIsSkipped) {
+    std::filesystem::create_directories(directory_);
+    std::ofstream(path_) << R"({"version":1,"permissions":[)"
+                         << R"({"space":"0123456789abcdef0123456789abcdef",)"
+                         << R"("origin":"https://a.example","kind":"location","allow":true},)"
+                         << R"({"space":"0123456789abcdef0123456789abcdef",)"
+                         << R"("origin":"https://a.example","kind":"camera","allow":true}]})";
+
+    const SitePermissionsLoadResult loaded = LoadSitePermissions(path_);
+    EXPECT_EQ(loaded.error, SitePermissionsError::kNone);
+    ASSERT_EQ(loaded.permissions.entries().size(), 1U);
+    EXPECT_EQ(loaded.permissions.entries().front().kind, PermissionKind::kCamera);
+}
+
+#if !defined(_WIN32)
+TEST_F(SitePermissionsFileTest, GivenASavedFileThenOnlyItsOwnerCanReadIt) {
+    ASSERT_EQ(SaveSitePermissions(path_, SitePermissions()), SitePermissionsError::kNone);
+
+    EXPECT_EQ(std::filesystem::status(path_).permissions(),
+              std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
+}
+#endif
+
+TEST(SitePermissionsTest, GivenANewSpaceKeyWhenASiteAsksThenTheOldAnswerDoesNotApply) {
+    SitePermissions saved;
+    ASSERT_TRUE(saved.Remember(kWork, kOrigin, PermissionKind::kCamera, true));
+
+    // What a restored backup does: the space keeps its id and gets a new key.
+    EXPECT_EQ(saved.Decide("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", kPage, kOrigin, kCameraOnly),
+              PermissionDecision::kAsk);
+    EXPECT_EQ(saved.Decide("", kPage, kOrigin, kCameraOnly), PermissionDecision::kAsk);
+}
+
+TEST(SitePermissionsTest, GivenAMalformedOriginOrKeyWhenRememberedThenNothingIsKept) {
+    SitePermissions saved;
+    EXPECT_FALSE(saved.Remember(kWork, "https://a.example/", PermissionKind::kCamera, true));
+    EXPECT_FALSE(saved.Remember(kWork, "data:text/html,x", PermissionKind::kCamera, true));
+    EXPECT_FALSE(saved.Remember("", kOrigin, PermissionKind::kCamera, true));
+    EXPECT_TRUE(saved.entries().empty());
 }
 
 TEST(SitePermissionsTest, GivenADeletedSpaceWhenItsAnswersAreRemovedThenOthersStay) {
@@ -112,7 +152,7 @@ TEST(SitePermissionsTest, GivenADeletedSpaceWhenItsAnswersAreRemovedThenOthersSt
     saved.RemoveSpace(kWork);
 
     ASSERT_EQ(saved.entries().size(), 1U);
-    EXPECT_EQ(saved.entries().front().space, kHome);
+    EXPECT_EQ(saved.entries().front().space_key, kHome);
 }
 
 }  // namespace

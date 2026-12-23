@@ -8,6 +8,7 @@
 
 #include "data_paths.h"
 #include "json_util.h"
+#include "web_data.h"
 
 namespace island {
 namespace {
@@ -97,7 +98,7 @@ std::optional<std::string> PermissionOrigin(std::string_view url) {
     return origin;
 }
 
-PermissionDecision SitePermissions::Decide(SpaceId space, std::string_view page_url,
+PermissionDecision SitePermissions::Decide(std::string_view space_key, std::string_view page_url,
                                            std::string_view requesting_url,
                                            const PermissionRequest& request) const {
     const std::optional<std::string> origin = PermissionOrigin(page_url);
@@ -109,7 +110,8 @@ PermissionDecision SitePermissions::Decide(SpaceId space, std::string_view page_
     for (const PermissionKind kind : request.kinds) {
         const auto entry =
             std::find_if(entries_.begin(), entries_.end(), [&](const SitePermission& saved) {
-                return saved.space == space && saved.kind == kind && saved.origin == *origin;
+                return saved.space_key == space_key && saved.kind == kind &&
+                       saved.origin == *origin;
             });
         if (entry == entries_.end()) {
             all_allowed = false;
@@ -120,28 +122,26 @@ PermissionDecision SitePermissions::Decide(SpaceId space, std::string_view page_
     return all_allowed ? PermissionDecision::kAllow : PermissionDecision::kAsk;
 }
 
-void SitePermissions::Remember(SpaceId space, std::string_view origin, PermissionKind kind,
-                               bool allow) {
-    static_cast<void>(Forget(space, origin, kind));
-    entries_.push_back({space, std::string(origin), kind, allow});
+bool SitePermissions::Remember(std::string_view space_key, std::string_view origin,
+                               PermissionKind kind, bool allow) {
+    if (!IsValidWebDataKey(space_key) || PermissionOrigin(origin) != origin) {
+        return false;
+    }
+    static_cast<void>(Forget(space_key, origin, kind));
+    entries_.push_back({std::string(space_key), std::string(origin), kind, allow});
+    return true;
 }
 
-bool SitePermissions::Forget(SpaceId space, std::string_view origin, PermissionKind kind) {
+bool SitePermissions::Forget(std::string_view space_key, std::string_view origin,
+                             PermissionKind kind) {
     return std::erase_if(entries_, [&](const SitePermission& saved) {
-               return saved.space == space && saved.kind == kind && saved.origin == origin;
+               return saved.space_key == space_key && saved.kind == kind && saved.origin == origin;
            }) > 0;
 }
 
-void SitePermissions::RemoveSpace(SpaceId space) {
-    std::erase_if(entries_, [&](const SitePermission& saved) { return saved.space == space; });
-}
-
-std::uint64_t SitePermissions::MaxSpaceKey() const noexcept {
-    std::uint64_t largest = 0;
-    for (const SitePermission& saved : entries_) {
-        largest = std::max(largest, saved.space.value);
-    }
-    return largest;
+void SitePermissions::RemoveSpace(std::string_view space_key) {
+    std::erase_if(entries_,
+                  [&](const SitePermission& saved) { return saved.space_key == space_key; });
 }
 
 SitePermissionsLoadResult LoadSitePermissions(const std::filesystem::path& path) {
@@ -165,36 +165,33 @@ SitePermissionsLoadResult LoadSitePermissions(const std::filesystem::path& path)
     }
     SitePermissions permissions;
     for (const json::Value& value : root->FindMember("permissions")->array_val) {
-        if (!value.IsObject() || !value.HasRequiredInt("space") ||
+        if (!value.IsObject() || !value.HasRequiredString("space") ||
             !value.HasRequiredString("origin") || !value.HasRequiredString("kind")) {
             return Invalid();
         }
-        const std::int64_t space = value.FindMember("space")->int_val;
-        const std::string& origin = value.FindMember("origin")->string_val;
         const std::optional<PermissionKind> kind =
             KindFromName(value.FindMember("kind")->string_val);
+        if (!kind.has_value()) {
+            continue;  // a kind of a newer Island
+        }
         const json::Value* allow = value.FindMember("allow");
-        if (space <= 0 || PermissionOrigin(origin) != origin || !kind.has_value() ||
-            allow == nullptr || !allow->IsBool()) {
+        if (allow == nullptr || !allow->IsBool() ||
+            !permissions.Remember(value.FindMember("space")->string_val,
+                                  value.FindMember("origin")->string_val, *kind, allow->bool_val)) {
             return Invalid();
         }
-        permissions.Remember(SpaceId{static_cast<std::uint64_t>(space)}, origin, *kind,
-                             allow->bool_val);
     }
     return {SitePermissionsError::kNone, std::move(permissions)};
 }
 
 SitePermissionsError SaveSitePermissions(const std::filesystem::path& path,
                                          const SitePermissions& permissions) {
-    // Origins passed PermissionOrigin, so they need no escaping.
+    // Remember lets in only hex keys and normalized origins, so nothing needs escaping.
     std::string text = "{\"version\":" + std::to_string(kSchemaVersion) + ",\"permissions\":[";
     bool first = true;
     for (const SitePermission& saved : permissions.entries()) {
-        if (PermissionOrigin(saved.origin) != saved.origin) {
-            return SitePermissionsError::kInvalid;
-        }
-        text += std::string(first ? "" : ",") + "{\"space\":" + std::to_string(saved.space.value) +
-                ",\"origin\":\"" + saved.origin + "\",\"kind\":\"" +
+        text += std::string(first ? "" : ",") + "{\"space\":\"" + saved.space_key +
+                "\",\"origin\":\"" + saved.origin + "\",\"kind\":\"" +
                 std::string(KindName(saved.kind)) +
                 "\",\"allow\":" + (saved.allow ? "true" : "false") + "}";
         first = false;
@@ -210,6 +207,15 @@ SitePermissionsError SaveSitePermissions(const std::filesystem::path& path,
     }
     {
         std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+#if !defined(_WIN32)
+        // Before anything is written: the file names sites the person visited.
+        std::filesystem::permissions(
+            temporary, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+            std::filesystem::perm_options::replace, error);
+        if (error) {
+            return SitePermissionsError::kFileWriteError;
+        }
+#endif
         out << text;
         out.flush();
         if (!out) {
