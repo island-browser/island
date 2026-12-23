@@ -54,7 +54,7 @@ The agent panel opens with your question. You need an agent set up first. See [T
 2. Type a question and press Enter.
 3. Review the plan in the Plan tab, then approve it.
 
-Nothing runs until you approve. When it finishes, the report opens in a Report tab. If no agent is configured, the start page tells you and offers **Open Settings**. If the agent is busy, wait for it or cancel. See [Research and the Plan tab](../agent/research-and-plan.md).
+Island sends the plan to be carried out only when you approve it. When it finishes, the report opens in a Report tab. If no agent is configured, the start page tells you and offers **Open Settings**. If the agent is busy, wait for it or cancel. See [Research and the Plan tab](../agent/research-and-plan.md).
 
 ## Open a most visited site
 

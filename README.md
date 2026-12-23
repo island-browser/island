@@ -31,9 +31,9 @@ or your own Agent Client Protocol command in a panel next to your tabs. It can r
 are on, open and switch tabs, navigate, click and type through Island's browser tools. Island does
 not bundle a model: it starts the agent program you already use.
 
-**Research you can steer.** Ask a question in Research mode and the agent first proposes a plan.
-You see it as a graph in a pinned Plan tab. You edit it, skip branches, add your own, and nothing
-runs until you press **Run plan**. The agent cannot approve its own plan. The agent is told not to
+**Research you can steer.** Ask a question in Research mode and the agent is told to propose
+a plan first. You see it as a graph in a pinned Plan tab. You edit it, skip branches and add your
+own. Island sends the plan to be carried out only when you press **Run plan**. The agent cannot approve its own plan. The agent is told not to
 purchase, post or delete, and to get your approval before a step that needs a sign-in. These are
 instructions, not a block. Island asks you before many such actions made through its browser tools,
 but [not before all of them](docs/user-guide/agent/agent-panel.md#what-confirmations-do-not-stop).

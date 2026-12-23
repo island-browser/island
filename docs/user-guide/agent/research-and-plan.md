@@ -1,6 +1,6 @@
 # Research and the Plan tab
 
-Research mode turns a question into a plan you can read, change and approve before the agent opens a single page. This page shows how to run a research, steer its plan and read the report.
+Research mode turns a question into a plan you can read, change and approve. The agent is told to propose the plan before it opens any page. This page shows how to run a research, steer its plan and read the report.
 
 {% hint style="warning" %}
 **The agent does not work on Windows yet.** Research needs an agent, so it needs macOS or Linux.
@@ -17,7 +17,7 @@ You need an agent configured first. See [The agent panel](agent-panel.md).
 
 ## Read the plan
 
-The Plan tab shows the agent's plan as steps, branches, a join and a result. Nothing runs yet; the header says **Waiting for approval**.
+The Plan tab shows the agent's plan as steps, branches, a join and a result. The header says **Waiting for approval**, and Island has not yet sent the plan to be carried out.
 
 * Switch between **Graph view** and **List view** with the view control. The graph can zoom in and out, and **Tidy up the graph** re-lays it out.
 * Click a step to open the **Inspector**. It shows the step, what it **Runs after**, and its status.
@@ -42,7 +42,7 @@ At the top of the Plan tab, choose one:
 
 * **Run plan** runs every branch.
 * **Run one branch only** runs the selected branch (the button names it, such as **Run A only**).
-* **Cancel research** stops before anything runs.
+* **Cancel research** stops the research without sending the plan to be carried out.
 
 As the agent works, the pages it opens appear as indented child tabs under the Plan tab, grouped by branch (for example under a "Branch A" label). Select a step in the plan to see its page. Pages open active, so you can watch.
 
