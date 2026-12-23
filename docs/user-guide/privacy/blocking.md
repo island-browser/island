@@ -7,7 +7,7 @@ Island blocks requests for ads and trackers before they load. It uses Brave's `a
 * In the Native look, a shield at the left of the address field shows how many requests were blocked on the current page. It is hidden when there are none. Click it to open the blocking settings.
 * In **All tabs**, a tab with blocked requests shows the count, such as "12 blocked".
 
-The count starts again when the tab loads another page.
+The count starts again when the tab loads another page. Requests blocked in Peek are not counted.
 
 ## Turn blocking off
 
@@ -29,7 +29,6 @@ Ads and trackers are then allowed on pages of that site and its subdomains. Type
 
 ## What is not blocked
 
-* Pages in Peek. Ads and trackers are not blocked there. Open the page as a tab to block on it.
 * The page you open yourself. Blocking applies to what a page asks for.
 * The space an ad leaves behind. Island blocks requests and does not hide parts of a page.
 
