@@ -205,8 +205,8 @@ evidence without re-verifying them against Phase 3's changes.
 **Files:** `docs/phase3-visual-acceptance.md`, `tests/manual/phase3_chrome_checklist.md`
 **Depends on:** U4, U5, U6, U7, U8
 
-Follow the same honesty posture Phase 2's U8 established (`docs/phase2-visual-acceptance.md`,
-`tests/manual/phase2_chrome_checklist.md`): write a checklist for a human on real hardware to run —
+Follow the same honesty posture Phase 2's U8 established (`docs/archive/phase2-visual-acceptance.md`,
+`docs/archive/phase2_chrome_checklist.md`): write a checklist for a human on real hardware to run —
 tab create/close/switch, space create/close/switch with isolated cookies (verify two spaces logged
 into the same site independently don't share a session), split view drag and keyboard resize, command
 palette keyboard flow, and a full quit/relaunch session-restore pass. Do not record results as passing

@@ -4,7 +4,8 @@ name: Build and publish unsigned releases
 # targets (package.yml), then publish GitHub releases. Everything published here is
 # unsigned: release.yml stays the only path to a signed, stable release, and it is
 # blocked until signing and notarization exist. Publishing needs all six targets to
-# succeed.
+# succeed. After a publish, `notify-site` asks the site to rebuild through an optional
+# deploy hook (SITE_DEPLOY_HOOK); a failure there never fails the release.
 #
 # Release contract (the in-browser updater relies on it):
 # - `v<VERSION>`: created once per VERSION, the first time a build of the commit
@@ -351,3 +352,40 @@ jobs:
             exit 1
           fi
           echo "Published ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/nightly" >> "$GITHUB_STEP_SUMMARY"
+
+  # SITE_DEPLOY_HOOK is a Vercel deploy hook for the site's main branch. It can only
+  # start a site build, and a failure here never fails the release. The secret lives in
+  # the site-deploy environment, which only allows main, so workflows on other branches
+  # cannot read it.
+  notify-site:
+    name: Ask the site to rebuild
+    needs: [resolve, publish-version, publish-nightly]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && (needs.publish-version.result == 'success' || needs.publish-nightly.result == 'success') }}
+    runs-on: ubuntu-24.04
+    environment: site-deploy
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions: {}
+    steps:
+      - name: Start a site build
+        shell: bash
+        env:
+          SITE_DEPLOY_HOOK: ${{ secrets.SITE_DEPLOY_HOOK }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SITE_DEPLOY_HOOK" ]; then
+            echo "::notice::SITE_DEPLOY_HOOK is not set; the site will update on its own schedule."
+            exit 0
+          fi
+          # The GitHub releases API may serve a cached list for up to a minute.
+          sleep 60
+          # The URL goes through stdin so it stays off the command line.
+          if printf 'url = "%s"\n' "$SITE_DEPLOY_HOOK" | curl \
+              --fail --silent --show-error --max-time 20 --retry 3 --retry-all-errors \
+              --output /dev/null --request POST --config -; then
+            echo "Asked the site to rebuild." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::The release is published, but the site rebuild request failed. The site will catch up on its schedule."
+          fi

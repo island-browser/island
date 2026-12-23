@@ -57,6 +57,12 @@ unsigned GitHub releases — never a signed or stable one:
   Setup installer) — and one `SHA256SUMS.txt` (`<sha256>  <file name>` per file, sorted, LF),
   built by `scripts/release_assets.py`.
 
+After a publish succeeds, the `notify-site` job asks the site to rebuild so the website shows the
+new release. It needs the optional `SITE_DEPLOY_HOOK` secret, a Vercel deploy hook for the site's
+main branch, which lives in the `site-deploy` environment and is available to `main` only. The hook
+can only start a site build, and a failure there never fails the release. Without the secret the
+site updates on its own schedule, which can take hours.
+
 Note that `<VERSION>-nightly.N` sorts *below* `<VERSION>` in SemVer precedence; treat `nightly`
 as its own channel rather than comparing it to version tags. The REST `/releases/latest` endpoint
 returns the latest `vX.Y.Z` release (`nightly` is a prerelease and is never latest). The

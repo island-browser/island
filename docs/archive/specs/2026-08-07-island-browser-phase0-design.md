@@ -1,8 +1,8 @@
 # Island Browser — дизайн-документ (общий контекст + Фаза 0)
 
 > Исторический документ. Текущий реализованный браузерный каркас описан в
-> `docs/superpowers/specs/2026-08-08-island-browser-phase1-design.md` и
-> `docs/superpowers/plans/2026-08-08-island-browser-phase1.md`.
+> `docs/archive/specs/2026-08-08-island-browser-phase1-design.md` и
+> `docs/archive/plans/2026-08-08-island-browser-phase1.md`.
 
 ## Контекст
 
