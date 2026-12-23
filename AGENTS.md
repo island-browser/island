@@ -13,8 +13,11 @@ The repository is public. History and past decisions: `docs/history.md`.
   Create and label them yourself.
 - Plan format, labels and handing work between agents: `docs/agent-workflow.md`.
 - Read the `AGENTS.md` of the directory you change. It holds the details this file leaves out.
-- Before editing, find who uses the code: ask the code map (CodeGraph) if it is available,
-  otherwise search. The map can be stale, so confirm with a search and a build before deleting code.
+- Before changing a function or class, see who uses it: `scripts/code_graph.sh callers <symbol>` and
+  `impact <symbol>`. Give it exact names. For anything else, or if it is not installed, use a normal
+  search.
+- "No callers" from the code map does not prove that code is unused. Before deleting code, also
+  search for the name, build and run the tests. Details: `scripts/AGENTS.md`, "Code map".
 
 ## Decide or ask
 
@@ -26,6 +29,13 @@ The repository is public. History and past decisions: `docs/history.md`.
   smaller the issue is enough.
 - Only the owner merges.
 - Out of scope: browser-store extensions, sync, accounts and multiple top-level windows.
+
+## Which model does what
+
+- Haiku writes small, clearly described code changes. Sonnet writes larger ones and takes over what
+  Haiku did not manage. Opus does not write code.
+- Opus reviews every pull request before it goes to the owner. The reviewer is never the author.
+- Test runs, interface checks and screenshots go to Sonnet or Haiku.
 
 ## Interface
 
@@ -42,13 +52,12 @@ The repository is public. History and past decisions: `docs/history.md`.
 - Build locally. Do not start GitHub Actions by hand unless asked.
 - Never open Island windows, run interface tests or capture the screen on the owner's main
   display. Use a separate display, and only after the owner says it is a good moment.
-- Test runs, interface checks and screenshots are done by a Sonnet or Haiku model.
 
 ```bash
 ./scripts/setup_deps.sh                      # once: CEF and fonts
 cmake -B build -S . && cmake --build build
 ctest --test-dir build --output-on-failure
-python3 -m pytest tests/deps tests/package tests/design tests/version
+python3 -m pytest tests/deps tests/package tests/design tests/version tests/scripts
 
 # Agent code alone, without CEF
 cmake -B build-agent -S src/agent && cmake --build build-agent

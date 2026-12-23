@@ -1,7 +1,7 @@
 # Release process
 
-Island currently produces unsigned internal candidates only. Public stable release remains blocked
-until signing and notarization verification are implemented.
+Island publishes unsigned releases for six targets. A signed, stable release is blocked until
+signing and notarization work (#97).
 
 ## Build and package locally
 
@@ -10,7 +10,7 @@ until signing and notarization verification are implemented.
 cmake -B build -S .
 cmake --build build
 ctest --test-dir build --output-on-failure
-python3 scripts/package.py --target macosarm64 --build-dir build --version 0.1.0 --output-dir dist
+python3 scripts/package.py --target macosarm64 --build-dir build --version "$(cat VERSION)" --output-dir dist
 ```
 
 Package layout:
@@ -21,10 +21,20 @@ Package layout:
 - Each package includes `build-metadata.json` and `THIRD_PARTY_NOTICES.txt`.
 - Current metadata is `signed=false`, `notarized=false`, and `publicReleaseEligible=false`.
 
-Only macOS arm64 has local Phase 1 build/run/test/package evidence: dependency verify, clean build,
-18/18 CTest, deterministic data-only smoke runtime, popup blocking, history back/forward, native
-close/menu Quit cleanup, 11 package tests, and Phase 0 package compatibility. Do not promote macOS
-x64, Windows, or Linux packages without native GitHub Actions evidence for those targets.
+What has been checked on each target is in `docs/supported-platforms.md`.
+
+## Publish a version
+
+1. Run `python3 scripts/version.py bump <part>` in a pull request. It moves the `[Unreleased]` notes
+   in `CHANGELOG.md` under the new version.
+2. The owner merges it. Combine stacked release branches first and merge once, because each merge
+   that changes the app starts six builds.
+3. `version-tag.yml` tags the commit `v<VERSION>`, and `build-release.yml` builds and publishes it.
+4. Check that the release has 13 files: six archives, six installers and `SHA256SUMS.txt`. Only then
+   call it published.
+
+A published version is never replaced. If the build fails after the tag exists, dispatch
+`build-release.yml` with `commit=v<VERSION>`. A fix to the code needs a new patch version.
 
 ## Automatic unsigned releases
 
@@ -52,23 +62,23 @@ as its own channel rather than comparing it to version tags. The REST `/releases
 returns the latest `vX.Y.Z` release (`nightly` is a prerelease and is never latest). The
 in-browser updater lists `/releases` and ignores the prerelease flag.
 
-The sections below predate this pipeline and describe the original, now mostly paused, workflows.
+## Other workflows
 
-## GitHub workflows
+These run only when someone starts them by hand. Their automatic triggers are paused to save GitHub
+Actions minutes, and the original triggers are in git history.
 
-- **Native build** runs on pull requests, pushes to `main`, and manual dispatch for native build
-  paths. It verifies the six-target interface set, restores dependency cache entries, runs setup and
-  verification, configures CMake, builds, and runs CTest for each matrix target. Windows build jobs
-  cover both sandbox-off and sandbox-on configurations.
-- **Package unsigned candidates** runs on protected `main` pushes for package-relevant paths and on
-  manual dispatch. It chooses a SemVer-like candidate version, builds/tests each target, packages the
-  unsigned candidate, verifies package checksum and metadata, and uploads short-retention artifacts.
-- **Dependency check** runs weekly and manually. It reports current/changed dependency artifacts per
-  target and uploads reports; it does not edit the lock file, open/merge PRs, or release anything.
-- The product site is deployed from its own repository, `island-browser/site`,
-  which reads `VERSION` and `CHANGELOG.md` from this repository's `main` when it builds.
-- **Release gate** runs for `v*` tags but intentionally fails after recognizing the unsigned package
-  contract. It requires protected tags and blocks stable publication until signed/notarized release
-  verification exists.
+- `package.yml`: builds and packages all six targets without publishing. `build-release.yml` calls
+  it.
+- `ci.yml`: configure, build and test on each target.
+- `search.yml`: the search kernel alone.
+- `dependency-check.yml`: reports newer dependencies. It does not change the lock file.
+- `release.yml`: the gate for a signed release. It fails on purpose until signing exists.
+- `linux-container.yml` and `portable-container.yml`: the container builds, see
+  `docs/build-execution-policy.md`. They do not work at the moment (#104).
+- `claude.yml` and `claude-code-review.yml`: Claude on GitHub.
 
-No workflow currently auto-merges dependency updates or creates a public stable release.
+`.github/workflows/AGENTS.md` has more detail on most of them. No workflow merges dependency updates or
+publishes a signed release.
+
+The website is deployed from `island-browser/site`. It reads `VERSION`, `CHANGELOG.md` and the user
+guide at the newest release tag.
