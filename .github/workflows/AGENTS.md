@@ -10,8 +10,8 @@ the root `AGENTS.md` requires before any non-macOS-arm64 support claim can be ma
 
 ## Which workflow proves what
 
-**Most automatic triggers are paused** to save GitHub Actions minutes. Two workflows run on
-pushes to `main`: `build-release.yml` (when anything that ships changes — it builds all six
+**Most automatic triggers are paused** to save GitHub Actions minutes. `checks.yml` runs on every
+pull request, and two workflows run on pushes to `main`: `build-release.yml` (when anything that ships changes — it builds all six
 targets and publishes unsigned releases) and `version-tag.yml` (when `VERSION` changes). The
 product site and its Pages deploy live in their own repository, `island-browser/site`, which reads
 `VERSION` and `CHANGELOG.md` from here. Everything else runs only on a manual
@@ -22,10 +22,11 @@ paused workflow, restore its original `on:` block from git history.
 | File | Trigger | Evidence it produces |
 |------|---------|----------------------|
 | `ci.yml` | dispatch, `workflow_call` (automatic triggers paused) | The authoritative gate. `portable` (ubuntu-24.04) runs shell syntax + dry run, dependency tests, package tests, the design-token drift guard, and `icon_pipeline verify`. `native-macos`, `native-linux`, `native-windows` each configure, build Release, and run native tests per target, uploading `ci-diagnostics-<target>` on failure. |
-| `build-release.yml` | Push to `main` touching `src/**`, `cmake/**`, `CMakeLists.txt`, `deps/**`, `resources/**`, `tests/**`, `VERSION`, the packaging scripts, or itself/`package.yml`; dispatch (optional `commit`: a SHA or tag on `main`) | Calls `package.yml` for all six targets, then publishes unsigned builds only (never a signed or stable release), and only when all six succeed: the rolling `nightly` prerelease (deleted and recreated so its tag moves to the commit; never moved backwards; never marked latest), and — the first time a build of the `v<VERSION>` commit succeeds — the `v<VERSION>` release (a normal release marked latest, not a prerelease) titled `Island <VERSION> (unsigned)` with that version's `CHANGELOG.md` section. Package version: `<VERSION>` for a run that creates `v<VERSION>`, else `<VERSION>-nightly.<run number>`. Assets: six `island_browser-<version>-<target>.<zip or tar.gz>` archives, one installer per target (`scripts/installers.py`: `.dmg` with an ad-hoc signed `Island.app` for macOS, `.deb` for Linux, Inno Setup `-setup.exe` for Windows), plus one combined `SHA256SUMS.txt` (`scripts/release_assets.py`). Only the two publish jobs get `contents: write` (plus `actions: read` for `gh run download`). |
+| `checks.yml` | Pull request, dispatch | The quick checks without CEF, on ubuntu-24.04 only: the pytest suites (deps, package, design, version, scripts), `version.py check`, and the `src/agent` and `src/search` kernels built and tested standalone |
+| `build-release.yml` | Push to `main` touching `src/**`, `cmake/**`, `CMakeLists.txt`, `deps/**`, `resources/**`, `tests/**`, `VERSION`, the packaging scripts, or itself/`package.yml`; dispatch (optional `commit`: a SHA or tag on `main`) | Calls `package.yml` for all six targets, then publishes unsigned builds only (never a signed or stable release), and only when all six succeed: the rolling `nightly` prerelease (deleted and recreated so its tag moves to the commit; never moved backwards; never marked latest), and — the first time a build of the `v<VERSION>` commit succeeds — the `v<VERSION>` release (a normal release marked latest, not a prerelease) titled `Island <VERSION> (unsigned)` with that version's `CHANGELOG.md` section. Package version: `<VERSION>` for a run that creates `v<VERSION>`, else `<VERSION>-nightly.<run number>`. Assets: six `island_browser-<version>-<target>.<zip or tar.gz>` archives, one installer per target (`scripts/installers.py`: `.dmg` with an ad-hoc signed `Island.app` for macOS, `.deb` for Linux, Inno Setup `-setup.exe` for Windows), plus one combined `SHA256SUMS.txt` (`scripts/release_assets.py`). Only the two publish jobs get `contents: write` (plus `actions: read` for `gh run download`). The last job, `notify-site`, runs after a successful publish and POSTs the optional `SITE_DEPLOY_HOOK` secret (a Vercel deploy hook for the site's main branch, an environment secret of `site-deploy` that allows only `main`) so the site rebuilds; it is `continue-on-error`, so it never fails the release, and without the secret the site updates on its own schedule. |
 | `package.yml` | `workflow_call` from `build-release.yml`; dispatch (builds only, publishes nothing) | Unsigned candidates for all six targets (`macosx64`, `macosarm64`, `linux64`, `linuxarm64`, `windows64`, `windowsarm64`): deps install, Release build, ctest, `scripts/package.py`, metadata check, artifact `unsigned-candidate-<version>-<target>`. Version is the `version` input, else `<VERSION>-ci.<run number>` |
 | `release.yml` | Dispatch only (the `v*` tag trigger is paused) | The stable-release **gate**. It requires the tag to match `VERSION`, asserts `scripts/package.py` still emits `signed: False` / `publicReleaseEligible: False`, rejects unprotected tags, and then **fails on purpose** — stable publishing stays blocked until signing and notarization are implemented. |
-| `search.yml` | Dispatch only (automatic triggers paused) | The only automated coverage of the search kernel. Configures `src/search` as its own source root with `-DISLAND_ENABLE_SEARCH=ON` on all six targets, builds `island_search`/`island_search_tests`/`island_search_posting_codec_harness`, and runs `ctest --no-tests=error` |
+| `search.yml` | Dispatch only (automatic triggers paused) | The six-target run of the search kernel on its own (`checks.yml` covers Linux x64 on pull requests). Configures `src/search` as its own source root with `-DISLAND_ENABLE_SEARCH=ON` on all six targets, builds `island_search`/`island_search_tests`/`island_search_posting_codec_harness`, and runs `ctest --no-tests=error` |
 | `dependency-check.yml` | Dispatch only (the weekly cron is paused) | Read-only upstream check for newer pinned dependencies |
 | `version-tag.yml` | Push to `main` touching `VERSION`; dispatch | Tags the commit `v<VERSION>` (annotated, by `github-actions[bot]`) unless the tag exists; needs `contents: write` on that job only |
 | `claude.yml` | Dispatch only (comment triggers paused) | Claude Code agent invoked from a comment |
@@ -38,10 +39,8 @@ paused workflow, restore its original `on:` block from git history.
 - **`release.yml` failing is the correct outcome.** Do not "fix" it. Its final step exits 1 by
   design, and the assertions it makes against `scripts/package.py` mean a change to that script's
   candidate metadata will break the gate in a meaningful way.
-- `search.yml` is the reason the search kernel has any CI coverage at all: `ci.yml` configures the
-  browser root with default options, where `ISLAND_ENABLE_SEARCH` is `OFF`, so none of the search
-  targets are built there. If you change `src/search/CMakeLists.txt`, `search.yml` is the workflow
-  that will catch it.
+- The search kernel is built on its own by `checks.yml` (Linux x64, every pull request) and by
+  `search.yml` (all six targets, dispatch only). Browser-root builds such as `ci.yml` include it too.
 - Third-party actions are pinned by full commit SHA. Match that when adding steps.
 - `permissions:` is `contents: read` at workflow level, with write escalated only per job
   (`build-release.yml`'s publish jobs, `version-tag.yml`). Preserve that shape.
@@ -73,6 +72,6 @@ python3 -c "import yaml,glob;[yaml.safe_load(open(f)) for f in glob.glob('.githu
 ### Internal
 
 - `scripts/` (deps, package, icon verify), `deps/dependencies.lock.json`, `tests/` (all suites),
-  `src/search/` (via `search.yml`)
+  `src/search/` (via `checks.yml` and `search.yml`), `src/agent/` (via `checks.yml`)
 
 <!-- MANUAL: -->

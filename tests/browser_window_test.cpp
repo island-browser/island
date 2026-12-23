@@ -2718,6 +2718,14 @@ TEST(BrowserWindowTest, GivenTwoSpacesWhenTheMenuDeletesTheActiveOneThenItIsRemo
     EXPECT_EQ(window->space_count(), 1U);
 }
 
+TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile) {
+    // Alloy style cancels a download that no handler takes, so the card must have one.
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+
+    EXPECT_EQ(window->PeekDownloadHandler().get(), window->GetDownloadHandler().get());
+    EXPECT_NE(window->PeekDownloadHandler().get(), nullptr);
+}
+
 TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroUntilExit) {
     // The traffic-light inset follows fullscreen: macOS hides the lights there, so the tokens
     // reserve no band; on exit the band returns (frameless platforms only).

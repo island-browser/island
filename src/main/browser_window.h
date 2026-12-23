@@ -999,6 +999,7 @@ class BrowserWindow : public CefClient,
 
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override;
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override;
+    CefRefPtr<CefDownloadHandler> PeekDownloadHandler() override { return this; }
     CefRefPtr<CefFindHandler> GetFindHandler() override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
     void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
