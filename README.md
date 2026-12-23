@@ -29,7 +29,7 @@ The [website](https://island.impelix.space/) walks through the interface.
 
 ## Research with a plan you approve
 
-![The Plan tab: research steps in three branches, waiting for approval](docs/images/plan.png)
+![Research plan: steps in three branches, waiting for approval](docs/images/plan.png)
 
 Pick **Research** on a new tab and ask a question. The agent is told to propose a plan before it
 opens any page.
@@ -57,7 +57,7 @@ through its browser tools, but [not before all of them](docs/user-guide/agent/ag
 
 ## An agent beside the page
 
-![The agent panel beside a page, with a task list and a reply](docs/images/agent.png)
+![The agent panel beside an article, with a sample question about it and the answer](docs/images/agent.png)
 
 Press `⌘J` (`Ctrl+J`) to open the panel. Island does not include a model. It starts an agent program on your
 computer: **Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code, Goose** or any command that speaks
