@@ -20,6 +20,14 @@ Native macOS overlay that rounds and shadows the page card and repaints row/pill
 
 CEF-free rounded-rect raster used for favicon plates (and tested)
 
+### `page_fullscreen.{h,cc}`, `browser_window_fullscreen.cc`, `fullscreen_hint.h`
+
+Page full screen (macOS only, where the hint exists). `PageFullscreen` is the CEF-free rule for who
+put the window in full screen. `BrowserWindow::MayEnterPageFullscreen` refuses a hidden tab, a
+waiting agent card and a page the agent used in the last 5 s. Anything that needs the chrome must end
+it: commands outside `KeepsPageFullscreen`, `DetachActiveTabObservers`, the agent panel, a
+confirmation. Escape has two routes, `OnPreKeyEvent` and `RunEscapeShortcut`.
+
 ## Collections, space menu, New tab, fullscreen
 
 - Sidebar collections (Bookmarks 0.9): `SidebarCollectionSnapshot` (`browser_chrome.h`) carries the
