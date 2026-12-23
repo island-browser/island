@@ -1,6 +1,6 @@
 # Privacy and blocking settings
 
-The Privacy & blocking section controls ad and tracker blocking and site data. History settings are under **General**; see [History search](../privacy/history-search.md).
+The Privacy & blocking section controls ad and tracker blocking, site data, and saved camera and microphone answers. History settings are under **General**; see [History search](../privacy/history-search.md).
 
 ## Blocking
 
