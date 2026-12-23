@@ -149,7 +149,7 @@ U6.
 ### U8 — Capture visual, keyboard, and accessibility acceptance
 
 **Owner:** U8 implementer
-**Files:** `docs/phase2-visual-acceptance.md`, `tests/manual/phase2_chrome_checklist.md`
+**Files:** `docs/archive/phase2-visual-acceptance.md`, `docs/archive/phase2_chrome_checklist.md`
 **Depends on:** U4, U5, U6
 
 Record macOS arm64 evidence at 1440×900 and 800×560 in light and dark OS themes. Verify the Frame
