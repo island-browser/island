@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Fixed
+
+- Island no longer crashes in the Native look when the sidebar shows a research branch, including
+  at startup when the saved session has one. The crash was introduced in 0.11.0.
+
 ## [0.11.1] - 2026-12-12
 
 ### Fixed
