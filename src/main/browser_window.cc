@@ -1273,6 +1273,9 @@ void BrowserWindow::EndFullAgent() {
 
 void BrowserWindow::SetFullAgent(bool full) {
     if (closing_ || full_agent_ == full || (chrome_ && !agent_panel_open())) return;
+    if (full) {
+        EndPageFullscreen();
+    }
     full_agent_ = full;
     if (!chrome_) return;
     chrome_->SetAgentPanelOpen(true, full);

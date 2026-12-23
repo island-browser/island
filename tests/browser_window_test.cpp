@@ -2813,6 +2813,18 @@ TEST(BrowserWindowTest, GivenAFullscreenPageWhenSplitViewIsToggledThenFullscreen
     EXPECT_FALSE(window->page_fullscreen_tab().has_value());
 }
 
+TEST(BrowserWindowTest, GivenTheExpandedConversationThenPageFullscreenEndsAndIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->SetFullAgent(true);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+
+    window->SetFullAgent(false);
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
 TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile) {
     // Alloy style cancels a download that no handler takes, so the card must have one.
     const CefRefPtr<BrowserWindow> window = MakeWindow();
