@@ -284,6 +284,15 @@ TEST(ResearchReadOnly, CancelsDownloadsFromItsTabsAndSaysSo) {
     EXPECT_FALSE(f.toolbox.CancelsResearchDownload(102, "a.bin"));
 }
 
+TEST(ResearchReadOnly, CancelsADownloadWithNoTabAndNamesOnlyAFew) {
+    ResearchFixture f;
+    for (int i = 0; i < 6; ++i) {
+        EXPECT_TRUE(f.toolbox.CancelsResearchDownload(std::nullopt, std::to_string(i) + ".bin"));
+    }
+    ASSERT_EQ(f.host.refusals.size(), 4U);
+    EXPECT_EQ(f.host.refusals[3], "Research only reads, so Island cancelled more downloads.");
+}
+
 TEST(ResearchReadOnly, IsOffOutsideAResearch) {
     FakeBrowserHost host;
     BrowserToolbox toolbox(host);

@@ -25,6 +25,25 @@ TEST(PersonDownloadTest, AllowsTheClickedAddressOnce) {
     EXPECT_FALSE(downloads.Take(1, "https://a.test/f"));
 }
 
+TEST(PersonDownloadTest, IgnoresTheFragment) {
+    PersonDownload downloads;
+    downloads.Navigation(1, "https://a.test/f#x", true, false, kStart);
+    EXPECT_TRUE(downloads.Take(1, "https://a.test/f"));
+}
+
+TEST(PersonDownloadTest, ForgetsAClosedBrowser) {
+    PersonDownload downloads;
+    downloads.Navigation(1, "https://a.test/f", true, false, kStart);
+    downloads.Forget(1);
+    EXPECT_FALSE(downloads.Take(1, "https://a.test/f"));
+}
+
+TEST(PersonDownloadTest, NamesADownloadByItsAddress) {
+    EXPECT_EQ(DownloadName("https://a.test/docs/plan.pdf?x=1#y"), "plan.pdf");
+    EXPECT_EQ(DownloadName("https://a.test/"), "a.test");
+    EXPECT_EQ(DownloadName("blob:https://a.test/1234"), "a file made by the page");
+}
+
 TEST(PersonDownloadTest, FollowsRedirects) {
     PersonDownload downloads;
     downloads.Navigation(1, "https://a.test/go", true, false, kStart);

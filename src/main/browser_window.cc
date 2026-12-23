@@ -5251,13 +5251,27 @@ void BrowserWindow::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     }
 }
 
-bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser>, const CefString&, const CefString&) {
+// Chromium asks this before a download exists, whatever started it. Refusing here is what stops
+// one; OnBeforeDownload cannot.
+bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
+                                const CefString&) {
     CEF_REQUIRE_UI_THREAD();
-    return true;
+    if (browser == nullptr || agent_host_ == nullptr ||
+        person_downloads_.Take(browser->GetIdentifier(), url.ToString())) {
+        return true;
+    }
+    // A browser with no tab that is not the Peek card is a page on its way out, maybe a
+    // Research's: while the rule is on it saves nothing.
+    const Tab* tab = FindTabByBrowser(browser);
+    if (tab == nullptr && peek_ != nullptr && peek_->OwnsBrowser(browser)) {
+        return true;
+    }
+    return !agent_host_->toolbox().CancelsResearchDownload(
+        tab != nullptr ? std::optional<std::uint64_t>(tab->id().value) : std::nullopt,
+        DownloadName(url.ToString()));
 }
 
-// Alloy style cancels a download that nobody handles, so Island saves it
-// itself: straight into the Downloads folder, no dialog, never overwriting an
+// Island saves a download itself: straight into the Downloads folder, no dialog, never overwriting an
 // existing file (CEF does not de-duplicate names). With no known home
 // directory CEF's own default (suggested name in its temp directory) applies.
 bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
@@ -5265,14 +5279,6 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
                                      const CefString& suggested_name,
                                      CefRefPtr<CefBeforeDownloadCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
-    // Not handling it leaves Alloy's default, which cancels the download.
-    const Tab* tab = browser != nullptr ? FindTabByBrowser(browser) : nullptr;
-    if (tab != nullptr && agent_host_ != nullptr && download_item != nullptr &&
-        !person_downloads_.Take(browser->GetIdentifier(), download_item->GetURL().ToString()) &&
-        agent_host_->toolbox().CancelsResearchDownload(tab->id().value,
-                                                       suggested_name.ToString())) {
-        return false;
-    }
     const std::filesystem::path directory = DefaultDownloadsDirectory();
     if (directory.empty()) {
         callback->Continue(CefString(), false);
@@ -5300,6 +5306,9 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 
     if (agent_host_ != nullptr) {
         agent_host_->OnBrowserClosed(browser);
+    }
+    if (browser != nullptr) {
+        person_downloads_.Forget(browser->GetIdentifier());
     }
 
     if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {

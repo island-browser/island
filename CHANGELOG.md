@@ -31,7 +31,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - A research only reads. Island refuses its own tools that type, press buttons, run scripts or
   otherwise change a site, follows plain links only, and changes pages only in the tabs the research
-  opened. Downloads from those tabs are cancelled, apart from most links you click
+  opened. Downloads from those tabs are cancelled, except most files you click
   yourself. The agent program's own tools are not covered, and a plain visit can still change
   something on some sites.
 - The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is
