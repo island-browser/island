@@ -908,7 +908,7 @@ bool BrowserToolbox::HasTool(std::string_view name) const {
 }
 
 void BrowserToolbox::Call(std::string_view name, const json::Value& raw_arguments,
-                          ToolCallback done) {
+                          ToolCallback done, AgentCaller caller) {
     const Value arguments = raw_arguments.IsObject() ? raw_arguments : Value::MakeObject();
     if (!HasTool(name)) {
         done(ToolResult::Error("Unknown tool: " + std::string(name)));
@@ -946,10 +946,12 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
     }
     if (name == "browser_list_bookmarks") return ListBookmarks(arguments, std::move(done));
     if (name == "browser_list_favorites") return ListFavorites(arguments, std::move(done));
-    if (name == "browser_add_bookmark") return AddBookmark(arguments, std::move(done));
-    if (name == "browser_remove_bookmark") return RemoveBookmark(arguments, std::move(done));
-    if (name == "browser_add_favorite") return AddFavorite(arguments, std::move(done));
-    if (name == "browser_remove_favorite") return RemoveFavorite(arguments, std::move(done));
+    if (name == "browser_add_bookmark") return AddBookmark(arguments, std::move(done), caller);
+    if (name == "browser_remove_bookmark")
+        return RemoveBookmark(arguments, std::move(done), caller);
+    if (name == "browser_add_favorite") return AddFavorite(arguments, std::move(done), caller);
+    if (name == "browser_remove_favorite")
+        return RemoveFavorite(arguments, std::move(done), caller);
     if (name == "browser_open_tab") {
         done(StatusResult(host_.OpenTab(arguments.StringOr("url", "")), "Opened a new tab."));
         return;
@@ -976,7 +978,8 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
             navigate(std::move(done));
             return;
         }
-        Gate({.tool = "browser_navigate",
+        Gate(caller,
+             {.tool = "browser_navigate",
               .page_url = info->url,
               .target_url = *target,
               .tab_opened_by_agent = info->opened_by_agent},
@@ -1005,7 +1008,8 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
             close(std::move(done));
             return;
         }
-        Gate({.tool = "browser_close_tab",
+        Gate(caller,
+             {.tool = "browser_close_tab",
               .page_url = info->url,
               .tab_opened_by_agent = info->opened_by_agent},
              index, std::move(close), std::move(done));
@@ -1060,11 +1064,11 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
 
     if (name == "page_read") return ReadPage(arguments, std::move(done));
     if (name == "page_snapshot") return Snapshot(arguments, std::move(done));
-    if (name == "page_click") return Click(arguments, std::move(done));
-    if (name == "page_type") return TypeText(arguments, std::move(done));
-    if (name == "page_press_key") return PressKey(arguments, std::move(done));
+    if (name == "page_click") return Click(arguments, std::move(done), caller);
+    if (name == "page_type") return TypeText(arguments, std::move(done), caller);
+    if (name == "page_press_key") return PressKey(arguments, std::move(done), caller);
     if (name == "page_scroll") return Scroll(arguments, std::move(done));
-    if (name == "page_evaluate") return EvaluateTool(arguments, std::move(done));
+    if (name == "page_evaluate") return EvaluateTool(arguments, std::move(done), caller);
     if (name == "page_screenshot") return Screenshot(arguments, std::move(done));
     done(ToolResult::Error("Unhandled tool: " + std::string(name)));
 }
@@ -1183,7 +1187,7 @@ void BrowserToolbox::ListFavorites(const json::Value& args, ToolCallback done) {
         });
 }
 
-void BrowserToolbox::AddBookmark(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::AddBookmark(const json::Value& args, ToolCallback done, AgentCaller caller) {
     const Value* url_value = args.FindMember("url");
     if (url_value == nullptr || !url_value->IsString() || url_value->string_val.empty()) {
         done(ToolResult::Error("'url' is required."));
@@ -1218,7 +1222,7 @@ void BrowserToolbox::AddBookmark(const json::Value& args, ToolCallback done) {
                     .bookmark_url = bookmark.url,
                     .bookmark_folder_path = bookmark.folder_path};
     Gate(
-        std::move(input), std::nullopt,
+        caller, std::move(input), std::nullopt,
         [this, bookmark = std::move(bookmark)](ToolCallback finish) mutable {
             host_.AddBookmark(std::move(bookmark), [finish = std::move(finish)](HostStatus status) {
                 finish(StatusResult(status, "Bookmark added."));
@@ -1227,7 +1231,8 @@ void BrowserToolbox::AddBookmark(const json::Value& args, ToolCallback done) {
         std::move(done));
 }
 
-void BrowserToolbox::RemoveBookmark(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::RemoveBookmark(const json::Value& args, ToolCallback done,
+                                    AgentCaller caller) {
     const std::optional<std::uint64_t> id = ReadBookmarkId(args);
     if (!id) {
         done(ToolResult::Error("'id' must be a positive bookmark id."));
@@ -1235,8 +1240,9 @@ void BrowserToolbox::RemoveBookmark(const json::Value& args, ToolCallback done) 
     }
     WithBookmark(
         *id,
-        [this, id = *id](AgentBookmarkInfo bookmark, ToolCallback done) {
+        [this, id = *id, caller](AgentBookmarkInfo bookmark, ToolCallback done) {
             Gate(
+                caller,
                 {.tool = "browser_remove_bookmark",
                  .bookmark_title = bookmark.title,
                  .bookmark_id = id,
@@ -1254,7 +1260,7 @@ void BrowserToolbox::RemoveBookmark(const json::Value& args, ToolCallback done) 
         std::move(done));
 }
 
-void BrowserToolbox::AddFavorite(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::AddFavorite(const json::Value& args, ToolCallback done, AgentCaller caller) {
     const std::optional<std::uint64_t> id = ReadBookmarkId(args);
     const std::optional<AgentFavoriteScope> scope = ReadFavoriteScope(args);
     if (!id) {
@@ -1267,8 +1273,9 @@ void BrowserToolbox::AddFavorite(const json::Value& args, ToolCallback done) {
     }
     WithBookmark(
         *id,
-        [this, id = *id, scope = *scope](AgentBookmarkInfo bookmark, ToolCallback done) {
+        [this, id = *id, scope = *scope, caller](AgentBookmarkInfo bookmark, ToolCallback done) {
             Gate(
+                caller,
                 {.tool = "browser_add_favorite",
                  .bookmark_title = bookmark.title,
                  .bookmark_id = id,
@@ -1286,7 +1293,8 @@ void BrowserToolbox::AddFavorite(const json::Value& args, ToolCallback done) {
         std::move(done));
 }
 
-void BrowserToolbox::RemoveFavorite(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::RemoveFavorite(const json::Value& args, ToolCallback done,
+                                    AgentCaller caller) {
     const std::optional<std::uint64_t> id = ReadBookmarkId(args);
     const std::optional<AgentFavoriteScope> scope = ReadFavoriteScope(args);
     if (!id) {
@@ -1299,7 +1307,7 @@ void BrowserToolbox::RemoveFavorite(const json::Value& args, ToolCallback done) 
     }
     WithBookmark(
         *id,
-        [this, id = *id, scope = *scope](AgentBookmarkInfo bookmark, ToolCallback done) {
+        [this, id = *id, scope = *scope, caller](AgentBookmarkInfo bookmark, ToolCallback done) {
             const bool is_favorite =
                 std::any_of(bookmark.favorite_scopes.begin(), bookmark.favorite_scopes.end(),
                             [&scope](const AgentFavoriteScope& favorite_scope) {
@@ -1311,6 +1319,7 @@ void BrowserToolbox::RemoveFavorite(const json::Value& args, ToolCallback done) 
                 return;
             }
             Gate(
+                caller,
                 {.tool = "browser_remove_favorite",
                  .bookmark_title = bookmark.title,
                  .bookmark_id = id,
@@ -1380,7 +1389,7 @@ bool BrowserToolbox::StillApproved(GateInput approved, GateInput fresh) {
     return now.action == ActionClass::kFree || (now.action == was.action && now.rule == was.rule);
 }
 
-void BrowserToolbox::Gate(GateInput input, std::optional<std::size_t> tab,
+void BrowserToolbox::Gate(AgentCaller caller, GateInput input, std::optional<std::size_t> tab,
                           std::function<void(ToolCallback)> run, ToolCallback done,
                           std::function<void(ToolCallback)> after_wait) {
     const GateDecision decision = Decide(input);
@@ -1394,7 +1403,15 @@ void BrowserToolbox::Gate(GateInput input, std::optional<std::size_t> tab,
     }
     const std::tuple<std::string, GateRule, std::string> grant{decision.host, decision.rule,
                                                                decision.scope};
-    if (decision.task_grant_allowed && task_grants_.count(grant) > 0) {
+    // Grants end with their task, however it ended.
+    const std::string task = host_.RunningTaskId();
+    if (task != grant_task_) {
+        task_grants_.clear();
+        grant_task_ = task;
+    }
+    const bool grantable =
+        caller == AgentCaller::kPanel && decision.task_grant_allowed && !task.empty();
+    if (grantable && task_grants_.count(grant) > 0) {
         run(std::move(done));
         return;
     }
@@ -1405,11 +1422,10 @@ void BrowserToolbox::Gate(GateInput input, std::optional<std::size_t> tab,
     request.host = decision.host;
     request.tab = tab;
     request.trusted_allowed = decision.trusted_allowed;
-    request.task_grant_allowed = decision.task_grant_allowed;
-    const bool grantable = decision.task_grant_allowed;
+    request.task_grant_allowed = grantable;
     host_.RequestConfirmation(
         std::move(request),
-        [this, grant, grantable, run = std::move(run), after_wait = std::move(after_wait),
+        [this, grant, grantable, task, run = std::move(run), after_wait = std::move(after_wait),
          done = std::move(done)](ConfirmationAnswer answer) mutable {
             // The person may have used the page while the card was open, so the action re-reads
             // its target when it can.
@@ -1426,7 +1442,8 @@ void BrowserToolbox::Gate(GateInput input, std::optional<std::size_t> tab,
                     proceed();
                     return;
                 case ConfirmationAnswer::kAllowForTask:
-                    if (grantable) task_grants_.insert(grant);
+                    // The task may have ended while the card was open.
+                    if (grantable && host_.RunningTaskId() == task) task_grants_.insert(grant);
                     proceed();
                     return;
                 case ConfirmationAnswer::kTimeout:
@@ -1453,7 +1470,7 @@ void BrowserToolbox::ReadFocusedFacts(std::optional<std::size_t> tab,
              });
 }
 
-void BrowserToolbox::Click(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::Click(const json::Value& args, ToolCallback done, AgentCaller caller) {
     const std::string locator = ElementLocatorScript(args);
     if (locator.empty()) {
         done(ToolResult::Error("page_click needs 'ref' or 'selector'."));
@@ -1528,7 +1545,7 @@ void BrowserToolbox::Click(const json::Value& args, ToolCallback done) {
                 }
             });
     };
-    locate([this, tab, locate, act, done = std::move(done)](Located target) mutable {
+    locate([this, tab, locate, act, caller, done = std::move(done)](Located target) mutable {
         if (!target.error.empty()) {
             done(ToolResult::Error(target.error));
             return;
@@ -1537,7 +1554,7 @@ void BrowserToolbox::Click(const json::Value& args, ToolCallback done) {
         if (const std::optional<AgentTabInfo> info = FindTab(tab)) input.page_url = info->url;
         const GateInput approved = input;
         Gate(
-            std::move(input), tab,
+            caller, std::move(input), tab,
             [act, target](ToolCallback finish) { act(target, std::move(finish)); }, std::move(done),
             // After the card: find the element again, require the same one, click where it is now.
             [this, locate, act, approved](ToolCallback finish) {
@@ -1557,7 +1574,7 @@ void BrowserToolbox::Click(const json::Value& args, ToolCallback done) {
     });
 }
 
-void BrowserToolbox::TypeText(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::TypeText(const json::Value& args, ToolCallback done, AgentCaller caller) {
     const Value* text_value = args.FindMember("text");
     if (text_value == nullptr || !text_value->IsString()) {
         done(ToolResult::Error("page_type needs 'text'."));
@@ -1628,7 +1645,7 @@ void BrowserToolbox::TypeText(const json::Value& args, ToolCallback done) {
                      got({}, ParseFacts(*focused));
                  });
     };
-    read_facts([this, tab, submit, type_into_focus, read_facts, done = std::move(done)](
+    read_facts([this, tab, submit, type_into_focus, read_facts, caller, done = std::move(done)](
                    std::string error, std::optional<ElementFacts> facts) mutable {
         if (!error.empty()) {
             done(ToolResult::Error(error));
@@ -1637,7 +1654,7 @@ void BrowserToolbox::TypeText(const json::Value& args, ToolCallback done) {
         GateInput input{.tool = "page_type", .facts = facts, .submit = submit};
         if (const std::optional<AgentTabInfo> info = FindTab(tab)) input.page_url = info->url;
         const GateInput approved = input;
-        Gate(std::move(input), tab, type_into_focus, std::move(done),
+        Gate(caller, std::move(input), tab, type_into_focus, std::move(done),
              // After the card: focus the target again and type only if it is still what was judged.
              [this, read_facts, type_into_focus, approved](ToolCallback finish) {
                  read_facts([this, type_into_focus, approved, finish = std::move(finish)](
@@ -1657,7 +1674,7 @@ void BrowserToolbox::TypeText(const json::Value& args, ToolCallback done) {
     });
 }
 
-void BrowserToolbox::PressKey(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::PressKey(const json::Value& args, ToolCallback done, AgentCaller caller) {
     const KeySpec* spec = FindKey(args.StringOr("key", ""));
     if (spec == nullptr) {
         done(ToolResult::Error("Unsupported key."));
@@ -1675,12 +1692,12 @@ void BrowserToolbox::PressKey(const json::Value& args, ToolCallback done) {
                       : ToolResult::Error("page_press_key failed: " + error));
         });
     };
-    ReadFocusedFacts(tab, [this, tab, key, press,
+    ReadFocusedFacts(tab, [this, tab, key, press, caller,
                            done = std::move(done)](std::optional<ElementFacts> facts) mutable {
         GateInput input{.tool = "page_press_key", .facts = facts, .key = key};
         if (const std::optional<AgentTabInfo> info = FindTab(tab)) input.page_url = info->url;
         const GateInput approved = input;
-        Gate(std::move(input), tab, press, std::move(done),
+        Gate(caller, std::move(input), tab, press, std::move(done),
              // After the card: press only if focus is still on what was judged.
              [this, tab, press, approved](ToolCallback finish) {
                  ReadFocusedFacts(tab, [this, press, approved, finish = std::move(finish)](
@@ -1714,7 +1731,7 @@ void BrowserToolbox::Scroll(const json::Value& args, ToolCallback done) {
              });
 }
 
-void BrowserToolbox::EvaluateTool(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::EvaluateTool(const json::Value& args, ToolCallback done, AgentCaller caller) {
     const std::string_view expression = args.StringOr("expression", "");
     if (expression.empty()) {
         done(ToolResult::Error("'expression' is required."));
@@ -1728,7 +1745,7 @@ void BrowserToolbox::EvaluateTool(const json::Value& args, ToolCallback done) {
     GateInput input{.tool = "page_evaluate"};
     if (const std::optional<AgentTabInfo> info = FindTab(tab)) input.page_url = info->url;
     Gate(
-        std::move(input), tab,
+        caller, std::move(input), tab,
         [this, tab, script = std::string(expression)](ToolCallback finish) {
             Evaluate(
                 tab, script, [finish = std::move(finish)](bool ok, Value value, std::string error) {

@@ -14,13 +14,16 @@ using json::Value;
 using testing::FakeBrowserHost;
 
 ToolResult CallTool(BrowserToolbox& toolbox, std::string_view name,
-                    Value args = Value::MakeObject()) {
+                    Value args = Value::MakeObject(), AgentCaller caller = AgentCaller::kPanel) {
     std::optional<ToolResult> captured;
     int calls = 0;
-    toolbox.Call(name, args, [&](ToolResult result) {
-        captured = std::move(result);
-        ++calls;
-    });
+    toolbox.Call(
+        name, args,
+        [&](ToolResult result) {
+            captured = std::move(result);
+            ++calls;
+        },
+        caller);
     EXPECT_EQ(calls, 1) << name;
     return captured.value_or(ToolResult::Error("no result"));
 }
@@ -91,12 +94,13 @@ TEST(BrowserToolsTest, BookmarkMutationsAskBeforeWritingAndReportHostErrors) {
     host.trusted = {"example.test"};
     BrowserToolbox toolbox(host);
     std::optional<ToolResult> result;
-    toolbox.Call("browser_add_bookmark",
-                 Value::MakeObject()
-                     .Set("url", Value::String("https://example.test/a"))
-                     .Set("title", Value::String("Example"))
-                     .Set("folder_path", Value::String("Work")),
-                 [&](ToolResult value) { result = std::move(value); });
+    toolbox.Call(
+        "browser_add_bookmark",
+        Value::MakeObject()
+            .Set("url", Value::String("https://example.test/a"))
+            .Set("title", Value::String("Example"))
+            .Set("folder_path", Value::String("Work")),
+        [&](ToolResult value) { result = std::move(value); }, AgentCaller::kPanel);
     ASSERT_EQ(host.confirmations.size(), 1U);
     EXPECT_EQ(host.confirmations[0].summary,
               "Add bookmark \"Example\" on example.test to folder \"Work\"");
@@ -168,6 +172,51 @@ TEST(BrowserToolsTest, BookmarkMutationAllowTaskCancelAndTimeoutBehaveSafely) {
     EXPECT_EQ(host.calls,
               (std::vector<std::string>{"list_bookmarks", "remove_favorite:7:12", "list_bookmarks",
                                         "remove_favorite:7:12", "list_bookmarks"}));
+}
+
+TEST(BrowserToolsTest, ATaskGrantEndsWithItsTaskAndNeedsOne) {
+    FakeBrowserHost host;
+    host.answers = {ConfirmationAnswer::kAllowForTask, ConfirmationAnswer::kCancel,
+                    ConfirmationAnswer::kAllowForTask, ConfirmationAnswer::kCancel};
+    BrowserToolbox toolbox(host);
+    const auto remove = [&toolbox] {
+        return CallTool(
+            toolbox, "browser_remove_favorite",
+            Value::MakeObject().Set("id", Value::Int(7)).Set("scope", Value::String("12")));
+    };
+    EXPECT_FALSE(remove().is_error);
+    host.running_task.clear();  // the task ended and only an outside client is calling
+    EXPECT_TRUE(remove().is_error);
+    ASSERT_EQ(host.confirmations.size(), 2U);
+    EXPECT_FALSE(host.confirmations[1].task_grant_allowed);
+    // An answer of "for this task" that arrives anyway is good for this one action.
+    EXPECT_FALSE(remove().is_error);
+    host.running_task = "t2";
+    EXPECT_TRUE(remove().is_error);
+    EXPECT_EQ(host.confirmations.size(), 4U);
+}
+
+TEST(BrowserToolsTest, AnOutsideCallNeitherUsesNorCreatesATaskGrant) {
+    FakeBrowserHost host;
+    host.answers = {ConfirmationAnswer::kAllowForTask, ConfirmationAnswer::kCancel};
+    BrowserToolbox toolbox(host);
+    const auto remove = [&toolbox](AgentCaller caller) {
+        return CallTool(
+            toolbox, "browser_remove_favorite",
+            Value::MakeObject().Set("id", Value::Int(7)).Set("scope", Value::String("12")), caller);
+    };
+    EXPECT_FALSE(remove(AgentCaller::kPanel).is_error);
+    EXPECT_TRUE(remove(AgentCaller::kOutside).is_error);  // asked again, and declined
+    ASSERT_EQ(host.confirmations.size(), 2U);
+    EXPECT_FALSE(host.confirmations[1].task_grant_allowed);
+    EXPECT_FALSE(remove(AgentCaller::kPanel).is_error);  // the panel's grant still stands
+    EXPECT_EQ(host.confirmations.size(), 2U);
+
+    toolbox.ResetTaskGrants();
+    host.answers = {ConfirmationAnswer::kAllowForTask, ConfirmationAnswer::kCancel};
+    EXPECT_FALSE(remove(AgentCaller::kOutside).is_error);
+    EXPECT_TRUE(remove(AgentCaller::kPanel).is_error);
+    EXPECT_EQ(host.confirmations.size(), 4U);
 }
 
 TEST(BrowserToolsTest, ListTabsReportsActiveSpaceAndTabs) {

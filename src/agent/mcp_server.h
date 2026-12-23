@@ -26,7 +26,8 @@ class McpServer {
 
     McpServer(BrowserToolbox& toolbox, Dispatcher dispatcher);
 
-    void HandleMessage(std::string_view text, Reply reply);
+    void HandleMessage(std::string_view text, Reply reply,
+                       AgentCaller caller = AgentCaller::kOutside);
 
     static constexpr std::string_view kServerName = "island-browser";
     static constexpr std::string_view kLatestProtocolVersion = "2025-06-18";

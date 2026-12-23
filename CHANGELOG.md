@@ -25,6 +25,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- "Allow for this task" grants are cleared when a task ends.
 - A tab whose sound comes from a script or an embedded frame no longer goes to sleep while it
   plays. Such a tab stays awake until it opens another page.
 - Ads and trackers are blocked in Peek too, with the same allowed sites as in a tab.

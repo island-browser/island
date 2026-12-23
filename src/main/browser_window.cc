@@ -1171,7 +1171,7 @@ agent::AgentSessionConfig BrowserWindow::AgentConfig() const {
     if (endpoint != nullptr && endpoint->running()) {
         config.mcp_servers.push_back({.name = "island-browser",
                                       .url = endpoint->url(),
-                                      .bearer_token = endpoint->token(),
+                                      .bearer_token = endpoint->panel_token(),
                                       .bridge_command = McpBridgePath()});
     }
     return config;
@@ -3503,6 +3503,11 @@ void BrowserWindow::StartDeferredTask() {
     const agent::AgentTask task = std::move(*deferred_task_);
     deferred_task_.reset();
     StartQueuedTask(task);
+}
+
+std::string BrowserWindow::RunningPanelTaskId() const {
+    const agent::AgentTask* task = agent_queue_.current();
+    return task != nullptr && !deferred_task_.has_value() ? task->id : std::string();
 }
 
 std::optional<agent::TaskKind> BrowserWindow::TaskKindOf(std::string_view id) const {
@@ -8139,11 +8144,13 @@ void BrowserWindow::RefreshConfirmationUi() {
 json::Value BrowserWindow::ConfirmationsStateJson() const {
     json::Value list = json::Value::MakeArray();
     for (const PendingConfirmation& pending : pending_confirmations_) {
-        list.Push(json::Value::MakeObject()
-                      .Set("id", json::Value::String(pending.request.id))
-                      .Set("summary", json::Value::String(pending.request.summary))
-                      .Set("host", json::Value::String(pending.request.host))
-                      .Set("trusted_allowed", json::Value::Bool(pending.request.trusted_allowed)));
+        list.Push(
+            json::Value::MakeObject()
+                .Set("id", json::Value::String(pending.request.id))
+                .Set("summary", json::Value::String(pending.request.summary))
+                .Set("host", json::Value::String(pending.request.host))
+                .Set("trusted_allowed", json::Value::Bool(pending.request.trusted_allowed))
+                .Set("task_grant_allowed", json::Value::Bool(pending.request.task_grant_allowed)));
     }
     return list;
 }

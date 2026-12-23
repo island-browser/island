@@ -491,6 +491,9 @@ class BrowserWindow : public CefClient,
         return SubmitAgentPrompt(std::move(text), /*include_context=*/false);
     }
     [[nodiscard]] const agent::AgentTaskQueue& agent_queue() const noexcept { return agent_queue_; }
+    // The queue task whose turn is running or waiting for the person; empty when there is none,
+    // and while a task still waits for an outside turn to end.
+    [[nodiscard]] std::string RunningPanelTaskId() const;
     // "Ask the agent from context": the page chip above the composer, optionally carrying the
     // text that was selected. Cleared by the chip's ✕, a send, a new chat, a tab change or closing
     // the panel.

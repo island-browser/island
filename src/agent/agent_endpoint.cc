@@ -54,6 +54,13 @@ HttpResponse Plain(int status, std::string body) {
     return response;
 }
 
+std::string_view BearerToken(const HttpRequest& request) {
+    const std::string_view authorization = request.Header("Authorization");
+    constexpr std::string_view kBearer = "Bearer ";
+    if (authorization.substr(0, kBearer.size()) != kBearer) return {};
+    return authorization.substr(kBearer.size());
+}
+
 }  // namespace
 
 std::filesystem::path DefaultDiscoveryFilePath() {
@@ -114,7 +121,9 @@ bool IsLoopbackOrigin(std::string_view origin) {
 }
 
 AgentEndpoint::AgentEndpoint(BrowserToolbox& toolbox, McpServer::Dispatcher dispatcher)
-    : mcp_(toolbox, std::move(dispatcher)), token_(GenerateToken()) {}
+    : mcp_(toolbox, std::move(dispatcher)),
+      token_(GenerateToken()),
+      panel_token_(GenerateToken()) {}
 
 AgentEndpoint::~AgentEndpoint() { Stop(); }
 
@@ -206,10 +215,10 @@ HttpResponse AgentEndpoint::CheckRequest(const HttpRequest& request) const {
         path = path.substr(0, query);
     }
     if (path != kPath) return Plain(404, "Not found; the MCP endpoint is /mcp");
-    const std::string_view authorization = request.Header("Authorization");
-    constexpr std::string_view kBearer = "Bearer ";
-    if (authorization.substr(0, kBearer.size()) != kBearer ||
-        !ConstantTimeEquals(authorization.substr(kBearer.size()), token_)) {
+    // Both are compared every time.
+    const bool outside = ConstantTimeEquals(BearerToken(request), token_);
+    const bool panel = CallerOf(request) == AgentCaller::kPanel;
+    if (!outside && !panel) {
         HttpResponse response = Plain(401, "Missing or invalid bearer token");
         response.headers.push_back({"WWW-Authenticate", "Bearer"});
         return response;
@@ -223,24 +232,31 @@ HttpResponse AgentEndpoint::CheckRequest(const HttpRequest& request) const {
     return HttpResponse{.status = 0};
 }
 
+AgentCaller AgentEndpoint::CallerOf(const HttpRequest& request) const {
+    return ConstantTimeEquals(BearerToken(request), panel_token_) ? AgentCaller::kPanel
+                                                                  : AgentCaller::kOutside;
+}
+
 void AgentEndpoint::Handle(const HttpRequest& request, LoopbackHttpServer::Respond respond) {
     HttpResponse rejected = CheckRequest(request);
     if (rejected.status != 0) {
         respond(std::move(rejected));
         return;
     }
-    mcp_.HandleMessage(request.body,
-                       [respond = std::move(respond)](std::optional<std::string> reply) {
-                           if (!reply) {
-                               respond(HttpResponse{.status = 202});
-                               return;
-                           }
-                           HttpResponse response;
-                           response.status = 200;
-                           response.content_type = "application/json";
-                           response.body = std::move(*reply);
-                           respond(std::move(response));
-                       });
+    mcp_.HandleMessage(
+        request.body,
+        [respond = std::move(respond)](std::optional<std::string> reply) {
+            if (!reply) {
+                respond(HttpResponse{.status = 202});
+                return;
+            }
+            HttpResponse response;
+            response.status = 200;
+            response.content_type = "application/json";
+            response.body = std::move(*reply);
+            respond(std::move(response));
+        },
+        CallerOf(request));
 }
 
 }  // namespace island::agent
