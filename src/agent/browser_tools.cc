@@ -922,6 +922,16 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
 
     if (const std::uint64_t run = host_.ResearchRun(); run != 0) {
         SyncResearchRun(run);
+        if (research_download_unsaid_ && caller == AgentCaller::kPanel) {
+            research_download_unsaid_ = false;
+            done = [done = std::move(done)](ToolResult result) {
+                ToolResult note = ToolResult::Text(
+                    "Island cancelled a download from a research tab: a Research only reads. Name "
+                    "the file in the report if it stayed unread.");
+                result.content.push_back(std::move(note.content.front()));
+                done(std::move(result));
+            };
+        }
         const std::string why = ResearchRefusal(name, tab_arg.tab, caller);
         if (!why.empty()) {
             done(Refused("use " + std::string(name), why));

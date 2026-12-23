@@ -270,6 +270,20 @@ TEST(ResearchReadOnly, KnowsMoreLabelsAndAddresses) {
     }
 }
 
+TEST(ResearchReadOnly, CancelsDownloadsFromItsTabsAndSaysSo) {
+    ResearchFixture f;
+    EXPECT_FALSE(f.toolbox.CancelsResearchDownload(1, "a.bin"));  // the person's tab
+    EXPECT_TRUE(f.toolbox.CancelsResearchDownload(102, "a.bin"));
+    EXPECT_TRUE(f.toolbox.CancelsResearchDownload(102, "a.bin"));
+    EXPECT_EQ(f.host.refusals.size(), 1U);
+    const ToolResult next = Use(f.toolbox, "browser_list_tabs");
+    ASSERT_EQ(next.content.size(), 2U);
+    EXPECT_NE(next.content[1].text.find("cancelled a download"), std::string::npos);
+    EXPECT_EQ(Use(f.toolbox, "browser_list_tabs").content.size(), 1U);
+    f.host.research_run = 0;
+    EXPECT_FALSE(f.toolbox.CancelsResearchDownload(102, "a.bin"));
+}
+
 TEST(ResearchReadOnly, IsOffOutsideAResearch) {
     FakeBrowserHost host;
     BrowserToolbox toolbox(host);

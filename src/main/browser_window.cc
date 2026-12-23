@@ -5048,6 +5048,17 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
 
 CefRefPtr<CefContextMenuHandler> BrowserWindow::GetContextMenuHandler() { return this; }
 
+bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request, bool user_gesture,
+                                   bool is_redirect) {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser != nullptr && frame != nullptr && frame->IsMain() && request != nullptr) {
+        person_downloads_.Navigation(browser->GetIdentifier(), request->GetURL().ToString(),
+                                     user_gesture, is_redirect, std::chrono::steady_clock::now());
+    }
+    return false;
+}
+
 bool BrowserWindow::OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                                      const CefString& target_url,
                                      cef_window_open_disposition_t target_disposition,
@@ -5254,6 +5265,14 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
                                      const CefString& suggested_name,
                                      CefRefPtr<CefBeforeDownloadCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
+    // Not handling it leaves Alloy's default, which cancels the download.
+    const Tab* tab = browser != nullptr ? FindTabByBrowser(browser) : nullptr;
+    if (tab != nullptr && agent_host_ != nullptr && download_item != nullptr &&
+        !person_downloads_.Take(browser->GetIdentifier(), download_item->GetURL().ToString()) &&
+        agent_host_->toolbox().CancelsResearchDownload(tab->id().value,
+                                                       suggested_name.ToString())) {
+        return false;
+    }
     const std::filesystem::path directory = DefaultDownloadsDirectory();
     if (directory.empty()) {
         callback->Continue(CefString(), false);
