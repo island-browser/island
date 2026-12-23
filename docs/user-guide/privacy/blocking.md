@@ -7,7 +7,7 @@ Island blocks requests for ads and trackers before they load. It uses Brave's `a
 * In the Native look, a shield at the left of the address field shows how many requests were blocked on the current page. It is hidden when there are none. Click it to open the blocking settings.
 * In **All tabs**, a tab with blocked requests shows the count, such as "12 blocked".
 
-The count starts again when the tab loads another page.
+The count starts again when the tab loads another page. Requests blocked in Peek are not counted.
 
 ## Turn blocking off
 
