@@ -3,7 +3,10 @@
 #include <utility>
 
 #include "browser_window.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_task.h"
 #include "include/views/cef_window.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
 namespace island {
@@ -14,8 +17,9 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (download_item != nullptr && download_item->IsValid() && browser != nullptr) {
         download_browsers_[browser->GetIdentifier()] = browser;
-        downloads_.Update(download_item->GetId(), browser->GetIdentifier(),
-                          download_item->IsInProgress());
+        downloads_.Update(browser->GetIdentifier(), download_item->GetId(),
+                          download_item->IsInProgress(), download_item->GetTotalBytes());
+        RefreshCloseQuestion();
     }
 }
 
@@ -27,30 +31,77 @@ bool BrowserWindow::MayStopDownloads(bool restart, std::function<void()> proceed
     }
     const std::size_t running = downloads_.Running();
     if (stop_downloads_agreed_ || running == 0) {
+        if (close_card_asking()) {
+            EndCloseQuestion();
+        }
+        return true;
+    }
+    if (!close_card_asking()) {
+        close_gate_.Start(ConfirmationNow());
+    } else if (!restart && close_gate_.Press(ConfirmationNow())) {
+        // Closing again is the keyboard's way to press Quit.
+        EndCloseQuestion();
         return true;
     }
     proceed_after_card_ = std::move(proceed);
-    if (window_ != nullptr) {
-        // The question must be seen, also when a shutdown of the system asks for the close.
-        if (window_->IsMinimized()) {
-            window_->Restore();
-        }
-        window_->Show();
-        window_->Activate();
-        if (close_card_ == nullptr) {
-            close_card_ = std::make_unique<CloseCardOverlay>(
-                *this, window_, ResolvedTokens(ResolvedChromeTheme()));
-        }
-        close_card_->Show(MakeCloseCardText(running, restart));
+    close_card_restart_ = restart;
+    if (!ShowCloseCard(running)) {
+        // A question nobody can see must not keep Island open.
+        EndCloseQuestion();
+        return true;
     }
     return false;
 }
 
-void BrowserWindow::OnCloseCardAnswered(bool close) {
-    std::function<void()> proceed = std::exchange(proceed_after_card_, nullptr);
+bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
+    if (close_card_shown_for_test_.has_value()) {
+        return *close_card_shown_for_test_;
+    }
+    if (window_ == nullptr) {
+        return false;
+    }
+    // The question must be seen, also when a shutdown of the system asks for the close.
+    if (window_->IsMinimized()) {
+        window_->Restore();
+    }
+    window_->Show();
+    window_->Activate();
+    if (close_card_ == nullptr) {
+        close_card_ = std::make_unique<CloseCardOverlay>(*this, window_,
+                                                         ResolvedTokens(ResolvedChromeTheme()));
+    }
+    return close_card_->Show(MakeCloseCardText(downloads, close_card_restart_));
+}
+
+void BrowserWindow::RefreshCloseQuestion() {
+    if (!close_card_asking() || close_answer_pending_) {
+        return;
+    }
+    const std::size_t running = downloads_.Running();
+    // With nothing left to stop the card goes, and Island stays open: nobody said to quit.
+    if (running == 0 || !ShowCloseCard(running)) {
+        EndCloseQuestion();
+    }
+}
+
+void BrowserWindow::EndCloseQuestion() {
+    proceed_after_card_ = nullptr;
+    close_answer_pending_ = false;
     if (close_card_ != nullptr) {
         close_card_->Hide();
     }
+}
+
+void BrowserWindow::OnCloseCardAnswered(bool close) {
+    close_answer_pending_ = true;
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::AnswerCloseCard,
+                                                            CefRefPtr<BrowserWindow>(this), close)));
+}
+
+void BrowserWindow::AnswerCloseCard(bool close) {
+    CEF_REQUIRE_UI_THREAD();
+    std::function<void()> proceed = std::exchange(proceed_after_card_, nullptr);
+    EndCloseQuestion();
     if (close && proceed) {
         // The close starts inside proceed(), so the agreement covers it and nothing later.
         stop_downloads_agreed_ = true;

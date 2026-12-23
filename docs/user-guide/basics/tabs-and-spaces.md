@@ -135,4 +135,5 @@ each local report. This can include private information on signed-in pages.
 ## Quitting while a download is running
 
 If you quit Island, close its window or restart it for an update while a file is still downloading,
-Island asks first. **Cancel** (or Escape) keeps everything open. **Quit** stops the download.
+Island asks first. **Cancel** (or Escape) keeps everything open. **Quit**, or pressing Cmd+Q again,
+stops the download.

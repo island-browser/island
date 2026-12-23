@@ -695,7 +695,11 @@ class BrowserWindow : public CefClient,
     // False, with the card shown, while closing would stop a download the person has not agreed
     // to lose. `proceed` runs when they agree.
     [[nodiscard]] bool MayStopDownloads(bool restart, std::function<void()> proceed);
+    // A press on the card. Answers in a posted task: answering hides the card that owns it.
     void OnCloseCardAnswered(bool close) override;
+    void AnswerCloseCard(bool close);
+    // Tests have no window: whether the card counts as shown.
+    void SetCloseCardShownForTest(bool shown) { close_card_shown_for_test_ = shown; }
     [[nodiscard]] bool close_card_asking() const noexcept { return proceed_after_card_ != nullptr; }
     [[nodiscard]] DownloadGuard& download_guard() noexcept { return downloads_; }
     // Closed-tab stack depth, for tests.
@@ -1894,6 +1898,14 @@ class BrowserWindow : public CefClient,
     // Set while the card waits for its answer.
     std::function<void()> proceed_after_card_;
     bool stop_downloads_agreed_ = false;
+    // Delays the second close request that confirms, as the card's own buttons are delayed.
+    PressGate close_gate_;
+    bool close_card_restart_ = false;
+    bool close_answer_pending_ = false;
+    std::optional<bool> close_card_shown_for_test_;
+    [[nodiscard]] bool ShowCloseCard(std::size_t downloads);
+    void EndCloseQuestion();
+    void RefreshCloseQuestion();
 
     IMPLEMENT_REFCOUNTING(BrowserWindow);
     DISALLOW_COPY_AND_ASSIGN(BrowserWindow);

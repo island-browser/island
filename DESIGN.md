@@ -539,7 +539,8 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 Asks before closing stops a running download. A 320 by 96 DIP card centred 64 DIP from the top of
 the window, above the panes, on the palette panel surface. A title, one line, then `Cancel` and the
 confirming button (`Quit` or `Restart`) on the query-well surface. It never takes the keyboard:
-only a click confirms, a press within 500 ms of the card appearing is ignored, and Escape cancels.
+a click or a second close request (Cmd+Q) confirms, either one within 500 ms of the card appearing
+is ignored, and Escape cancels. The card goes when no download is left.
 It has no time limit.
 
 ## 6. Motion & Interaction

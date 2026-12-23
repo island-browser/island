@@ -42,7 +42,8 @@ class CloseCardOverlay final {
     CloseCardOverlay(const CloseCardOverlay&) = delete;
     CloseCardOverlay& operator=(const CloseCardOverlay&) = delete;
 
-    void Show(const CloseCardText& text);
+    // False when the card is not on screen.
+    [[nodiscard]] bool Show(const CloseCardText& text);
     void Hide();
     void UpdateBounds();
     void ApplyTheme(ChromeTokens tokens);

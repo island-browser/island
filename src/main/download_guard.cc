@@ -5,22 +5,22 @@
 
 namespace island {
 
-void DownloadGuard::Start(std::uint32_t id, int browser_id, std::filesystem::path target) {
-    downloads_[id] = {.browser_id = browser_id, .target = std::move(target)};
+void DownloadGuard::Start(int browser_id, std::uint32_t id, std::filesystem::path target) {
+    downloads_[{browser_id, id}].target = std::move(target);
 }
 
-void DownloadGuard::Update(std::uint32_t id, int browser_id, bool in_progress) {
+void DownloadGuard::Update(int browser_id, std::uint32_t id, bool in_progress,
+                           std::int64_t total_bytes) {
     if (!in_progress) {
-        downloads_.erase(id);
+        downloads_.erase({browser_id, id});
         return;
     }
-    Download& download = downloads_[id];
-    download.browser_id = browser_id;
+    downloads_[{browser_id, id}].total_bytes = total_bytes;
 }
 
 void DownloadGuard::BrowserClosed(int browser_id) {
-    for (auto& [id, download] : downloads_) {
-        if (download.browser_id == browser_id) {
+    for (auto& [key, download] : downloads_) {
+        if (key.first == browser_id) {
             download.reports_stopped = true;
         }
     }
@@ -28,11 +28,14 @@ void DownloadGuard::BrowserClosed(int browser_id) {
 
 std::size_t DownloadGuard::Running() const {
     std::size_t running = 0;
-    for (const auto& [id, download] : downloads_) {
-        // Chromium gives a file its final name when the download completes.
-        std::error_code error;
-        if (!download.reports_stopped || download.target.empty() ||
-            !std::filesystem::exists(download.target, error)) {
+    for (const auto& [key, download] : downloads_) {
+        bool complete = false;
+        if (download.reports_stopped && download.total_bytes > 0) {
+            std::error_code error;
+            const std::uintmax_t size = std::filesystem::file_size(download.target, error);
+            complete = !error && size >= static_cast<std::uintmax_t>(download.total_bytes);
+        }
+        if (!complete) {
             ++running;
         }
     }

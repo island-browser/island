@@ -15,29 +15,42 @@ namespace {
 TEST(DownloadGuardTest, CountsADownloadUntilItStops) {
     DownloadGuard guard;
     EXPECT_EQ(guard.Running(), 0U);
-    guard.Start(1, 7, "/nowhere/a.bin");
-    guard.Update(1, 7, true);
+    guard.Start(7, 1, "/nowhere/a.bin");
+    guard.Update(7, 1, true, 4);
     EXPECT_EQ(guard.Running(), 1U);
-    guard.Update(1, 7, false);
+    guard.Update(7, 1, false, 4);
     EXPECT_EQ(guard.Running(), 0U);
 }
 
-TEST(DownloadGuardTest, CountsADownloadOfAClosedPageUntilItsFileAppears) {
-    const auto file = std::filesystem::temp_directory_path() / "island_guard_done.bin";
-    std::filesystem::remove(file);
+TEST(DownloadGuardTest, KeepsDownloadsWithTheSameNumberFromTwoProfilesApart) {
     DownloadGuard guard;
-    guard.Start(1, 7, file);
+    guard.Start(7, 1, "/nowhere/a.bin");
+    guard.Start(8, 1, "/nowhere/b.bin");
+    EXPECT_EQ(guard.Running(), 2U);
+    guard.Update(7, 1, false, 0);
+    EXPECT_EQ(guard.Running(), 1U);
+}
+
+TEST(DownloadGuardTest, CountsADownloadOfAClosedPageUntilItsFileHasTheFullSize) {
+    const auto file = std::filesystem::temp_directory_path() / "island_guard_part.bin";
+    std::ofstream(file) << "ha";
+    DownloadGuard guard;
+    guard.Start(7, 1, file);
+    guard.Update(7, 1, true, 4);
     guard.BrowserClosed(7);
     EXPECT_EQ(guard.Running(), 1U);
 
-    std::ofstream(file) << "done";
+    std::ofstream(file) << "half";
     EXPECT_EQ(guard.Running(), 0U);
+
+    guard.Update(7, 1, true, 0);
+    EXPECT_EQ(guard.Running(), 1U);
     std::filesystem::remove(file);
 }
 
 TEST(CloseCardTextTest, NamesTheCountAndTheAction) {
     EXPECT_EQ(MakeCloseCardText(1, false).title, "A download is still running");
-    EXPECT_EQ(MakeCloseCardText(1, false).detail, "Quitting stops it.");
+    EXPECT_TRUE(MakeCloseCardText(1, false).detail.starts_with("Quitting stops it. "));
     EXPECT_EQ(MakeCloseCardText(3, true).title, "3 downloads are still running");
     EXPECT_EQ(MakeCloseCardText(3, true).detail, "Restarting stops them.");
     EXPECT_EQ(MakeCloseCardText(3, true).confirm, "Restart");

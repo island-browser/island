@@ -30,7 +30,12 @@ CloseCardText MakeCloseCardText(std::size_t downloads, bool restart) {
                                 : std::to_string(downloads) + " downloads are still running";
     const std::string stops = downloads == 1 ? " stops it." : " stops them.";
     text.confirm = restart ? "Restart" : "Quit";
-    text.detail = (restart ? "Restarting" : "Quitting") + stops;
+#if defined(__APPLE__)
+    constexpr const char* kAgain = " Press \u2318Q again to quit.";
+#else
+    constexpr const char* kAgain = " Close again to quit.";
+#endif
+    text.detail = restart ? "Restarting" + stops : "Quitting" + stops + kAgain;
     return text;
 }
 
@@ -147,10 +152,10 @@ void CloseCardOverlay::BuildViews() {
     card_.SetContentSize(kContentWidthDip, kContentHeightDip);
 }
 
-void CloseCardOverlay::Show(const CloseCardText& text) {
+bool CloseCardOverlay::Show(const CloseCardText& text) {
     CEF_REQUIRE_UI_THREAD();
     if (detached_ || window_ == nullptr) {
-        return;
+        return false;
     }
     title_->SetText(text.title);
     title_->SetAccessibleName(text.title);
@@ -158,20 +163,23 @@ void CloseCardOverlay::Show(const CloseCardText& text) {
     detail_->SetAccessibleName(text.detail);
     confirm_->SetText(text.confirm);
     // Asking again while the card is up does not restart its delay.
-    if (visible_) {
-        return;
+    if (visible_ && overlay_.has_overlay()) {
+        return true;
     }
+    Hide();
     gate_.Start(std::chrono::steady_clock::now());
     if (overlay_lifetime_.Show() == OverlayStep::kCreate) {
         overlay_.Adopt(window_->AddOverlayView(overlay_root_, CEF_DOCKING_MODE_CUSTOM,
                                                /*can_activate=*/false));
     }
     if (!overlay_.has_overlay()) {
-        return;
+        Hide();
+        return false;
     }
     UpdateBounds();
     overlay_.get()->SetVisible(true);
     visible_ = true;
+    return true;
 }
 
 void CloseCardOverlay::Hide() {

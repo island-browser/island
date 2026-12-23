@@ -741,7 +741,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kStopLoading: {
             // Escape on the close card means "keep Island open".
             if (close_card_asking()) {
-                OnCloseCardAnswered(false);
+                AnswerCloseCard(false);
                 return;
             }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
@@ -5199,8 +5199,8 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
     const std::filesystem::path target = ResolveDownloadPath(directory, suggested_name.ToString());
     // native() is UTF-8 on POSIX and UTF-16 on Windows; CefString takes both.
     if (download_item != nullptr) {
-        downloads_.Start(download_item->GetId(),
-                         browser != nullptr ? browser->GetIdentifier() : 0, target);
+        downloads_.Start(browser != nullptr ? browser->GetIdentifier() : 0,
+                         download_item->GetId(), target);
     }
     callback->Continue(CefString(target.native()), false);
     return true;

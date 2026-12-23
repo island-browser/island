@@ -67,4 +67,5 @@ Preferences JSON (theme, history capture, agent provider + custom command with m
 
 `download_guard.*` records running downloads; `browser_window_close.cc` asks on the close card
 before `CanClose` or `RestartToUpdate` goes on. A page that closed reports nothing more about its
-downloads, so those count until the target file exists.
+downloads, so those count until the file reaches the last known size; with no known size they
+count until Island quits. A card that cannot be shown does not hold up the close.
