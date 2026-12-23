@@ -11,7 +11,7 @@ void BrowserWindow::HandleRelaunch(const std::vector<std::string>& urls) {
     if (closing_) {
         return;
     }
-    if (window_ != nullptr) {
+    if (window_ != nullptr && !background_bounds_.has_value()) {
         window_->Show();
         window_->Activate();
     }

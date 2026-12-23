@@ -1,27 +1,71 @@
-#include <chrono>
-#include <cstdio>
-
-#include "backup.h"
-#include "data_paths.h"
 #include "island_app.h"
 
+#include <chrono>
+#include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "backup.h"
 #include "browser_window.h"
+#include "data_paths.h"
+#include "dev_capture.h"
+#include "include/base/cef_bind.h"
 #include "include/cef_browser.h"
 #include "include/cef_command_line.h"
+#include "include/cef_task.h"
 #include "include/views/cef_browser_view.h"
+#include "include/views/cef_display.h"
 #include "include/views/cef_window.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "lifecycle_config.h"
 #include "relaunch_args.h"
 #include "remote_debugging.h"
 
 namespace island {
+namespace {
 
-IslandApp::IslandApp(StartupOptions startup_options, std::optional<int> remote_debugging_port)
-    : startup_options_(startup_options), remote_debugging_port_(remote_debugging_port) {}
+constexpr char kDevDisplaySwitch[] = "island-dev-display";
+
+DipRect ToDipRect(const CefRect& rect) {
+    return {.x = rect.x, .y = rect.y, .width = rect.width, .height = rect.height};
+}
+
+// The window bounds --island-dev-display asks for. When it names no display, logs the displays
+// there are and returns nothing.
+std::optional<CefRect> ResolveDevDisplay(const std::string& point) {
+    std::vector<CefRefPtr<CefDisplay>> cef_displays;
+    CefDisplay::GetAllDisplays(cef_displays);
+    std::vector<DevDisplay> displays;
+    displays.reserve(cef_displays.size());
+    for (const CefRefPtr<CefDisplay>& display : cef_displays) {
+        displays.push_back({.bounds = ToDipRect(display->GetBounds()),
+                            .work_area = ToDipRect(display->GetWorkArea())});
+    }
+    const std::optional<DipRect> bounds =
+        DevWindowBounds(point, displays, kChromeWindowWidth, kChromeWindowHeight);
+    if (bounds.has_value()) {
+        std::fprintf(stderr, "island-dev: window at %d,%d %dx%d\n", bounds->x, bounds->y,
+                     bounds->width, bounds->height);
+        return CefRect(bounds->x, bounds->y, bounds->width, bounds->height);
+    }
+    std::fprintf(stderr, "island-dev: --island-dev-display=%s is not a point on a display\n",
+                 point.c_str());
+    for (const DevDisplay& display : displays) {
+        std::fprintf(stderr, "island-dev: display at %d,%d %dx%d\n", display.bounds.x,
+                     display.bounds.y, display.bounds.width, display.bounds.height);
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+IslandApp::IslandApp(StartupOptions startup_options, std::optional<int> remote_debugging_port,
+                     std::optional<std::string> dev_display)
+    : startup_options_(startup_options),
+      remote_debugging_port_(remote_debugging_port),
+      dev_display_(std::move(dev_display)) {}
 
 IslandApp::~IslandApp() = default;
 
@@ -50,6 +94,16 @@ void IslandApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
 
     if (browser_window_ == nullptr) {
+        std::optional<CefRect> background_bounds;
+        if (dev_display_.has_value()) {
+            background_bounds = ResolveDevDisplay(*dev_display_);
+            if (!background_bounds.has_value()) {
+                dev_display_refused_ = true;
+                // Posted, because this callback can run before the message loop does.
+                CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&CefQuitMessageLoop)));
+                return;
+            }
+        }
         // CEF has acquired the single-instance lock before invoking this callback.
         if (!startup_options_.is_smoke_test()) {
             const auto directory = IslandDataDirectory();
@@ -64,9 +118,9 @@ void IslandApp::OnContextInitialized() {
         }
         // The smoke run starts from its fixed page and never touches the
         // session file, so it stays deterministic on any machine.
-        browser_window_ =
-            BrowserWindow::Create(std::string(startup_options_.initial_url()),
-                                  /*persist_session=*/!startup_options_.is_smoke_test());
+        browser_window_ = BrowserWindow::Create(
+            std::string(startup_options_.initial_url()),
+            /*persist_session=*/!startup_options_.is_smoke_test(), background_bounds);
         browser_window_->SetNavigationObserver(navigation_observer_);
         browser_window_->SetChromeObserver(chrome_observer_);
     }
@@ -76,6 +130,10 @@ bool IslandApp::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_li
                                             const CefString& /*current_directory*/) {
     CEF_REQUIRE_UI_THREAD();
 
+    // A test copy that found this profile already open must not raise the window on this screen.
+    if (command_line != nullptr && command_line->HasSwitch(kDevDisplaySwitch)) {
+        return true;
+    }
     if (browser_window_ != nullptr && command_line != nullptr) {
         std::vector<CefString> raw;
         command_line->GetArguments(raw);

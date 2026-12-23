@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- Developer launches can use `--island-dev-display=X,Y` to open on a chosen display. On macOS the
+  app also stays in the background.
+
 ### Fixed
 
 - Tab groups in the sidebar read as groups: the header is a full row with a proper chevron,
