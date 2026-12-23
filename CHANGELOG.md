@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Fixed
+
+- The find bar and the shortcut cheatsheet are placed over the page. With the sidebar open they sat
+  about a sidebar's width to the left.
+
 ## [0.11.2] - 2026-12-23
 
 ### Added

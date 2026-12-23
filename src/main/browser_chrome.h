@@ -439,6 +439,16 @@ class BrowserChrome final : public NavigationObserver {
         const std::vector<TabStripEntrySnapshot>& tabs,
         const std::vector<SpaceSwitcherEntrySnapshot>& spaces, LookPreset look, bool split_active);
     [[nodiscard]] ChromeGeometrySnapshot view_bounds_snapshot() const;
+    // The page area in window coordinates. The snapshot's is relative to the content column.
+    [[nodiscard]] DipRect PageBoundsInWindow() const;
+    // `child` of the content column, moved into the column's parent coordinates.
+    [[nodiscard]] static DipRect OffsetByColumn(const DipRect& column,
+                                                const DipRect& child) noexcept {
+        return {.x = column.x + child.x,
+                .y = column.y + child.y,
+                .width = child.width,
+                .height = child.height};
+    }
     [[nodiscard]] AddressSelectionSnapshot address_selection_snapshot() const;
 
     // The Reader button in the address pill: `available` for an article-capable (http/https)

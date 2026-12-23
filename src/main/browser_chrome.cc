@@ -1042,10 +1042,7 @@ class BrowserChrome::RootPanelDelegate final : public CefPanelDelegate {
             if (bounds.width == 0 && bounds.height == 0) {
                 return DipRect{};
             }
-            return DipRect{.x = column_bounds.x + bounds.x,
-                           .y = column_bounds.y + bounds.y,
-                           .width = bounds.width,
-                           .height = bounds.height};
+            return OffsetByColumn(column_bounds, bounds);
         };
         const ManagedChromeBounds actual = {
             .rail = ToDipRect(rail_host_->GetBounds()),
@@ -1924,6 +1921,12 @@ ChromeGeometrySnapshot BrowserChrome::view_bounds_snapshot() const {
         .browser_content_bounds = ToDipRect(browser_content_->GetBounds()),
         .browser_view_bounds = ToDipRect(browser_view_->GetBounds()),
     };
+}
+
+DipRect BrowserChrome::PageBoundsInWindow() const {
+    CEF_REQUIRE_UI_THREAD();
+    return OffsetByColumn(ToDipRect(content_column_->GetBounds()),
+                          ToDipRect(browser_content_->GetBounds()));
 }
 
 void BrowserChrome::SetReaderState(bool available, bool active) {
