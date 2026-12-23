@@ -159,7 +159,7 @@ def deb_control(version: str, target: Target, installed_kib: int) -> str:
         f"Depends: {', '.join(DEB_DEPENDS)}",
         "Section: web",
         "Priority: optional",
-        "Homepage: https://island-browser.github.io/site/",
+        "Homepage: https://island.impelix.space/",
         "Description: Island web browser",
         " A desktop browser built on the Chromium Embedded Framework, with spaces,",
         " split view, a command palette, and a built-in agent.",

@@ -24,6 +24,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- The same confirmation rules now apply when the agent activates a control from the keyboard.
+- A file name such as `notes.txt` passed to a second launch is no longer opened as a website.
+- With `--island-dev-remote-debugging`, any other `--remote-debugging-port` or
+  `--remote-debugging-pipe` on the command line is now removed.
 - Tab groups in the sidebar read as groups: the header is a full row with a proper chevron,
   its tabs are indented under it, and New tab lines up with the tab titles.
 - Island no longer crashes in the Native look when the sidebar shows a research branch, including

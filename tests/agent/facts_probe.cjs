@@ -114,6 +114,14 @@ h = load(doc(null));
 assert.equal(h.activeFacts().tag, 'body');
 assert.equal(h.activeFacts().in_form, false);
 
+// Editability and role reach the gate.
+h = load(doc(el('div', { isContentEditable: true, attrs: { role: 'Button tab' } })));
+assert.equal(h.activeFacts().editable, true);
+assert.equal(h.activeFacts().role, 'button');
+h = load(doc(el('button')));
+assert.equal(h.activeFacts().editable, false);
+assert.equal(h.activeFacts().role, '');
+
 // A password field inside a same-origin frame is what page_type would hit.
 const password = el('input', { type: 'password' });
 const frame = el('iframe', { contentDocument: doc(password) });
