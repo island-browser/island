@@ -311,6 +311,57 @@ TEST(BrowserToolsTest, ReadPageEvaluatesAndReturnsPageJson) {
               std::string_view::npos);
 }
 
+TEST(BrowserToolsTest, ReadingAndScrollingDoNotClaimAUserGesture) {
+    FakeBrowserHost host;
+    host.QueueScriptResult(R"({"text":""})");
+    host.QueueScriptResult(R"({"elements":[]})");
+    host.QueueScriptResult(R"({"y":0})");
+    BrowserToolbox toolbox(host);
+    CallTool(toolbox, "page_read");
+    CallTool(toolbox, "page_snapshot");
+    CallTool(toolbox, "page_scroll", Value::MakeObject().Set("direction", Value::String("down")));
+    ASSERT_EQ(host.devtools.size(), 3U);
+    for (const auto& call : host.devtools) {
+        EXPECT_FALSE(call.params.BoolOr("userGesture", true));
+    }
+}
+
+// The user-gesture flag of each script call, in order.
+std::vector<bool> Gestures(const FakeBrowserHost& host) {
+    std::vector<bool> gestures;
+    for (const auto& call : host.devtools) {
+        if (call.method == "Runtime.evaluate") {
+            gestures.push_back(call.params.BoolOr("userGesture", true));
+        }
+    }
+    return gestures;
+}
+
+TEST(BrowserToolsTest, FindingAndPreparingATargetClaimsNoUserGesture) {
+    FakeBrowserHost host;
+    BrowserToolbox toolbox(host);
+    const Value ref = Value::MakeObject().Set("ref", Value::Int(1));
+    host.QueueScriptResult(R"({"ok":true,"x":1,"y":1,"tag":"a","text":"More"})");
+    CallTool(toolbox, "page_click", ref);
+    CallTool(toolbox, "page_type", Value(ref).Set("text", Value::String("x")));
+    CallTool(toolbox, "page_press_key", Value::MakeObject().Set("key", Value::String("Tab")));
+    const std::vector<bool> gestures = Gestures(host);
+    ASSERT_GE(gestures.size(), 3U);
+    for (const bool gesture : gestures) EXPECT_FALSE(gesture);
+}
+
+TEST(BrowserToolsTest, AnElementWithoutABoxAndAScriptKeepTheUserGesture) {
+    FakeBrowserHost host;
+    host.trusted = {"island.test"};
+    BrowserToolbox toolbox(host);
+    host.QueueScriptResult(R"({"ok":true,"synthetic":true,"tag":"a","text":"More"})");
+    host.QueueScriptResult(R"({"ok":true})");
+    EXPECT_FALSE(
+        CallTool(toolbox, "page_click", Value::MakeObject().Set("ref", Value::Int(1))).is_error);
+    CallTool(toolbox, "page_evaluate", Value::MakeObject().Set("expression", Value::String("1")));
+    EXPECT_EQ(Gestures(host), (std::vector<bool>{false, true, true}));
+}
+
 TEST(BrowserToolsTest, HostilePageJsonIsAnErrorNotACrash) {
     // A page can replace JSON.stringify, so the page script's result is untrusted.
     FakeBrowserHost host;
