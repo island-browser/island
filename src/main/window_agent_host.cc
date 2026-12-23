@@ -315,6 +315,14 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
+    // While Island asks about closing, only the person answers.
+    if (method.starts_with("Input.") && window_->close_card_asking()) {
+        agent::DevToolsReply reply;
+        reply.ok = false;
+        reply.error = "Island is asking the person about closing. Try again later.";
+        done(std::move(reply));
+        return;
+    }
     CefRefPtr<CefBrowser> browser = window_->AgentBrowser(*lookup.tab);
     if (browser == nullptr) {
         // Never activates the page: that would move the person's view to the agent's space.
@@ -334,7 +342,15 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
-    devtools_.Call(browser, method, std::move(params), std::move(done));
+    // A click or script of the agent counts as the person's: note it, also when it finishes.
+    BrowserWindow* const window = window_;
+    const TabId id = window->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
+    window->NoteAgentPageCall(id);
+    devtools_.Call(browser, method, std::move(params),
+                   [window, id, done = std::move(done)](agent::DevToolsReply reply) {
+                       window->NoteAgentPageCall(id);
+                       done(std::move(reply));
+                   });
 }
 
 }  // namespace island

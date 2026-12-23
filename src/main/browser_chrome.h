@@ -192,6 +192,10 @@ enum class ChromeViewId : int {
     kTabsNewTabRow = 1094,
     kCollapsedRailNewTab = 1095,
     kWorkspaceHeader = 1096,
+    // 1097 to 1100 are the camera card's.
+    kCloseCard = 1101,
+    kCloseCardCancel = 1102,
+    kCloseCardConfirm = 1103,
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.
@@ -1308,6 +1312,9 @@ class BrowserChrome final : public NavigationObserver {
     // `expanded` selects the full 286 DIP sidebar; false shows the icon rail instead.
     void SetSidebarExpanded(bool expanded, bool visible = true);
     void SetStartSurface(bool start);
+    // Shows `page` alone, without sidebar, toolbar, agent panel or the other split pane. A null
+    // view brings the chrome back.
+    void SetPageFullscreen(CefRefPtr<CefBrowserView> page);
     [[nodiscard]] bool sidebar_expanded() const noexcept { return sidebar_expanded_; }
     // Hosts the agent panel's view in the kAgentPanel column (once) and opens
     // or closes the column.
@@ -1483,6 +1490,9 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefBrowserView> browser_view_;
     // U6 split view state; both stay null while a single view is attached.
     CefRefPtr<CefBrowserView> split_view_;
+    bool page_fullscreen_ = false;
+    // What SetSidebarExpanded last asked for, restored after page full screen.
+    bool rail_visible_ = true;
     CefRefPtr<CefPanel> split_divider_;
     double split_ratio_ = SplitRatioDefault();
     CefRefPtr<CefPanel> navigation_row_;

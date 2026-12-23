@@ -619,6 +619,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
     if (closing_) {
         return;
     }
+    if (!KeepsPageFullscreen(command)) {
+        EndPageFullscreen();
+    }
 
     switch (command) {
         case BrowserCommand::kBack:
@@ -742,6 +745,11 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kStopLoading: {
+            // Escape on the close card means "keep Island open".
+            if (close_card_asking()) {
+                AnswerCloseCard(false);
+                return;
+            }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
             // The palettes do not block this command, only the Escape route (see below).
             switch (ResolveStopLoading(cheatsheet_open(), peek_open() && !OverlayShown(),
@@ -1157,6 +1165,24 @@ agent::ResolvedAgentCommand BrowserWindow::ResolvedAgent() const {
                                       env_command != nullptr ? env_command : "");
 }
 
+agent::AcpMcpServer BrowserWindow::PanelMcpServer(const agent::AgentEndpoint& endpoint,
+                                                  std::string bridge_command) {
+    return {.name = "island-browser",
+            .url = endpoint.url(),
+            .bearer_token = endpoint.panel_token(),
+            .bridge_command = std::move(bridge_command)};
+}
+
+std::string BrowserWindow::McpClientConfigJson(const agent::AgentEndpoint& endpoint) {
+    // The snippet MCP clients paste: the HTTP transport with the bearer token for this launch.
+    return "{\n  \"mcpServers\": {\n    \"island\": {\n      \"type\": \"http\",\n"
+           "      \"url\": \"" +
+           endpoint.url() +
+           "\",\n      \"headers\": {\n"
+           "        \"Authorization\": \"Bearer " +
+           endpoint.token() + "\"\n      }\n    }\n  }\n}";
+}
+
 agent::AgentSessionConfig BrowserWindow::AgentConfig() const {
     const agent::ResolvedAgentCommand resolved = ResolvedAgent();
     agent::AgentSessionConfig config;
@@ -1169,10 +1195,7 @@ agent::AgentSessionConfig BrowserWindow::AgentConfig() const {
     const agent::AgentEndpoint* endpoint =
         agent_host_ != nullptr ? agent_host_->endpoint() : nullptr;
     if (endpoint != nullptr && endpoint->running()) {
-        config.mcp_servers.push_back({.name = "island-browser",
-                                      .url = endpoint->url(),
-                                      .bearer_token = endpoint->panel_token(),
-                                      .bridge_command = McpBridgePath()});
+        config.mcp_servers.push_back(PanelMcpServer(*endpoint, McpBridgePath()));
     }
     return config;
 }
@@ -1273,6 +1296,9 @@ void BrowserWindow::EndFullAgent() {
 
 void BrowserWindow::SetFullAgent(bool full) {
     if (closing_ || full_agent_ == full || (chrome_ && !agent_panel_open())) return;
+    if (full) {
+        EndPageFullscreen();
+    }
     full_agent_ = full;
     if (!chrome_) return;
     chrome_->SetAgentPanelOpen(true, full);
@@ -1283,6 +1309,9 @@ void BrowserWindow::SetFullAgent(bool full) {
 
 void BrowserWindow::SetAgentPanelOpen(bool open) {
     CEF_REQUIRE_UI_THREAD();
+    if (open) {
+        EndPageFullscreen();
+    }
     if (!open) {
         // A chip left unsent when the panel closes is stale by the time the panel opens again.
         context_chip_.reset();
@@ -1837,15 +1866,7 @@ std::string BrowserWindow::SettingsStateJson() const {
     Value endpoint = Value::MakeObject().Set("running", Value::Bool(false));
     const agent::AgentEndpoint* live = agent_host_ != nullptr ? agent_host_->endpoint() : nullptr;
     if (live != nullptr && live->running()) {
-        // The snippet MCP clients paste: the HTTP transport with the bearer
-        // token for this launch.
-        const std::string config =
-            "{\n  \"mcpServers\": {\n    \"island\": {\n      \"type\": \"http\",\n"
-            "      \"url\": \"" +
-            live->url() +
-            "\",\n      \"headers\": {\n"
-            "        \"Authorization\": \"Bearer " +
-            live->token() + "\"\n      }\n    }\n  }\n}";
+        const std::string config = McpClientConfigJson(*live);
         endpoint.Set("running", Value::Bool(true))
             .Set("url", Value::String(live->url()))
             .Set("config_json", Value::String(config))
@@ -2714,6 +2735,10 @@ void BrowserWindow::RestartToUpdate() {
     if (closing_ || updater_ == nullptr) {
         return;
     }
+    // Ask before the installer starts waiting for this process to exit.
+    if (!MayStopDownloads(/*restart=*/true, [this] { RestartToUpdate(); })) {
+        return;
+    }
     const std::optional<std::filesystem::path> script =
         updater_->PrepareInstall(update::CurrentProcessId());
     if (!script.has_value()) {
@@ -3268,6 +3293,12 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
+    if (close_card_asking()) {
+        return true;
+    }
+    if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
+        return true;  // Escape leaves page full screen, loading or not.
+    }
     // An open cheatsheet owns Escape (it closes the sheet). An open peek owns it next (it
     // closes the card) unless a palette or dialog sits above it, and only then does Escape
     // stop a loading page.
@@ -4305,7 +4336,12 @@ void BrowserWindow::DismissFailedBookmarkStatus() {
 ChromeTokens BrowserWindow::ResolvedTokens(ChromeTheme theme) const {
     ChromeTokens tokens = ChromeTokens::ForLook(prefs_.appearance.look, theme)
                               .Customized(active_space().color(), theme, prefs_.appearance);
-    if (FramelessWindowSupported() && !fullscreen_) {
+    if (page_fullscreen_.tab().has_value()) {
+        // The page is the whole window: no gutter, corners or shadow.
+        tokens.card_inset_dip = 0;
+        tokens.card_radius_dip = 0;
+        tokens.card_shadow = false;
+    } else if (FramelessWindowSupported() && !fullscreen_) {
         tokens.titlebar_band_dip = BrowserChrome::TrafficLightBandDip();
     }
     return tokens;
@@ -5180,7 +5216,8 @@ bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser>, const CefString&, const C
 // itself: straight into the Downloads folder, no dialog, never overwriting an
 // existing file (CEF does not de-duplicate names). With no known home
 // directory CEF's own default (suggested name in its temp directory) applies.
-bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>,
+bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
+                                     CefRefPtr<CefDownloadItem> download_item,
                                      const CefString& suggested_name,
                                      CefRefPtr<CefBeforeDownloadCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
@@ -5193,6 +5230,10 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloa
     std::filesystem::create_directories(directory, error);
     const std::filesystem::path target = ResolveDownloadPath(directory, suggested_name.ToString());
     // native() is UTF-8 on POSIX and UTF-16 on Windows; CefString takes both.
+    if (download_item != nullptr) {
+        downloads_.Start(browser != nullptr ? browser->GetIdentifier() : 0,
+                         download_item->GetId(), target);
+    }
     callback->Continue(CefString(target.native()), false);
     return true;
 }
@@ -5217,6 +5258,9 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 
     Tab* owner = FindTabByBrowser(browser);
     if (owner != nullptr) {
+        if (page_fullscreen_.tab() == owner->id()) {
+            EndPageFullscreen();
+        }
         owner->SetBrowser(nullptr);
         owner->SetBrowserView(nullptr);
     }
@@ -5480,6 +5524,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     if (peek_open()) {
         peek_->UpdateBounds(chrome_snapshot_.content_bounds);
     }
+    if (close_card_ != nullptr) {
+        close_card_->UpdateBounds();
+    }
     PublishChromeSnapshot();
 }
 
@@ -5493,6 +5540,7 @@ void BrowserWindow::OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bo
         return;
     }
     fullscreen_ = fullscreen;
+    OnPageWindowTransition(fullscreen);
     // The traffic-light inset follows the window: macOS hides the buttons in fullscreen, so the
     // rail and navigation row stop reserving room for them until the window leaves fullscreen.
     ApplyTheme(window, ResolvedChromeTheme(), false);
@@ -5509,6 +5557,12 @@ void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
 
 CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView>) {
     return CefSize(kMinimumWindowWidth, kMinimumWindowHeight);
+}
+
+CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
+    // A view's own size would otherwise count: a pane that was full screen kept the whole width
+    // and left the other one none. 1 and not 0, which means "no preference" to CEF.
+    return view != nullptr && view->AsBrowserView() != nullptr ? CefSize(1, 1) : CefSize();
 }
 
 CefRect BrowserWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
@@ -5534,6 +5588,10 @@ bool BrowserWindow::GetTitlebarHeight(CefRefPtr<CefWindow>, float* titlebar_heig
 
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
     CEF_REQUIRE_UI_THREAD();
+    // Before anything is torn down: Cmd+Q and the close button both come through here.
+    if (!closing_ && !MayStopDownloads(/*restart=*/false, [this] { RequestClose(); })) {
+        return false;
+    }
 
     const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
     const auto closes_gracefully = [&shutdown](TabId id) {
@@ -5612,7 +5670,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             // Escape stops a loading page only while no overlay owns the key;
             // otherwise it passes through to the palette, Settings, or field.
             if (CanStopLoadingWithEscape()) {
-                ExecuteCommand(BrowserCommand::kStopLoading);
+                RunEscapeShortcut();
                 return true;
             }
             return false;
@@ -5924,6 +5982,7 @@ const Tab* BrowserWindow::active_tab() const noexcept {
 
 void BrowserWindow::DetachActiveTabObservers() {
     CEF_REQUIRE_UI_THREAD();
+    EndPageFullscreen();
     // Any selection change also ends a displayed favorite, so the slot returns to the selected
     // ordinary tab (the favorite keeps its virtual tab). Both candidate tabs stop reporting first.
     ClearShownTabObservers();
@@ -7111,6 +7170,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (cheatsheet_ != nullptr) {
         cheatsheet_->ApplyTheme(tokens);
     }
+    if (close_card_ != nullptr) {
+        close_card_->ApplyTheme(tokens);
+    }
     if (find_overlay_ != nullptr) {
         find_overlay_->ApplyTheme(tokens);
     }
@@ -7148,6 +7210,12 @@ void BrowserWindow::DetachChromeAndObservers() {
         space_rename_overlay_->Detach();
         space_rename_overlay_.reset();
     }
+    if (close_card_ != nullptr) {
+        close_card_->Detach();
+        close_card_.reset();
+    }
+    proceed_after_card_ = nullptr;
+    download_browsers_.clear();
     if (peek_ != nullptr) {
         peek_->Detach();
         peek_.reset();
@@ -7990,6 +8058,8 @@ void BrowserWindow::ShowConfirmation(agent::ConfirmationRequest request,
         done(agent::ConfirmationAnswer::kWithdrawn);
         return;
     }
+    // The card lives in the agent panel, which a full-screen page hides.
+    EndPageFullscreen();
     // The card belongs to the tab the action targets: the one ResolveAgentTab names now, which is
     // the Plan's agent page during a research and the active tab otherwise. The card keeps that
     // tab's identity, not its position, and is marked "waiting for you" there.
@@ -8663,8 +8733,9 @@ void BrowserWindow::ApplySidebarState() {
     // Keep the published snapshot's rail/content split in step with the expand
     // state so observers never read a stale 286 DIP rail.
     const int window_width = window_width_dip_;
+    const bool page_only = page_fullscreen_.tab().has_value();
     const int rail_width =
-        StartSidebarHidden()
+        StartSidebarHidden() || page_only
             ? 0
             : sidebar_state_.RailWidthDip(std::min(
                   ChromeTokens::ForTheme(chrome_snapshot_.theme).rail_width_dip, window_width));
@@ -8672,7 +8743,7 @@ void BrowserWindow::ApplySidebarState() {
     // width exactly like BrowserChrome::LayoutForBounds does.
     const int panel_width =
         full_agent_ ? std::max(0, window_width - rail_width)
-        : agent_panel_open()
+        : agent_panel_open() && !page_only
             ? std::clamp(window_width - rail_width - BrowserChrome::MinimumBrowserContentWidthDip(),
                          0, BrowserChrome::AgentPanelWidthDip())
             : 0;

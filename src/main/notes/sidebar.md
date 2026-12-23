@@ -20,6 +20,16 @@ Native macOS overlay that rounds and shadows the page card and repaints row/pill
 
 CEF-free rounded-rect raster used for favicon plates (and tested)
 
+### `page_fullscreen.{h,cc}`, `browser_window_fullscreen.cc`, `fullscreen_hint.h`
+
+Page full screen (macOS only, where the hint exists). `PageFullscreen` is the CEF-free rule for who
+put the window in full screen. `BrowserWindow::MayEnterPageFullscreen` refuses a hidden tab, a
+waiting agent card, the expanded agent conversation, an Escape in the last 500 ms (the request may
+still be on the way) and a page the agent used in the last 5 s. A refusal is posted
+(`RefusePageFullscreen`): an exit from inside the callback leaves the page waiting forever. Anything that needs the chrome must end
+it: commands outside `KeepsPageFullscreen`, `DetachActiveTabObservers`, the agent panel, a
+confirmation. Escape has two routes, `OnPreKeyEvent` and `RunEscapeShortcut`.
+
 ## Collections, space menu, New tab, fullscreen
 
 - Sidebar collections (Bookmarks 0.9): `SidebarCollectionSnapshot` (`browser_chrome.h`) carries the
@@ -79,3 +89,9 @@ CEF-free rounded-rect raster used for favicon plates (and tested)
   `focus:global_favorite:<i>` moves keyboard focus to the i-th global strip icon
   (`IslandApp::FocusGlobalFavoriteForDev`); `focus:new_tab` moves it to the New tab control that
   is drawn (`IslandApp::FocusNewTabForDev`, the expanded row or the collapsed rail's "+").
+
+On macOS two things only show in a window. An Escape during the full screen animation arrives at
+`-[NSApplication sendEvent:]` and nowhere else, so `main_mac.mm` takes it there, only until the window has finished
+entering and only for the browser window without a sheet. Page views ask for
+a 1 DIP preferred size: otherwise the pane that was full screen keeps its width after the exit and
+pushes the other one out.

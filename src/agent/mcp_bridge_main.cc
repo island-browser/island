@@ -8,6 +8,10 @@
 //   3. the default discovery file the browser writes at startup
 //
 // Each stdin line is one JSON-RPC message; each response is one stdout line.
+//
+// A restarted browser has a new token and maybe a new port. An endpoint that
+// came from a file is read from it again when the browser rejects the token or
+// cannot be connected to, and the message is sent once more.
 
 #include <cstdlib>
 #include <fstream>
@@ -28,6 +32,7 @@ namespace {
 struct Endpoint {
     std::string url;
     std::string token;
+    std::filesystem::path file{};  // empty when it came from the environment
 };
 
 std::optional<Endpoint> ReadEndpointFile(const std::filesystem::path& path) {
@@ -46,6 +51,7 @@ std::optional<Endpoint> ReadEndpointFile(const std::filesystem::path& path) {
     Endpoint endpoint{std::string(parsed->StringOr("url", "")),
                       std::string(parsed->StringOr("token", ""))};
     if (endpoint.url.empty()) return std::nullopt;
+    endpoint.file = path;
     return endpoint;
 }
 
@@ -81,13 +87,13 @@ int main(int argc, char** argv) {
             return 0;
         }
     }
-    const std::optional<Endpoint> endpoint = ResolveEndpoint(argc, argv);
+    std::optional<Endpoint> endpoint = ResolveEndpoint(argc, argv);
     if (!endpoint) {
         std::cerr << "island_mcp_bridge: no running Island browser found (start Island, or set "
                      "ISLAND_MCP_URL and ISLAND_MCP_TOKEN)\n";
         return 2;
     }
-    const std::optional<island::agent::LoopbackUrl> target =
+    std::optional<island::agent::LoopbackUrl> target =
         island::agent::ParseLoopbackUrl(endpoint->url);
     if (!target) {
         std::cerr << "island_mcp_bridge: endpoint must be a loopback http URL\n";
@@ -103,12 +109,29 @@ int main(int argc, char** argv) {
         const bool expects_reply = message.kind == island::agent::jsonrpc::MessageKind::kRequest ||
                                    message.kind == island::agent::jsonrpc::MessageKind::kInvalid;
         std::string error;
-        const std::optional<island::agent::HttpResponse> response =
-            island::agent::LoopbackHttpRequest(target->port, "POST", target->path,
-                                               {{"Content-Type", "application/json"},
-                                                {"Accept", "application/json, text/event-stream"},
-                                                {"Authorization", "Bearer " + endpoint->token}},
-                                               line, &error);
+        const auto send = [&] {
+            error.clear();
+            return island::agent::LoopbackHttpRequest(
+                target->port, "POST", target->path,
+                {{"Content-Type", "application/json"},
+                 {"Accept", "application/json, text/event-stream"},
+                 {"Authorization", "Bearer " + endpoint->token}},
+                line, &error);
+        };
+        std::optional<island::agent::HttpResponse> response = send();
+        // Both mean the message was not acted on, so sending it again cannot do anything twice.
+        const bool turned_away =
+            response ? response->status == 401 : error.starts_with(island::agent::kConnectFailed);
+        if (turned_away && !endpoint->file.empty()) {
+            const std::optional<Endpoint> fresh = ReadEndpointFile(endpoint->file);
+            const std::optional<island::agent::LoopbackUrl> url =
+                fresh ? island::agent::ParseLoopbackUrl(fresh->url) : std::nullopt;
+            if (url && (fresh->url != endpoint->url || fresh->token != endpoint->token)) {
+                endpoint = fresh;
+                target = url;
+                response = send();
+            }
+        }
         if (!expects_reply) continue;
         if (!response) {
             WriteLine(island::agent::jsonrpc::MakeError(message.id,

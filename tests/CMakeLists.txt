@@ -16,6 +16,7 @@ FetchContent_MakeAvailable(googletest)
 include(GoogleTest)
 
 add_executable(island_tests
+    download_guard_test.cpp
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
@@ -44,6 +45,7 @@ add_executable(island_tests
     history_recorder_test.cpp
     backup_test.cpp
     find_bar_model_test.cpp
+    page_fullscreen_test.cpp
     site_permissions_test.cpp
     agent_context_test.cpp
     keymap_test.cpp
@@ -118,11 +120,16 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/row_raster.cc"
     "${CMAKE_SOURCE_DIR}/src/main/devtools_bridge.cc"
     "${CMAKE_SOURCE_DIR}/src/main/download_path.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/download_guard.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/close_card_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_close.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
     "${CMAKE_SOURCE_DIR}/src/main/history_recorder.cc"
     "${CMAKE_SOURCE_DIR}/src/main/backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/keymap.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_model.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/page_fullscreen.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_fullscreen.cc"
     "${CMAKE_SOURCE_DIR}/src/main/site_permissions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cheatsheet_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_overlay.cc"
@@ -196,12 +203,14 @@ gtest_discover_tests(island_content_blocker_stub_tests)
 if(APPLE)
     target_sources(island_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/main/macos/bookmark_import_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/clipboard_mac.mm"
+                    "${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/keymap_menu_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                     keymap_menu_mac_test.mm)
     target_link_libraries(island_tests PRIVATE "-framework QuartzCore")
-    set_source_files_properties("${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
+    set_source_files_properties("${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
+                                "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
                                 "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                                 PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 else()

@@ -296,6 +296,58 @@ TEST_F(LiveEndpointTest, StdioBridgeRelaysToTheEndpoint) {
     std::filesystem::remove_all(dir);
 }
 
+TEST_F(LiveEndpointTest, BridgeReadsTheDiscoveryFileAgainAfterARestart) {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() /
+                                      ("island-bridge-again-" + endpoint_.token().substr(0, 8));
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path file = dir / "endpoint.json";
+    std::ofstream(file) << json::Serialize(Value::MakeObject()
+                                               .Set("url", Value::String(endpoint_.url()))
+                                               .Set("token", Value::String("stale")));
+
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::vector<std::string> lines;
+    AgentProcess bridge;
+    std::string error;
+    ASSERT_TRUE(bridge.Start(
+        {ISLAND_AGENT_BRIDGE_PATH, "--endpoint-file", file.string()}, dir,
+        [&](std::string line) {
+            std::lock_guard<std::mutex> lock(mutex);
+            lines.push_back(std::move(line));
+            cv.notify_all();
+        },
+        [](int, std::string) {}, &error))
+        << error;
+    const auto ping = [&]() -> std::string {
+        std::unique_lock<std::mutex> lock(mutex);
+        const std::size_t before = lines.size();
+        lock.unlock();
+        EXPECT_TRUE(bridge.WriteLine(R"({"jsonrpc":"2.0","id":1,"method":"ping"})"));
+        lock.lock();
+        EXPECT_TRUE(
+            cv.wait_for(lock, std::chrono::seconds(10), [&] { return lines.size() > before; }));
+        return lines.size() > before ? lines.back() : std::string();
+    };
+    // The file still says what it said, so there is nothing to try again.
+    EXPECT_NE(ping().find("HTTP 401"), std::string::npos);
+
+    // A new token is picked up.
+    ASSERT_TRUE(endpoint_.WriteDiscoveryFile(file));
+    EXPECT_NE(ping().find("\"result\""), std::string::npos);
+
+    // So is a new browser on another port, after the old one is gone.
+    AgentEndpoint restarted{toolbox_, [](std::function<void()> task) { task(); }};
+    ASSERT_TRUE(restarted.Start(0, &error)) << error;
+    endpoint_.Stop();
+    ASSERT_TRUE(restarted.WriteDiscoveryFile(file));
+    EXPECT_NE(ping().find("\"result\""), std::string::npos);
+
+    bridge.Terminate();
+    restarted.Stop();
+    std::filesystem::remove_all(dir);
+}
+
 TEST_F(LiveEndpointTest, TaskGrantsWorkForThePanelOverTheBridge) {
     host_.answers = {ConfirmationAnswer::kAllowForTask};
     const std::filesystem::path dir = std::filesystem::temp_directory_path() /
