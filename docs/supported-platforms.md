@@ -3,22 +3,22 @@
 What Island is built for, what has been checked, and what is known not to work. A row changes only
 with evidence: a green run on a native machine of that target, or a named manual check.
 
-Last updated 2026-12-22 for Island 0.11.1. Earlier evidence is in this file's git history.
+Last updated 2026-12-23 for Island 0.11.2. Earlier evidence is in this file's git history.
 
 ## Build, test and package
 
-[Run 49040197487](https://github.com/island-browser/island/actions/runs/49040197487) built commit
-`634fd61` on 2026-12-12 and published `v0.11.1`. For each target it configured a Release build, ran
+[Run 51364294288](https://github.com/island-browser/island/actions/runs/51364294288) built commit
+`2d60421` on 2026-12-23 and published `v0.11.2`. For each target it configured a Release build, ran
 the full CTest suite, packaged the result and checked its checksum and metadata.
 
-| Target | System | Tests passed | Portable archive | Installer |
+| Target | System | Tests | Portable archive | Installer |
 | --- | --- | --- | --- | --- |
-| `macosarm64` | macOS, Apple Silicon | 1491 of 1491 | `.zip` | `.dmg` |
-| `macosx64` | macOS, Intel | 1491 of 1491 | `.zip` | `.dmg` |
-| `windows64` | Windows x64 | 1471 of 1471 | `.zip` | `-setup.exe` |
-| `windowsarm64` | Windows ARM64 | 1471 of 1471 | `.zip` | `-setup.exe` |
-| `linux64` | Linux x64 | 1491 of 1491 | `.tar.gz` | `.deb` |
-| `linuxarm64` | Linux ARM64 | 1491 of 1491 | `.tar.gz` | `.deb` |
+| `macosarm64` | macOS, Apple Silicon | 1509 passed | `.zip` | `.dmg` |
+| `macosx64` | macOS, Intel | 1509 passed | `.zip` | `.dmg` |
+| `windows64` | Windows x64 | 1478 passed, 10 skipped | `.zip` | `-setup.exe` |
+| `windowsarm64` | Windows ARM64 | 1478 passed, 10 skipped | `.zip` | `-setup.exe` |
+| `linux64` | Linux x64 | 1508 passed, 1 skipped | `.tar.gz` | `.deb` |
+| `linuxarm64` | Linux ARM64 | 1508 passed, 1 skipped | `.tar.gz` | `.deb` |
 
 This shows that the code builds, the tests pass and the packages are well formed. It does not show
 that the app starts, looks right or works by hand: the run never launches the browser.
@@ -29,7 +29,7 @@ All packages are unsigned. See `docs/release-process.md`.
 
 Only macOS on Apple Silicon is run by hand during development. On Linux x64, the app was run on a
 virtual display for 0.10: start page, Settings, cookies, a second launch, backup and Arc import. The
-results are in `docs/0.10-acceptance.md` and were not repeated for 0.11.1. No recorded manual check
+results are in `docs/0.10-acceptance.md` and were not repeated for 0.11.2. No recorded manual check
 covers Windows, Linux ARM64 or Intel Macs.
 
 These acceptance checklists have no recorded results on any target yet:

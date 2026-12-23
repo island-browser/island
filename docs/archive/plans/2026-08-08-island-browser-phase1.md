@@ -1,7 +1,7 @@
 # Island Browser — Phase 1 Implementation Plan
 
 > **Status:** Completed, reviewed, and tested. This is the canonical Phase 1 implementation record.
-> Historical Phase 0 plan: `docs/superpowers/plans/2026-08-07-island-browser-phase0.md`.
+> Historical Phase 0 plan: `docs/archive/plans/2026-08-07-island-browser-phase0.md`.
 
 **Goal:** Turn the Phase 0 empty native CEF window into a minimal deterministic browser surface: one
 `CefBrowserView`, one local startup page, observable navigation state, back/forward/reload commands,
