@@ -21,9 +21,9 @@ This comparison does not measure Island's pinned CEF, RAM or real site parity.
 Run from the root with Xcode and Playwright Core available.
 
 ```sh
-swiftc -swift-version 6 bench/webview/probe.swift -o /tmp/island-webkit
+swiftc -swift-version 6 docs/archive/webview/probe.swift -o /tmp/island-webkit
 /tmp/island-webkit
-node bench/webview/chromium.cjs
+node docs/archive/webview/chromium.cjs
 ```
 
 ## Tradeoffs

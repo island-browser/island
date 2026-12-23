@@ -907,7 +907,8 @@ class BrowserChrome final : public NavigationObserver {
     // the card inset applies; closed, it is a zero-width rect at that edge.
     [[nodiscard]] static ChromeGeometrySnapshot LayoutForBounds(
         DipRect root_bounds, const ChromeTokens& tokens, bool sidebar_expanded,
-        bool agent_panel_open, bool show_toolbar = true, bool show_sidebar = true);
+        bool agent_panel_open, bool show_toolbar = true, bool show_sidebar = true,
+        bool full_agent = false);
     // Heights a fixed-width column reports to the root BoxLayout. CEF ignores a delegate size
     // with a zero width or height and falls back to the layout's own size, so a width-only size
     // lets the column's content (the agent panel's web view) pick its width instead.
@@ -944,7 +945,8 @@ class BrowserChrome final : public NavigationObserver {
                                                   bool sidebar_expanded, bool agent_panel_open);
     [[nodiscard]] static CardInsets AgentPanelInsets(DipRect root_bounds,
                                                      const ChromeTokens& tokens,
-                                                     bool sidebar_expanded);
+                                                     bool sidebar_expanded,
+                                                     bool full_agent = false);
 
     // The window regions that drag the window in a frameless window: the sidebar's top band
     // (minus the navigation buttons) and the canvas margin above the page card.
@@ -955,7 +957,8 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static std::vector<DragRegion> DragRegionsForBounds(DipRect root_bounds,
                                                                       const ChromeTokens& tokens,
                                                                       bool sidebar_expanded,
-                                                                      bool agent_panel_open);
+                                                                      bool agent_panel_open,
+                                                                      bool full_agent = false);
     // The fixed rail regions keep their Phase 2 shape; the collection regions
     // (kTabStrip, kSpaceSwitcher) are present but empty because Phase 3 U3
     // wires no real tab/space data yet. Per-entry structure is asserted
@@ -1299,7 +1302,8 @@ class BrowserChrome final : public NavigationObserver {
     // Hosts the agent panel's view in the kAgentPanel column (once) and opens
     // or closes the column.
     void SetAgentPanelView(CefRefPtr<CefView> view);
-    void SetAgentPanelOpen(bool open);
+    void SetAgentPanelOpen(bool open, bool full = false);
+    [[nodiscard]] bool full_agent() const noexcept { return full_agent_; }
     // Marks the Agent entry with a 6 DIP amber dot while a confirmation waits for the person (the
     // panel may be closed). The dot sits on the entry's icon, the one place a label button can
     // draw a mark.
@@ -1462,6 +1466,7 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<PanelDelegate> agent_panel_delegate_;
     CefRefPtr<CefView> agent_panel_view_;
     bool agent_panel_open_ = false;
+    bool full_agent_ = false;
     bool agent_needs_you_ = false;
     std::string agent_button_label_ = "Agent";
     std::string update_notice_;

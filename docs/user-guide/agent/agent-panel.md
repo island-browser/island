@@ -19,6 +19,17 @@ The agent panel puts an AI agent beside your page. The agent speaks the Agent Cl
 * To hide the panel, click the close button in its header, or press ⌘J again.
 * Closing the panel does not stop a task that is running. The agent keeps working, and a card that is waiting for you stays until you answer it.
 
+## Read the conversation full width
+
+Click the expand button in the panel header to give the conversation the whole window. Click it again
+to return to the side panel.
+
+Choosing a tab, space, favorite or page yourself also brings the page back. What the agent does on
+its own leaves the conversation expanded.
+
+While the conversation is expanded, the agent can still read and click the page behind it, but it
+cannot take a screenshot of that page. Return to the side panel if it asks for one.
+
 ## Choose an agent
 
 1. Click the agent name in the panel header ("Choose an agent").

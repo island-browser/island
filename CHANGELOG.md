@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- Expand the agent conversation across the window from the panel header, and return to the side
+  panel with the same button.
+
 ### Changed
 
 - The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is

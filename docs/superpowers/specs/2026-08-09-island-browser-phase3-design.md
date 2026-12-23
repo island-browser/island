@@ -6,8 +6,8 @@ This is the canonical, decision-complete design for Phase 3. Phase 2 remains the
 baseline: one `CefWindow`, a native `BrowserChrome` (286 DIP focus rail, contextual address control,
 one active-tab focus representation — explicitly not a tab system), OS light/dark tokens, and exactly
 one `CefBrowserView`/`NavigationState` pair owned directly by `BrowserWindow`. See the
-[Phase 2 design](2026-08-08-island-browser-phase2-design.md) and
-[Phase 2 plan](../plans/2026-08-08-island-browser-phase2.md).
+[Phase 2 design](../../archive/specs/2026-08-08-island-browser-phase2-design.md) and
+[Phase 2 plan](../../archive/plans/2026-08-08-island-browser-phase2.md).
 
 Phase 3 turns Island into a multi-tab, multi-space browser with split view, a command palette, and
 session restore. This is the single largest change to the project since Phase 1 and touches the
@@ -192,5 +192,5 @@ palette result composition and URL-submission delegation, and the restructured `
 view-tree contract (fixed regions unchanged from Phase 2, collection regions asserted by shape/count);
 existing Phase 1/2 tests remain green; and a manual/visual acceptance pass (tabs, spaces, split,
 palette, restore-after-quit) on macOS arm64 before other targets, following the same
-evidence-over-claims posture `docs/phase2-visual-acceptance.md` established — this design does not
+evidence-over-claims posture `docs/archive/phase2-visual-acceptance.md` established — this design does not
 itself constitute that evidence.
