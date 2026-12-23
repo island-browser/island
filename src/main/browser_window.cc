@@ -62,6 +62,7 @@
 #include "space_menu.h"
 #include "start_tiles.h"
 #include "startup_options.h"
+#include "web_color_scheme.h"
 #include "window_agent_host.h"
 #include "zoom_policy.h"
 
@@ -850,6 +851,7 @@ void BrowserWindow::ApplyWebColorScheme() {
     for (Space& space : spaces_) {
         space.SetWebColorScheme(scheme);
     }
+    ApplyGlobalWebColorScheme(scheme);
 }
 
 Space& BrowserWindow::AppendSpace(std::string name) {

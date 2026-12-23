@@ -168,6 +168,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_relaunch.cc"
     "${CMAKE_SOURCE_DIR}/src/main/tab.cc"
     "${CMAKE_SOURCE_DIR}/src/main/updater.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/web_color_scheme.cc"
     "${CMAKE_SOURCE_DIR}/src/main/web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/window_agent_host.cc"
 )
@@ -239,12 +240,16 @@ add_test(NAME ResourcePaths COMMAND island_resource_tests)
 if(APPLE)
     add_executable(island_cef_tests MACOSX_BUNDLE
         cef_address_parser_test.cpp
+        web_color_scheme_cef_test.cpp
+        "${CMAKE_SOURCE_DIR}/src/main/web_color_scheme.cc"
         "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
     )
 else()
     add_executable(island_cef_tests
         cef_address_parser_test.cpp
+        web_color_scheme_cef_test.cpp
+        "${CMAKE_SOURCE_DIR}/src/main/web_color_scheme.cc"
         "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
     )
