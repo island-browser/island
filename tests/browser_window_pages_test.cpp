@@ -17,9 +17,11 @@
 #include <string_view>
 #include <system_error>
 
+#include "agent/fake_browser_host.h"
 #include "agent/http_server.h"
 #include "agent/plan_fixture.h"
 #include "agent_context.h"
+#include "agent_endpoint.h"
 #include "browser_window.h"
 #include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_panel.h"
@@ -3489,6 +3491,34 @@ TEST(BrowserWindowPagesTest, ARetryOutsideTheQueueIsRefusedWhileTheQueueHasWork)
 
     EXPECT_EQ(qw.sent.size(), 1U);
     EXPECT_FALSE(window.research_running());
+}
+
+TEST(BrowserWindowPagesTest, APanelTaskIsNamedOnlyWhileItRuns) {
+    const ScopedNoAgentEnv no_env;
+    QueueWindow qw = MakeQueueWindow();
+    BrowserWindow& window = *qw.window;
+    EXPECT_EQ(window.RunningPanelTaskId(), "");
+    window.SetAgentBusyForTest(true);  // a plan continuation holds the session
+    window.SubmitAgentPromptForTest("a");
+    EXPECT_EQ(window.RunningPanelTaskId(), "");
+
+    window.SetAgentBusyForTest(false);
+    window.CheckInFlightTurnForTest();
+    EXPECT_EQ(window.RunningPanelTaskId(), "t1");
+    window.FinishAgentTurnForTest(true);
+    EXPECT_EQ(window.RunningPanelTaskId(), "");
+}
+
+TEST(BrowserWindowPagesTest, OnlyThePanelsAgentIsGivenThePanelToken) {
+    agent::testing::FakeBrowserHost host;
+    agent::BrowserToolbox toolbox(host);
+    const agent::AgentEndpoint endpoint(toolbox, [](std::function<void()> task) { task(); });
+
+    EXPECT_EQ(BrowserWindow::PanelMcpServer(endpoint, "bridge").bearer_token,
+              endpoint.panel_token());
+    const std::string copied = BrowserWindow::McpClientConfigJson(endpoint);
+    EXPECT_NE(copied.find(endpoint.token()), std::string::npos);
+    EXPECT_EQ(copied.find(endpoint.panel_token()), std::string::npos);
 }
 
 TEST(BrowserWindowPagesTest, ATaskStartedWhileATurnRunsOutsideTheQueueWaitsForThatTurn) {

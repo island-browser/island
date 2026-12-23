@@ -18,6 +18,7 @@
 #include "active_tab_provider.h"
 #include "address_indicators.h"
 #include "address_input.h"
+#include "agent_endpoint.h"
 #include "agent_navigation.h"
 #include "agent_providers.h"
 #include "agent_session.h"
@@ -494,6 +495,11 @@ class BrowserWindow : public CefClient,
     // The queue task whose turn is running or waiting for the person; empty when there is none,
     // and while a task still waits for an outside turn to end.
     [[nodiscard]] std::string RunningPanelTaskId() const;
+    // How the panel's own agent reaches the endpoint, and what Settings offers to copy for other
+    // clients. Only the first carries the panel token.
+    [[nodiscard]] static agent::AcpMcpServer PanelMcpServer(const agent::AgentEndpoint& endpoint,
+                                                            std::string bridge_command);
+    [[nodiscard]] static std::string McpClientConfigJson(const agent::AgentEndpoint& endpoint);
     // "Ask the agent from context": the page chip above the composer, optionally carrying the
     // text that was selected. Cleared by the chip's ✕, a send, a new chat, a tab change or closing
     // the panel.

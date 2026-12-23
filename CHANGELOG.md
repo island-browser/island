@@ -25,7 +25,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
-- "Allow for this task" grants are cleared when a task ends.
+- A client connected through `island_mcp_bridge` keeps working after you restart Island.
+- "Allow for this task" grants are cleared when a task ends, and the option appears only for the
+  agent in Island's own panel.
 - A tab whose sound comes from a script or an embedded frame no longer goes to sleep while it
   plays. Such a tab stays awake until it opens another page.
 - Ads and trackers are blocked in Peek too, with the same allowed sites as in a tab.

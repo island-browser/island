@@ -157,5 +157,12 @@ const assert = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode 
   await page.fill('#command', 'other-agent');
   await page.press('#command', 'Enter');
   assert(sent.some(m => m.type === 'start' && m.command === 'other-agent'), 'custom restart sends the command');
+  // "Allow for this task" is offered only when the card says a grant can be kept.
+  const card = extra => ({ session: { state: 'ready', status: 'Ready', items: [], busy: false }, confirmations: [Object.assign({ id: 'c9', summary: 'Submit', host: 'a.test', trusted_allowed: true }, extra)] });
+  const offersTask = () => page.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Allow for this task'));
+  await render(card({ task_grant_allowed: true }));
+  assert(await offersTask(), 'a card offers the task grant');
+  await render(card({ id: 'c10', task_grant_allowed: false }));
+  assert(!(await offersTask()), 'a card without a task grant does not offer it');
   await browser.close();
 })();
