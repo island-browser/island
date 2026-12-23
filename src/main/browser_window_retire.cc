@@ -1,5 +1,6 @@
 // BrowserWindow's part of getting rid of a page whose tab is gone or asleep.
 
+#include <utility>
 #include <vector>
 
 #include "browser_window.h"
@@ -60,7 +61,7 @@ void BrowserWindow::RetirePage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrows
         if (keep_downloads && downloads_.Downloading(id)) {
             // Only the download stays: no document, so no script, sound, camera or microphone.
             browser->GetHost()->SetAudioMuted(true);
-            browser->GetMainFrame()->LoadURL("about:blank");
+            pages_to_empty_.push_back(browser);
         }
     }
     retired_pages_.Add(id, view, keep_downloads);
@@ -90,6 +91,11 @@ void BrowserWindow::RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefB
 
 void BrowserWindow::ReleaseRetiredPages() {
     CEF_REQUIRE_UI_THREAD();
+    // Navigating from inside the close crashes CEF, so it happens here, on its own task.
+    for (const CefRefPtr<CefBrowser>& browser : std::exchange(pages_to_empty_, {})) {
+        const CefRefPtr<CefFrame> frame = browser->GetMainFrame();
+        frame->ExecuteJavaScript("window.location.replace('about:blank')", frame->GetURL(), 0);
+    }
     // The pages die with this vector, after the list is consistent again.
     const std::vector<CefRefPtr<CefBrowserView>> gone =
         retired_pages_.Take([this](const auto& view) { return IsInWindow(view); },

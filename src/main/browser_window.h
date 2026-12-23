@@ -1787,6 +1787,8 @@ class BrowserWindow : public CefClient,
     // nor, during shutdown, the window's final close.
     std::unordered_set<int> retired_browser_ids_;
     RetiredPages<CefRefPtr<CefBrowserView>> retired_pages_;
+    // Retired pages kept for a download that still show their document.
+    std::vector<CefRefPtr<CefBrowser>> pages_to_empty_;
     bool sleep_tick_scheduled_ = false;
     // Find in page (browser_window_find_reader.cc). The bar belongs to one tab: switching tabs
     // closes it.
