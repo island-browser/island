@@ -41,8 +41,8 @@ The default time is 30 minutes. To choose 15, 30 or 60 minutes, or **Never**, op
 * Island's own pages, such as Settings.
 * A page that does not answer when Island checks it.
 
-Island checks for typed text and playing sound in the main page only. It may not notice either one inside an embedded frame, so pin a tab you must not lose.
+Island checks for typed text and playing sound in the main page only. It may not notice either one inside an embedded frame, so pin a tab you must not lose. It may also miss sound that a page makes without a normal audio or video player.
 
 ### Sleeping favorites
 
-A favorite you open from the sidebar has its own tab. When you switch to another tab, that favorite's tab follows the same sleep timer as any other tab. While the favorite is on screen it never sleeps. When you open it again, it wakes at the page where you left it.
+A favorite you open from the sidebar has its own tab. When you switch to another tab, that favorite's tab follows the same sleep timer as any other tab. While the favorite is on screen it never sleeps, and neither does the tab you had selected before it. When you open it again, it wakes at the page where you left it.
