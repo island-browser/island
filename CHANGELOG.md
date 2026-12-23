@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Changed
+
+- The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is
+  told, and that Island asks before many such actions but not all.
+
 ## [0.11.2] - 2026-12-23
 
 ### Added
