@@ -27,6 +27,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
+  buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first
   instead of stopping the download without a word.
 - A client connected through `island_mcp_bridge` keeps working after you restart Island.

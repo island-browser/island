@@ -24,7 +24,8 @@
 //       agent tasks in the panel. `agent_fixture:quote` shows a page chip with a quote chip.
 //       `agent_fixture:collect` opens the Collect sheet. `agent_fixture:thread` fills the panel
 //       with a sample conversation (a user message, three tool rows, a Markdown reply) and one
-//       queued message. `report_fixture:collection` opens a collection report with its Export
+//       queued message. `agent_fixture:article` shows one finished question about an article
+//       on tides. `report_fixture:collection` opens a collection report with its Export
 //       menu open.
 //       `bookmarks` opens the local Bookmarks page. `settings:<section>` opens Settings on one
 //       section (appearance, shortcuts, ...). `appearance:<key>=<value>` (sidebar_tint,
