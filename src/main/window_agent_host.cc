@@ -190,6 +190,7 @@ std::optional<std::string> WindowAgentHost::ResolveNavigationTarget(std::string_
 }
 
 agent::HostStatus WindowAgentHost::OpenTab(std::string_view url) {
+    const BrowserWindow::AgentActing acting(*window_);
     const bool opened = window_->OpenAgentTab(url);
     if (opened) {
         window_->NoteAgentViewChange();
@@ -198,6 +199,7 @@ agent::HostStatus WindowAgentHost::OpenTab(std::string_view url) {
 }
 
 agent::HostStatus WindowAgentHost::Navigate(std::optional<std::size_t> tab, std::string_view url) {
+    const BrowserWindow::AgentActing acting(*window_);
     const BrowserWindow::AgentTabLookup lookup = window_->ResolveAgentTab(tab);
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
@@ -211,6 +213,7 @@ agent::HostStatus WindowAgentHost::Navigate(std::optional<std::size_t> tab, std:
 }
 
 agent::HostStatus WindowAgentHost::ActivateTab(std::size_t tab) {
+    const BrowserWindow::AgentActing acting(*window_);
     const BrowserWindow::AgentTabLookup lookup = window_->ResolveAgentTab(tab);
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
@@ -223,6 +226,7 @@ agent::HostStatus WindowAgentHost::ActivateTab(std::size_t tab) {
 }
 
 agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
+    const BrowserWindow::AgentActing acting(*window_);
     const BrowserWindow::AgentTabLookup lookup = window_->ResolveAgentTab(tab);
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
@@ -240,6 +244,7 @@ agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
 }
 
 agent::HostStatus WindowAgentHost::PinTab(std::size_t tab, bool pinned) {
+    const BrowserWindow::AgentActing acting(*window_);
     const BrowserWindow::AgentTabLookup lookup = window_->ResolveAgentTab(tab);
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
@@ -248,6 +253,7 @@ agent::HostStatus WindowAgentHost::PinTab(std::size_t tab, bool pinned) {
 }
 
 agent::HostStatus WindowAgentHost::SwitchSpace(std::size_t space) {
+    const BrowserWindow::AgentActing acting(*window_);
     const bool done = window_->SelectSpaceIndex(space);
     if (done) {
         window_->NoteAgentViewChange();
@@ -256,6 +262,7 @@ agent::HostStatus WindowAgentHost::SwitchSpace(std::size_t space) {
 }
 
 agent::HostStatus WindowAgentHost::NewSpace(std::string_view name) {
+    const BrowserWindow::AgentActing acting(*window_);
     const bool done = window_->CreateSpace(name, /*opened_by_agent=*/true);
     if (done) {
         window_->NoteAgentViewChange();
@@ -264,6 +271,7 @@ agent::HostStatus WindowAgentHost::NewSpace(std::string_view name) {
 }
 
 agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
+    const BrowserWindow::AgentActing acting(*window_);
     const bool history = action == agent::AgentBrowserAction::kBack ||
                          action == agent::AgentBrowserAction::kForward ||
                          action == agent::AgentBrowserAction::kReload;
@@ -280,8 +288,7 @@ agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
         if (browser == nullptr) {
             return agent::HostStatus::Error(NoLivePageText(lookup.research, std::nullopt));
         }
-        window_->NoteAgentAction(
-            window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id());
+        window_->NoteAgentAction(window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id());
         switch (action) {
             case agent::AgentBrowserAction::kBack:
                 browser->GoBack();
@@ -316,6 +323,17 @@ agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
 
 void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_view method,
                                    json::Value params, agent::DevToolsCallback done) {
+    ForwardDevTools(tab, method, std::move(params), std::move(done), /*by_agent=*/true);
+}
+
+void WindowAgentHost::ReadPageForPerson(std::string_view method, json::Value params,
+                                        agent::DevToolsCallback done) {
+    ForwardDevTools(std::nullopt, method, std::move(params), std::move(done), /*by_agent=*/false);
+}
+
+void WindowAgentHost::ForwardDevTools(std::optional<std::size_t> tab, std::string_view method,
+                                      json::Value params, agent::DevToolsCallback done,
+                                      bool by_agent) {
     // Every page tool (read, snapshot, click, type, evaluate, screenshot) comes through here.
     // Island-owned privileged pages stay outside DevTools: an agent could approve its own Plan or
     // change browser preferences by operating Settings.
@@ -328,7 +346,9 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
-    window_->NoteAgentAction(window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id());
+    if (by_agent) {
+        window_->NoteAgentAction(window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id());
+    }
     CefRefPtr<CefBrowser> browser = window_->AgentBrowser(*lookup.tab);
     if (browser == nullptr) {
         // Never activates the page: that would move the person's view to the agent's space.
@@ -336,6 +356,20 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         reply.ok = false;
         reply.error = NoLivePageText(lookup.research, tab);
         done(std::move(reply));
+        return;
+    }
+    // A page behind the expanded conversation draws no frames, so a screenshot would never answer.
+    if (method == "Page.captureScreenshot" && window_->PageBehindConversation(browser)) {
+        agent::DevToolsReply reply;
+        reply.ok = false;
+        reply.error =
+            "The page is behind the expanded conversation, so it cannot be captured. Read it with "
+            "page_snapshot or page_read, or ask the person to return to the side panel.";
+        done(std::move(reply));
+        return;
+    }
+    if (!by_agent) {
+        devtools_.Call(browser, method, std::move(params), std::move(done));
         return;
     }
     // The page may answer the agent's click or script after the call started, so note both ends.

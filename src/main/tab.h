@@ -59,6 +59,9 @@ class Tab {
     // While set, a saved camera or microphone Allow shows the card again in this tab.
     void SetAsksAgain(bool asks) noexcept { asks_again_ = asks; }
     [[nodiscard]] bool asks_again() const noexcept { return asks_again_; }
+    // The address the person typed, until a page commits for it.
+    void SetTypedUrl(std::string url) { typed_url_ = std::move(url); }
+    [[nodiscard]] const std::string& typed_url() const noexcept { return typed_url_; }
     [[nodiscard]] bool opened_by_agent() const noexcept { return opened_by_agent_; }
 
     // Research pages are ordinary tabs grouped one level below their Plan tab. The optional
@@ -143,6 +146,7 @@ class Tab {
     bool pinned_ = false;
     bool opened_by_agent_ = false;
     bool asks_again_ = false;
+    std::string typed_url_;
     bool settings_document_ready_ = false;
     std::optional<TabId> group_parent_;
     std::string group_label_;

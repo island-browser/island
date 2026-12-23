@@ -19,6 +19,17 @@ The agent panel puts an AI agent beside your page. The agent speaks the Agent Cl
 * To hide the panel, click the close button in its header, or press ⌘J again.
 * Closing the panel does not stop a task that is running. The agent keeps working, and a card that is waiting for you stays until you answer it.
 
+## Read the conversation full width
+
+Click the expand button in the panel header to give the conversation the whole window. Click it again
+to return to the side panel.
+
+Choosing a tab, space, favorite or page yourself also brings the page back. What the agent does on
+its own leaves the conversation expanded.
+
+While the conversation is expanded, the agent can still read and click the page behind it, but it
+cannot take a screenshot of that page. Return to the side panel if it asks for one.
+
 ## Choose an agent
 
 1. Click the agent name in the panel header ("Choose an agent").
@@ -68,7 +79,8 @@ If you do not answer within 2 minutes, the action does not run. The card does no
 The agent asks before:
 
 * a click on a submit button, or on a button or link whose words include one of a list of words such as Buy, Order, Pay, Send, Post, Publish, Delete, Remove, Subscribe or Book (English and Russian);
-* pressing Enter in a form, or typing with a submit;
+* pressing Enter, or typing with a submit, in a form, or on a button with a listed word;
+* pressing Space or Enter on a button or link that it would ask about on a click;
 * running a script on a page;
 * opening another website in one of your tabs. Tabs the agent opened itself are free to navigate;
 * closing one of your tabs. Tabs the agent opened itself are free to close;
@@ -79,6 +91,16 @@ The agent never types into a password or sign-in code field. Island refuses that
 When a card is no longer valid, it goes away by itself, and the action does not run. That happens when the tab the card is for closes, moves to another place, or opens another site, and when you press Stop. A card stays when you switch tabs or spaces, as long as its tab is still there. The one exception is a card that names no tab during ordinary chat: it is for the tab you are viewing, so switching away removes it. During a research, a card with no tab is for the agent's own page, so it stays while you look elsewhere. The agent is told to ask again.
 
 The address-field agent dot and the indicator on the sidebar Agent entry turn orange while a card waits for you.
+
+## What confirmations do not stop
+
+A card is a question, not a ban. If you allow it, the action runs. Island also does not ask about everything:
+
+* **Island judges a click by the element.** A button or link that does not submit a form and has none of the listed words runs without a card. That includes a **Sign in** link, an icon without a label and a label in a language other than English or Russian.
+* **Not every key press is asked about.** Space or Enter on a button or link follows the same rules as a click. Enter in a text field outside a form, such as some chat boxes, runs without a card, and so do other keys.
+* **Opening a new tab is not asked about.** Loading an address can itself change something on a site.
+* **Trusted sites skip most cards**, including the one for scripts. A script can do what the other checks would ask about.
+* **The agent's own tools are outside Island.** An agent program may have a terminal, file access or its own web access. Island does not check those. It shows a permission request only when the agent program sends one.
 
 ## Trusted sites
 

@@ -18,6 +18,18 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Sites can ask for the camera and microphone. A card names the site, and Allow or Block is
   remembered for that site in that space; Not now saves nothing. Before this, every request was
   refused without a word.
+- Expand the agent conversation across the window from the panel header, and return to the side
+  panel with the same button.
+
+### Changed
+
+- The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is
+  told, and that Island asks before many such actions but not all.
+
+### Fixed
+
+- A download started in Peek is saved instead of being cancelled without a word.
+- On macOS, Escape stops a loading page again: the menu item had lost its key.
 
 ## [0.11.2] - 2026-12-23
 

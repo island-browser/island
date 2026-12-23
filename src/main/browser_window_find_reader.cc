@@ -315,8 +315,8 @@ void BrowserWindow::ToggleReaderMode() {
             .Set("returnByValue", json::Value::Bool(true))
             .Set("awaitPromise", json::Value::Bool(false));
     CefRefPtr<BrowserWindow> self(this);
-    agent_host_->DevToolsCall(
-        std::nullopt, "Runtime.evaluate", std::move(params),
+    agent_host_->ReadPageForPerson(
+        "Runtime.evaluate", std::move(params),
         [self, id, origin](agent::DevToolsReply reply) {
             if (self->closing_) {
                 return;

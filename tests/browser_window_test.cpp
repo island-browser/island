@@ -3,7 +3,6 @@
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
 #include "browser_window.h"
-#include "window_agent_host.h"
 
 #include <gtest/gtest.h>
 
@@ -39,6 +38,7 @@
 #include "tab.h"
 #include "tab_id.h"
 #include "web_data.h"
+#include "window_agent_host.h"
 #include "zoom_policy.h"
 
 // Headless BrowserWindow coverage for the Phase 3 window logic that needs no
@@ -686,6 +686,37 @@ TEST(BrowserWindowTest, GivenAnAgentSwitchesSpaceOrClosesATabThenTheTabThatAppea
     EXPECT_TRUE(ShowsCard(*window));
 }
 
+TEST(BrowserWindowTest, GivenATypedAddressThenTheCardStaysUntilItsPageCommits) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    const TabId tab = *window->shown_tab_id();
+    window->NoteAgentAction(tab);
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+
+    window->NoteTypedAddressForTest("https://other.test");
+    EXPECT_TRUE(ShowsCard(*window));
+
+    // The load never committed and the old page went somewhere itself.
+    window->NoteBrowseStart(tab, "https://meet.test/next", false);
+    window->NoteCommittedPage(tab);
+    EXPECT_TRUE(ShowsCard(*window));
+
+    window->NoteTypedAddressForTest("https://other.test");
+    window->NoteBrowseStart(tab, "https://other.test/", false);
+    window->NoteBrowseStart(tab, "https://www.other.test/", true);
+    window->NoteCommittedPage(tab);
+    EXPECT_FALSE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenAMarkedTabWhenItIsClosedAndReopenedThenItIsStillMarked) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->NoteAgentAction(window->shown_tab_id());
+    window->ExecuteCommand(BrowserCommand::kCloseTab);
+    ASSERT_TRUE(window->ReopenClosedTab());
+
+    EXPECT_TRUE(ShowsCard(*window));
+}
+
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const SpaceId default_space_id = window->active_space_id();
@@ -791,8 +822,8 @@ TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceWithStartTab) {
 TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceFavorites) {
     const auto window = MakeWindow();
     const SpaceId id = window->active_space_id();
-    ASSERT_TRUE(window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example",
-                                         "https://example.test/").ok());
+    ASSERT_TRUE(
+        window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example", "https://example.test/").ok());
     window->ExecuteCommand(BrowserCommand::kCloseTab);
     EXPECT_EQ(window->active_space_id(), id);
     EXPECT_EQ(window->bookmarks().state().space_favorite_ids.at(id.value).size(), 1U);
@@ -1642,7 +1673,8 @@ TEST(BrowserWindowTest, GivenNoOrdinaryTabWhenAFavoriteActivatesThenItsObserverS
     EXPECT_EQ(observer.snapshots().back().url, "https://mail.test/inbox");
 }
 
-TEST(BrowserWindowTest, GivenADisplayedFavoriteWhenSettingsOpensThenTheSettingsTabReplacesItAndTheAddressLeavesIt) {
+TEST(BrowserWindowTest,
+     GivenADisplayedFavoriteWhenSettingsOpensThenTheSettingsTabReplacesItAndTheAddressLeavesIt) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://hidden.test/"));
     const BookmarkResult mail =
@@ -1866,7 +1898,8 @@ TEST(BrowserWindowTest, GivenAShownFavoriteWhenItsIconArrivesThenTheSidebarProje
     EXPECT_NE(snapshot.global_favorites[0].favicon.get(), nullptr);
 }
 
-TEST(BrowserWindowTest, GivenAFavoriteWhenActivatedThenTheAddressFieldShowsItsUrlThroughAFailedLoad) {
+TEST(BrowserWindowTest,
+     GivenAFavoriteWhenActivatedThenTheAddressFieldShowsItsUrlThroughAFailedLoad) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://example.net/"));
     ASSERT_TRUE(window->SelectActiveSpaceTabIndex(0));
@@ -2674,8 +2707,8 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsN
     const SpaceMenuColorChoice& red = kSpaceMenuColorChoices[3];
     ASSERT_EQ(red.name, "Red");
 
-    window->RunSpaceMenuCommand(SpaceMenuCommand{.action = SpaceMenuAction::kSetColor,
-                                                 .hex = std::string(red.hex)});
+    window->RunSpaceMenuCommand(
+        SpaceMenuCommand{.action = SpaceMenuAction::kSetColor, .hex = std::string(red.hex)});
 
     const Space* space = window->FindSpace(window->active_space_id());
     ASSERT_NE(space, nullptr);
@@ -2699,7 +2732,8 @@ TEST(BrowserWindowTest, NewTabAndPeekRouteWhileLinkAndAgentTabsStayInTheirSpace)
 
     ASSERT_TRUE(window->OpenNewTab("https://example.test/routed"));
     EXPECT_EQ(window->active_space_id(), target);
-    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(), "https://example.test/routed");
+    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(),
+              "https://example.test/routed");
     EXPECT_EQ(window->FindSpace(source)->tab_count(), source_count);
     ASSERT_TRUE(window->SelectSpaceIndex(0));
     window->OnPeekOpenAsTab("https://example.test/peek");
@@ -2837,6 +2871,14 @@ TEST(BrowserWindowTest, GivenTwoSpacesWhenTheMenuDeletesTheActiveOneThenItIsRemo
     window->RunSpaceMenuCommand(SpaceMenuCommand{.action = SpaceMenuAction::kDeleteSpace});
 
     EXPECT_EQ(window->space_count(), 1U);
+}
+
+TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile) {
+    // Alloy style cancels a download that no handler takes, so the card must have one.
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+
+    EXPECT_EQ(window->PeekDownloadHandler().get(), window->GetDownloadHandler().get());
+    EXPECT_NE(window->PeekDownloadHandler().get(), nullptr);
 }
 
 TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroUntilExit) {

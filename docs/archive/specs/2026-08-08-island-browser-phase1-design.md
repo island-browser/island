@@ -3,8 +3,8 @@
 ## Контекст
 
 Фаза 1 продолжает реализованную Фазу 0. Исторические документы Фазы 0 остаются в
-`docs/superpowers/specs/2026-08-07-island-browser-phase0-design.md` и
-`docs/superpowers/plans/2026-08-07-island-browser-phase0.md`; текущим источником правды для
+`docs/archive/specs/2026-08-07-island-browser-phase0-design.md` и
+`docs/archive/plans/2026-08-07-island-browser-phase0.md`; текущим источником правды для
 реализованного браузерного каркаса являются этот документ и план Фазы 1.
 
 Island остаётся C++20 desktop-приложением на CEF и нативном `cef_views`, без Electron/Node.js и без

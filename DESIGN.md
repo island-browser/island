@@ -445,6 +445,10 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   padding; Compact uses 28 DIP rows, 2 DIP gaps and 8 DIP rail padding. Density is structural, not
   a color-preset detail, so the same metrics apply to Native, Arc and Graphite.
 - **Agent panel (native, `pages/agent.html`):**
+  - *Expanded:* a header button gives the panel the whole window beside the sidebar. The
+    conversation stays in a centered column at most 800 px wide, with 24 px block padding in the
+    thread, an 18 px gap between messages and 24 px under the composer. The header keeps clear of
+    the traffic lights. In Arc and Graphite only the panel's own top inset drags the window.
   - *Header:* a 52 px row with a hairline bottom border. The title (the agent's name, 15 px 600)
     opens the provider menu; a status pill sits beside it. The pill reads "Waiting for approval"
     (`--warn-bg` fill, `--warn-border` 1 px border, `--warn-text`) while a confirmation card is

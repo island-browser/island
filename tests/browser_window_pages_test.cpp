@@ -552,6 +552,73 @@ TEST(BrowserWindowPagesTest, ProjectQuestionsShareOnlyCurrentCheckedSources) {
     ASSERT_NE(window->agent_queue().current(), nullptr);
 }
 
+TEST(BrowserWindowPagesTest, ExpandedConversationStaysWhileTheAgentOpensPages) {
+    auto window = MakeWindow();
+    window->SetFullAgent(true);
+    ASSERT_TRUE(window->OpenAgentTab("https://a.test/"));
+    EXPECT_TRUE(window->full_agent());
+}
+
+TEST(BrowserWindowPagesTest, ThePersonsNavigationEndsTheExpandedConversation) {
+    auto window = MakeWindow();
+    window->SetSettingsPageUrlForTest("data:text/html,settings-document");
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    const auto expanded_then = [&window](const std::function<void()>& act) {
+        window->SetFullAgent(true);
+        act();
+        return !window->full_agent();
+    };
+    EXPECT_TRUE(expanded_then([&] { window->SelectTab(1); })) << "the current tab";
+    EXPECT_TRUE(expanded_then([&] { window->SelectTab(0); })) << "another tab";
+    EXPECT_TRUE(expanded_then([&] { window->SelectSpace(0); })) << "the current space";
+    EXPECT_TRUE(expanded_then([&] { ASSERT_TRUE(window->OpenNewTab("https://b.test/")); }));
+    window->OpenSettings();
+    EXPECT_TRUE(expanded_then([&] { window->OpenSettings(); })) << "Settings already open";
+    window->OpenBookmarksPage();
+    EXPECT_TRUE(expanded_then([&] { window->OpenBookmarksPage(); })) << "Bookmarks already open";
+}
+
+TEST(BrowserWindowPagesTest, KeyboardAndCommandNavigationEndTheExpandedConversation) {
+    auto window = MakeWindow();
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    for (const BrowserCommand command :
+         {BrowserCommand::kNewTab, BrowserCommand::kNextTab, BrowserCommand::kPreviousTab,
+          BrowserCommand::kReopenClosedTab, BrowserCommand::kNewSpace, BrowserCommand::kReload,
+          BrowserCommand::kBack, BrowserCommand::kForward, BrowserCommand::kReloadIgnoringCache,
+          BrowserCommand::kFindInPage, BrowserCommand::kFindNext, BrowserCommand::kFindPrevious,
+          BrowserCommand::kToggleReaderMode}) {
+        window->SetFullAgent(true);
+        window->ExecuteCommand(command);
+        EXPECT_FALSE(window->full_agent()) << static_cast<int>(command);
+        if (command == BrowserCommand::kNextTab) window->ExecuteCommand(BrowserCommand::kCloseTab);
+    }
+}
+
+TEST(BrowserWindowPagesTest, APaletteBookmarkEndsTheExpandedConversation) {
+    auto window = MakeWindow();
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    window->SetFullAgent(true);
+    PaletteBookmarkEntry bookmark;
+    bookmark.url = "https://b.test/";
+    window->OpenPaletteBookmarkForTest(bookmark);
+    EXPECT_FALSE(window->full_agent());
+}
+
+TEST(BrowserWindowPagesTest, TheAgentsOwnMovesKeepTheConversationExpanded) {
+    auto window = MakeWindow();
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    ASSERT_TRUE(window->CreateSpace("Other", /*opened_by_agent=*/false));
+    WindowAgentHost host(*window);
+    window->SetFullAgent(true);
+    EXPECT_TRUE(host.SwitchSpace(0).ok);
+    EXPECT_TRUE(host.OpenTab("https://b.test/").ok);
+    EXPECT_TRUE(host.ActivateTab(0).ok);
+    EXPECT_TRUE(host.NewSpace("Third").ok);
+    EXPECT_TRUE(window->full_agent());
+    window->SelectSpace(0);
+    EXPECT_FALSE(window->full_agent());
+}
+
 TEST(BrowserWindowPagesTest, OverviewGroupsFollowTabIdentityAndReleaseMovedTabs) {
     auto window = MakeWindow();
     ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
@@ -2437,6 +2504,18 @@ TEST(BrowserWindowPagesTest, AResearchPageIsTheAgentsTargetWhenThePersonIsInAnot
     EXPECT_EQ(SpaceAt(*window, 1).tabs().back().startup_url(), "https://reviews.test/next");
     EXPECT_EQ(SpaceAt(*window, 2).tabs()[0].startup_url(), persons_url);
     EXPECT_EQ(window->active_space_index(), 2U);
+}
+
+TEST(BrowserWindowPagesTest, AResearchPageOpenedInAnotherSpaceAsksAgain) {
+    const ScopedAgentCommand command("true");
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    window->SetAgentSendForTest([](std::string) { return true; });
+    ASSERT_EQ(window->StartResearch("Research topic").code, BrowserWindow::ResearchStart::kStarted);
+    ASSERT_TRUE(window->CreateSpace("Person's space"));
+    ASSERT_TRUE(window->OpenAgentTab("https://reviews.test/laptop"));
+
+    EXPECT_TRUE(SpaceAt(*window, 1).tabs().back().asks_again());
 }
 
 TEST(BrowserWindowPagesTest, AddressFocusRepaintsOnlyItsColorsNotTheWholeWindow) {

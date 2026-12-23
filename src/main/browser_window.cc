@@ -459,6 +459,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
             }
             tab.SetPinned(tab_state.pinned && !stale_parents.contains(tab_state.id));
             tab.SetOpenedByAgent(tab_state.opened_by_agent);
+            tab.SetAsksAgain(tab_state.confirm_saved_access);
             if (tab_state.group_parent.has_value() &&
                 restored_ids.contains(*tab_state.group_parent) &&
                 !stale_parents.contains(*tab_state.group_parent)) {
@@ -530,7 +531,8 @@ SessionState BrowserWindow::BuildSessionState() const {
             if (url == start_page_url_) url.clear();
             space_state.tabs.push_back(
                 TabState{tab.id(), std::move(url), tab.pinned(), group_parent,
-                         group_parent.has_value() ? tab.group_label() : "", tab.opened_by_agent()});
+                         group_parent.has_value() ? tab.group_label() : "", tab.opened_by_agent(),
+                         tab.asks_again()});
         }
         if (space_state.tabs.empty()) {
             continue;
@@ -622,6 +624,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kBack:
         case BrowserCommand::kForward:
         case BrowserCommand::kReload: {
+            EndFullAgent();
             Tab* tab = ShownTab();
             if (tab == nullptr || tab->browser() == nullptr) {
                 return;
@@ -731,6 +734,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kReloadIgnoringCache: {
+            EndFullAgent();
             Tab* tab = ShownTab();
             if (tab != nullptr && tab->browser() != nullptr) {
                 tab->browser()->ReloadIgnoreCache();
@@ -773,15 +777,19 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kFindInPage:
+            EndFullAgent();
             FindInPage();
             return;
         case BrowserCommand::kFindNext:
+            EndFullAgent();
             StepFind(/*forward=*/true);
             return;
         case BrowserCommand::kFindPrevious:
+            EndFullAgent();
             StepFind(/*forward=*/false);
             return;
         case BrowserCommand::kToggleReaderMode:
+            EndFullAgent();
             ToggleReaderMode();
             return;
         case BrowserCommand::kShowCheatsheet:
@@ -1073,6 +1081,19 @@ CefRefPtr<CefBrowser> BrowserWindow::AgentBrowser(AgentTabRef ref) const {
     return spaces_[ref.space].tabs()[ref.tab].browser();
 }
 
+bool BrowserWindow::PageBehindConversation(CefRefPtr<CefBrowser> browser) const {
+    if (!full_agent_ || chrome_ == nullptr || browser == nullptr) {
+        return false;
+    }
+    const CefRefPtr<CefBrowserView> page = CefBrowserView::GetForBrowser(browser);
+    for (const CefRefPtr<CefBrowserView>& view : chrome_->visible_browser_views()) {
+        if (page != nullptr && view != nullptr && view->IsSame(page)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::string_view text) {
     CEF_REQUIRE_UI_THREAD();
     const AgentTabLookup lookup = ResolveAgentTab(index);
@@ -1249,6 +1270,20 @@ bool BrowserWindow::agent_panel_open() const noexcept {
 
 void BrowserWindow::ToggleAgentPanel() { SetAgentPanelOpen(!agent_panel_open()); }
 
+void BrowserWindow::EndFullAgent() {
+    if (agent_acting_ == 0) SetFullAgent(false);
+}
+
+void BrowserWindow::SetFullAgent(bool full) {
+    if (closing_ || full_agent_ == full || (chrome_ && !agent_panel_open())) return;
+    full_agent_ = full;
+    if (!chrome_) return;
+    chrome_->SetAgentPanelOpen(true, full);
+    ApplySidebarState();
+    PublishChromeSnapshot();
+    ScheduleLocalPagesRender();
+}
+
 void BrowserWindow::SetAgentPanelOpen(bool open) {
     CEF_REQUIRE_UI_THREAD();
     if (!open) {
@@ -1266,7 +1301,8 @@ void BrowserWindow::SetAgentPanelOpen(bool open) {
         agent_panel_ = std::make_unique<LocalPage>(LocalPageKind::kAgent, *this);
         chrome_->SetAgentPanelView(agent_panel_->view());
     }
-    chrome_->SetAgentPanelOpen(open);
+    full_agent_ = full_agent_ && open;
+    chrome_->SetAgentPanelOpen(open, full_agent_);
     ApplySidebarState();
     PublishChromeSnapshot();
     if (prefs_.agent_panel_open != open) {
@@ -1513,6 +1549,7 @@ std::string BrowserWindow::AgentPanelStateJson() const {
         json::Value::MakeObject()
             .Set("theme", std::move(theme))
             .Set("context", std::move(context))
+            .Set("full_agent", json::Value::Bool(full_agent_))
             .Set("context_chip", std::move(context_chip))
             .Set("endpoint",
                  json::Value::String(endpoint != nullptr && endpoint->running() ? endpoint->url()
@@ -1672,6 +1709,7 @@ void BrowserWindow::OpenSettings() { OpenSettingsTab(); }
 
 void BrowserWindow::OpenBookmarksPage() {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     if (internal_page_ == LocalPageKind::kBookmarks) {
         if (bookmarks_page_ != nullptr) {
             bookmarks_page_->Focus();
@@ -1698,6 +1736,7 @@ std::optional<std::pair<std::size_t, std::size_t>> BrowserWindow::SettingsTabLoc
 
 void BrowserWindow::OpenSettingsTab() {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     // Headless tests cannot ask CEF to build the data document. Tests of Settings tabs inject
     // that exact URL through SetSettingsPageUrlForTest; other headless command tests keep the
     // historical no-chrome no-op behavior.
@@ -1731,6 +1770,7 @@ bool BrowserWindow::CloseSettingsTab() {
 
 void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     if (closing_ || chrome_ == nullptr || kind == LocalPageKind::kAgent ||
         kind == LocalPageKind::kSettings || kind == LocalPageKind::kStart ||
         kind == LocalPageKind::kReport || kind == LocalPageKind::kPlan) {
@@ -3220,9 +3260,12 @@ bool BrowserWindow::ReopenClosedTab() {
     if (closing_ || closed_tab_urls_.empty()) {
         return false;
     }
-    std::string url = std::move(closed_tab_urls_.back());
+    auto [url, asks_again] = std::move(closed_tab_urls_.back());
     closed_tab_urls_.pop_back();
     AppendTabToActiveSpace(std::move(url));
+    if (Tab* reopened = ShownTab(); reopened != nullptr && asks_again) {
+        SetTabAsksAgain(*reopened, true);
+    }
     return true;
 }
 
@@ -3257,7 +3300,7 @@ std::string BrowserWindow::WebUrlOf(const Tab& tab) const {
 
 void BrowserWindow::RememberClosedTab(const Tab& tab) {
     // Non-web pages reopen at the startup page rather than a stored URL.
-    closed_tab_urls_.push_back(WebUrlOf(tab));
+    closed_tab_urls_.emplace_back(WebUrlOf(tab), tab.asks_again());
     if (closed_tab_urls_.size() > kClosedTabLimit) {
         closed_tab_urls_.erase(closed_tab_urls_.begin());
     }
@@ -3287,6 +3330,10 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
     }
     if (type == "open_url") {
         static_cast<void>(OpenNewTab(message.StringOr("url", ""), /*route=*/false));
+        return;
+    }
+    if (type == "full_agent") {
+        SetFullAgent(message.BoolOr("enabled", false));
         return;
     }
     if (type == "close_panel") {
@@ -4138,6 +4185,7 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
             const auto address = ResolveAddressInput(query);
             if (address.is_valid()) {
                 frame->LoadURL(address.url);
+                NoteTypedAddress(address.url);
             } else {
                 frame->ExecuteJavaScript(
                     "window.islandNote('Enter a valid HTTP or HTTPS address.')", StartPageUrl(), 0);
@@ -4192,6 +4240,7 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
         const CefRefPtr<CefFrame> frame = target != nullptr ? target->GetMainFrame() : nullptr;
         if (frame != nullptr) {
             frame->LoadURL(std::string(url));
+            NoteTypedAddress(std::string(url));
         }
     } else if (type == "open_settings") {
         ShowSettingsSection("agent");
@@ -4529,6 +4578,7 @@ void BrowserWindow::ExecuteBrowserCommand(BrowserCommand command) { ExecuteComma
 
 void BrowserWindow::BeginAddressEditing() {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     if (closing_) {
         return;
     }
@@ -4624,7 +4674,7 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
     }
-    NoteTypedAddress();
+    NoteTypedAddress(*url);
     EndTransientSidebarExpand();
 }
 
@@ -5216,6 +5266,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
 
     // The document that asked is gone.
     DropPermissionPromptForTab(owner->id());
+    NoteCommittedPage(owner->id());
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
     if (ShownTab() == owner) {
@@ -5943,6 +5994,7 @@ std::optional<TabId> BrowserWindow::shown_tab_id() const noexcept {
 
 void BrowserWindow::AttachActiveTabObservers() {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     if (closing_) {
         return;
     }
@@ -6752,6 +6804,7 @@ Tab* BrowserWindow::FindVirtualTab(const FavoriteTabKey& key) noexcept {
 }
 
 void BrowserWindow::ReturnToOrdinaryTab() {
+    EndFullAgent();
     if (!displayed_tabs_.favorite().has_value()) {
         return;
     }
@@ -6783,6 +6836,7 @@ bool BrowserWindow::ActivateFavoriteForDev(bool global, std::size_t index) {
 
 bool BrowserWindow::ActivateFavorite(FavoriteScope scope, std::uint64_t bookmark_id) {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     const FavoriteTabKey key{.scope = scope, .bookmark_id = bookmark_id};
     const Bookmark* bookmark = bookmarks_.FindBookmark(bookmark_id);
     if (closing_ || bookmark == nullptr || !FavoriteListContains(key)) {
@@ -6835,6 +6889,9 @@ bool BrowserWindow::ActivateFavorite(FavoriteScope scope, std::uint64_t bookmark
         // No observer yet: the tab's snapshot carries the favorite's URL from the first push on,
         // before the browser (or a failed load) reports an address of its own.
         tab.navigation_state().SetAddress(address.url);
+        if (const FavoriteTabRecord* record = favorite_tabs_.Find(key)) {
+            tab.SetAsksAgain(record->confirm_saved_access);
+        }
         virtual_tabs_.emplace(key, std::move(tab));
     }
     Tab* virtual_tab = FindVirtualTab(key);
@@ -7436,7 +7493,7 @@ void BrowserWindow::SubmitSearchQuery(std::string_view query, SearchProviderId p
         search_palette_->Hide();
     }
     FocusBrowserView();
-    NoteTypedAddress();
+    NoteTypedAddress(decision.url);
 }
 
 void BrowserWindow::OnSearchPaletteDismissed() {
@@ -8425,6 +8482,7 @@ void BrowserWindow::ActivatePaletteSpace(SpaceId id) {
 
 void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddress& address) {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     if (closing_) {
         return;
     }
@@ -8445,7 +8503,7 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
     }
-    NoteTypedAddress();
+    NoteTypedAddress(*url);
 }
 
 void BrowserWindow::BeginSpaceRenaming() {
@@ -8602,7 +8660,8 @@ void BrowserWindow::ApplySidebarState() {
     // The open agent panel takes its column out of the published content
     // width exactly like BrowserChrome::LayoutForBounds does.
     const int panel_width =
-        agent_panel_open()
+        full_agent_ ? std::max(0, window_width - rail_width)
+        : agent_panel_open()
             ? std::clamp(window_width - rail_width - BrowserChrome::MinimumBrowserContentWidthDip(),
                          0, BrowserChrome::AgentPanelWidthDip())
             : 0;
@@ -8677,7 +8736,7 @@ void BrowserWindow::ApplyDragRegions() {
         // Leave the traffic lights, sidebar toggle and new-tab controls clickable.
         const int left = BrowserChrome::TrafficLightClearDip() + 52;
         const int width = chrome_snapshot_.content_bounds.width - left - 96;
-        if (width > 0 && tokens.titlebar_band_dip > 0 &&
+        if (!full_agent_ && width > 0 && tokens.titlebar_band_dip > 0 &&
             address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
             CefDraggableRegion band;
             band.bounds = CefRect(chrome_snapshot_.content_bounds.x + left, 0, width,
@@ -8690,7 +8749,7 @@ void BrowserWindow::ApplyDragRegions() {
     }
     for (const BrowserChrome::DragRegion& region : BrowserChrome::DragRegionsForBounds(
              {.x = 0, .y = 0, .width = window_width_dip_, .height = window_height_dip_}, tokens,
-             sidebar_state_.expanded(), agent_panel_open())) {
+             sidebar_state_.expanded(), agent_panel_open(), full_agent_)) {
         if (region.bounds.width <= 0 || region.bounds.height <= 0) {
             continue;
         }

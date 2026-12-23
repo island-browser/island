@@ -203,7 +203,8 @@ if(APPLE)
                     "${CMAKE_SOURCE_DIR}/src/main/macos/keymap_menu_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/media_access_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
-                    "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm")
+                    "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
+                    keymap_menu_mac_test.mm)
     target_link_libraries(island_tests PRIVATE "-framework QuartzCore" "-framework AVFoundation")
     set_source_files_properties("${CMAKE_SOURCE_DIR}/src/main/macos/media_access_mac.mm"
                                 "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"

@@ -32,6 +32,15 @@ namespace {
 
 }  // namespace
 
+bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request, bool, bool is_redirect) {
+    CEF_REQUIRE_UI_THREAD();
+    if (const Tab* tab = FindTabByBrowser(browser); tab != nullptr && frame->IsMain()) {
+        NoteBrowseStart(tab->id(), request->GetURL().ToString(), is_redirect);
+    }
+    return false;
+}
+
 CefRefPtr<CefPermissionHandler> BrowserWindow::GetPermissionHandler() { return this; }
 
 void BrowserWindow::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus, int,
@@ -130,7 +139,8 @@ std::optional<std::string> BrowserWindow::PermissionSpaceKey(TabId tab) {
 void BrowserWindow::NoteAgentAction(std::optional<TabId> tab) {
     last_agent_action_ = ConfirmationNow();
     if (Tab* used = tab ? FindTabById(*tab) : nullptr) {
-        used->SetAsksAgain(true);
+        used->SetTypedUrl({});
+        SetTabAsksAgain(*used, true);
     }
 }
 
@@ -142,9 +152,47 @@ void BrowserWindow::NoteAgentViewChange() {
     }
 }
 
-void BrowserWindow::NoteTypedAddress() {
+void BrowserWindow::SetTabAsksAgain(Tab& tab, bool asks) {
+    tab.SetAsksAgain(asks);
+    for (const auto& [key, favorite] : virtual_tabs_) {
+        if (favorite.id() == tab.id()) {
+            favorite_tabs_.SetConfirmSavedAccess(key, asks);
+        }
+    }
+    ScheduleSessionSave();
+}
+
+void BrowserWindow::NoteTypedAddress(const std::string& url) {
     if (Tab* shown = ShownTab()) {
-        shown->SetAsksAgain(false);
+        shown->SetTypedUrl(url);
+    }
+}
+
+namespace {
+
+// Chromium adds a slash to a bare host.
+std::string_view WithoutTrailingSlash(std::string_view url) {
+    if (url.ends_with('/')) {
+        url.remove_suffix(1);
+    }
+    return url;
+}
+
+}  // namespace
+
+void BrowserWindow::NoteBrowseStart(TabId tab, std::string_view url, bool is_redirect) {
+    Tab* found = FindTabById(tab);
+    // A navigation to somewhere else: the typed address did not load.
+    if (found != nullptr && !is_redirect &&
+        WithoutTrailingSlash(url) != WithoutTrailingSlash(found->typed_url())) {
+        found->SetTypedUrl({});
+    }
+}
+
+void BrowserWindow::NoteCommittedPage(TabId tab) {
+    if (Tab* found = FindTabById(tab); found != nullptr && !found->typed_url().empty()) {
+        found->SetTypedUrl({});
+        SetTabAsksAgain(*found, false);
     }
 }
 
@@ -219,7 +267,7 @@ void BrowserWindow::AnswerPermission(std::uint64_t number, std::optional<bool> a
     }
     if (allow) {
         if (Tab* asking = FindTabById(permissions_->pending()->tab)) {
-            asking->SetAsksAgain(false);
+            SetTabAsksAgain(*asking, false);
         }
         permissions_->Choose(*allow);
     } else {
