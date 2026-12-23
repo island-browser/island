@@ -37,6 +37,9 @@ add_library(island_browser_core STATIC
     row_raster.cc
     devtools_bridge.cc
     download_path.cc
+    download_guard.cc
+    close_card_overlay.cc
+    browser_window_close.cc
     icon_catalog.cc
     history_recorder.cc
     backup.cc

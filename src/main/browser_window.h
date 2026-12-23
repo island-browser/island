@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include "close_card_overlay.h"
+#include "download_guard.h"
 #include "active_tab_provider.h"
 #include "address_indicators.h"
 #include "address_input.h"
@@ -138,6 +140,7 @@ inline constexpr int kChromeWindowHeight = 900;
 class BrowserWindow : public CefClient,
                       public CefDisplayHandler,
                       public CefDownloadHandler,
+                      public CloseCardHost,
                       public CefFindHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler,
@@ -689,6 +692,12 @@ class BrowserWindow : public CefClient,
     // variant also needs no overlay (palettes, Settings, address editing).
     [[nodiscard]] bool CanStopLoading() const;
     [[nodiscard]] bool CanStopLoadingWithEscape() const;
+    // False, with the card shown, while closing would stop a download the person has not agreed
+    // to lose. `proceed` runs when they agree.
+    [[nodiscard]] bool MayStopDownloads(bool restart, std::function<void()> proceed);
+    void OnCloseCardAnswered(bool close) override;
+    [[nodiscard]] bool close_card_asking() const noexcept { return proceed_after_card_ != nullptr; }
+    [[nodiscard]] DownloadGuard& download_guard() noexcept { return downloads_; }
     // Closed-tab stack depth, for tests.
     [[nodiscard]] std::size_t closed_tab_count() const noexcept { return closed_tab_urls_.size(); }
     // Test seam: copy-URL writes go to `writer` instead of the system
@@ -1050,6 +1059,9 @@ class BrowserWindow : public CefClient,
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
                      const CefString& request_method) override;
+    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
+                           CefRefPtr<CefDownloadItem> download_item,
+                           CefRefPtr<CefDownloadItemCallback> callback) override;
     bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
                           const CefString& suggested_name,
                           CefRefPtr<CefBeforeDownloadCallback> callback) override;
@@ -1874,6 +1886,14 @@ class BrowserWindow : public CefClient,
     // The space color the chrome is currently tinted with; a space switch
     // re-tints when it changes.
     std::optional<std::uint32_t> tinted_space_color_;
+
+    DownloadGuard downloads_;
+    // The pages that started downloads, to notice the ones that have since closed (Peek too).
+    std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
+    std::unique_ptr<CloseCardOverlay> close_card_;
+    // Set while the card waits for its answer.
+    std::function<void()> proceed_after_card_;
+    bool stop_downloads_agreed_ = false;
 
     IMPLEMENT_REFCOUNTING(BrowserWindow);
     DISALLOW_COPY_AND_ASSIGN(BrowserWindow);

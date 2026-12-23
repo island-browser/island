@@ -25,6 +25,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Quitting, closing the window or restarting for an update while a download is running asks first
+  instead of stopping the download without a word.
+
 - The expanded agent conversation and the side panel keep the end of the thread in view when
   their size changes.
 - A download started in Peek is saved instead of being cancelled without a word.

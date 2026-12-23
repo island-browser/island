@@ -571,6 +571,29 @@ TEST(BrowserChromeGeometryTest, GivenAContentColumnWhenOffsettingAChildThenItIsI
               (DipRect{.x = 248, .y = 52, .width = 1192, .height = 848}));
 }
 
+TEST(BrowserWindowTest, GivenARunningDownloadThenClosingWaitsForTheAnswer) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    int closed = 0;
+    EXPECT_TRUE(window->MayStopDownloads(false, [&closed] { ++closed; }));
+
+    window->download_guard().Start(1, 7, "/nowhere/a.bin");
+    EXPECT_FALSE(window->CanClose(nullptr));
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_TRUE(window->CanStopLoadingWithEscape());
+
+    window->ExecuteCommand(BrowserCommand::kStopLoading);
+    EXPECT_FALSE(window->close_card_asking());
+
+    EXPECT_FALSE(window->MayStopDownloads(false, [&] {
+        EXPECT_TRUE(window->MayStopDownloads(false, {}));
+        ++closed;
+    }));
+    window->OnCloseCardAnswered(true);
+    EXPECT_EQ(closed, 1);
+    // A close that did not happen asks again next time.
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+}
+
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const SpaceId default_space_id = window->active_space_id();

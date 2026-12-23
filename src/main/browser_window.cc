@@ -739,6 +739,11 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kStopLoading: {
+            // Escape on the close card means "keep Island open".
+            if (close_card_asking()) {
+                OnCloseCardAnswered(false);
+                return;
+            }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
             // The palettes do not block this command, only the Escape route (see below).
             switch (ResolveStopLoading(cheatsheet_open(), peek_open() && !OverlayShown(),
@@ -2711,6 +2716,10 @@ void BrowserWindow::RestartToUpdate() {
     if (closing_ || updater_ == nullptr) {
         return;
     }
+    // Ask before the installer starts waiting for this process to exit.
+    if (!MayStopDownloads(/*restart=*/true, [this] { RestartToUpdate(); })) {
+        return;
+    }
     const std::optional<std::filesystem::path> script =
         updater_->PrepareInstall(update::CurrentProcessId());
     if (!script.has_value()) {
@@ -3265,6 +3274,9 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
+    if (close_card_asking()) {
+        return true;
+    }
     // An open cheatsheet owns Escape (it closes the sheet). An open peek owns it next (it
     // closes the card) unless a palette or dialog sits above it, and only then does Escape
     // stop a loading page.
@@ -5172,7 +5184,8 @@ bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser>, const CefString&, const C
 // itself: straight into the Downloads folder, no dialog, never overwriting an
 // existing file (CEF does not de-duplicate names). With no known home
 // directory CEF's own default (suggested name in its temp directory) applies.
-bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>,
+bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
+                                     CefRefPtr<CefDownloadItem> download_item,
                                      const CefString& suggested_name,
                                      CefRefPtr<CefBeforeDownloadCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
@@ -5185,6 +5198,10 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloa
     std::filesystem::create_directories(directory, error);
     const std::filesystem::path target = ResolveDownloadPath(directory, suggested_name.ToString());
     // native() is UTF-8 on POSIX and UTF-16 on Windows; CefString takes both.
+    if (download_item != nullptr) {
+        downloads_.Start(download_item->GetId(),
+                         browser != nullptr ? browser->GetIdentifier() : 0, target);
+    }
     callback->Continue(CefString(target.native()), false);
     return true;
 }
@@ -5467,6 +5484,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     if (peek_open()) {
         peek_->UpdateBounds(chrome_snapshot_.content_bounds);
     }
+    if (close_card_ != nullptr) {
+        close_card_->UpdateBounds();
+    }
     PublishChromeSnapshot();
 }
 
@@ -5521,6 +5541,10 @@ bool BrowserWindow::GetTitlebarHeight(CefRefPtr<CefWindow>, float* titlebar_heig
 
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
     CEF_REQUIRE_UI_THREAD();
+    // Before anything is torn down: Cmd+Q and the close button both come through here.
+    if (!closing_ && !MayStopDownloads(/*restart=*/false, [this] { RequestClose(); })) {
+        return false;
+    }
 
     const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
     const auto closes_gracefully = [&shutdown](TabId id) {
@@ -7098,6 +7122,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (cheatsheet_ != nullptr) {
         cheatsheet_->ApplyTheme(tokens);
     }
+    if (close_card_ != nullptr) {
+        close_card_->ApplyTheme(tokens);
+    }
     if (find_overlay_ != nullptr) {
         find_overlay_->ApplyTheme(tokens);
     }
@@ -7135,6 +7162,12 @@ void BrowserWindow::DetachChromeAndObservers() {
         space_rename_overlay_->Detach();
         space_rename_overlay_.reset();
     }
+    if (close_card_ != nullptr) {
+        close_card_->Detach();
+        close_card_.reset();
+    }
+    proceed_after_card_ = nullptr;
+    download_browsers_.clear();
     if (peek_ != nullptr) {
         peek_->Detach();
         peek_.reset();

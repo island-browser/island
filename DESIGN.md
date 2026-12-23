@@ -534,6 +534,14 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 - No new color tokens were added: the feature reuses `canvas`, `hover`, `segment_selected`, `text`,
   `warning_bg` and `warning_text`, which already carry light and dark values.
 
+### Close card
+
+Asks before closing stops a running download. A 320 by 96 DIP card centred 64 DIP from the top of
+the window, above the panes, on the palette panel surface. A title, one line, then `Cancel` and the
+confirming button (`Quit` or `Restart`) on the query-well surface. It never takes the keyboard:
+only a click confirms, a press within 500 ms of the card appearing is ignored, and Escape cancels.
+It has no time limit.
+
 ## 6. Motion & Interaction
 
 - `--motion-fast: 160ms`; `--motion-enter: 480ms`; `--motion-reveal: 700ms`; `--ease-out:

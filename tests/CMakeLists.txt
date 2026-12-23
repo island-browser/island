@@ -16,6 +16,7 @@ FetchContent_MakeAvailable(googletest)
 include(GoogleTest)
 
 add_executable(island_tests
+    download_guard_test.cpp
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
@@ -118,6 +119,9 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/row_raster.cc"
     "${CMAKE_SOURCE_DIR}/src/main/devtools_bridge.cc"
     "${CMAKE_SOURCE_DIR}/src/main/download_path.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/download_guard.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/close_card_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_close.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
     "${CMAKE_SOURCE_DIR}/src/main/history_recorder.cc"
     "${CMAKE_SOURCE_DIR}/src/main/backup.cc"

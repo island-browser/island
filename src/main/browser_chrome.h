@@ -192,6 +192,10 @@ enum class ChromeViewId : int {
     kTabsNewTabRow = 1094,
     kCollapsedRailNewTab = 1095,
     kWorkspaceHeader = 1096,
+    // 1097 to 1100 are the camera card's.
+    kCloseCard = 1101,
+    kCloseCardCancel = 1102,
+    kCloseCardConfirm = 1103,
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.

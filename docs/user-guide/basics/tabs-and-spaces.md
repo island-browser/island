@@ -131,3 +131,8 @@ each local report. This can include private information on signed-in pages.
   tab from a project pauses its automations. Removing an automation keeps
   saved reports. Each project can have 16 automations. If the Reports list
   reaches 100 items, make room before resuming the automation.
+
+## Quitting while a download is running
+
+If you quit Island, close its window or restart it for an update while a file is still downloading,
+Island asks first. **Cancel** (or Escape) keeps everything open. **Quit** stops the download.
