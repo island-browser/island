@@ -22,8 +22,8 @@ The [website](https://island.impelix.space/) walks through the interface.
 
 ## Research with a plan you approve
 
-Pick **Research** on a new tab and ask a question. The agent proposes a plan before it opens any
-page.
+Pick **Research** on a new tab and ask a question. The agent is told to propose a plan before it
+opens any page.
 
 ```mermaid
 flowchart LR
@@ -36,7 +36,8 @@ flowchart LR
 
 - The plan is a graph or a list in a pinned **Plan** tab. Skip a step, add a branch (up to three
   levels), give a step its own instruction or ask the agent to expand it.
-- Nothing runs until you press **Run plan**, and the agent cannot approve its own plan.
+- Island sends the plan to be carried out only when you press **Run plan**. The agent cannot
+  approve its own plan.
 - The answer opens as a report. The agent is told to cite every claim, and the report lists the
   pages it opened, so you can check them.
 - Edit the report, keep earlier versions, or save it as Markdown.
@@ -47,9 +48,13 @@ through its browser tools, but [not before all of them](docs/user-guide/agent/ag
 
 ## An agent beside the page
 
-Press `⌘J` to open the panel. Island does not include a model. It starts an agent program on your
+Press `⌘J` (`Ctrl+J`) to open the panel. Island does not include a model. It starts an agent program on your
 computer: **Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code, Goose** or any command that speaks
 the [Agent Client Protocol](https://agentclientprotocol.com/).
+
+The agent program and its account are your own. Claude Code and Codex start through `npx`, so they
+need Node.js. [Choose an agent](docs/user-guide/agent/agent-panel.md#choose-an-agent) lists what
+each one needs.
 
 - Ask about the current page, a selection or a link.
 - Let the agent open and switch tabs, navigate, click and type.
@@ -105,8 +110,12 @@ update checks and the searches you make, besides the pages you open and the agen
    **Run anyway**.
 3. **Start.** A Welcome card asks for a theme and offers to import from your other browsers.
 
-Island checks for updates on GitHub, verifies the download's SHA-256 checksum and installs it when
-you restart to update. More in the [install guide](docs/user-guide/getting-started/install.md).
+On Debian and Ubuntu, install the package with `sudo apt install ./<file>.deb`.
+
+Island checks for updates on GitHub and verifies the download's SHA-256 checksum. If it can write
+to its own folder, it installs the update when you restart to update. A `.deb` install cannot, so
+download the new package from the release page. More in the
+[install guide](docs/user-guide/getting-started/install.md).
 
 ## First things to try
 
@@ -201,7 +210,7 @@ The AI-agent kernel and the search kernel also build standalone, without CEF:
 ```bash
 cmake -B build-agent -S src/agent && cmake --build build-agent
 ctest --test-dir build-agent --output-on-failure
-python3 -m pytest tests/deps tests/package tests/design tests/version
+python3 -m pytest tests/deps tests/package tests/design tests/version tests/scripts
 ```
 
 Build-time detail: [AGENTS.md](AGENTS.md), [docs/release-process.md](docs/release-process.md).
