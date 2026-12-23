@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
+  site, and Escape brings them back.
+
 ### Fixed
 
 - A download started in Peek is saved instead of being cancelled without a word.
@@ -22,8 +27,6 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
-- On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
-  site, and Escape brings them back.
 - Reports and saved project answers list their sources: the links selected for a question or opened
   by a research run. Open one from the report page.
 - Developer launches can use `--island-dev-display=X,Y` to open on a chosen display. On macOS the
