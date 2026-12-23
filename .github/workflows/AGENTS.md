@@ -10,8 +10,8 @@ the root `AGENTS.md` requires before any non-macOS-arm64 support claim can be ma
 
 ## Which workflow proves what
 
-**Most automatic triggers are paused** to save GitHub Actions minutes. Two workflows run on
-pushes to `main`: `build-release.yml` (when anything that ships changes — it builds all six
+**Most automatic triggers are paused** to save GitHub Actions minutes. `checks.yml` runs on every
+pull request, and two workflows run on pushes to `main`: `build-release.yml` (when anything that ships changes — it builds all six
 targets and publishes unsigned releases) and `version-tag.yml` (when `VERSION` changes). The
 product site and its Pages deploy live in their own repository, `island-browser/site`, which reads
 `VERSION` and `CHANGELOG.md` from here. Everything else runs only on a manual
@@ -22,6 +22,7 @@ paused workflow, restore its original `on:` block from git history.
 | File | Trigger | Evidence it produces |
 |------|---------|----------------------|
 | `ci.yml` | dispatch, `workflow_call` (automatic triggers paused) | The authoritative gate. `portable` (ubuntu-24.04) runs shell syntax + dry run, dependency tests, package tests, the design-token drift guard, and `icon_pipeline verify`. `native-macos`, `native-linux`, `native-windows` each configure, build Release, and run native tests per target, uploading `ci-diagnostics-<target>` on failure. |
+| `checks.yml` | Pull request, dispatch | The quick checks without CEF, on ubuntu-24.04 only: the pytest suites (deps, package, design, version, scripts), `version.py check`, and the `src/agent` and `src/search` kernels built and tested standalone |
 | `build-release.yml` | Push to `main` touching `src/**`, `cmake/**`, `CMakeLists.txt`, `deps/**`, `resources/**`, `tests/**`, `VERSION`, the packaging scripts, or itself/`package.yml`; dispatch (optional `commit`: a SHA or tag on `main`) | Calls `package.yml` for all six targets, then publishes unsigned builds only (never a signed or stable release), and only when all six succeed: the rolling `nightly` prerelease (deleted and recreated so its tag moves to the commit; never moved backwards; never marked latest), and — the first time a build of the `v<VERSION>` commit succeeds — the `v<VERSION>` release (a normal release marked latest, not a prerelease) titled `Island <VERSION> (unsigned)` with that version's `CHANGELOG.md` section. Package version: `<VERSION>` for a run that creates `v<VERSION>`, else `<VERSION>-nightly.<run number>`. Assets: six `island_browser-<version>-<target>.<zip or tar.gz>` archives, one installer per target (`scripts/installers.py`: `.dmg` with an ad-hoc signed `Island.app` for macOS, `.deb` for Linux, Inno Setup `-setup.exe` for Windows), plus one combined `SHA256SUMS.txt` (`scripts/release_assets.py`). Only the two publish jobs get `contents: write` (plus `actions: read` for `gh run download`). |
 | `package.yml` | `workflow_call` from `build-release.yml`; dispatch (builds only, publishes nothing) | Unsigned candidates for all six targets (`macosx64`, `macosarm64`, `linux64`, `linuxarm64`, `windows64`, `windowsarm64`): deps install, Release build, ctest, `scripts/package.py`, metadata check, artifact `unsigned-candidate-<version>-<target>`. Version is the `version` input, else `<VERSION>-ci.<run number>` |
 | `release.yml` | Dispatch only (the `v*` tag trigger is paused) | The stable-release **gate**. It requires the tag to match `VERSION`, asserts `scripts/package.py` still emits `signed: False` / `publicReleaseEligible: False`, rejects unprotected tags, and then **fails on purpose** — stable publishing stays blocked until signing and notarization are implemented. |
