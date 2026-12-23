@@ -2718,6 +2718,26 @@ TEST(BrowserWindowTest, GivenTwoSpacesWhenTheMenuDeletesTheActiveOneThenItIsRemo
     EXPECT_EQ(window->space_count(), 1U);
 }
 
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenACommandNeedsTheChromeThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ExecuteCommand(BrowserCommand::kZoomIn);
+    EXPECT_TRUE(window->page_fullscreen_tab().has_value());
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenAnotherTabIsSelectedThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    ASSERT_TRUE(window->SelectActiveSpaceTabIndex(0));
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
 TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroUntilExit) {
     // The traffic-light inset follows fullscreen: macOS hides the lights there, so the tokens
     // reserve no band; on exit the band returns (frameless platforms only).

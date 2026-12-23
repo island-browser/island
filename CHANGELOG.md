@@ -15,6 +15,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- A page can go full screen: the sidebar and toolbar step aside, and Escape brings them back. On
+  macOS a short line names the site and says so.
 - Reports and saved project answers list their sources: the links selected for a question or opened
   by a research run. Open one from the report page.
 - Developer launches can use `--island-dev-display=X,Y` to open on a chosen display. On macOS the

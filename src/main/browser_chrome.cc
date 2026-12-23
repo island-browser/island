@@ -3256,6 +3256,29 @@ void BrowserChrome::SetSplitRatio(double ratio) {
     browser_content_->Layout();
 }
 
+void BrowserChrome::SetPageFullscreen(CefRefPtr<CefBrowserView> page) {
+    CEF_REQUIRE_UI_THREAD();
+    if (detached_) {
+        return;
+    }
+    page_fullscreen_ = page != nullptr;
+    rail_host_->SetVisible(rail_visible_ && !page_fullscreen_);
+    toolbar_->SetVisible(tokens_.look == LookPreset::kNative &&
+                         (!start_surface_ || address_editing_) && !page_fullscreen_);
+    agent_panel_->SetVisible(agent_panel_open_ && !page_fullscreen_);
+    root_delegate_->SetAgentPanelOpen(agent_panel_open_ && !page_fullscreen_);
+    if (split_view_ != nullptr) {
+        for (const CefRefPtr<CefBrowserView>& view : {browser_view_, split_view_}) {
+            view->SetVisible(!page_fullscreen_ || view->IsSame(page));
+        }
+        split_divider_->SetVisible(!page_fullscreen_);
+        browser_content_->Layout();
+    }
+    ApplyLayoutTokens();
+    root_delegate_->OnLayoutChanged(root_, root_->GetBounds());
+    PushCornerPatches();
+}
+
 void BrowserChrome::OnNavigationChanged(const NavigationSnapshot& snapshot) {
     CEF_REQUIRE_UI_THREAD();
     if (!detached_) {
@@ -3266,7 +3289,7 @@ void BrowserChrome::OnNavigationChanged(const NavigationSnapshot& snapshot) {
 void BrowserChrome::SetStartSurface(bool start) {
     start_surface_ = start;
     if (detached_ || tokens_.look != LookPreset::kNative) return;
-    const bool show = !start || address_editing_;
+    const bool show = (!start || address_editing_) && !page_fullscreen_;
     if (toolbar_->IsVisible() == show) return;
     toolbar_->SetVisible(show);
     root_delegate_->OnLayoutChanged(root_, root_->GetBounds());
@@ -3424,7 +3447,7 @@ void BrowserChrome::ApplyLookStructure() {
         SetTabStripEntries(tabs);
         SetSpaceSwitcherEntries(spaces);
     }
-    toolbar_->SetVisible(native && (!start_surface_ || address_editing_));
+    toolbar_->SetVisible(native && (!start_surface_ || address_editing_) && !page_fullscreen_);
     const bool native_idle = native && !address_editing_;
     address_idle_label_->SetVisible(native_idle);
     address_field_->SetVisible(!native_idle);
@@ -3578,7 +3601,8 @@ void BrowserChrome::SetSidebarExpanded(bool expanded, bool visible) {
         return;
     }
     sidebar_expanded_ = expanded;
-    rail_host_->SetVisible(visible);
+    rail_visible_ = visible;
+    rail_host_->SetVisible(visible && !page_fullscreen_);
     // Exactly one of the two rails takes the rail column; the other leaves layout. Both stay
     // in the view tree, so ViewTreeContract() is unaffected.
     rail_delegate_->SetFixedWidth(expanded ? tokens_.rail_width_dip : 0);
@@ -3611,10 +3635,10 @@ void BrowserChrome::SetAgentPanelOpen(bool open) {
         return;
     }
     agent_panel_open_ = open;
-    agent_panel_->SetVisible(open);
+    agent_panel_->SetVisible(open && !page_fullscreen_);
     ApplyRailButtonTheme();
     PushCornerPatches();
-    root_delegate_->SetAgentPanelOpen(open);
+    root_delegate_->SetAgentPanelOpen(open && !page_fullscreen_);
     ApplyLayoutTokens();
     root_delegate_->OnLayoutChanged(root_, root_->GetBounds());
 }

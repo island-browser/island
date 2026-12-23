@@ -616,6 +616,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
     if (closing_) {
         return;
     }
+    if (!KeepsPageFullscreen(command)) {
+        EndPageFullscreen();
+    }
 
     switch (command) {
         case BrowserCommand::kBack:
@@ -1247,6 +1250,9 @@ void BrowserWindow::ToggleAgentPanel() { SetAgentPanelOpen(!agent_panel_open());
 
 void BrowserWindow::SetAgentPanelOpen(bool open) {
     CEF_REQUIRE_UI_THREAD();
+    if (open) {
+        EndPageFullscreen();
+    }
     if (!open) {
         // A chip left unsent when the panel closes is stale by the time the panel opens again.
         context_chip_.reset();
@@ -4255,7 +4261,12 @@ void BrowserWindow::DismissFailedBookmarkStatus() {
 ChromeTokens BrowserWindow::ResolvedTokens(ChromeTheme theme) const {
     ChromeTokens tokens = ChromeTokens::ForLook(prefs_.appearance.look, theme)
                               .Customized(active_space().color(), theme, prefs_.appearance);
-    if (FramelessWindowSupported() && !fullscreen_) {
+    if (page_fullscreen_.tab().has_value()) {
+        // The page is the whole window: no gutter, corners or shadow.
+        tokens.card_inset_dip = 0;
+        tokens.card_radius_dip = 0;
+        tokens.card_shadow = false;
+    } else if (FramelessWindowSupported() && !fullscreen_) {
         tokens.titlebar_band_dip = BrowserChrome::TrafficLightBandDip();
     }
     return tokens;
@@ -5166,6 +5177,9 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 
     Tab* owner = FindTabByBrowser(browser);
     if (owner != nullptr) {
+        if (page_fullscreen_.tab() == owner->id()) {
+            EndPageFullscreen();
+        }
         owner->SetBrowser(nullptr);
         owner->SetBrowserView(nullptr);
     }
@@ -5437,6 +5451,7 @@ void BrowserWindow::OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bo
         return;
     }
     fullscreen_ = fullscreen;
+    OnPageWindowTransition(fullscreen);
     // The traffic-light inset follows the window: macOS hides the buttons in fullscreen, so the
     // rail and navigation row stop reserving room for them until the window leaves fullscreen.
     ApplyTheme(window, ResolvedChromeTheme(), false);
@@ -5868,6 +5883,7 @@ const Tab* BrowserWindow::active_tab() const noexcept {
 
 void BrowserWindow::DetachActiveTabObservers() {
     CEF_REQUIRE_UI_THREAD();
+    EndPageFullscreen();
     // Any selection change also ends a displayed favorite, so the slot returns to the selected
     // ordinary tab (the favorite keeps its virtual tab). Both candidate tabs stop reporting first.
     ClearShownTabObservers();
@@ -7891,6 +7907,8 @@ void BrowserWindow::ShowConfirmation(agent::ConfirmationRequest request,
         done(agent::ConfirmationAnswer::kWithdrawn);
         return;
     }
+    // The card lives in the agent panel, which a full-screen page hides.
+    EndPageFullscreen();
     // The card belongs to the tab the action targets: the one ResolveAgentTab names now, which is
     // the Plan's agent page during a research and the active tab otherwise. The card keeps that
     // tab's identity, not its position, and is marked "waiting for you" there.
@@ -8561,15 +8579,16 @@ void BrowserWindow::ApplySidebarState() {
     // Keep the published snapshot's rail/content split in step with the expand
     // state so observers never read a stale 286 DIP rail.
     const int window_width = window_width_dip_;
+    const bool page_only = page_fullscreen_.tab().has_value();
     const int rail_width =
-        StartSidebarHidden()
+        StartSidebarHidden() || page_only
             ? 0
             : sidebar_state_.RailWidthDip(std::min(
                   ChromeTokens::ForTheme(chrome_snapshot_.theme).rail_width_dip, window_width));
     // The open agent panel takes its column out of the published content
     // width exactly like BrowserChrome::LayoutForBounds does.
     const int panel_width =
-        agent_panel_open()
+        agent_panel_open() && !page_only
             ? std::clamp(window_width - rail_width - BrowserChrome::MinimumBrowserContentWidthDip(),
                          0, BrowserChrome::AgentPanelWidthDip())
             : 0;

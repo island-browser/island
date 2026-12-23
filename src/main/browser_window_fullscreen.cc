@@ -1,0 +1,123 @@
+// BrowserWindow's part of page full screen. The rules live in page_fullscreen.h.
+
+#include "browser_chrome.h"
+#include "browser_window.h"
+#include "fullscreen_hint.h"
+#include "history_recorder.h"
+#include "include/views/cef_window.h"
+#include "include/wrapper/cef_helpers.h"
+
+namespace island {
+namespace {
+
+constexpr int kEscapeKeyCode = 0x1B;
+
+}  // namespace
+
+CefRefPtr<CefKeyboardHandler> BrowserWindow::GetKeyboardHandler() { return this; }
+
+void BrowserWindow::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) {
+    CEF_REQUIRE_UI_THREAD();
+    Tab* owner = FindTabByBrowser(browser);
+    if (closing_ || owner == nullptr) {
+        return;
+    }
+    if (!fullscreen) {
+        if (page_fullscreen_.tab() == owner->id()) {
+            EndPageFullscreen();
+        }
+        return;
+    }
+    if (ShownTab() != owner) {
+        // A page the person is not looking at may not take over the screen.
+        browser->GetHost()->ExitFullscreen(true);
+        return;
+    }
+    EnterPageFullscreen(owner->id());
+}
+
+bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& event, CefEventHandle,
+                                  bool*) {
+    CEF_REQUIRE_UI_THREAD();
+    if (!page_fullscreen_.tab().has_value() || event.type != KEYEVENT_RAWKEYDOWN ||
+        event.windows_key_code != kEscapeKeyCode) {
+        return false;
+    }
+    EndPageFullscreen();
+    return true;
+}
+
+void BrowserWindow::EnterPageFullscreen(TabId tab) {
+    if (page_fullscreen_.Enter(tab, fullscreen_) && window_ != nullptr) {
+        window_->SetFullscreen(true);
+    }
+    ClosePeek();
+    ApplyPageFullscreen();
+    ShowPageFullscreenHint();
+}
+
+void BrowserWindow::ShowPageFullscreenHint() {
+    const std::optional<TabId> id = page_fullscreen_.tab();
+    const Tab* tab = id.has_value() ? FindTabById(*id) : nullptr;
+    if (tab == nullptr || tab->browser() == nullptr) {
+        return;
+    }
+    const std::string url = tab->browser()->GetMainFrame()->GetURL().ToString();
+    ShowFullscreenHint(NativeContentHandles(),
+                       FullscreenHintText(WebUrlHost(url).value_or(std::string())));
+}
+
+void BrowserWindow::EndPageFullscreen() {
+    const std::optional<TabId> id = page_fullscreen_.tab();
+    if (closing_ || !id.has_value()) {
+        return;
+    }
+    const bool leave_window = page_fullscreen_.Leave(fullscreen_);
+    HideFullscreenHint();
+    if (Tab* tab = FindTabById(*id); tab != nullptr && tab->browser() != nullptr) {
+        // Tells the page; the handler it calls back finds nothing left to do.
+        tab->browser()->GetHost()->ExitFullscreen(true);
+    }
+    ApplyPageFullscreen();
+    if (leave_window && window_ != nullptr) {
+        window_->SetFullscreen(false);
+    }
+}
+
+void BrowserWindow::OnPageWindowTransition(bool window_fullscreen) {
+    switch (page_fullscreen_.OnWindowTransition(window_fullscreen)) {
+        case FullscreenStep::kEndPage:
+            EndPageFullscreen();
+            break;
+        case FullscreenStep::kEnterWindow:
+            window_->SetFullscreen(true);
+            break;
+        case FullscreenStep::kLeaveWindow:
+            window_->SetFullscreen(false);
+            break;
+        case FullscreenStep::kNone:
+            // The animation resized the window under the hint: show it again for the new size.
+            if (window_fullscreen && page_fullscreen_.tab().has_value()) {
+                ShowPageFullscreenHint();
+            }
+            break;
+    }
+}
+
+void BrowserWindow::ApplyPageFullscreen() {
+    if (chrome_ == nullptr || window_ == nullptr) {
+        return;
+    }
+    CefRefPtr<CefBrowserView> page;
+    if (const std::optional<TabId> id = page_fullscreen_.tab()) {
+        if (Tab* tab = FindTabById(*id)) {
+            page = tab->browser_view();
+        }
+    }
+    chrome_->SetPageFullscreen(page);
+    ApplyTheme(window_, ResolvedChromeTheme(), false);
+    ApplySidebarState();
+    PublishChromeSnapshot();
+}
+
+}  // namespace island

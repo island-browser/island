@@ -42,6 +42,7 @@
 #include "find_bar_overlay.h"
 #include "history_recorder.h"
 #include "include/cef_client.h"
+#include "include/cef_keyboard_handler.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
 #include "include/internal/cef_types.h"
@@ -51,6 +52,7 @@
 #include "link_open_policy.h"
 #include "local_page.h"
 #include "navigation_state.h"
+#include "page_fullscreen.h"
 #include "peek_overlay.h"
 #include "plan_edits.h"
 #include "plan_graph.h"
@@ -139,6 +141,7 @@ class BrowserWindow : public CefClient,
                       public CefDisplayHandler,
                       public CefDownloadHandler,
                       public CefFindHandler,
+                      public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler,
                       public CefRequestHandler,
@@ -443,6 +446,12 @@ class BrowserWindow : public CefClient,
     // Fullscreen: the traffic-light inset the resolved tokens reserve, and the fullscreen flag
     // OnWindowFullscreenTransition sets (a test cannot enter real fullscreen headless).
     void SetFullscreenForTest(bool fullscreen) { fullscreen_ = fullscreen; }
+    // A page of `tab` takes the screen, and gives it back. Public so headless tests can drive it.
+    void EnterPageFullscreen(TabId tab);
+    void EndPageFullscreen();
+    [[nodiscard]] std::optional<TabId> page_fullscreen_tab() const noexcept {
+        return page_fullscreen_.tab();
+    }
     [[nodiscard]] int TitlebarBandDipForTest() const {
         return ResolvedTokens(ResolvedChromeTheme()).titlebar_band_dip;
     }
@@ -983,6 +992,11 @@ class BrowserWindow : public CefClient,
 
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override;
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override;
+    CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override;
+    bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
+                       CefEventHandle os_event, bool* is_keyboard_shortcut) override;
+    // Page full screen (browser_window_fullscreen.cc).
+    void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
     CefRefPtr<CefFindHandler> GetFindHandler() override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
     void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
@@ -1610,6 +1624,10 @@ class BrowserWindow : public CefClient,
     std::function<bool(std::string_view)> delete_space_confirmation_for_test_;
     // True from a completed fullscreen transition until the window leaves fullscreen.
     bool fullscreen_ = false;
+    PageFullscreen page_fullscreen_;
+    void OnPageWindowTransition(bool window_fullscreen);
+    void ApplyPageFullscreen();
+    void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
     bool space_icon_picker_scheduled_ = false;

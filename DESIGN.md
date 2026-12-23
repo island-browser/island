@@ -530,6 +530,16 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 - No new color tokens were added: the feature reuses `canvas`, `hover`, `segment_selected`, `text`,
   `warning_bg` and `warning_text`, which already carry light and dark values.
 
+### Full-screen page and hint
+
+- A page in full screen is the whole window: no sidebar, toolbar, agent panel, gutter, corners,
+  shadow or split divider.
+- Over it, for 4 s, a pill says "example.com is full screen. Press Esc to exit" (without a host, "Press Esc to exit
+  full screen"): 32 pt high, 16 pt side padding,
+  24 pt below the top edge, centered, black at 75% with white 13 pt medium system text, the same in
+  light and dark because it sits on page content. It fades out over 0.3 s and takes no input.
+  Drawn by `macos/fullscreen_hint_mac.mm`; Windows and Linux show no hint yet.
+
 ## 6. Motion & Interaction
 
 - `--motion-fast: 160ms`; `--motion-enter: 480ms`; `--motion-reveal: 700ms`; `--ease-out:
