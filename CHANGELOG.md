@@ -25,6 +25,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- "Allow for this task" grants are cleared when a task ends.
 - Ads and trackers are blocked in Peek too, with the same allowed sites as in a tab.
 - The expanded agent conversation and the side panel keep the end of the thread in view when
   their size changes.

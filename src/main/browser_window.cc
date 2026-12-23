@@ -3502,6 +3502,11 @@ void BrowserWindow::StartDeferredTask() {
     StartQueuedTask(task);
 }
 
+std::string BrowserWindow::RunningPanelTaskId() const {
+    const agent::AgentTask* task = agent_queue_.current();
+    return task != nullptr && !deferred_task_.has_value() ? task->id : std::string();
+}
+
 std::optional<agent::TaskKind> BrowserWindow::TaskKindOf(std::string_view id) const {
     for (const agent::AgentTask& task : agent_queue_.tasks()) {
         if (task.id == id) {
@@ -8091,11 +8096,13 @@ void BrowserWindow::RefreshConfirmationUi() {
 json::Value BrowserWindow::ConfirmationsStateJson() const {
     json::Value list = json::Value::MakeArray();
     for (const PendingConfirmation& pending : pending_confirmations_) {
-        list.Push(json::Value::MakeObject()
-                      .Set("id", json::Value::String(pending.request.id))
-                      .Set("summary", json::Value::String(pending.request.summary))
-                      .Set("host", json::Value::String(pending.request.host))
-                      .Set("trusted_allowed", json::Value::Bool(pending.request.trusted_allowed)));
+        list.Push(
+            json::Value::MakeObject()
+                .Set("id", json::Value::String(pending.request.id))
+                .Set("summary", json::Value::String(pending.request.summary))
+                .Set("host", json::Value::String(pending.request.host))
+                .Set("trusted_allowed", json::Value::Bool(pending.request.trusted_allowed))
+                .Set("task_grant_allowed", json::Value::Bool(pending.request.task_grant_allowed)));
     }
     return list;
 }

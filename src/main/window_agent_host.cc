@@ -178,6 +178,8 @@ std::vector<agent::AgentTabInfo> WindowAgentHost::ListTabs() {
 
 std::vector<std::string> WindowAgentHost::TrustedSites() { return window_->trusted_sites(); }
 
+std::string WindowAgentHost::RunningTaskId() { return window_->RunningPanelTaskId(); }
+
 void WindowAgentHost::RequestConfirmation(agent::ConfirmationRequest request,
                                           std::function<void(agent::ConfirmationAnswer)> done) {
     // Tool calls already run on the UI thread (the endpoint hops them there), so the window takes

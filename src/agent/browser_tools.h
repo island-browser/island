@@ -143,6 +143,9 @@ class AgentBrowserHost {
                               json::Value params, DevToolsCallback done) = 0;
     // Sites the person trusts for agent actions (lowercase, no "www.").
     virtual std::vector<std::string> TrustedSites() = 0;
+    // The id of the panel task that is running, never reused; empty when none runs. "Allow for
+    // this task" is offered and honoured only while it names the task that earned it.
+    virtual std::string RunningTaskId() = 0;
     // Asks the person to approve an action and reports the answer exactly once, possibly
     // synchronously. The host owns timeouts and reports kTimeout.
     virtual void RequestConfirmation(ConfirmationRequest request,
@@ -236,7 +239,7 @@ class BrowserToolbox {
     // arguments report an error result rather than failing the call.
     void Call(std::string_view name, const json::Value& arguments, ToolCallback done);
 
-    // Forgets the "Allow for this task" grants; the task queue calls it when a task starts.
+    // Forgets the "Allow for this task" grants. A grant also lapses when its task ends.
     void ResetTaskGrants();
 
     // Page text is clipped to this many bytes unless the caller asks for less.
@@ -291,6 +294,7 @@ class BrowserToolbox {
     std::vector<ToolDefinition> definitions_;
     // (host, rule, scope): scope is the target origin for a foreign navigation, else empty.
     std::set<std::tuple<std::string, GateRule, std::string>> task_grants_;
+    std::string grant_task_;  // the task the grants belong to
     std::uint64_t next_confirmation_ = 1;
 };
 

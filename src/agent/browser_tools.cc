@@ -1394,7 +1394,14 @@ void BrowserToolbox::Gate(GateInput input, std::optional<std::size_t> tab,
     }
     const std::tuple<std::string, GateRule, std::string> grant{decision.host, decision.rule,
                                                                decision.scope};
-    if (decision.task_grant_allowed && task_grants_.count(grant) > 0) {
+    // Grants end with their task, however it ended.
+    const std::string task = host_.RunningTaskId();
+    if (task != grant_task_) {
+        task_grants_.clear();
+        grant_task_ = task;
+    }
+    const bool grantable = decision.task_grant_allowed && !task.empty();
+    if (grantable && task_grants_.count(grant) > 0) {
         run(std::move(done));
         return;
     }
@@ -1405,11 +1412,10 @@ void BrowserToolbox::Gate(GateInput input, std::optional<std::size_t> tab,
     request.host = decision.host;
     request.tab = tab;
     request.trusted_allowed = decision.trusted_allowed;
-    request.task_grant_allowed = decision.task_grant_allowed;
-    const bool grantable = decision.task_grant_allowed;
+    request.task_grant_allowed = grantable;
     host_.RequestConfirmation(
         std::move(request),
-        [this, grant, grantable, run = std::move(run), after_wait = std::move(after_wait),
+        [this, grant, grantable, task, run = std::move(run), after_wait = std::move(after_wait),
          done = std::move(done)](ConfirmationAnswer answer) mutable {
             // The person may have used the page while the card was open, so the action re-reads
             // its target when it can.
@@ -1426,7 +1432,8 @@ void BrowserToolbox::Gate(GateInput input, std::optional<std::size_t> tab,
                     proceed();
                     return;
                 case ConfirmationAnswer::kAllowForTask:
-                    if (grantable) task_grants_.insert(grant);
+                    // The task may have ended while the card was open.
+                    if (grantable && host_.RunningTaskId() == task) task_grants_.insert(grant);
                     proceed();
                     return;
                 case ConfirmationAnswer::kTimeout:

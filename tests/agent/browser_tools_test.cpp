@@ -170,6 +170,28 @@ TEST(BrowserToolsTest, BookmarkMutationAllowTaskCancelAndTimeoutBehaveSafely) {
                                         "remove_favorite:7:12", "list_bookmarks"}));
 }
 
+TEST(BrowserToolsTest, ATaskGrantEndsWithItsTaskAndNeedsOne) {
+    FakeBrowserHost host;
+    host.answers = {ConfirmationAnswer::kAllowForTask, ConfirmationAnswer::kCancel,
+                    ConfirmationAnswer::kAllowForTask, ConfirmationAnswer::kCancel};
+    BrowserToolbox toolbox(host);
+    const auto remove = [&toolbox] {
+        return CallTool(
+            toolbox, "browser_remove_favorite",
+            Value::MakeObject().Set("id", Value::Int(7)).Set("scope", Value::String("12")));
+    };
+    EXPECT_FALSE(remove().is_error);
+    host.running_task.clear();  // the task ended and only an outside client is calling
+    EXPECT_TRUE(remove().is_error);
+    ASSERT_EQ(host.confirmations.size(), 2U);
+    EXPECT_FALSE(host.confirmations[1].task_grant_allowed);
+    // An answer of "for this task" that arrives anyway is good for this one action.
+    EXPECT_FALSE(remove().is_error);
+    host.running_task = "t2";
+    EXPECT_TRUE(remove().is_error);
+    EXPECT_EQ(host.confirmations.size(), 4U);
+}
+
 TEST(BrowserToolsTest, ListTabsReportsActiveSpaceAndTabs) {
     FakeBrowserHost host;
     BrowserToolbox toolbox(host);

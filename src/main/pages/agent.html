@@ -559,8 +559,9 @@ body.full-agent .composer { margin-bottom: 24px; }
     answer("Allow once", "once", true);
     // Card, password and unclassified fields always ask (plan Global Constraint), so those cards
     // offer neither "Allow for this task" nor "Trust this site".
+    // "Allow for this task" also needs a task of this panel to be running.
     if (item.trusted_allowed !== false) {
-      answer("Allow for this task", "task", false);
+      if (item.task_grant_allowed !== false) answer("Allow for this task", "task", false);
       answer("Trust this site", "trust", false);
     }
     answer("Cancel", "cancel", false);
