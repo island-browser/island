@@ -18,6 +18,13 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Developer launches can use `--island-dev-display=X,Y` to open on a chosen display. On macOS the
   app also stays in the background.
 
+### Fixed
+
+- Tab groups in the sidebar read as groups: the header is a full row with a proper chevron,
+  its tabs are indented under it, and New tab lines up with the tab titles.
+- Island no longer crashes in the Native look when the sidebar shows a research branch, including
+  at startup when the saved session has one. The crash was introduced in 0.11.0.
+
 ## [0.11.1] - 2026-12-12
 
 ### Fixed

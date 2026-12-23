@@ -19,6 +19,7 @@ turns it on. Treat it as work in progress.
 | File | Description |
 |------|-------------|
 | `browser_window_chrome_contract_test.cc` | Exercises `BrowserWindow` + `BrowserChrome` together |
+| `restore_groups.py` | Starts a built Island on saved sessions with research branches and checks that it stays up. Opens windows: run it on a spare display (`xvfb-run -a python3 tests/integration/restore_groups.py build/src/main/island_browser`) |
 
 ## For AI Agents
 
