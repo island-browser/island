@@ -17,3 +17,8 @@ Type a site and click **Add** to allow ads and trackers on it and its subdomains
 Under **Site data**, choose a space and select **Sign out**. After you confirm, Island reloads
 the space's tabs with fresh site data. Its favorites and tabs are kept, and your sign-ins in
 other spaces stay active.
+
+## Camera and microphone
+
+This list shows the sites you allowed or blocked, with the space each answer belongs to. **Remove**
+makes the site ask again. See [Camera and microphone](../privacy/camera-and-microphone.md).
