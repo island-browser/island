@@ -5279,6 +5279,10 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         agent_host_->OnBrowserClosed(browser);
     }
 
+    if (browser != nullptr) {
+        dialog_browser_ids_.erase(browser->GetIdentifier());
+        awaiting_blank_ids_.erase(browser->GetIdentifier());
+    }
     if (browser != nullptr && retired_browser_ids_.erase(browser->GetIdentifier()) > 0) {
         // A tab closed or put to sleep: its model entry already dropped the browser and the
         // window stays up, even if this close lands after shutdown began.
@@ -5320,6 +5324,10 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
                                 TransitionType) {
     CEF_REQUIRE_UI_THREAD();
 
+    if (browser != nullptr && frame->IsMain()) {
+        ForgetDialog(browser->GetIdentifier());  // a new document cancels its dialogs
+    }
+
     Tab* owner = FindTabByBrowser(browser);
     if (closing_ || owner == nullptr || !frame->IsMain()) {
         return;
@@ -5347,12 +5355,6 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
 void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                               int http_status_code) {
     CEF_REQUIRE_UI_THREAD();
-
-    if (browser != nullptr && frame->IsMain() && frame->GetURL() == "about:blank" &&
-        awaiting_blank_ids_.erase(browser->GetIdentifier()) != 0) {
-        ScheduleRetiredPageRelease();
-        return;
-    }
 
     Tab* owner = FindTabByBrowser(browser);
     if (closing_ || owner == nullptr || !frame->IsMain()) {
@@ -5627,6 +5629,9 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
     if (!closing_ && !MayStopDownloads(/*restart=*/false, [this] { RequestClose(); })) {
         return false;
     }
+    if (!closing_ && HoldCloseForDialogs()) {
+        return false;
+    }
 
     const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
     const auto closes_gracefully = [&shutdown](TabId id) {
@@ -5668,6 +5673,8 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
             }
         }
         // Pages kept only for a download go now: closing was agreed to stop it.
+        pages_to_empty_.clear();
+        awaiting_blank_ids_.clear();
         static_cast<void>(retired_pages_.TakeAll());
         // Virtual favorite tabs are not in a space, so they close here too.
         for (const auto& entry : virtual_tabs_) {

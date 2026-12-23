@@ -47,6 +47,32 @@ TEST(RetiredPagesTest, APageStillInTheWindowStays) {
     EXPECT_EQ(pages.Take(Out, [](int) { return false; }).size(), 1U);
 }
 
+TEST(RetirePlanTest, APageWithNoDialogAndNoDownloadIsDestroyedAsItIs) {
+    const RetirePlan plan = PlanRetirement(false, false, false);
+    EXPECT_FALSE(plan.empty);
+    EXPECT_FALSE(plan.await_new_document);
+}
+
+TEST(RetirePlanTest, ADialogEmptiesThePageAndWaitsForItsNewDocument) {
+    for (const bool download : {false, true}) {
+        const RetirePlan plan = PlanRetirement(true, download, false);
+        EXPECT_TRUE(plan.empty);
+        EXPECT_TRUE(plan.await_new_document);
+    }
+}
+
+TEST(RetirePlanTest, ADownloadAloneEmptiesThePageWithoutWaitingForIt) {
+    const RetirePlan plan = PlanRetirement(false, true, false);
+    EXPECT_TRUE(plan.empty);
+    EXPECT_FALSE(plan.await_new_document);
+}
+
+TEST(RetirePlanTest, QuittingDestroysAtOnce) {
+    const RetirePlan plan = PlanRetirement(true, true, true);
+    EXPECT_FALSE(plan.empty);
+    EXPECT_FALSE(plan.await_new_document);
+}
+
 TEST(RetiredPagesTest, ShutdownTakesEveryPage) {
     RetiredPages<std::shared_ptr<int>> pages;
     pages.Add(1, std::make_shared<int>(1), true);

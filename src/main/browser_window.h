@@ -1071,6 +1071,10 @@ class BrowserWindow : public CefClient,
     // Page full screen (browser_window_fullscreen.cc).
     void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
     CefRefPtr<CefRequestHandler> PeekRequestHandler() override { return this; }
+    CefRefPtr<CefJSDialogHandler> PeekJSDialogHandler() override { return this; }
+    CefRefPtr<CefLoadHandler> PeekLoadHandler() override { return this; }
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
+                                   int error_code, const CefString& error_string) override;
     CefRefPtr<CefFindHandler> GetFindHandler() override;
     // For retired pages only; every other dialog keeps CEF's own handling.
     CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
@@ -1794,9 +1798,13 @@ class BrowserWindow : public CefClient,
     std::vector<CefRefPtr<CefBrowser>> pages_to_empty_;
     // Destroying a browser with a JavaScript dialog crashes CEF, and CEF does not say when its own
     // dialog closes. A page that has shown one is emptied first (a navigation closes the dialog)
-    // and kept until the empty document has loaded.
+    // and kept until it has a new document.
     std::unordered_set<int> dialog_browser_ids_;
     std::unordered_set<int> awaiting_blank_ids_;
+    // Quitting waits this long for those pages before it destroys them anyway.
+    static constexpr int kDialogCloseWaitMs = 2000;
+    bool close_waits_for_dialogs_ = false;
+    bool close_dialog_deadline_passed_ = false;
     bool sleep_tick_scheduled_ = false;
     // Find in page (browser_window_find_reader.cc). The bar belongs to one tab: switching tabs
     // closes it.
@@ -1986,6 +1994,9 @@ class BrowserWindow : public CefClient,
                     bool keep_downloads);
     void ScheduleRetiredPageRelease();
     void ReleaseRetiredPages();
+    // The browser has a new document or no renderer, so no dialog of the old one is left.
+    void ForgetDialog(int browser_id);
+    [[nodiscard]] bool HoldCloseForDialogs();
     [[nodiscard]] bool IsInWindow(const CefRefPtr<CefBrowserView>& view) const;
     [[nodiscard]] bool AwaitsBlank(const CefRefPtr<CefBrowserView>& view) const;
     void RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view) override;

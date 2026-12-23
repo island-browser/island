@@ -109,7 +109,9 @@ class PeekOverlay::Client final : public CefClient,
     explicit Client(PeekOverlay* overlay)
         : overlay_(overlay),
           requests_(overlay->host_->PeekRequestHandler()),
-          downloads_(overlay->host_->PeekDownloadHandler()) {}
+          downloads_(overlay->host_->PeekDownloadHandler()),
+          dialogs_(overlay->host_->PeekJSDialogHandler()),
+          loads_(overlay->host_->PeekLoadHandler()) {}
 
     void Detach() { overlay_ = nullptr; }
 
@@ -132,6 +134,8 @@ class PeekOverlay::Client final : public CefClient,
 
     // Kept after Detach: a download started in the card goes on and reports after it closed.
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return downloads_; }
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return dialogs_; }
+    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return loads_; }
 
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                        const CefString& target_url, const CefString&, cef_window_open_disposition_t,
@@ -193,6 +197,8 @@ class PeekOverlay::Client final : public CefClient,
     PeekOverlay* overlay_;
     const CefRefPtr<CefRequestHandler> requests_;
     const CefRefPtr<CefDownloadHandler> downloads_;
+    const CefRefPtr<CefJSDialogHandler> dialogs_;
+    const CefRefPtr<CefLoadHandler> loads_;
 
     IMPLEMENT_REFCOUNTING(Client);
 };

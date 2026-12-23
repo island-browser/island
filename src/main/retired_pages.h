@@ -9,6 +9,23 @@
 
 namespace island {
 
+// What happens to a page that is given up.
+struct RetirePlan {
+    // Move it off its document before it is destroyed or kept.
+    bool empty = false;
+    // Keep it until it has a new document: its dialog must be gone before it is destroyed.
+    bool await_new_document = false;
+};
+
+// Quitting destroys at once; BrowserWindow::CanClose has already waited for pages with a dialog.
+[[nodiscard]] constexpr RetirePlan PlanRetirement(bool showed_dialog, bool keeps_download,
+                                                  bool quitting) noexcept {
+    if (quitting) {
+        return {};
+    }
+    return {.empty = showed_dialog || keeps_download, .await_new_document = showed_dialog};
+}
+
 // `View` owns the page: destroying the last copy destroys it. A page stays on the list while its
 // view is still in the window, and, if it keeps a download alive, until the download is over.
 template <typename View>

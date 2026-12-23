@@ -9,6 +9,7 @@
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "peek_overlay.h"
 #include "window_agent_host.h"
 
 namespace island {
@@ -62,19 +63,18 @@ void BrowserWindow::RetirePage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrows
             agent_host_->OnBrowserClosed(browser);
         }
     }
+    const RetirePlan plan = PlanRetirement(dialog_browser_ids_.contains(id),
+                                           keep_downloads && downloads_.Downloading(id), closing_);
     if (closing_) {
         return;  // the caller's reference is the last one; closing was agreed to stop downloads
     }
-    if (browser != nullptr) {
-        const bool showed_dialog = dialog_browser_ids_.contains(id);
-        if (showed_dialog || (keep_downloads && downloads_.Downloading(id))) {
-            // What stays has no document: no script, sound, camera or microphone.
-            browser->GetHost()->SetAudioMuted(true);
-            pages_to_empty_.push_back(browser);
-        }
-        if (showed_dialog) {
-            awaiting_blank_ids_.insert(id);
-        }
+    if (browser != nullptr && plan.empty) {
+        // What stays has no document: no script, sound, camera or microphone.
+        browser->GetHost()->SetAudioMuted(true);
+        pages_to_empty_.push_back(browser);
+    }
+    if (plan.await_new_document) {
+        awaiting_blank_ids_.insert(id);
     }
     retired_pages_.Add(id, view, keep_downloads);
     ScheduleRetiredPageRelease();
@@ -103,15 +103,60 @@ void BrowserWindow::RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefB
 
 void BrowserWindow::ReleaseRetiredPages() {
     CEF_REQUIRE_UI_THREAD();
-    // Navigating from inside the close crashes CEF, so it happens here, on its own task.
+    // The script runs on its own task, outside the close. The page can refuse it: LoadURL, which it
+    // could not refuse, crashed CEF here (null dereference) in a window run on macOS arm64.
     for (const CefRefPtr<CefBrowser>& browser : std::exchange(pages_to_empty_, {})) {
         const CefRefPtr<CefFrame> frame = browser->GetMainFrame();
-        frame->ExecuteJavaScript("window.location.replace('about:blank')", frame->GetURL(), 0);
+        if (frame != nullptr) {  // null once the browser is closing
+            frame->ExecuteJavaScript("window.location.replace('about:blank')", frame->GetURL(), 0);
+        }
     }
     // The pages die with this vector, after the list is consistent again.
     const std::vector<CefRefPtr<CefBrowserView>> gone = retired_pages_.Take(
         [this](const auto& view) { return IsInWindow(view) || AwaitsBlank(view); },
         [this](int id) { return downloads_.Downloading(id); });
+    if (close_waits_for_dialogs_ && !closing_ && awaiting_blank_ids_.empty()) {
+        RequestClose();
+    }
+}
+
+void BrowserWindow::ForgetDialog(int browser_id) {
+    dialog_browser_ids_.erase(browser_id);
+    if (awaiting_blank_ids_.erase(browser_id) != 0) {
+        ScheduleRetiredPageRelease();
+    }
+}
+
+// A renderer that is gone never runs the script that would empty its page.
+void BrowserWindow::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus, int,
+                                              const CefString&) {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser != nullptr) {
+        ForgetDialog(browser->GetIdentifier());
+    }
+}
+
+bool BrowserWindow::HoldCloseForDialogs() {
+    if (peek_ != nullptr && peek_->open() && peek_->browser() != nullptr &&
+        dialog_browser_ids_.contains(peek_->browser()->GetIdentifier())) {
+        ClosePeek();
+    }
+    if (awaiting_blank_ids_.empty() || close_dialog_deadline_passed_) {
+        return false;
+    }
+    if (!close_waits_for_dialogs_) {
+        close_waits_for_dialogs_ = true;
+        // A page that never moves on must not keep Island open.
+        CefPostDelayedTask(TID_UI,
+                           CefCreateClosureTask(base::BindOnce(
+                               [](CefRefPtr<BrowserWindow> window) {
+                                   window->close_dialog_deadline_passed_ = true;
+                                   window->RequestClose();
+                               },
+                               CefRefPtr<BrowserWindow>(this))),
+                           kDialogCloseWaitMs);
+    }
+    return true;
 }
 
 }  // namespace island

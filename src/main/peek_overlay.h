@@ -11,6 +11,8 @@
 #include "icon_catalog.h"
 #include "include/cef_base.h"
 #include "include/cef_download_handler.h"
+#include "include/cef_jsdialog_handler.h"
+#include "include/cef_load_handler.h"
 #include "include/cef_request_handler.h"
 #include "overlay_card.h"
 #include "overlay_lifetime.h"
@@ -40,6 +42,9 @@ class PeekOverlayHost {
     [[nodiscard]] virtual CefRefPtr<CefDownloadHandler> PeekDownloadHandler() = 0;
     // Decides what the card's page may load, so blocking works there as in a tab.
     [[nodiscard]] virtual CefRefPtr<CefRequestHandler> PeekRequestHandler() = 0;
+    // Record the card's dialogs and new documents, so its page can be retired like a tab's.
+    [[nodiscard]] virtual CefRefPtr<CefJSDialogHandler> PeekJSDialogHandler() = 0;
+    [[nodiscard]] virtual CefRefPtr<CefLoadHandler> PeekLoadHandler() = 0;
 };
 
 // The floating "Little Arc" card: a rounded-looking card (CEF views cannot round corners; the
