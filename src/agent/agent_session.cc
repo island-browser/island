@@ -301,6 +301,11 @@ void AgentSession::ApplyDevEvent(const AcpEvent& event) {
     Changed();
 }
 
+void AgentSession::AddNotice(std::string text) {
+    transcript_.AddNotice(std::move(text));
+    Changed();
+}
+
 void AgentSession::SetDevReady() {
     dev_ready_ = true;
     Changed();

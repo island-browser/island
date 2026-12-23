@@ -3483,12 +3483,14 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
             // The collect prompt (the context) names the tabs; the page context does not apply.
             collect_turns_before_ = TurnsEnded();
             started = SendToAgent(task.context);
+            research_read_only_ = research_read_only_ && !started;
             if (!started) {
                 start_error_ = agent_session_->error().empty() ? "The agent could not be started."
                                                                : agent_session_->error();
             }
         } else {
             started = SendToAgent(task.prompt, task.context);
+            research_read_only_ = research_read_only_ && !started;
             if (!started) {
                 start_error_ = agent_session_->error().empty() ? "The agent could not be started."
                                                                : agent_session_->error();

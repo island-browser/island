@@ -209,8 +209,11 @@ bool BrowserWindow::StartResearchTask(const agent::AgentTask& queued) {
     task.space_name = ResearchSpaceName(asked);
     task.turns_ended_before = agent_session_->transcript().turns_ended();
     task.task_id = queued.id;
+    const bool was_read_only = std::exchange(research_read_only_, true);
+    ++research_runs_;
     // The page context would only distract the researcher: it works from the question.
     if (!SendToAgent(BuildResearchPrompt(asked))) {
+        research_read_only_ = was_read_only;
         start_error_ = AgentTurnOpen() ? "The agent is busy. Try again when it finishes."
                        : agent_session_->error().empty()
                            ? "The agent could not be started. Check Settings."
@@ -432,6 +435,13 @@ namespace {
 constexpr std::size_t kMaxPlanInstructionBytes = 1000;
 }  // namespace
 
+void BrowserWindow::NoteResearchRefusal(const std::string& message) {
+    CEF_REQUIRE_UI_THREAD();
+    if (agent_session_ != nullptr) {
+        agent_session_->AddNotice(message);
+    }
+}
+
 bool BrowserWindow::SendToAgent(std::string text, std::string context) {
     if (agent_send_for_test_) {
         return agent_send_for_test_(std::move(text));
@@ -481,7 +491,10 @@ void BrowserWindow::SendPlanTurn(std::string text, bool approves_plan, bool cont
         research_->plan_approved = true;
     }
     research_->turns_ended_before = TurnsEnded();
+    const bool was_read_only = std::exchange(research_read_only_, true);
+    research_runs_ = std::max<std::uint64_t>(research_runs_, 1);
     if (!SendToAgent(std::move(text))) {
+        research_read_only_ = was_read_only;
         // Refused (the session is busy or cannot start): the plan keeps waiting.
         if (started_task) {
             research_.reset();
@@ -1404,6 +1417,7 @@ void BrowserWindow::ContinueReportInAgent(const ResearchReport& report,
         "sentence saying you are ready.\n\nQuestion: " +
         report.question + "\n\n" + report.markdown;
     if (agent_session_->Send(std::move(text), {})) {
+        research_read_only_ = false;
         report_in_session_ = report.id;
     } else {
         ReportPageResult(source, "error",
