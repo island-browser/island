@@ -70,7 +70,7 @@ Some actions can change a page or your tabs in ways you cannot undo easily. Befo
 The card offers these answers:
 
 * **Allow once** lets this one action run.
-* **Allow for this task** lets the same kind of action run on this site until the current task ends. A new task starts with no grants.
+* **Allow for this task** lets the same kind of action run on this site without another card. For a task you started in Island's own panel, this lasts until that task ends, and a new task starts with no grants.
 * **Trust this site** lets the agent act on this site without asking, from now on. You can undo it in Settings (see [Trusted sites](#trusted-sites)).
 * **Cancel** declines the action. Pressing Esc also declines the oldest card.
 
