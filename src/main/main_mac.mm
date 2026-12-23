@@ -850,8 +850,7 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
         AddKeyActionMenuItem(browser_menu, menu_actions, @"Stop Loading (Escape)",
                              island::KeyAction::kStopLoading, keymap);
     [stop_escape_menu_item setAction:@selector(runEscape:)];
-    [stop_escape_menu_item setKeyEquivalent:@"\x1B"];
-    [stop_escape_menu_item setKeyEquivalentModifierMask:0];
+    island::SetFixedMacMenuKey(stop_escape_menu_item, @"\x1B");
     [keymap_items addObject:stop_escape_menu_item];
     [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Zoom In",
                                                  island::KeyAction::kZoomIn, keymap)];

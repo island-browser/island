@@ -5,12 +5,16 @@
 
 #ifdef __OBJC__
 @class NSMenuItem;
+@class NSString;
 #endif
 
 namespace island {
 
 #ifdef __OBJC__
 void ApplyMacMenuKeyBinding(NSMenuItem* item, KeyAction action, const Keymap& keymap);
+// Gives `item` a key that is not part of the keymap, without modifiers. The item stops
+// following the keymap, so a later refresh leaves the key in place.
+void SetFixedMacMenuKey(NSMenuItem* item, NSString* key);
 #endif
 
 // Reapplies the live keymap to all configurable Island items in NSApp's menu tree.

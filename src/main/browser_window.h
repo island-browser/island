@@ -998,6 +998,7 @@ class BrowserWindow : public CefClient,
 
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override;
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override;
+    CefRefPtr<CefDownloadHandler> PeekDownloadHandler() override { return this; }
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override;
     bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                        CefEventHandle os_event, bool* is_keyboard_shortcut) override;
