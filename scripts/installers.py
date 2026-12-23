@@ -128,7 +128,7 @@ def macos_sign(app: Path) -> None:
 
 
 # Measured on macOS 26 (the 2x capture): the title bar is 32 pt, not 28, and Finder's path bar is
-# 28 pt. The owner's Finder shows the path bar (a global preference that the .DS_Store does not
+# 28 pt. A person's Finder may show the path bar (a global preference that the .DS_Store does not
 # switch off), so the 400 pt picture fits the window only with 28 pt of spare content height.
 # With the path bar hidden that strip shows the picture's bottom colour.
 DMG_LAYOUT: Final = dmg_ds_store.Layout(
@@ -161,9 +161,17 @@ def hfs_layout(mount: Path) -> dmg_ds_store.Layout:
 
 def _attach(image: Path) -> Path:
     """Mount |image| read-write without Finder noticing it; returns the mount point."""
-    result = subprocess.run(["hdiutil", "attach", "-nobrowse", "-noverify", "-noautoopen",
-                             "-owners", "off", str(image)], check=True, capture_output=True,
-                            text=True)
+    command = ["hdiutil", "attach", "-nobrowse", "-noverify", "-noautoopen", "-owners", "off",
+               str(image)]
+    # "Resource busy" happens here too on hosted runners; retry, and say what hdiutil said.
+    for attempt in range(3):
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode == 0:
+            break
+        print(f"hdiutil attach failed: {result.stderr.strip()}", flush=True)
+        if attempt == 2:
+            raise InstallerError(f"hdiutil attach failed: {result.stderr.strip()}")
+        time.sleep(2 + attempt * 2)
     for line in result.stdout.splitlines():
         if "/Volumes/" in line:
             return Path(line[line.index("/Volumes/"):].strip())

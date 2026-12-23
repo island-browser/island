@@ -144,7 +144,14 @@ class LiquidGlassIconTests(unittest.TestCase):
     def test_info_plist_names_the_icon_file_and_the_glass_icon(self) -> None:
         plist = (MAIN / "Info.plist.in").read_text(encoding="utf-8")
         self.assertRegex(plist, r"<key>CFBundleIconFile</key>\s*<string>island</string>")
-        self.assertRegex(plist, r"<key>CFBundleIconName</key>\s*<string>Island</string>")
+        # Named only when actool built Assets.car, so a build without Xcode 26 promises nothing.
+        self.assertNotIn("<key>CFBundleIconName</key>", plist)
+        self.assertIn("@ISLAND_ICON_NAME_ENTRY@", plist)
+        cmake = (MAIN / "CMakeLists.txt").read_text(encoding="utf-8")
+        built = cmake.index("if(_island_actool_ok)")
+        self.assertGreater(cmake.index("<key>CFBundleIconName</key>"), built)
+        self.assertEqual(cmake.count("<key>CFBundleIconName</key>"), 1)
+        self.assertLess(cmake.index("<key>CFBundleIconName</key>"), cmake.index("else()", built))
 
     def test_cmake_compiles_the_icon_with_a_guarded_actool(self) -> None:
         cmake = (MAIN / "CMakeLists.txt").read_text(encoding="utf-8")

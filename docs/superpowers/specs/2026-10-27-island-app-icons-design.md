@@ -1,11 +1,11 @@
 # Island app icons: Paper Relief, Liquid Glass, user choice
 
-Status: Accepted (owner, 2026-10-27: "Paper Relief но можно типо выбор добавить и чтобы для ликвид
-гласс, была ликвид гласс иконка и давай сделаем возможность выбора все такие для пользователя").
+Status: Accepted (owner, 2026-10-27): Paper Relief is the default, macOS 26 gets a Liquid Glass
+icon, and the user can choose among the variations.
 
 ## 1. Goals
 
-1. **Default icon.** Paper Relief (concept `paper` of `~/hsse/agents/reports/brand/contour/`)
+1. **Default icon.** Paper Relief (concept `paper` of the Contour set)
    replaces the Dawn placeholder everywhere: `.icns`, `.ico`, Linux PNG/SVG, dmg window.
 2. **Liquid Glass.** On macOS 26 and later the Dock, Finder and Launchpad show a layered Liquid
    Glass icon (light, dark, clear and tinted appearances drawn by the system). Older macOS keeps the
@@ -32,8 +32,8 @@ Status: Accepted (owner, 2026-10-27: "Paper Relief но можно типо вы
 - The macOS build compiles it with `xcrun actool Island.icon --compile <Resources>
   --platform macosx --minimum-deployment-target 26.0 --app-icon Island
   --output-partial-info-plist <file>` into `Assets.car`. `Info.plist.in` gets
-  `CFBundleIconName = Island` next to the existing `CFBundleIconFile = island`, so macOS 15 and
-  older keep using `island.icns`.
+  `CFBundleIconName = Island` next to the existing `CFBundleIconFile = island` only when
+  `Assets.car` is built. macOS 15 and older keep using `island.icns`.
 - When `actool` is missing or older than the one in Xcode 26, CMake prints one warning and builds
   with the `.icns` only. CI must not fail on that.
 

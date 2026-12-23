@@ -134,12 +134,13 @@ if(APPLE)
     set_source_files_properties("${ISLAND_APP_ICON}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
     # Liquid Glass (macOS 26+): resources/brand/Island.icon compiled by actool into Assets.car,
-    # named by CFBundleIconName (macOS falls back to CFBundleIconFile when Assets.car lacks it).
+    # named by CFBundleIconName, which Info.plist carries only when Assets.car is built.
     # Without an actool from Xcode 26 or later the bundle ships the .icns only (one warning,
     # never an error), so CI stays green.
     set(ISLAND_GLASS_ICON "${CMAKE_SOURCE_DIR}/resources/brand/Island.icon")
     set(ISLAND_GLASS_CAR "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/Assets.car")
     set(_island_actool_ok FALSE)
+    set(ISLAND_ICON_NAME_ENTRY "")
     execute_process(COMMAND xcrun --find actool OUTPUT_VARIABLE _island_actool
         OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE _island_actool_status)
     if(_island_actool_status EQUAL 0 AND _island_actool)
@@ -152,6 +153,7 @@ if(APPLE)
         endif()
     endif()
     if(_island_actool_ok)
+        set(ISLAND_ICON_NAME_ENTRY "    <key>CFBundleIconName</key>\n    <string>Island</string>\n")
         file(GLOB ISLAND_GLASS_INPUTS CONFIGURE_DEPENDS "${ISLAND_GLASS_ICON}/icon.json" "${ISLAND_GLASS_ICON}/Assets/*")
         add_custom_command(
             OUTPUT "${ISLAND_GLASS_CAR}" "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/Island.icns"
