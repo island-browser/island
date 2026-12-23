@@ -2780,6 +2780,39 @@ TEST(BrowserWindowTest, GivenAFullscreenPageWhenEscapeIsPressedThenFullscreenEnd
     EXPECT_FALSE(window->page_fullscreen_tab().has_value());
 }
 
+TEST(BrowserWindowTest, GivenEscapeBeforeThePageIsFullscreenThenItsRequestIsRefusedOnEveryRoute) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    const TabId tab = window->active_tab_id();
+    CefKeyEvent escape;
+    escape.type = KEYEVENT_RAWKEYDOWN;
+    escape.windows_key_code = 0x1B;
+
+    EXPECT_FALSE(window->OnPreKeyEvent(nullptr, escape, {}, nullptr));
+    EXPECT_FALSE(window->MayEnterPageFullscreen(tab));
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(1));
+    EXPECT_TRUE(window->MayEnterPageFullscreen(tab));
+
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->MayEnterPageFullscreen(tab));
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenTheAgentAsksThePersonThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ShowConfirmation({.id = "c1"}, [](agent::ConfirmationAnswer) {});
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenSplitViewIsToggledThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ExecuteCommand(BrowserCommand::kToggleSplit);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
 TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile) {
     // Alloy style cancels a download that no handler takes, so the card must have one.
     const CefRefPtr<BrowserWindow> window = MakeWindow();

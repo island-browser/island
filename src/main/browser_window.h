@@ -456,6 +456,8 @@ class BrowserWindow : public CefClient,
     // waiting, and not just after the agent used the page (its clicks count as the person's).
     [[nodiscard]] bool MayEnterPageFullscreen(TabId tab) const;
     void NoteAgentPageCall(TabId tab);
+    // Escape was pressed while no page was full screen: its request may still be on the way.
+    void NoteEarlyEscape();
     // Escape as a shortcut: leaves page full screen first, else it is Stop loading.
     void RunEscapeShortcut();
     [[nodiscard]] int TitlebarBandDipForTest() const {
@@ -1634,6 +1636,7 @@ class BrowserWindow : public CefClient,
     PageFullscreen page_fullscreen_;
     // When the agent last used each tab's page (by TabId value).
     std::unordered_map<std::uint64_t, std::chrono::steady_clock::time_point> agent_page_calls_;
+    std::optional<std::pair<TabId, std::chrono::steady_clock::time_point>> early_escape_;
     void OnPageWindowTransition(bool window_fullscreen);
     void ApplyPageFullscreen();
     void ShowPageFullscreenHint();

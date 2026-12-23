@@ -14,6 +14,8 @@ namespace {
 constexpr int kEscapeKeyCode = 0x1B;
 // How long Chromium lets a click authorize full screen.
 constexpr std::chrono::seconds kUserActivationLifetime{5};
+// An Escape this shortly before the page's full screen begins was meant for it.
+constexpr std::chrono::milliseconds kEarlyEscapeLifetime{500};
 
 }  // namespace
 
@@ -45,8 +47,11 @@ void BrowserWindow::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool f
 bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& event, CefEventHandle,
                                   bool*) {
     CEF_REQUIRE_UI_THREAD();
-    if (!page_fullscreen_.tab().has_value() || event.type != KEYEVENT_RAWKEYDOWN ||
-        event.windows_key_code != kEscapeKeyCode) {
+    if (event.type != KEYEVENT_RAWKEYDOWN || event.windows_key_code != kEscapeKeyCode) {
+        return false;
+    }
+    if (!page_fullscreen_.tab().has_value()) {
+        NoteEarlyEscape();
         return false;
     }
     EndPageFullscreen();
@@ -56,6 +61,10 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& even
 bool BrowserWindow::MayEnterPageFullscreen(TabId tab) const {
     const Tab* shown = ShownTab();
     if (shown == nullptr || shown->id() != tab || !pending_confirmations_.empty()) {
+        return false;
+    }
+    if (early_escape_ && early_escape_->first == tab &&
+        ConfirmationNow() - early_escape_->second < kEarlyEscapeLifetime) {
         return false;
     }
     const auto call = agent_page_calls_.find(tab.value);
@@ -72,7 +81,14 @@ void BrowserWindow::RunEscapeShortcut() {
         EndPageFullscreen();
         return;
     }
+    NoteEarlyEscape();
     ExecuteCommand(BrowserCommand::kStopLoading);
+}
+
+void BrowserWindow::NoteEarlyEscape() {
+    if (const Tab* shown = ShownTab()) {
+        early_escape_ = {shown->id(), ConfirmationNow()};
+    }
 }
 
 void BrowserWindow::EnterPageFullscreen(TabId tab) {
