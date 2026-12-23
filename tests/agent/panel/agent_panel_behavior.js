@@ -42,6 +42,10 @@ const assert = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode 
   await page.focus('#input');
   await page.press('#input', 'Escape');
   assert(sent.some(m => m.type === 'cancel'), 'Esc cancels while busy');
+  // With text in the composer the button queues it; only an empty composer shows Stop.
+  await page.fill('#input', 'next one');
+  await page.click('#send');
+  assert(sent.some(m => m.type === 'send' && m.text === 'next one'), 'send button queues while busy');
   await page.click('#send');
   assert(sent.filter(m => m.type === 'cancel').length === 2, 'stop button cancels while busy');
   await render({ session: { state: 'ready', busy: false, items: [
