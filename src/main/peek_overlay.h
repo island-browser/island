@@ -34,6 +34,8 @@ class PeekOverlayHost {
     virtual void OnPeekOpenAsTab(std::string url) = 0;
     // The card closed (button, Escape, or a replacement); focus returns to the page.
     virtual void OnPeekClosed() = 0;
+    // The card let go of its page, already out of the card; the window destroys it.
+    virtual void RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view) = 0;
     // Saves what the card's page downloads. Alloy style cancels a download nobody handles.
     [[nodiscard]] virtual CefRefPtr<CefDownloadHandler> PeekDownloadHandler() = 0;
     // Decides what the card's page may load, so blocking works there as in a tab.

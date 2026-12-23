@@ -107,7 +107,9 @@ class PeekOverlay::Client final : public CefClient,
                                   public CefBrowserViewDelegate {
   public:
     explicit Client(PeekOverlay* overlay)
-        : overlay_(overlay), requests_(overlay->host_->PeekRequestHandler()) {}
+        : overlay_(overlay),
+          requests_(overlay->host_->PeekRequestHandler()),
+          downloads_(overlay->host_->PeekDownloadHandler()) {}
 
     void Detach() { overlay_ = nullptr; }
 
@@ -128,9 +130,8 @@ class PeekOverlay::Client final : public CefClient,
                                           request_initiator, disable_default_handling);
     }
 
-    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override {
-        return overlay_ != nullptr ? overlay_->host_->PeekDownloadHandler() : nullptr;
-    }
+    // Kept after Detach: a download started in the card goes on and reports after it closed.
+    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return downloads_; }
 
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                        const CefString& target_url, const CefString&, cef_window_open_disposition_t,
@@ -191,6 +192,7 @@ class PeekOverlay::Client final : public CefClient,
   private:
     PeekOverlay* overlay_;
     const CefRefPtr<CefRequestHandler> requests_;
+    const CefRefPtr<CefDownloadHandler> downloads_;
 
     IMPLEMENT_REFCOUNTING(Client);
 };
@@ -312,18 +314,20 @@ void PeekOverlay::TearDownViews() {
     if (client_ != nullptr) {
         client_->Detach();
     }
-    if (overlay_lifetime_.Hide() == OverlayStep::kDestroy) {
-        // Order matters: hide the card, close its browser, then release the overlay (which
-        // destroys it on the next UI task, because we may be inside the card's own handler).
-        if (overlay_.has_overlay() && overlay_.get()->IsValid()) {
-            overlay_.get()->SetVisible(false);
+    const bool destroy = overlay_lifetime_.Hide() == OverlayStep::kDestroy;
+    // Order matters: hide the card, take its page out, then release the overlay (which destroys
+    // it on the next UI task, because we may be inside the card's own handler).
+    if (destroy && overlay_.has_overlay() && overlay_.get()->IsValid()) {
+        overlay_.get()->SetVisible(false);
+    }
+    if (browser_view_ != nullptr) {
+        if (content_ != nullptr) {
+            content_->RemoveChildView(browser_view_);
         }
-        if (browser_ != nullptr) {
-            browser_->GetHost()->CloseBrowser(true);
-        }
+        host_->RetirePeekPage(browser_, browser_view_);
+    }
+    if (destroy) {
         overlay_.Release();
-    } else if (browser_ != nullptr) {
-        browser_->GetHost()->CloseBrowser(true);
     }
     browser_ = nullptr;
     browser_view_ = nullptr;
