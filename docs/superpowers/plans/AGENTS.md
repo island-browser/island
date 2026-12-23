@@ -19,6 +19,7 @@ steps, against the contract fixed by the matching spec in `../specs/`.
 | `2026-08-10-island-search-phase-s0.md` | Search S0 — code landed under `src/search/`, opt-in only |
 | `2026-08-12-island-sidebar-palette.md` | Sidebar + command palette — accepted plan, not yet implemented |
 | `2026-10-27-island-0.10-data-migration.md` | 0.10 data and migration (web data per space, CDP off, crash-safe session, second launch, Arc import, routing, backup) — implementation in integration, acceptance pending |
+| `2026-12-23-island-browser-basics.md` | Basic browser functions (#86 to #92) — accepted |
 
 ## For AI Agents
 
