@@ -50,6 +50,18 @@ As the agent works, the pages it opens appear as indented child tabs under the P
 
 If a step fails, select it and click **Retry this step** in the Inspector. You can retry while the run goes on or after it ends. You cannot retry while the plan waits for approval, or after you cancelled it before approving.
 
+## What Research does not stop
+
+The Plan tab says the agent never purchases, posts or deletes, signs in only after asking you, and never types passwords or payment details. Island gives the agent similar limits as instructions. Instructions are not a block.
+
+What Island itself does during Research is the same as in any other agent work:
+
+* It refuses to type into a password or sign-in code field with its typing and key tools.
+* It asks you with a [confirmation card](agent-panel.md#confirmations) before the actions listed there, including typing into a card field. If you allow the card, the action runs.
+* It does not recognize signing in as its own action.
+
+Some actions get no card. See [What confirmations do not stop](agent-panel.md#what-confirmations-do-not-stop). Check the plan before you run it. Trust a site only if you accept that the agent acts on it without asking.
+
 ## Stop or keep a research
 
 * To stop it, click **Stop research**.

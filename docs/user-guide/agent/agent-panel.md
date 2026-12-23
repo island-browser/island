@@ -80,6 +80,16 @@ When a card is no longer valid, it goes away by itself, and the action does not 
 
 The address-field agent dot and the indicator on the sidebar Agent entry turn orange while a card waits for you.
 
+## What confirmations do not stop
+
+A card is a question, not a ban. If you allow it, the action runs. Island also does not ask about everything:
+
+* **Island judges a click by the element.** A button or link that does not submit a form and has none of the listed words runs without a card. That includes a **Sign in** link, an icon without a label and a label in a language other than English or Russian.
+* **Of key presses, Island mainly asks about Enter in a form.** When it knows what has focus, other keys, and Enter outside a form, run without a card, even on a button.
+* **Opening a new tab is not asked about.** Loading an address can itself change something on a site.
+* **Trusted sites skip most cards**, including the one for scripts. A script can do what the other checks would ask about.
+* **The agent's own tools are outside Island.** An agent program may have a terminal, file access or its own web access. Island does not check those. It shows a permission request only when the agent program sends one.
+
 ## Trusted sites
 
 Trusting a site means you accept the agent acting on it for the consequential actions above, without asking. Trust covers the site and its subdomains: trusting `example.com` also covers `shop.example.com`, but not `example.com.evil.net`.
