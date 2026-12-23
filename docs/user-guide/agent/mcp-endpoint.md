@@ -28,9 +28,10 @@ Island ships a bridge program, `island_mcp_bridge`, next to the browser program.
 `Island.app/Contents/MacOS/`. The same Settings card shows its full path. Point your client at it
 as a stdio MCP server. Island must be running.
 
-The bridge finds Island by itself, through the discovery file, so you do not copy a token. It reads
-the file once, when it starts. After you restart Island, restart the bridge too, usually by
-restarting your client or its MCP server. To point it elsewhere, set `ISLAND_MCP_URL` and `ISLAND_MCP_TOKEN`, or pass
+The bridge finds Island by itself, through the discovery file, so you do not copy a token. After you
+restart Island, it reads the file again, so you can leave your client running. With
+`ISLAND_MCP_URL` and `ISLAND_MCP_TOKEN` there is nothing to read again: restart the bridge after you
+restart Island. To point it elsewhere, set `ISLAND_MCP_URL` and `ISLAND_MCP_TOKEN`, or pass
 `--endpoint-file <path>`.
 
 ## The discovery file

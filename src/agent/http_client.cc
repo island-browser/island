@@ -76,7 +76,8 @@ std::optional<HttpResponse> LoopbackHttpRequest(int port, std::string_view metho
     address.sin_port = htons(static_cast<std::uint16_t>(port));
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-        if (error != nullptr) *error = "Could not connect to 127.0.0.1:" + std::to_string(port);
+        if (error != nullptr)
+            *error = std::string(kConnectFailed) + " to 127.0.0.1:" + std::to_string(port);
         ::close(fd);
         return std::nullopt;
     }
