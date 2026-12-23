@@ -104,6 +104,7 @@ class PeekOverlay::Client final : public CefClient,
                                   public CefDisplayHandler,
                                   public CefKeyboardHandler,
                                   public CefRequestHandler,
+                                  public CefFocusHandler,
                                   public CefBrowserViewDelegate {
   public:
     explicit Client(PeekOverlay* overlay)
@@ -119,6 +120,17 @@ class PeekOverlay::Client final : public CefClient,
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+    CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+
+    // A page the card let go of has no window, and CEF crashes if its navigation takes focus.
+    bool OnSetFocus(CefRefPtr<CefBrowser>, FocusSource) override { return overlay_ == nullptr; }
+
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
+                                   int error_code, const CefString& error_string) override {
+        if (requests_ != nullptr) {
+            requests_->OnRenderProcessTerminated(browser, status, error_code, error_string);
+        }
+    }
 
     // Runs on the IO thread, so it reads only what was fixed at construction. Only resource
     // requests are passed on: the window's other request callbacks are about its tabs.
@@ -143,7 +155,8 @@ class PeekOverlay::Client final : public CefClient,
                        CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
         CEF_REQUIRE_UI_THREAD();
         const std::string url = target_url.ToString();
-        if (browser != nullptr && IsHttpUrl(url)) {
+        // A kept page of a closed card opens nothing.
+        if (overlay_ != nullptr && browser != nullptr && IsHttpUrl(url)) {
             browser->GetMainFrame()->LoadURL(url);
         }
         return true;

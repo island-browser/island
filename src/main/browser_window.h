@@ -45,6 +45,7 @@
 #include "find_bar_overlay.h"
 #include "history_recorder.h"
 #include "include/cef_client.h"
+#include "include/cef_focus_handler.h"
 #include "include/cef_jsdialog_handler.h"
 #include "include/cef_keyboard_handler.h"
 #include "include/cef_request_handler.h"
@@ -148,6 +149,7 @@ class BrowserWindow : public CefClient,
                       public CloseCardHost,
                       public CefAudioHandler,
                       public CefFindHandler,
+                      public CefFocusHandler,
                       public CefJSDialogHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
@@ -1076,6 +1078,10 @@ class BrowserWindow : public CefClient,
     void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
                                    int error_code, const CefString& error_string) override;
     CefRefPtr<CefFindHandler> GetFindHandler() override;
+    CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+    // Cancels CEF's focus request for a page that is retired or not in the window: CEF asks for
+    // focus after a navigation and crashes on a view that has no window.
+    bool OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource source) override;
     // For retired pages only; every other dialog keeps CEF's own handling.
     CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
     bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString& message_text,

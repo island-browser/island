@@ -6,6 +6,7 @@
 #include "browser_window.h"
 #include "include/base/cef_callback.h"
 #include "include/cef_task.h"
+#include "include/views/cef_browser_view.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
@@ -13,6 +14,19 @@
 #include "window_agent_host.h"
 
 namespace island {
+
+bool BrowserWindow::OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource) {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser == nullptr) {
+        return false;
+    }
+    if (retired_browser_ids_.contains(browser->GetIdentifier())) {
+        return true;
+    }
+    // A background tab that navigates: its view is out of the window too.
+    const CefRefPtr<CefBrowserView> view = CefBrowserView::GetForBrowser(browser);
+    return view != nullptr && view->GetWindow() == nullptr;
+}
 
 // A retired page that asks to stay is not asked: its tab is already gone.
 bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&, bool,
@@ -103,12 +117,12 @@ void BrowserWindow::RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefB
 
 void BrowserWindow::ReleaseRetiredPages() {
     CEF_REQUIRE_UI_THREAD();
-    // The script runs on its own task, outside the close. The page can refuse it: LoadURL, which it
-    // could not refuse, crashed CEF here (null dereference) in a window run on macOS arm64.
+    // Navigated here, on its own task, not from inside the close. The page cannot refuse a
+    // navigation started by the browser.
     for (const CefRefPtr<CefBrowser>& browser : std::exchange(pages_to_empty_, {})) {
         const CefRefPtr<CefFrame> frame = browser->GetMainFrame();
         if (frame != nullptr) {  // null once the browser is closing
-            frame->ExecuteJavaScript("window.location.replace('about:blank')", frame->GetURL(), 0);
+            frame->LoadURL("about:blank");
         }
     }
     // The pages die with this vector, after the list is consistent again.
