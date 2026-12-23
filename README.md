@@ -247,6 +247,11 @@ Build-time detail: [AGENTS.md](AGENTS.md), [docs/release-process.md](docs/releas
 - [docs/supported-platforms.md](docs/supported-platforms.md) and
   [docs/release-process.md](docs/release-process.md).
 
+## Security
+
+Found a security problem? Do not open a public issue. [SECURITY.md](SECURITY.md) says how to report
+it privately.
+
 ## Contributing
 
 - Read [AGENTS.md](AGENTS.md) first. Only units of an accepted spec and plan are implemented.
