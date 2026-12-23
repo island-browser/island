@@ -68,7 +68,8 @@ If you do not answer within 2 minutes, the action does not run. The card does no
 The agent asks before:
 
 * a click on a submit button, or on a button or link whose words include one of a list of words such as Buy, Order, Pay, Send, Post, Publish, Delete, Remove, Subscribe or Book (English and Russian);
-* pressing Enter in a form, or typing with a submit;
+* pressing Enter, or typing with a submit, in a form, or on a button with a listed word;
+* pressing Space or Enter on a button or link that it would ask about on a click;
 * running a script on a page;
 * opening another website in one of your tabs. Tabs the agent opened itself are free to navigate;
 * closing one of your tabs. Tabs the agent opened itself are free to close;
@@ -85,7 +86,7 @@ The address-field agent dot and the indicator on the sidebar Agent entry turn or
 A card is a question, not a ban. If you allow it, the action runs. Island also does not ask about everything:
 
 * **Island judges a click by the element.** A button or link that does not submit a form and has none of the listed words runs without a card. That includes a **Sign in** link, an icon without a label and a label in a language other than English or Russian.
-* **Of key presses, Island mainly asks about Enter in a form.** When it knows what has focus, other keys, and Enter outside a form, run without a card, even on a button.
+* **Not every key press is asked about.** Space or Enter on a button or link follows the same rules as a click. Enter in a text field outside a form, such as some chat boxes, runs without a card, and so do other keys.
 * **Opening a new tab is not asked about.** Loading an address can itself change something on a site.
 * **Trusted sites skip most cards**, including the one for scripts. A script can do what the other checks would ask about.
 * **The agent's own tools are outside Island.** An agent program may have a terminal, file access or its own web access. Island does not check those. It shows a permission request only when the agent program sends one.
