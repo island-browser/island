@@ -11,8 +11,8 @@ namespace island {
 
 // The Chrome DevTools Protocol port is closed unless a developer asks for it with
 // --island-dev-remote-debugging[=PORT]. Chromium also reads --remote-debugging-port and
-// --remote-debugging-pipe from the command line, so the browser process strips both when no
-// port was requested.
+// --remote-debugging-pipe from the command line, so the browser process always strips both and
+// re-adds only the developer's port.
 struct RemoteDebuggingSwitchPlan {
     std::vector<std::string> remove;
     std::vector<std::pair<std::string, std::string>> append;
