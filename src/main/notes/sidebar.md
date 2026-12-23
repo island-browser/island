@@ -24,7 +24,9 @@ CEF-free rounded-rect raster used for favicon plates (and tested)
 
 Page full screen (macOS only, where the hint exists). `PageFullscreen` is the CEF-free rule for who
 put the window in full screen. `BrowserWindow::MayEnterPageFullscreen` refuses a hidden tab, a
-waiting agent card and a page the agent used in the last 5 s. Anything that needs the chrome must end
+waiting agent card, the expanded agent conversation, an Escape in the last 500 ms (the request may
+still be on the way) and a page the agent used in the last 5 s. A refusal is posted
+(`RefusePageFullscreen`): an exit from inside the callback leaves the page waiting forever. Anything that needs the chrome must end
 it: commands outside `KeepsPageFullscreen`, `DetachActiveTabObservers`, the agent panel, a
 confirmation. Escape has two routes, `OnPreKeyEvent` and `RunEscapeShortcut`.
 

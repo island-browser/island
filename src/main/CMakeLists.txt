@@ -48,6 +48,7 @@ add_library(island_browser_core STATIC
     find_bar_model.cc
     page_fullscreen.cc
     browser_window_fullscreen.cc
+    site_permissions.cc
     cheatsheet_overlay.cc
     find_bar_overlay.cc
     reader_mode.cc

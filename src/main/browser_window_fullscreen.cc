@@ -4,7 +4,10 @@
 #include "browser_window.h"
 #include "fullscreen_hint.h"
 #include "history_recorder.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_task.h"
 #include "include/views/cef_window.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "native_handle.h"
 
@@ -38,10 +41,25 @@ void BrowserWindow::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool f
         return;
     }
     if (!MayEnterPageFullscreen(owner->id())) {
-        browser->GetHost()->ExitFullscreen(true);
+        RefusePageFullscreen(browser);
         return;
     }
     EnterPageFullscreen(owner->id());
+}
+
+// The refusal waits until CEF has finished entering: an exit from inside the callback never
+// reaches the page, which would then ignore every later request.
+void BrowserWindow::RefusePageFullscreen(CefRefPtr<CefBrowser> browser) {
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            [](CefRefPtr<BrowserWindow> window, CefRefPtr<CefBrowser> page) {
+                                const Tab* owner = window->FindTabByBrowser(page);
+                                if (!window->closing_ && owner != nullptr &&
+                                    window->page_fullscreen_.tab() != owner->id()) {
+                                    // No resize is coming, so send the state as it is.
+                                    page->GetHost()->ExitFullscreen(false);
+                                }
+                            },
+                            CefRefPtr<BrowserWindow>(this), browser)));
 }
 
 bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& event, CefEventHandle,
@@ -60,7 +78,7 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& even
 
 bool BrowserWindow::MayEnterPageFullscreen(TabId tab) const {
     const Tab* shown = ShownTab();
-    if (shown == nullptr || shown->id() != tab || !pending_confirmations_.empty()) {
+    if (shown == nullptr || shown->id() != tab || !pending_confirmations_.empty() || full_agent_) {
         return false;
     }
     if (early_escape_ && early_escape_->first == tab &&

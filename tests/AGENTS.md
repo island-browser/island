@@ -10,8 +10,8 @@ Two independent test systems live side by side here:
 - **C++ / GoogleTest**, driven by `CMakeLists.txt` and run through `ctest`.
 - **Python / pytest**, for the dependency, packaging, and design-token tooling. These are
   discovered from the repository root and locate the code under test by path
-  (`Path(__file__).resolve().parents[2]`) plus package-relative imports. There is no root
-  `conftest.py` on `main` and none is needed.
+  (`Path(__file__).resolve().parents[2]`) plus package-relative imports. The root `conftest.py`
+  puts the repository root on `sys.path` for the `deps` package.
 
 ## Key Files
 
@@ -77,7 +77,7 @@ with a source that calls `CefInitialize` (`cef_address_parser_test.cpp`). Keep i
 |-----------|---------|
 | `chrome/` | Native chrome contract and style tests (see `chrome/AGENTS.md`) |
 | `resources/` | Runtime resource path resolution (see `resources/AGENTS.md`) |
-| `integration/` | CEF-linked chrome integration test, not in any CMake target (see `integration/AGENTS.md`) |
+| `integration/` | Scripts that drive a built Island; not run by `ctest` (see `integration/AGENTS.md`) |
 | `search/` | Phase S0 search unit tests, built in the default root suite and standalone search lane (see `search/AGENTS.md`) |
 | `deps/` | pytest suite for `deps/` (see `deps/AGENTS.md`) |
 | `package/` | pytest suite for `scripts/package*.py` (see `package/AGENTS.md`) |
@@ -91,8 +91,7 @@ with a source that calls `CefInitialize` (`cef_address_parser_test.cpp`). Keep i
 
 - Adding a `*_test.cpp` file does **not** register it. Every C++ test source must be added by hand
   to a target in `CMakeLists.txt`, along with the `src/main/*.cc` files it exercises.
-- One source set is on disk but in no target at all: `integration/`. A default `ctest` run does not
-  cover it.
+- `integration/` holds scripts, not CMake targets. A default `ctest` run does not cover it.
 - `search/` is registered in both the default root build and the standalone search project. Keep
   both source lists complete when adding a test.
 - GoogleTest is built with `gtest_force_shared_crt OFF` so it matches CEF's static CRT on Windows.

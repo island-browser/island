@@ -353,6 +353,7 @@ void BrowserWindow::FinishResearch() {
 
 void BrowserWindow::CompleteResearch(const ResearchOutcome& outcome) {
     CEF_REQUIRE_UI_THREAD();
+    const AgentActing acting(*this);  // the report opens on the agent's account
     if (!research_.has_value()) {
         return;
     }
@@ -650,6 +651,7 @@ TabId BrowserWindow::AppendChildOfPlan(std::size_t space_index, std::string star
 
 bool BrowserWindow::OpenAgentTab(std::string_view text) {
     CEF_REQUIRE_UI_THREAD();
+    const AgentActing acting(*this);
     if (closing_) {
         return false;
     }

@@ -456,6 +456,7 @@ class BrowserWindow : public CefClient,
     // waiting, and not just after the agent used the page (its clicks count as the person's).
     [[nodiscard]] bool MayEnterPageFullscreen(TabId tab) const;
     void NoteAgentPageCall(TabId tab);
+    void RefusePageFullscreen(CefRefPtr<CefBrowser> browser);
     // Escape was pressed while no page was full screen: its request may still be on the way.
     void NoteEarlyEscape();
     // Escape as a shortcut: leaves page full screen first, else it is Stop loading.
@@ -598,6 +599,22 @@ class BrowserWindow : public CefClient,
     // creating the panel and its session on first use. No-op without chrome.
     void ToggleAgentPanel() override;
     void SetAgentPanelOpen(bool open);
+    // The agent conversation covers the page. Only the person's own navigation ends it.
+    void SetFullAgent(bool full);
+    [[nodiscard]] bool full_agent() const noexcept { return full_agent_; }
+    // True for a shown page that the expanded conversation hides.
+    [[nodiscard]] bool PageBehindConversation(CefRefPtr<CefBrowser> browser) const;
+    // While one of these lives, what gets shown is the agent's doing and the view stays expanded.
+    class AgentActing {
+      public:
+        explicit AgentActing(BrowserWindow& window) : window_(window) { ++window_.agent_acting_; }
+        ~AgentActing() { --window_.agent_acting_; }
+        AgentActing(const AgentActing&) = delete;
+        AgentActing& operator=(const AgentActing&) = delete;
+
+      private:
+        BrowserWindow& window_;
+    };
     [[nodiscard]] bool agent_panel_open() const noexcept;
     // The agent the panel launches: ISLAND_AGENT_COMMAND when set, else the
     // selected provider's preset (or the custom command).
@@ -1523,6 +1540,8 @@ class BrowserWindow : public CefClient,
     // Destroys a virtual tab and closes its browser. Its record is left to the caller.
     void DropVirtualTab(const FavoriteTabKey& key);
     [[nodiscard]] Tab* FindVirtualTab(const FavoriteTabKey& key) noexcept;
+    // Ends the expanded conversation for something the person did.
+    void EndFullAgent();
     // Returns the content slot to the selected ordinary tab when a virtual tab is displayed.
     void ReturnToOrdinaryTab();
     // Closes every CefBrowser owned by |space|'s tabs. Must run after the
@@ -1673,6 +1692,8 @@ class BrowserWindow : public CefClient,
     };
     std::optional<ResearchTask> research_;
     bool research_finish_posted_ = false;
+    bool full_agent_ = false;
+    int agent_acting_ = 0;
     agent::AgentSession::Dispatcher project_dispatch_for_test_;
     std::size_t attach_count_ = 0;
     // The plan on show was proposed and the person has not approved it (set when it starts to

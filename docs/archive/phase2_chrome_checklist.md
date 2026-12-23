@@ -1,14 +1,14 @@
 # Phase 2 chrome manual acceptance checklist
 
 This is a template for the manual verification pass required by
-[Unit U8 of the Phase 2 implementation plan](../../docs/superpowers/plans/2026-08-08-island-browser-phase2.md).
+[Unit U8 of the Phase 2 implementation plan](plans/2026-08-08-island-browser-phase2.md).
 It cannot be completed from an automated/headless environment: every row below requires a
 human at a real display, in an interactive session, on the target OS. Run it on macOS arm64 first
 (the only target with local build/run/package evidence per `docs/supported-platforms.md`); repeat on
 other targets as their native CI evidence lands.
 
 Record the actual OS build/version, screen scale, and date at the top of each run. Attach
-screenshots to `docs/phase2-visual-acceptance.md` (or the PR) as you go rather than only at the end,
+screenshots to `docs/archive/phase2-visual-acceptance.md` (or the PR) as you go rather than only at the end,
 so a partial run still leaves usable evidence.
 
 ## Setup

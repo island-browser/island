@@ -1,0 +1,65 @@
+name: Pull request checks
+
+# The quick checks for the parts that build without CEF. They do not replace a local build of the
+# browser: nothing here compiles src/main.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: island-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Check dependency setup script
+        run: |
+          bash -n scripts/setup_deps.sh
+          ./scripts/setup_deps.sh --dry-run
+      - name: Install package test fixtures
+        run: python3 scripts/deps.py install --target linux64
+      - name: Install pytest
+        run: python3 -m pip install pytest==9.0.3
+      - name: Run Python tests
+        run: python3 -m pytest tests/deps tests/package tests/design tests/version tests/scripts
+      - name: Check version consistency
+        run: python3 scripts/version.py check
+
+  kernels:
+    name: ${{ matrix.name }} kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: agent
+            source: src/agent
+            cmake_arguments: ''
+          - name: search
+            source: src/search
+            cmake_arguments: -DISLAND_ENABLE_SEARCH=ON
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Configure
+        run: >-
+          cmake -S ${{ matrix.source }} -B build -DCMAKE_BUILD_TYPE=Release
+          ${{ matrix.cmake_arguments }}
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error

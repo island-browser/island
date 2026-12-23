@@ -45,6 +45,7 @@ add_executable(island_tests
     backup_test.cpp
     find_bar_model_test.cpp
     page_fullscreen_test.cpp
+    site_permissions_test.cpp
     agent_context_test.cpp
     keymap_test.cpp
     lifecycle_config_test.cpp
@@ -125,6 +126,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_model.cc"
     "${CMAKE_SOURCE_DIR}/src/main/page_fullscreen.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_fullscreen.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/site_permissions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cheatsheet_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/reader_mode.cc"

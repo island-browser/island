@@ -15,6 +15,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Expand the agent conversation across the window from the panel header, and return to the side
+  panel with the same button.
 - On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
   site, and Escape brings them back.
 

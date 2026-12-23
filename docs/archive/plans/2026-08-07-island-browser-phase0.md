@@ -1,8 +1,8 @@
 # Island Browser — Phase 0 (Setup) Implementation Plan
 
 > Historical document. The current implemented browser surface is documented in
-> `docs/superpowers/specs/2026-08-08-island-browser-phase1-design.md` and
-> `docs/superpowers/plans/2026-08-08-island-browser-phase1.md`.
+> `docs/archive/specs/2026-08-08-island-browser-phase1-design.md` and
+> `docs/archive/plans/2026-08-08-island-browser-phase1.md`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

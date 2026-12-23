@@ -319,6 +319,25 @@ TEST(AppearanceLayoutTest, GivenAFramelessWindowThenDragRegionsCoverTheBandButNo
     EXPECT_LE(carve.bounds.y + carve.bounds.height, 40);
 }
 
+TEST(AppearanceLayoutTest, GivenAnExpandedAgentPanelThenNothingDragsBelowItsOwnInset) {
+    ChromeTokens t = ChromeTokens::ForTheme(ChromeTheme::kLight);
+    t.titlebar_band_dip = BrowserChrome::TrafficLightBandDip();
+    for (const bool sidebar_expanded : {true, false}) {
+        const auto insets =
+            BrowserChrome::AgentPanelInsets(kWindow, t, sidebar_expanded, /*full_agent=*/true);
+        const auto rail =
+            BrowserChrome::DragRegionsForBounds(kWindow, t, sidebar_expanded, true, true)
+                .front()
+                .bounds.width;
+        for (const auto& region :
+             BrowserChrome::DragRegionsForBounds(kWindow, t, sidebar_expanded, true, true)) {
+            if (region.draggable && region.bounds.x >= rail) {
+                EXPECT_LE(region.bounds.y + region.bounds.height, insets.top) << sidebar_expanded;
+            }
+        }
+    }
+}
+
 // ---- raster ---------------------------------------------------------------------------
 
 TEST(RowRasterTest, GivenARoundedRectThenCornersAreTransparentAndTheCenterIsOpaque) {
