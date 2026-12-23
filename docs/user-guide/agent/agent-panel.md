@@ -27,6 +27,9 @@ to return to the side panel.
 Choosing a tab, space, favorite or page yourself also brings the page back. What the agent does on
 its own leaves the conversation expanded.
 
+While the conversation is expanded, the agent can still read and click the page behind it, but it
+cannot take a screenshot of that page. Return to the side panel if it asks for one.
+
 ## Choose an agent
 
 1. Click the agent name in the panel header ("Choose an agent").

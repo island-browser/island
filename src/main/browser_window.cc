@@ -1075,6 +1075,19 @@ CefRefPtr<CefBrowser> BrowserWindow::AgentBrowser(AgentTabRef ref) const {
     return spaces_[ref.space].tabs()[ref.tab].browser();
 }
 
+bool BrowserWindow::PageBehindConversation(CefRefPtr<CefBrowser> browser) const {
+    if (!full_agent_ || chrome_ == nullptr || browser == nullptr) {
+        return false;
+    }
+    const CefRefPtr<CefBrowserView> page = CefBrowserView::GetForBrowser(browser);
+    for (const CefRefPtr<CefBrowserView>& view : chrome_->visible_browser_views()) {
+        if (page != nullptr && view != nullptr && view->IsSame(page)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::string_view text) {
     CEF_REQUIRE_UI_THREAD();
     const AgentTabLookup lookup = ResolveAgentTab(index);

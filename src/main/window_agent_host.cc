@@ -322,6 +322,16 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
+    // A page behind the expanded conversation draws no frames, so a screenshot would never answer.
+    if (method == "Page.captureScreenshot" && window_->PageBehindConversation(browser)) {
+        agent::DevToolsReply reply;
+        reply.ok = false;
+        reply.error =
+            "The page is behind the expanded conversation, so it cannot be captured. Read it with "
+            "page_snapshot or page_read, or ask the person to return to the side panel.";
+        done(std::move(reply));
+        return;
+    }
     devtools_.Call(browser, method, std::move(params), std::move(done));
 }
 

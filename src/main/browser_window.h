@@ -584,6 +584,8 @@ class BrowserWindow : public CefClient,
     // The agent conversation covers the page. Only the person's own navigation ends it.
     void SetFullAgent(bool full);
     [[nodiscard]] bool full_agent() const noexcept { return full_agent_; }
+    // True for a shown page that the expanded conversation hides.
+    [[nodiscard]] bool PageBehindConversation(CefRefPtr<CefBrowser> browser) const;
     // While one of these lives, what gets shown is the agent's doing and the view stays expanded.
     class AgentActing {
       public:

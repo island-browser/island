@@ -4474,9 +4474,11 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
             }
         }
     }
-    const WindowRect address = tokens_.look == LookPreset::kNative && !toolbar_->IsVisible()
-                                   ? WindowRect{}
-                                   : InWindow(address_row_);
+    // Native keeps the address field in the content column, which the expanded view hides.
+    const WindowRect address =
+        tokens_.look == LookPreset::kNative && (full_agent_ || !toolbar_->IsVisible())
+            ? WindowRect{}
+            : InWindow(address_row_);
     if (const std::optional<CornerPatch> patch = AddressCornerPatch(
             tokens_,
             {.x = address.x, .y = address.y, .width = address.width, .height = address.height},
