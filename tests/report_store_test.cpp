@@ -54,6 +54,25 @@ TEST_F(ReportStoreTest, RoundTripsThroughDiskIncludingNonAscii) {
     EXPECT_EQ(loaded.state, state);
 }
 
+TEST_F(ReportStoreTest, SourcesAreOrderedUniqueWebLinksAndRemainOptional) {
+    ReportState state;
+    auto report = Report("Linked", 2);
+    report.sources = {"https://example.test/a?b=1&c=2", "file:///private",
+                      "https://u:p@site.test/",         "https://example.test/a?b=1&c=2",
+                      "http://localhost:9000/",         "data:text/html,test"};
+    ReportStore::Add(state, Report("Legacy", 1));
+    ReportStore::Add(state, std::move(report));
+    const auto path = dir_ / "reports.json";
+    ASSERT_EQ(ReportStore::Save(path, state), ReportError::kNone);
+    const auto loaded = ReportStore::Load(path);
+    ASSERT_EQ(loaded.error, ReportError::kNone);
+    ASSERT_EQ(loaded.state.reports.size(), 2U);
+    EXPECT_EQ(
+        loaded.state.reports[0].sources,
+        (std::vector<std::string>{"https://example.test/a?b=1&c=2", "http://localhost:9000/"}));
+    EXPECT_TRUE(loaded.state.reports[1].sources.empty());
+}
+
 TEST_F(ReportStoreTest, MissingCorruptAndWrongSchemaFilesLoadEmpty) {
     EXPECT_EQ(ReportStore::Load(dir_ / "none.json").error, ReportError::kFileReadError);
     std::filesystem::create_directories(dir_);

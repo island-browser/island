@@ -51,6 +51,10 @@ xattr -dr com.apple.quarantine /Applications/Island.app
 
 ## Install on Windows
 
+{% hint style="warning" %}
+**The agent does not work on Windows yet.** Ask Agent, Research, Collect from tabs and the MCP endpoint need macOS or Linux.
+{% endhint %}
+
 1. Run `island_browser-<version>-windows64-setup.exe` (or `windowsarm64`). It installs for your user only.
 2. If SmartScreen warns you, click **More info**, then **Run anyway**.
 

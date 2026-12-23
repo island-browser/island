@@ -3,7 +3,6 @@
 #include <shellapi.h>
 
 #include <array>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -46,11 +45,11 @@ island::StartupOptions ParseStartupOptions() {
 
 // Only the developer flags the dev-capture parser knows are ASCII, so a lossy narrowing of the
 // other arguments is harmless.
-std::optional<int> ParseRemoteDebuggingPort() {
+island::DevCaptureOptions ParseDevCaptureOptions() {
     int argument_count = 0;
     wchar_t** arguments = CommandLineToArgvW(GetCommandLineW(), &argument_count);
     if (arguments == nullptr) {
-        return std::nullopt;
+        return {};
     }
     std::vector<std::string> narrow;
     for (int index = 0; index < argument_count; ++index) {
@@ -62,14 +61,15 @@ std::optional<int> ParseRemoteDebuggingPort() {
     }
     LocalFree(arguments);
     std::vector<std::string_view> views(narrow.begin(), narrow.end());
-    return island::DevCaptureOptions::Parse(views).remote_debugging_port;
+    return island::DevCaptureOptions::Parse(views);
 }
 
 int RunMain(HINSTANCE instance, void* sandbox_info) {
     CefMainArgs main_args(instance);
     const island::StartupOptions startup_options = ParseStartupOptions();
-    const std::optional<int> remote_debugging_port = ParseRemoteDebuggingPort();
-    CefRefPtr<island::IslandApp> app(new island::IslandApp(startup_options, remote_debugging_port));
+    const island::DevCaptureOptions dev_capture = ParseDevCaptureOptions();
+    CefRefPtr<island::IslandApp> app(new island::IslandApp(
+        startup_options, dev_capture.remote_debugging_port, dev_capture.display));
 
     const int exit_code = CefExecuteProcess(main_args, app, sandbox_info);
     if (exit_code >= 0) {
@@ -77,7 +77,7 @@ int RunMain(HINSTANCE instance, void* sandbox_info) {
     }
 
     return island::RunIslandMainProcess(main_args, std::move(app), nullptr, sandbox_info,
-                                        remote_debugging_port);
+                                        dev_capture.remote_debugging_port);
 }
 
 }  // namespace

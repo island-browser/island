@@ -16,7 +16,7 @@ targets and publishes unsigned releases) and `version-tag.yml` (when `VERSION` c
 product site and its Pages deploy live in their own repository, `island-browser/site`, which reads
 `VERSION` and `CHANGELOG.md` from here. Everything else runs only on a manual
 `workflow_dispatch` (plus `workflow_call` for `ci.yml` and `package.yml`). Build, test, and
-package locally with the root `AGENTS.md` Verification commands before committing. To re-enable a
+package locally with the root `AGENTS.md` "Build and test" commands before committing. To re-enable a
 paused workflow, restore its original `on:` block from git history.
 
 | File | Trigger | Evidence it produces |

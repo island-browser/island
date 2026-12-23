@@ -26,13 +26,26 @@
 @interface IslandApplication : NSApplication <CefAppProtocol> {
   @private
     BOOL handling_send_event_;
+    BOOL stays_in_background_;
 }
 
+// Set for --island-dev-display runs. CEF activates the app whenever it shows a window or an
+// overlay (makeKeyAndOrderFront: followed by activateIgnoringOtherApps:) and has no inactive
+// variant, so the activation is dropped here, for every caller at once.
+@property(nonatomic, assign) BOOL staysInBackground;
 - (BOOL)isHandlingSendEvent;
 - (void)setHandlingSendEvent:(BOOL)handling_send_event;
 @end
 
 @implementation IslandApplication
+@synthesize staysInBackground = stays_in_background_;
+
+- (void)activateIgnoringOtherApps:(BOOL)ignore_other_apps {
+    if (!stays_in_background_) {
+        [super activateIgnoringOtherApps:ignore_other_apps];
+    }
+}
+
 - (BOOL)isHandlingSendEvent {
     return handling_send_event_;
 }
@@ -655,6 +668,7 @@ void ScheduleDevCapture(island::IslandApp* app, IslandMenuActions* menu_actions,
         dispatch_get_main_queue(), ^{
           // Overlays such as the palettes dismiss when the window loses focus,
           // and a process launched from a shell does not start frontmost.
+          // --island-dev-display runs stay in the background (IslandApplication).
           [NSApp activateIgnoringOtherApps:YES];
           RunDevStep(app, menu_actions, options, 0);
         });
@@ -1063,8 +1077,9 @@ int main(int argc, char* argv[]) {
         std::vector<std::string_view> arguments(argv, argv + argc);
         const island::DevCaptureOptions dev_capture =
             island::DevCaptureOptions::Parse(std::span<const std::string_view>(arguments));
-        CefRefPtr<island::IslandApp> app(
-            new island::IslandApp(startup_options, dev_capture.remote_debugging_port));
+        CefRefPtr<island::IslandApp> app(new island::IslandApp(
+            startup_options, dev_capture.remote_debugging_port, dev_capture.display));
+        static_cast<IslandApplication*>(NSApp).staysInBackground = dev_capture.display.has_value();
         IslandMenuActions* menu_actions = [[IslandMenuActions alloc] initWithApp:app.get()];
         MenuActionsReleaseObserver release_observer(menu_actions);
         InstallMainMenu(menu_actions);

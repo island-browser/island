@@ -2,6 +2,10 @@
 
 The agent panel puts an AI agent beside your page. The agent speaks the Agent Client Protocol (ACP). Island does not bundle a model: it starts an agent program on your computer and talks to it.
 
+{% hint style="warning" %}
+**The agent does not work on Windows yet.** Island cannot start an agent program there. Use macOS or Linux.
+{% endhint %}
+
 ## What you see
 
 * **The header** shows the agent's name and a status pill. The pill reads **Waiting for approval** in amber while a card needs you, **Working** while the agent runs, and **Idle** when it is ready for your next message. An error or a stopped agent shows its own short text, such as **Not running** or **Stopped**.

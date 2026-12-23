@@ -13,11 +13,22 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- Reports and saved project answers list their sources: the links selected for a question or opened
+  by a research run. Open one from the report page.
+- Developer launches can use `--island-dev-display=X,Y` to open on a chosen display. On macOS the
+  app also stays in the background.
+
 ### Fixed
 
 - A file name such as `notes.txt` passed to a second launch is no longer opened as a website.
 - With `--island-dev-remote-debugging`, any other `--remote-debugging-port` or
   `--remote-debugging-pipe` on the command line is now removed.
+- Tab groups in the sidebar read as groups: the header is a full row with a proper chevron,
+  its tabs are indented under it, and New tab lines up with the tab titles.
+- Island no longer crashes in the Native look when the sidebar shows a research branch, including
+  at startup when the saved session has one. The crash was introduced in 0.11.0.
 
 ## [0.11.1] - 2026-12-12
 

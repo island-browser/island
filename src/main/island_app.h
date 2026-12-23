@@ -18,7 +18,9 @@ class NavigationObserver;
 
 class IslandApp final : public CefApp, public CefBrowserProcessHandler {
   public:
-    IslandApp(StartupOptions startup_options, std::optional<int> remote_debugging_port);
+    // `dev_display` is the --island-dev-display value (dev_capture.h).
+    IslandApp(StartupOptions startup_options, std::optional<int> remote_debugging_port,
+              std::optional<std::string> dev_display = std::nullopt);
 
     // Appends kBrowserProcessSwitches and applies PlanRemoteDebuggingSwitches to the browser process's command line.
     void OnBeforeCommandLineProcessing(const CefString& process_type,
@@ -29,6 +31,9 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     // relaunch, so CEF never opens its default Chrome window.
     bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line,
                                      const CefString& current_directory) override;
+
+    // True when --island-dev-display named no display, so no window was opened.
+    [[nodiscard]] bool dev_display_refused() const { return dev_display_refused_; }
 
     void ExecuteCommand(BrowserCommand command);
     // Keyboard shortcut dispatch for the macOS menu (the same path the
@@ -118,6 +123,8 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
 
     const StartupOptions startup_options_;
     const std::optional<int> remote_debugging_port_;
+    const std::optional<std::string> dev_display_;
+    bool dev_display_refused_ = false;
     CefRefPtr<BrowserWindow> browser_window_;
     NavigationObserver* navigation_observer_ = nullptr;
     ChromeObserver* chrome_observer_ = nullptr;

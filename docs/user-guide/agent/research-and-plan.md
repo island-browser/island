@@ -2,6 +2,10 @@
 
 Research mode turns a question into a plan you can read, change and approve before the agent opens a single page. This page shows how to run a research, steer its plan and read the report.
 
+{% hint style="warning" %}
+**The agent does not work on Windows yet.** Research needs an agent, so it needs macOS or Linux.
+{% endhint %}
+
 ## Start a research
 
 1. Open a new tab. On the [start page](../search/start-page.md), choose **Research**.
@@ -67,6 +71,25 @@ In the report you can:
 * **Continue in agent panel** to ask follow-ups.
 
 Island also saves each report in **Settings > Agent & tools > Reports**, and the [command palette](../search/command-palette.md) finds it as a REPORT row.
+
+## Sources
+
+A report lists the web pages behind it under **Sources**, above the report's
+buttons. Open the list and click an address to open that page. It holds the pages
+the agent opened or navigated to during the research, including before a retry,
+up to 128 of them. A page reached by clicking a link or through a redirect is not
+listed, and an address that failed to load can be.
+
+{% hint style="warning" %}
+Island saves the **full address** of each source with the report, on this
+computer, including everything after `?` and `#`. An address can contain private
+information such as an access key. It stays with the report after you close the
+tab, also when you have history turned off, and it is part of an Island
+backup. Addresses with a user name and password in them are not saved.
+The Sources list is not part of Copy or Export.
+{% endhint %}
+
+Deleting the report removes its sources with it.
 
 ## Things to know
 

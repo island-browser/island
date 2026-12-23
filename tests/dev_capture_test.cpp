@@ -103,5 +103,47 @@ TEST(DevCaptureOptions, RemoteDebuggingFlagParsesPortAndRejectsOutOfRange) {
     }
 }
 
+TEST(DevCaptureOptions, DisplayFlagKeepsItsValueEvenWhenMalformed) {
+    EXPECT_EQ(ParseArgs({"island_browser"}).display, std::nullopt);
+    EXPECT_EQ(ParseArgs({"--island-dev-display=3840,600"}).display, "3840,600");
+    // Kept rather than ignored, so the launch is refused instead of using the main screen.
+    EXPECT_EQ(ParseArgs({"--island-dev-display"}).display, "");
+    EXPECT_EQ(ParseArgs({"--island-dev-display="}).display, "");
+    EXPECT_FALSE(ParseArgs({"--island-dev-display=3840,600"}).enabled());
+}
+
+// A main display with a menu bar and a second display on its right.
+const std::vector<DevDisplay> kDisplays = {
+    {.bounds = {.x = 0, .y = 0, .width = 2560, .height = 1440},
+     .work_area = {.x = 0, .y = 25, .width = 2560, .height = 1415}},
+    {.bounds = {.x = 2560, .y = 0, .width = 2560, .height = 1440},
+     .work_area = {.x = 2560, .y = 25, .width = 2560, .height = 1415}},
+};
+
+TEST(DevWindowBounds, CentersInTheWorkAreaOfTheDisplayContainingThePoint) {
+    const DipRect second{.x = 3120, .y = 282, .width = 1440, .height = 900};
+    EXPECT_EQ(DevWindowBounds("2560,0", kDisplays, 1440, 900), second);
+    EXPECT_EQ(DevWindowBounds("5119,1439", kDisplays, 1440, 900), second);
+    EXPECT_EQ(DevWindowBounds("2559,0", kDisplays, 1440, 900),
+              (DipRect{.x = 560, .y = 282, .width = 1440, .height = 900}));
+}
+
+TEST(DevWindowBounds, ShrinksToASmallDisplayAndAcceptsNegativeCoordinates) {
+    const std::vector<DevDisplay> left = {
+        {.bounds = {.x = -1280, .y = -100, .width = 1280, .height = 720},
+         .work_area = {.x = -1280, .y = -75, .width = 1280, .height = 695}}};
+    EXPECT_EQ(DevWindowBounds("-1,-100", left, 1440, 900),
+              (DipRect{.x = -1280, .y = -75, .width = 1280, .height = 695}));
+}
+
+TEST(DevWindowBounds, RejectsPointsOffEveryDisplayAndMalformedPoints) {
+    for (const std::string_view bad :
+         {"5120,0", "-1,0", "0,1440", "", ",", "2560", "2560,", ",0", "2560,0,0", "2560,0x",
+          " 2560,0", "2560.5,0", "99999999999,0"}) {
+        EXPECT_EQ(DevWindowBounds(bad, kDisplays, 1440, 900), std::nullopt) << bad;
+    }
+    EXPECT_EQ(DevWindowBounds("0,0", {}, 1440, 900), std::nullopt);
+}
+
 }  // namespace
 }  // namespace island

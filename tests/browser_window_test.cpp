@@ -154,8 +154,44 @@ TEST(BrowserWindowTest, GivenNativeRowStatesWhenResolvedThenHoverAndSleepUseThei
 }
 
 TEST(BrowserWindowTest, GivenAGroupedTabThenItsSidebarMetricsMatchThePlanSpec) {
-    EXPECT_EQ(BrowserChrome::GroupedTabIndentDip(), 16);
+    EXPECT_EQ(BrowserChrome::GroupedTabIndentDip(Density::kComfortable), 16);
+    EXPECT_EQ(BrowserChrome::GroupedTabIndentDip(Density::kCompact), 12);
     EXPECT_EQ(BrowserChrome::GroupedTabKickerFontPx(), 10);
+}
+
+TEST(BrowserWindowTest, GivenATabInANamedGroupThenItIsIndentedUnderTheGroupHeader) {
+    const TabStripEntrySnapshot loose{.title = "Loose"};
+    const TabStripEntrySnapshot grouped{.title = "Fixture", .collection = "Design"};
+    const TabStripEntrySnapshot branch{.title = "A1", .group_parent = TabId{1}};
+    const TabStripEntrySnapshot nested{
+        .title = "A1", .group_parent = TabId{1}, .collection = "Design"};
+    for (const Density density : {Density::kComfortable, Density::kCompact}) {
+        const int step = BrowserChrome::GroupedTabIndentDip(density);
+        EXPECT_EQ(BrowserChrome::TabRowIndentDip(loose, density), 0);
+        EXPECT_EQ(BrowserChrome::TabRowIndentDip(grouped, density), step);
+        EXPECT_EQ(BrowserChrome::TabRowIndentDip(branch, density), step);
+        // A research branch inside a named group keeps both levels apart.
+        EXPECT_EQ(BrowserChrome::TabRowIndentDip(nested, density), 2 * step);
+    }
+}
+
+TEST(BrowserWindowTest, GivenARightChevronWhenRotatedClockwiseThenItPointsDown) {
+    // 3 x 3 px, one byte value per pixel: the tip of ">" is the middle of the right column.
+    const auto image = [](const std::vector<int>& cells) {
+        std::vector<std::uint8_t> bgra;
+        for (const int cell : cells) {
+            bgra.insert(bgra.end(), 4, static_cast<std::uint8_t>(cell));
+        }
+        return bgra;
+    };
+    EXPECT_EQ(RotateClockwise(image({1, 0, 0,  //
+                                     0, 2, 3,  //
+                                     4, 0, 0}),
+                              3, 3),
+              image({4, 0, 1,  //
+                     0, 2, 0,  //
+                     0, 3, 0}));
+    EXPECT_EQ(RotateClockwise(image({1, 2, 3, 4, 5, 6}), 3, 2), image({4, 1, 5, 2, 6, 3}));
 }
 
 TEST(BrowserWindowTest, GivenNativeAppearanceWhenLaidOutThenItHasTheSourceListAndToolbarMetrics) {
