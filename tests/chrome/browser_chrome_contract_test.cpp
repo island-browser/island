@@ -506,8 +506,7 @@ TEST(BrowserChromeNativeContractTest, GivenNativeRailWhenInspectedThenBottomHold
 }
 
 TEST(BrowserChromeNativeContractTest, GivenNativeTabsWhenProjectedThenTheNewTabRowFollowsAllTabs) {
-    // 0.9 owner feedback (2026-10-26) brings the "+ New tab" row back: exactly one, directly under
-    // the tabs header and before the first tab row.
+    // Exactly one "+ New tab" row, after the last tab (0.11).
     const std::vector<SpaceSwitcherEntrySnapshot> spaces = {{.name = "Default", .active = true}};
     for (const std::size_t count : {std::size_t{0}, std::size_t{1}, std::size_t{3}}) {
         std::vector<TabStripEntrySnapshot> tabs(count, TabStripEntrySnapshot{.title = "Island"});

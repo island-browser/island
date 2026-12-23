@@ -10,6 +10,7 @@
 
 #include "data_paths.h"
 #include "json_util.h"
+#include "start_tiles.h"
 
 namespace island {
 namespace {
@@ -55,6 +56,11 @@ ReportLoadResult ParseState(const json::Value& root) {
         if (kind != nullptr && kind->IsString() && kind->string_val == kReportKindCollection) {
             report.kind = std::string(kReportKindCollection);
         }
+        if (const auto* sources = value.FindMember("sources"); sources && sources->IsArray()) {
+            for (const auto& item : sources->array_val) {
+                if (item.IsString()) ReportStore::AddSource(report.sources, item.string_val);
+            }
+        }
         if (const auto* history = value.FindMember("history"); history && history->IsArray()) {
             for (const auto& entry : history->array_val) {
                 if (report.history.size() == ReportState::kMaxRevisions) break;
@@ -86,6 +92,15 @@ std::string Serialize(const ReportState& state) {
         w.StringValue(report.question);
         w.Key("markdown");
         w.StringValue(report.markdown);
+        if (!report.sources.empty()) {
+            w.Key("sources");
+            w.StartArray();
+            for (const auto& url : report.sources) {
+                w.ArrayElement();
+                w.StringValue(url);
+            }
+            w.EndArray();
+        }
         if (!report.history.empty()) {
             w.Key("history");
             w.StartArray();
@@ -169,6 +184,15 @@ std::string ReportStore::MakeId(const ReportState& state, std::int64_t created_m
         ++stamp;
     }
     return "r" + std::to_string(stamp);
+}
+
+void ReportStore::AddSource(std::vector<std::string>& sources, std::string_view url) {
+    if (sources.size() >= 128 || url.size() > 8192 || !IsWebTileUrl(url) ||
+        std::any_of(url.begin(), url.end(),
+                    [](unsigned char ch) { return ch <= 32 || ch == 127 || ch == '\\'; }) ||
+        std::find(sources.begin(), sources.end(), url) != sources.end())
+        return;
+    sources.emplace_back(url);
 }
 
 std::string ReportStore::Add(ReportState& state, ResearchReport report) {

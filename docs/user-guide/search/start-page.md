@@ -2,6 +2,10 @@
 
 A new tab opens on the start page. It has one field with three modes. Press ⌘L (Ctrl+L) to show the full address bar.
 
+{% hint style="warning" %}
+**The agent does not work on Windows yet.** Ask Agent and Research need macOS or Linux.
+{% endhint %}
+
 ## Customize a new tab
 
 In the Native look the top left button shows or hides the sidebar on a fresh

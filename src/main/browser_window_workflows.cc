@@ -150,6 +150,7 @@ void BrowserWindow::FinishWorkflow(SpaceId space_id, std::string project, Projec
                 ResearchReport report;
                 report.title = row.title;
                 report.question = row.url;
+                ReportStore::AddSource(report.sources, row.url);
                 report.created_ms = now;
                 report.markdown = ProjectWorkflow::Snapshot(text);
                 auto next = reports_;

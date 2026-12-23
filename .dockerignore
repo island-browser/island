@@ -19,7 +19,7 @@ dist/
 .omo/
 .playwright-mcp/
 .claude/
-.codegraph
+.codegraph*
 .opencode/
 
 # Design files and site-local agent state

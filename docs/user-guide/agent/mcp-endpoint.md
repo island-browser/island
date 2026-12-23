@@ -4,6 +4,10 @@
 
 Island serves browser tools to external agents (Claude Code, Claude Desktop, Cursor, any MCP client) over MCP.
 
+{% hint style="warning" %}
+**The agent does not work on Windows yet.** The MCP endpoint does not start there either. It needs macOS or Linux.
+{% endhint %}
+
 ## What this page will cover
 
 * What the endpoint is: `http://127.0.0.1:<port>/mcp`, local only, with a bearer token that changes on every launch

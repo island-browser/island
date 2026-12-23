@@ -25,15 +25,16 @@ std::string ProjectRuns::Run::State() const {
 }
 
 void ProjectRuns::Start(SpaceId space, std::string project, std::string question,
-                        std::string context, agent::AgentSessionConfig config,
-                        agent::AgentSession::Dispatcher dispatch,
+                        std::string context, std::vector<std::string> sources,
+                        agent::AgentSessionConfig config, agent::AgentSession::Dispatcher dispatch,
                         agent::AgentSession::ChangeCallback changed) {
     config.mcp_servers.clear();
     auto session = std::make_unique<agent::AgentSession>(std::move(dispatch), std::move(changed));
     session->Configure(std::move(config));
     selected_ = "project-" + std::to_string(next_id_++);
     auto& run = runs_[selected_];
-    run = {space, std::move(project), std::move(question), std::move(session), {}, {}, {}};
+    run = {space, std::move(project), std::move(question), std::move(session), {}, {},
+           {},    std::move(sources)};
     if (!run.session->Send(run.question, std::move(context))) run.outcome = "failed";
 }
 
@@ -41,7 +42,7 @@ std::optional<ProjectRuns::Answer> ProjectRuns::ReadAnswer(std::string_view id) 
     const auto it = runs_.find(id);
     if (it == runs_.end() || it->second.session->busy()) return std::nullopt;
     const auto& run = it->second;
-    Answer answer{run.space, run.project, run.question, {}};
+    Answer answer{run.space, run.project, run.question, {}, run.sources};
     for (const auto& item : run.session->transcript().items()) {
         if (item.kind != agent::TranscriptItem::Kind::kAgent) continue;
         if (!answer.markdown.empty()) answer.markdown += "\n\n";

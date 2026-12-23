@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "agent_session.h"
 #include "json_util.h"
@@ -18,13 +19,15 @@ namespace island {
 class ProjectRuns {
   public:
     void Start(SpaceId space, std::string project, std::string question, std::string context,
-               agent::AgentSessionConfig config, agent::AgentSession::Dispatcher dispatch,
+               std::vector<std::string> sources, agent::AgentSessionConfig config,
+               agent::AgentSession::Dispatcher dispatch,
                agent::AgentSession::ChangeCallback changed);
     struct Answer {
         SpaceId space;
         std::string project;
         std::string question;
         std::string markdown;
+        std::vector<std::string> sources;
     };
     [[nodiscard]] std::optional<Answer> ReadAnswer(std::string_view id) const;
     bool Selects(std::string_view id) const { return selected_ == id; }
@@ -48,6 +51,7 @@ class ProjectRuns {
         std::string outcome;
         std::string report_id;
         std::string agent_name;
+        std::vector<std::string> sources;
         void Stop();
         [[nodiscard]] std::string State() const;
     };

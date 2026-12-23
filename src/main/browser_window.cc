@@ -69,8 +69,6 @@ namespace island {
 namespace {
 constexpr int kVirtualKeyF5 = 0x74;
 constexpr int kVirtualKeyEscape = 0x1B;
-constexpr int kChromeWindowWidth = 1440;
-constexpr int kChromeWindowHeight = 900;
 constexpr int kMinimumWindowWidth = 800;
 constexpr int kMinimumWindowHeight = 560;
 
@@ -244,11 +242,13 @@ void RunAgentTask(std::function<void()> task) {
 
 }  // namespace
 
-CefRefPtr<BrowserWindow> BrowserWindow::Create(std::string initial_url, bool persist_session) {
+CefRefPtr<BrowserWindow> BrowserWindow::Create(std::string initial_url, bool persist_session,
+                                               std::optional<CefRect> background_bounds) {
     CEF_REQUIRE_UI_THREAD();
 
     CefRefPtr<BrowserWindow> browser_window(
         new BrowserWindow(std::move(initial_url), persist_session));
+    browser_window->background_bounds_ = background_bounds;
     if (browser_window->ReadyActiveSpaceContext()) {
         CefWindow::CreateTopLevelWindow(browser_window);
     }
@@ -915,6 +915,8 @@ bool BrowserWindow::NavigateTab(std::optional<std::size_t> index, std::string_vi
     // Agent tab indices address ordinary tabs. With no index the target is the stored selection,
     // not a favorite virtual tab that may be covering it.
     Tab& tab = space.tabs()[index.value_or(space.active_tab_index())];
+    if (research_ && !research_->awaiting_approval && plan_tab_ && tab.group_parent() == plan_tab_)
+        ReportStore::AddSource(plan_sources_, *url);
     if (index.value_or(space.active_tab_index()) == space.active_tab_index()) {
         // The active tab goes through the address model so the rail shows the
         // committed URL exactly as for typed navigation.
@@ -1084,6 +1086,8 @@ bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::stri
         return false;
     }
     Tab& tab = spaces_[ref.space].tabs()[ref.tab];
+    if (research_ && !research_->awaiting_approval && plan_tab_ && tab.group_parent() == plan_tab_)
+        ReportStore::AddSource(plan_sources_, *url);
     if (tab.browser() != nullptr && tab.browser()->GetMainFrame() != nullptr) {
         tab.browser()->GetMainFrame()->LoadURL(*url);
     } else {
@@ -2789,6 +2793,7 @@ bool BrowserWindow::AskProject(const json::Value& message) {
         }
     }
     if (context.size() > 65536) return false;
+    std::vector<std::string> links;
     for (const auto& source : sources->array_val) {
         if (!source.IsObject()) return false;
         const auto id = source.StringOr("id", "");
@@ -2799,6 +2804,7 @@ bool BrowserWindow::AskProject(const json::Value& message) {
         if (!tab) return false;
         const auto url = EffectiveUrl(*tab);
         if (!IsWebTileUrl(url) || url != source.StringOr("url", "")) return false;
+        ReportStore::AddSource(links, url);
         context += "<url>" + EscapeUntrusted(url) + "</url>\n";
         if (context.size() > 65536) return false;
     }
@@ -2808,6 +2814,7 @@ bool BrowserWindow::AskProject(const json::Value& message) {
         if (!answer || answer->space != space.id() || answer->project != group->name ||
             answer->markdown != message.StringOr("previous_text", ""))
             return false;
+        for (const auto& url : answer->sources) ReportStore::AddSource(links, url);
         context += "<previous_answer>" + EscapeUntrusted(answer->markdown) + "</previous_answer>\n";
     }
     if (context.empty() || context.size() > 65536) return false;
@@ -2827,13 +2834,16 @@ bool BrowserWindow::AskProject(const json::Value& message) {
             config.provider_name = chosen->provider->name;
             config.command = chosen->command;
         }
-        project_runs_.Start(
-            owner.first, owner.second, std::string(question), std::move(context), std::move(config),
-            [](std::function<void()> task) {
+        agent::AgentSession::Dispatcher dispatch = project_dispatch_for_test_;
+        if (!dispatch) {
+            dispatch = [](std::function<void()> task) {
                 CefPostTask(TID_UI,
                             CefCreateClosureTask(base::BindOnce(&RunAgentTask, std::move(task))));
-            },
-            [this] { ScheduleLocalPagesRender(); });
+            };
+        }
+        project_runs_.Start(owner.first, owner.second, std::string(question), std::move(context),
+                            std::move(links), std::move(config), std::move(dispatch),
+                            [this] { ScheduleLocalPagesRender(); });
         if (active_space().workspace().RememberQuestion(owner.second, question)) MarkSessionDirty();
         ScheduleLocalPagesRender();
         return true;
@@ -2864,6 +2874,7 @@ bool BrowserWindow::SaveProjectAnswer(std::string_view id) {
         ResearchReport report;
         report.question = answer->question;
         report.markdown = answer->markdown;
+        report.sources = answer->sources;
         report.title = ReportTitle(report.markdown, report.question);
         report.created_ms = static_cast<std::int64_t>(UnixNowMs());
         auto next = reports_;
@@ -5326,15 +5337,19 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
         }
     });
     window_->SetTitle(CefString("Island"));
-    window_->CenterWindow(CefSize(kChromeWindowWidth, kChromeWindowHeight));
+    if (!background_bounds_.has_value()) {
+        window_->CenterWindow(CefSize(kChromeWindowWidth, kChromeWindowHeight));
+    }
     ApplyTheme(window_, theme, true);
     window_->Show();
-    window_->Activate();
+    if (!background_bounds_.has_value()) {
+        window_->Activate();
 #if defined(OS_LINUX)
-    FocusBrowserView();
+        FocusBrowserView();
 #else
-    browser_view->RequestFocus();
+        browser_view->RequestFocus();
 #endif
+    }
 
     ApplyKeymap();
 
@@ -5461,6 +5476,10 @@ void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
 
 CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView>) {
     return CefSize(kMinimumWindowWidth, kMinimumWindowHeight);
+}
+
+CefRect BrowserWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
+    return background_bounds_.value_or(CefRect());
 }
 
 bool BrowserWindow::IsFrameless(CefRefPtr<CefWindow>) { return FramelessWindowSupported(); }
