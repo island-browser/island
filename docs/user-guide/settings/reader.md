@@ -1,11 +1,11 @@
 # Reader settings
 
-**Planned.** This page is not written yet.
+The Reader section sets how [Reader view](../reading/reader-and-find.md) looks. You can change the same things while you read.
 
-The Reader section sets the defaults for Reader view.
+| Setting | Choices | Default |
+| --- | --- | --- |
+| **Text size** | 14 to 28 pixels | 18 |
+| **Page width** | Narrow, Medium, Wide | Medium |
+| **Color theme** | Auto, Light, Sepia, Dark | Auto |
 
-## What this page will cover
-
-* Text size (14 to 28 pixels)
-* Page width
-* Color theme: Auto, Light, Sepia, Dark
+**Auto** follows Island's light or dark theme.
