@@ -178,6 +178,7 @@ void BrowserWindow::OnPageWindowTransition(bool window_fullscreen) {
             EndPageFullscreen();
             break;
         case FullscreenStep::kEnterWindow:
+            window_entering_fullscreen_ = true;
             window_->SetFullscreen(true);
             break;
         case FullscreenStep::kLeaveWindow:
