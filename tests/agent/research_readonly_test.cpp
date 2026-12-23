@@ -3,8 +3,10 @@
 #include <gtest/gtest.h>
 
 #include <optional>
+#include <set>
 #include <string>
 
+#include "action_gate.h"
 #include "browser_tools.h"
 #include "fake_browser_host.h"
 
@@ -190,6 +192,82 @@ TEST(ResearchReadOnly, OutsideClientsKeepTheirRulesButNotTheRunsTabs) {
     EXPECT_FALSE(Use(f.toolbox, "browser_switch_space",
                      Value::MakeObject().Set("space", Value::Int(1)), AgentCaller::kOutside)
                      .is_error);
+}
+
+TEST(ResearchReadOnly, AllowsOnlyTheListedTools) {
+    const std::set<std::string> allowed = {"browser_list_tabs",      "browser_list_spaces",
+                                           "browser_list_bookmarks", "browser_list_favorites",
+                                           "browser_open_tab",       "browser_navigate",
+                                           "browser_back",           "browser_forward",
+                                           "browser_reload",         "browser_activate_tab",
+                                           "browser_close_tab",      "page_read",
+                                           "page_snapshot",          "page_scroll",
+                                           "page_screenshot",        "page_click"};
+    ResearchFixture f;
+    for (const ToolDefinition& tool : f.toolbox.definitions()) {
+        const ToolResult result = Use(f.toolbox, tool.name, Tab(2));
+        const bool not_used = result.is_error && result.content[0].text.find(
+                                                     "does not use this tool") != std::string::npos;
+        EXPECT_EQ(not_used, !allowed.contains(tool.name)) << tool.name;
+    }
+}
+
+TEST(ResearchReadOnly, JudgesHistoryToolsByTheDefaultTab) {
+    ResearchFixture f;  // the default tab is the person's
+    for (const char* name : {"browser_back", "browser_forward", "browser_reload"}) {
+        EXPECT_TRUE(Use(f.toolbox, name, Tab(2)).is_error) << name;
+    }
+    EXPECT_TRUE(f.host.calls.empty());
+    for (auto& tab : f.host.tabs) tab.active = tab.id == 102;
+    for (const char* name : {"browser_back", "browser_forward", "browser_reload"}) {
+        EXPECT_TRUE(Use(f.toolbox, name, Tab(0), AgentCaller::kOutside).is_error) << name;
+        EXPECT_FALSE(Use(f.toolbox, name, Tab(0)).is_error) << name;
+    }
+}
+
+TEST(ResearchReadOnly, TreatsAFragmentAsTheSameAddress) {
+    ResearchFixture f;
+    f.QueueLink("https://shop.test/item/7", "Delete");
+    EXPECT_TRUE(Use(f.toolbox, "page_click", f.Click()).is_error);
+    EXPECT_TRUE(Use(f.toolbox, "browser_open_tab", Url("https://shop.test/item/7#x")).is_error);
+}
+
+TEST(ResearchReadOnly, ReadsANullTabAsTheDefaultTab) {
+    ResearchFixture f;
+    for (auto& tab : f.host.tabs) tab.active = tab.id == 102;
+    f.QueueLink("https://shop.test/reviews");
+    EXPECT_FALSE(Use(f.toolbox, "page_click",
+                     Value::MakeObject().Set("tab", Value()).Set("ref", Value::Int(1)))
+                     .is_error);
+}
+
+TEST(ResearchReadOnly, ClipsPageTextInItsOwnLine) {
+    ResearchFixture f;
+    f.host.QueueScriptResult(R"({"ok":true,"link":false,"text":")" + std::string(200, 'a') +
+                             R"("})");
+    EXPECT_TRUE(Use(f.toolbox, "page_click", f.Click()).is_error);
+    ASSERT_EQ(f.host.refusals.size(), 1U);
+    EXPECT_LT(f.host.refusals[0].size(), 120U);
+}
+
+TEST(ResearchReadOnly, KnowsMoreLabelsAndAddresses) {
+    for (const char* label : {"Log out", "Sign out", "Buy now", "Add to cart", "Delete account",
+                              "\xD0\x92\xD1\x8B\xD0\xB9\xD1\x82\xD0\xB8"}) {
+        EXPECT_TRUE(IsConsequentialLabel(label)) << label;
+    }
+    for (const char* label :
+         {"How to delete account data", "Why we log out users", "Buy now, pay later: a study"}) {
+        EXPECT_FALSE(IsConsequentialLabel(label)) << label;
+    }
+    for (const char* url : {"https://a.test/logout.php", "https://a.test/signoff",
+                            "https://a.test/delete-account", "https://a.test/?add-to-cart=7"}) {
+        EXPECT_TRUE(IsStateChangingAddress(url)) << url;
+    }
+    for (const char* url :
+         {"https://a.test/blog/how-to-delete-account",
+          "https://a.test/articles/add-to-cart-design.html", "https://a.test/signoff-meetings"}) {
+        EXPECT_FALSE(IsStateChangingAddress(url)) << url;
+    }
 }
 
 TEST(ResearchReadOnly, IsOffOutsideAResearch) {

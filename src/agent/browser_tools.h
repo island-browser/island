@@ -313,7 +313,8 @@ class BrowserToolbox {
     [[nodiscard]] std::string ResearchAddressRefusal(const std::string& address) const;
     [[nodiscard]] ToolResult Refused(const std::string& what, const std::string& why);
     void ResearchOpenTab(const std::string& url, ToolCallback done);
-    void ResearchClick(const json::Value& args, ToolCallback done);
+    void ResearchClick(const json::Value& args, std::optional<std::size_t> tab,
+                       ToolCallback done);
 
     AgentBrowserHost& host_;
     std::vector<ToolDefinition> definitions_;

@@ -932,7 +932,7 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
             return;
         }
         if (caller == AgentCaller::kPanel && name == "page_click") {
-            ResearchClick(arguments, std::move(done));
+            ResearchClick(arguments, tab_arg.tab, std::move(done));
             return;
         }
     }
@@ -989,7 +989,7 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
         if (caller == AgentCaller::kPanel && host_.ResearchRun() != 0 && target) {
             const std::string why = ResearchAddressRefusal(*target);
             if (!why.empty()) {
-                research_refused_.insert(*target);
+                research_refused_.insert(target->substr(0, target->find('#')));
                 done(Refused("open " + *target, why));
                 return;
             }

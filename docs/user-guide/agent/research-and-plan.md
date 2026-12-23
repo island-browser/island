@@ -60,7 +60,7 @@ Island refuses:
 
 * typing, key presses and scripts;
 * clicks on anything that is not a link to another web page, including buttons;
-* links whose whole label is a word such as **Delete**, **Buy** or **Subscribe**, and download links;
+* links whose whole label is a word such as **Delete**, **Buy** or **Subscribe**, and links marked as downloads;
 * addresses that look like signing out, deleting or unsubscribing, such as `/logout` or `?action=delete`;
 * changes to bookmarks and favorites, spaces, pinned tabs and the window layout;
 * acting on your tabs.
@@ -70,6 +70,7 @@ A refused action shows as failed in the agent panel, with one line saying what w
 What this does not cover:
 
 * **The agent program's own tools.** A terminal or its own web access is outside Island. With a terminal it can also reach Island as an outside client, which these rules do not bind.
+* **Addresses that lead to a file.** Opening one can still save it to your Downloads folder.
 * **Sites that change something on a plain visit.** An unusual address or a redirect can get through.
 * **What an address carries.** Opening an address can send text the agent has read to another site.
 

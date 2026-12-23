@@ -88,6 +88,9 @@ struct GateDecision {
 // True when text contains a consequential word or phrase (§2.2) as whole words, case-insensitive.
 [[nodiscard]] bool IsConsequentialText(std::string_view text);
 
+// Page text made fit to quote in Island's own words: one line, no quotes, at most 40 characters.
+[[nodiscard]] std::string CardText(std::string_view text);
+
 // True when text is nothing but one consequential word or phrase ("Delete", "Sign up →"), so
 // "Best book of 2026" is not.
 [[nodiscard]] bool IsConsequentialLabel(std::string_view text);

@@ -12,20 +12,24 @@ namespace {
 
 using json::Value;
 
-constexpr std::array<std::string_view, 12> kRefusedTools = {
-    "page_type",
-    "page_press_key",
-    "page_evaluate",
-    "browser_add_bookmark",
-    "browser_remove_bookmark",
-    "browser_add_favorite",
-    "browser_remove_favorite",
-    "browser_switch_space",
-    "browser_new_space",
-    "browser_pin_tab",
-    "browser_toggle_split",
-    "browser_toggle_sidebar",
+// Everything the panel's agent may use; a tool that is not listed here is refused.
+constexpr std::array<std::string_view, 16> kAllowedTools = {
+    "browser_list_tabs", "browser_list_spaces",  "browser_list_bookmarks", "browser_list_favorites",
+    "browser_open_tab",  "browser_navigate",     "browser_back",           "browser_forward",
+    "browser_reload",    "browser_activate_tab", "browser_close_tab",      "page_read",
+    "page_snapshot",     "page_scroll",          "page_screenshot",        "page_click",
 };
+
+// These take no tab: they act on the default one, whatever a "tab" argument says.
+constexpr std::array<std::string_view, 3> kDefaultTabTools = {
+    "browser_back",
+    "browser_forward",
+    "browser_reload",
+};
+
+std::string WithoutFragment(const std::string& address) {
+    return address.substr(0, address.find('#'));
+}
 
 // Tools that act on a page or a tab, so they are limited to the run's own tabs.
 constexpr std::array<std::string_view, 6> kRunTabTools = {
@@ -63,6 +67,7 @@ void BrowserToolbox::SyncResearchRun(std::uint64_t run) {
 
 std::string BrowserToolbox::ResearchRefusal(std::string_view tool, std::optional<std::size_t> tab,
                                             AgentCaller caller) {
+    if (Contains(kDefaultTabTools, tool)) tab.reset();
     const bool acts_on_tab = tool.starts_with("page_") || Contains(kRunTabTools, tool) ||
                              tool == "browser_activate_tab" || tool == "browser_pin_tab";
     const auto in_run = [this, tab] {
@@ -72,7 +77,7 @@ std::string BrowserToolbox::ResearchRefusal(std::string_view tool, std::optional
     if (caller != AgentCaller::kPanel) {
         return acts_on_tab && in_run() ? "That tab belongs to a Research." : "";
     }
-    if (Contains(kRefusedTools, tool)) return "A Research does not use this tool.";
+    if (!Contains(kAllowedTools, tool)) return "A Research does not use this tool.";
     if (tool == "browser_activate_tab") {
         return in_run() && host_.ViewingAgentSpace()
                    ? ""
@@ -85,7 +90,7 @@ std::string BrowserToolbox::ResearchRefusal(std::string_view tool, std::optional
 }
 
 std::string BrowserToolbox::ResearchAddressRefusal(const std::string& address) const {
-    if (research_refused_.count(address) > 0 || IsStateChangingAddress(address)) {
+    if (research_refused_.count(WithoutFragment(address)) > 0 || IsStateChangingAddress(address)) {
         return "Opening this address could change something (sign out, delete, unsubscribe).";
     }
     return "";
@@ -105,7 +110,7 @@ void BrowserToolbox::ResearchOpenTab(const std::string& url, ToolCallback done) 
             url.empty() ? std::nullopt : host_.ResolveNavigationTarget(url)) {
         const std::string why = ResearchAddressRefusal(*target);
         if (!why.empty()) {
-            research_refused_.insert(*target);
+            research_refused_.insert(WithoutFragment(*target));
             done(Refused("open " + *target, why));
             return;
         }
@@ -123,15 +128,12 @@ void BrowserToolbox::ResearchOpenTab(const std::string& url, ToolCallback done) 
     done(ToolResult::Text("Opened a new tab."));
 }
 
-void BrowserToolbox::ResearchClick(const json::Value& args, ToolCallback done) {
+void BrowserToolbox::ResearchClick(const json::Value& args, std::optional<std::size_t> tab,
+                                   ToolCallback done) {
     const std::string locator = ElementLocatorScript(args);
     if (locator.empty()) {
         done(ToolResult::Error("page_click needs 'ref' or 'selector'."));
         return;
-    }
-    std::optional<std::size_t> tab;
-    if (const Value* index = args.FindMember("tab")) {
-        tab = static_cast<std::size_t>(index->AsDouble());
     }
     Evaluate(
         tab, LinkScript(locator),
@@ -144,8 +146,9 @@ void BrowserToolbox::ResearchClick(const json::Value& args, ToolCallback done) {
                 return;
             }
             const std::string text(found->StringOr("text", ""));
+            const std::string shown = CardText(text);
             if (!found->BoolOr("link", false)) {
-                done(Refused("click \"" + text + "\"", "Only plain links can be followed."));
+                done(Refused("click \"" + shown + "\"", "Only plain links can be followed."));
                 return;
             }
             const std::string raw(found->StringOr("raw", ""));
@@ -156,7 +159,7 @@ void BrowserToolbox::ResearchClick(const json::Value& args, ToolCallback done) {
                                                             href.substr(0, href.find('#')) ==
                                                                 page.substr(0, page.find('#')));
             if (!web || same_page || found->BoolOr("download", false)) {
-                done(Refused("click \"" + text + "\"",
+                done(Refused("click \"" + shown + "\"",
                              "Only links to another web page can be followed."));
                 return;
             }
@@ -167,7 +170,7 @@ void BrowserToolbox::ResearchClick(const json::Value& args, ToolCallback done) {
                 return;
             }
             if (IsConsequentialLabel(text) || IsConsequentialLabel(found->StringOr("label", ""))) {
-                research_refused_.insert(*target);
+                research_refused_.insert(WithoutFragment(*target));
             }
             Value navigate = Value::MakeObject().Set("url", Value::String(*target));
             if (tab) navigate.Set("tab", Value::Int(static_cast<std::int64_t>(*tab)));
