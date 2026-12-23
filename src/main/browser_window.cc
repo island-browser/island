@@ -5519,6 +5519,12 @@ CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView>) {
     return CefSize(kMinimumWindowWidth, kMinimumWindowHeight);
 }
 
+CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
+    // A view's own size would otherwise count: a pane that was full screen kept the whole width
+    // and left the other one none. 1 and not 0, which means "no preference" to CEF.
+    return view != nullptr && view->AsBrowserView() != nullptr ? CefSize(1, 1) : CefSize();
+}
+
 CefRect BrowserWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
     return background_bounds_.value_or(CefRect());
 }

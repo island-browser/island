@@ -461,6 +461,8 @@ class BrowserWindow : public CefClient,
     void NoteEarlyEscape();
     // Escape as a shortcut: leaves page full screen first, else it is Stop loading.
     void RunEscapeShortcut();
+    // An Escape pressed now belongs to page full screen and nothing above it.
+    [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
     [[nodiscard]] int TitlebarBandDipForTest() const {
         return ResolvedTokens(ResolvedChromeTheme()).titlebar_band_dip;
     }
@@ -1096,6 +1098,8 @@ class BrowserWindow : public CefClient,
     void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override;
     void OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool chrome_theme) override;
     CefSize GetMinimumSize(CefRefPtr<CefView> view) override;
+    // Page views ask for no width of their own, so the box layout shares it by flex alone.
+    CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
     CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
     bool CanClose(CefRefPtr<CefWindow> window) override;
     // Arc-style: on macOS the window is frameless with the traffic lights over the sidebar.

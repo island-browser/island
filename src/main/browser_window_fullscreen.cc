@@ -103,6 +103,11 @@ void BrowserWindow::RunEscapeShortcut() {
     ExecuteCommand(BrowserCommand::kStopLoading);
 }
 
+bool BrowserWindow::EscapeLeavesPageFullscreen() const {
+    return page_fullscreen_.tab().has_value() && !OverlayShown() && !peek_open() &&
+           !cheatsheet_open();
+}
+
 void BrowserWindow::NoteEarlyEscape() {
     if (const Tab* shown = ShownTab()) {
         early_escape_ = {shown->id(), ConfirmationNow()};

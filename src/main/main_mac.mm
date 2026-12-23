@@ -27,18 +27,23 @@
   @private
     BOOL handling_send_event_;
     BOOL stays_in_background_;
+    island::IslandApp* escape_app_;
 }
 
 // Set for --island-dev-display runs. CEF activates the app whenever it shows a window or an
 // overlay (makeKeyAndOrderFront: followed by activateIgnoringOtherApps:) and has no inactive
 // variant, so the activation is dropped here, for every caller at once.
 @property(nonatomic, assign) BOOL staysInBackground;
+// While macOS animates into full screen, an Escape reaches neither the page nor the menu, so it
+// is taken here.
+@property(nonatomic, assign) island::IslandApp* escapeApp;
 - (BOOL)isHandlingSendEvent;
 - (void)setHandlingSendEvent:(BOOL)handling_send_event;
 @end
 
 @implementation IslandApplication
 @synthesize staysInBackground = stays_in_background_;
+@synthesize escapeApp = escape_app_;
 
 - (void)activateIgnoringOtherApps:(BOOL)ignore_other_apps {
     if (!stays_in_background_) {
@@ -56,6 +61,15 @@
 
 - (void)sendEvent:(NSEvent*)event {
     CefScopedSendingEvent sending_event;
+    constexpr unsigned short kEscape = 53;
+    constexpr NSEventModifierFlags kModifiers = NSEventModifierFlagCommand |
+                                                NSEventModifierFlagControl |
+                                                NSEventModifierFlagOption | NSEventModifierFlagShift;
+    if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown && event.keyCode == kEscape &&
+        (event.modifierFlags & kModifiers) == 0 && escape_app_->EscapeLeavesPageFullscreen()) {
+        escape_app_->RunEscapeShortcut();
+        return;
+    }
     [super sendEvent:event];
 }
 
@@ -396,7 +410,10 @@ class MenuActionsReleaseObserver final : public island::IslandAppReleaseObserver
     explicit MenuActionsReleaseObserver(IslandMenuActions* menu_actions)
         : menu_actions_(menu_actions) {}
 
-    void OnBeforeIslandAppRelease() override { [menu_actions_ invalidate]; }
+    void OnBeforeIslandAppRelease() override {
+        static_cast<IslandApplication*>(NSApp).escapeApp = nullptr;
+        [menu_actions_ invalidate];
+    }
 
   private:
     IslandMenuActions* menu_actions_;
@@ -1089,6 +1106,7 @@ int main(int argc, char* argv[]) {
         static_cast<IslandApplication*>(NSApp).staysInBackground = dev_capture.display.has_value();
         IslandMenuActions* menu_actions = [[IslandMenuActions alloc] initWithApp:app.get()];
         MenuActionsReleaseObserver release_observer(menu_actions);
+        static_cast<IslandApplication*>(NSApp).escapeApp = app.get();
         InstallMainMenu(menu_actions);
 
         if (dev_capture.enabled()) {

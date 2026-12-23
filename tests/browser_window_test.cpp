@@ -2729,6 +2729,15 @@ TEST(BrowserWindowTest, GivenAFullscreenPageWhenACommandNeedsTheChromeThenFullsc
     EXPECT_FALSE(window->page_fullscreen_tab().has_value());
 }
 
+TEST(BrowserWindowTest, GivenAFullscreenPageThenEscapeIsTakenForItUnlessSomethingIsAbove) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+    window->EnterPageFullscreen(window->active_tab_id());
+    EXPECT_TRUE(window->EscapeLeavesPageFullscreen());
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+}
+
 TEST(BrowserWindowTest, GivenAFullscreenPageWhenAnotherTabIsSelectedThenFullscreenEnds) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     window->ExecuteCommand(BrowserCommand::kNewTab);

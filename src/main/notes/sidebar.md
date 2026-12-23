@@ -89,3 +89,8 @@ confirmation. Escape has two routes, `OnPreKeyEvent` and `RunEscapeShortcut`.
   `focus:global_favorite:<i>` moves keyboard focus to the i-th global strip icon
   (`IslandApp::FocusGlobalFavoriteForDev`); `focus:new_tab` moves it to the New tab control that
   is drawn (`IslandApp::FocusNewTabForDev`, the expanded row or the collapsed rail's "+").
+
+On macOS two things only show in a window. An Escape during the full screen animation arrives at
+`-[NSApplication sendEvent:]` and nowhere else, so `main_mac.mm` takes it there. Page views ask for
+a 1 DIP preferred size: otherwise the pane that was full screen keeps its width after the exit and
+pushes the other one out.
