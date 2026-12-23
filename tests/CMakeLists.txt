@@ -44,6 +44,7 @@ add_executable(island_tests
     history_recorder_test.cpp
     backup_test.cpp
     find_bar_model_test.cpp
+    site_permissions_test.cpp
     agent_context_test.cpp
     keymap_test.cpp
     lifecycle_config_test.cpp
@@ -122,6 +123,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/keymap.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_model.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/site_permissions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cheatsheet_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/reader_mode.cc"
