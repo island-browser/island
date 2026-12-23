@@ -51,6 +51,11 @@ void FillRoundedRect(RasterBitmap& bitmap, int x_dip, int y_dip, int w_dip, int 
 void CompositePremultiplied(RasterBitmap& bitmap, const std::uint8_t* src, int src_w, int src_h,
                             int dx_px, int dy_px);
 
+// `src` (premultiplied BGRA, `src_w` x `src_h` px) turned a quarter clockwise, so a right chevron
+// points down. The result is `src_h` x `src_w` px and no pixel is resampled.
+[[nodiscard]] std::vector<std::uint8_t> RotateClockwise(const std::vector<std::uint8_t>& src,
+                                                        int src_w, int src_h);
+
 // Coverage 0..1 of pixel (px, py) by the rounded rect (all in px); exposed for tests.
 [[nodiscard]] double RoundedRectCoverage(int px, int py, int w_px, int h_px, int tl_px, int tr_px,
                                          int br_px, int bl_px);

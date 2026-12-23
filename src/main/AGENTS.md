@@ -116,12 +116,16 @@ platform executable links.
   through `TabRowFill`, and the failure row's colors through `BookmarkStatusRowColors`. The
   new `ChromeViewId`s are `1081`–`1093` (`1093` is the global header row holding the label and the
   trailing "+"); `1052` (collapsed New Tab) is retired and never reused. The New tab row returned
-  on 2026-10-26 with two new ids: `1094` (`kTabsNewTabRow`, the expanded row directly under the
-  tabs header, built by `AddNewTabRow` and projected by `TabStripContract`) and `1095`
+  on 2026-10-26 with two new ids: `1094` (`kTabsNewTabRow`, the expanded row after the
+  last tab, built by `AddNewTabRow` and projected by `TabStripContract`) and `1095`
   (`kCollapsedRailNewTab`, the rail's "+" after the tab icons, built by `AddCollapsedNewTab` and
   listed last by `CollapsedRailOrder`). Both run `CollectionButtonAction::kNewTab`, which calls
   `ExecuteBrowserCommand(BrowserCommand::kNewTab)`; `ApplyNewTabVisual` paints them with the
   neutral `FooterAgentPlate` plate and is hover-tracked in `RefreshRowHover`.
+  Named groups (`1096`, `kWorkspaceHeader`): `AddWorkspaceHeader` builds the header row and
+  `ApplyWorkspaceHeaderVisual` repaints it on theme and hover; `TabRowIndentDip` is the only source
+  of a tab row's indent (named group plus research branch). `kFaviconCanvasDip` is the image width
+  that lines labels up with the tab titles; reuse it for any new row with a leading glyph.
   Space menu (`space_menu.h/.cc`): a click on the ACTIVE space's segment or rail icon runs
   `kActivateSpace`, which calls `BrowserChromeHost::ShowSpaceMenu` (any other space is selected
   as before). `BrowserWindow::OpenSpaceMenu` shows `SpaceMenuPaletteCommands(can_delete)` on the

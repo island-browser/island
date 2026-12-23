@@ -437,6 +437,9 @@ struct RowImageSpec {
 };
 
 constexpr int kFaviconPlateDip = 22;
+// The width of the image a tab row's favicon cell holds; other list rows match it so their labels
+// start at the tab titles' x.
+constexpr int kFaviconCanvasDip = kFaviconPlateDip + 2;
 constexpr int kNativeSegmentRadiusDip = 6;
 constexpr int kFaviconPlateRadiusDip = 6;
 constexpr int kRowFillRadiusDip = 8;
@@ -485,12 +488,55 @@ void SetAllStateImages(const CefRefPtr<CefLabelButton>& button, const CefRefPtr<
 CefRefPtr<CefImage> BuildFaviconImage(const CefRefPtr<CefImage>& glyph, bool on_plate,
                                       ArgbColor plate) {
     // The bare globe sits on the same canvas size as a plated favicon so every title lines up.
-    return BuildRowImage({.width_dip = kFaviconPlateDip + 2,
-                          .height_dip = kFaviconPlateDip + 2,
+    return BuildRowImage({.width_dip = kFaviconCanvasDip,
+                          .height_dip = kFaviconCanvasDip,
                           .radii = {},
                           .fill = std::nullopt,
                           .plate = on_plate ? std::optional<ArgbColor>(plate) : std::nullopt,
                           .glyph = glyph});
+}
+
+// The "+" of the expanded New tab row. The row sits kNewTabFocusInsetDip inside the list, so the
+// glyph leads its canvas and the rest of the canvas pads the label out to the tab titles' x.
+CefRefPtr<CefImage> BuildNewTabImage(const CefRefPtr<CefImage>& plus) {
+    CefRefPtr<CefImage> image = CefImage::CreateImage();
+    for (const int scale : {1, 2}) {
+        const ImagePixels glyph = PixelsAt(plus, scale);
+        if (glyph.width <= 0) {
+            continue;
+        }
+        RasterBitmap bitmap =
+            NewRasterBitmap(kFaviconCanvasDip - kNewTabFocusInsetDip, glyph.height / scale, scale);
+        CompositePremultiplied(bitmap, glyph.data.data(), glyph.width, glyph.height, 0, 0);
+        image->AddBitmap(static_cast<float>(scale), bitmap.width_px, bitmap.height_px,
+                         CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bitmap.bgra.data(),
+                         bitmap.bgra.size());
+    }
+    return image;
+}
+
+// A group header's chevron, centered in the favicon column: right when folded, down when open.
+CefRefPtr<CefImage> BuildChevronImage(const CefRefPtr<CefImage>& right, bool folded) {
+    constexpr int kHeightDip = 16;
+    CefRefPtr<CefImage> image = CefImage::CreateImage();
+    for (const int scale : {1, 2}) {
+        ImagePixels glyph = PixelsAt(right, scale);
+        if (glyph.width <= 0) {
+            continue;
+        }
+        if (!folded) {
+            glyph.data = RotateClockwise(glyph.data, glyph.width, glyph.height);
+            std::swap(glyph.width, glyph.height);
+        }
+        RasterBitmap bitmap = NewRasterBitmap(kFaviconCanvasDip, kHeightDip, scale);
+        CompositePremultiplied(bitmap, glyph.data.data(), glyph.width, glyph.height,
+                               (bitmap.width_px - glyph.width) / 2,
+                               (bitmap.height_px - glyph.height) / 2);
+        image->AddBitmap(static_cast<float>(scale), bitmap.width_px, bitmap.height_px,
+                         CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bitmap.bgra.data(),
+                         bitmap.bgra.size());
+    }
+    return image;
 }
 
 std::string AddressErrorMessage(const std::optional<AddressError>& error) {
@@ -2179,7 +2225,40 @@ void BrowserChrome::ApplyNewTabVisual(const CefRefPtr<CefLabelButton>& button, b
     if (const std::optional<CefRefPtr<CefImage>> plus =
             icon_catalog_.Load(ChromeIcon::kPlus, ChromeIconTone::kSecondary, ChromeIconSize::k16);
         plus.has_value()) {
-        button->SetImage(CEF_BUTTON_STATE_NORMAL, *plus);
+        button->SetImage(CEF_BUTTON_STATE_NORMAL,
+                         button == new_tab_button_ ? BuildNewTabImage(*plus) : *plus);
+    }
+}
+
+void BrowserChrome::AddWorkspaceHeader(const TabStripEntrySnapshot& entry, std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    CefRefPtr<CollectionButtonDelegate> delegate =
+        new CollectionButtonDelegate(this, CollectionButtonAction::kToggleCollection, index);
+    tab_button_delegates_.push_back(delegate);
+    CefRefPtr<CefLabelButton> button =
+        CefLabelButton::CreateLabelButton(delegate, TruncateCollectionTitle(entry.collection));
+    button->SetID(static_cast<int>(ChromeViewId::kWorkspaceHeader));
+    button->SetAccessibleName((entry.folded ? "Expand " : "Collapse ") + entry.collection);
+    button->SetTooltipText(entry.collection);
+    button->SetFocusable(true);
+    // Hover is the row plate (RefreshRowHover), as on the tab rows.
+    button->SetInkDropEnabled(false);
+    button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    button->SetMinimumSize(CefSize(0, RowHeight()));
+    tab_strip_->AddChildView(button);
+    workspace_headers_.push_back({.button = button, .folded = entry.folded});
+    ApplyWorkspaceHeaderVisual(workspace_headers_.back());
+}
+
+void BrowserChrome::ApplyWorkspaceHeaderVisual(const WorkspaceHeaderView& header) {
+    CEF_REQUIRE_UI_THREAD();
+    header.button->SetFontList(FontList(13, ChromeFontWeight::kMedium));
+    header.button->SetBackgroundColor(NewTabRowFill(tokens_, header.hovered).argb);
+    header.button->SetEnabledTextColors(tokens_.text.argb);
+    if (const std::optional<CefRefPtr<CefImage>> chevron = icon_catalog_.LoadTinted(
+            ChromeIcon::kForward, tokens_.text_secondary, ChromeIconSize::k13);
+        chevron.has_value()) {
+        SetAllStateImages(header.button, BuildChevronImage(*chevron, header.folded));
     }
 }
 
@@ -2206,8 +2285,10 @@ void BrowserChrome::UpdateTabStripPreferredSize() {
     const int kickers = static_cast<int>(group_kickers_.size());
     const int spacing = TabListLayout(tokens_).between_child_spacing;
     const int new_tab_rows = new_tab_button_ != nullptr ? 1 : 0;
-    const int children = count + headers + kickers + favorite_block_children_ + new_tab_rows;
-    const int height = count * RowHeight() + headers * NativeSectionHeaderHeightDip() +
+    const int groups = static_cast<int>(workspace_headers_.size());
+    const int children =
+        count + headers + groups + kickers + favorite_block_children_ + new_tab_rows;
+    const int height = (count + groups) * RowHeight() + headers * NativeSectionHeaderHeightDip() +
                        kickers * GroupedTabKickerHeightDip() + favorite_block_height_dip_ +
                        new_tab_rows * (RowHeight() + 2 * kNewTabFocusInsetDip) +
                        std::max(0, children - 1) * spacing;
@@ -2659,6 +2740,7 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
     sidebar_collection_.tabs = entries;
     group_kicker_panels_.clear();
     group_kickers_.clear();
+    workspace_headers_.clear();
     favorites_section_header_ = nullptr;
     tabs_section_header_ = nullptr;
     new_tab_button_ = nullptr;
@@ -2693,21 +2775,9 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
     std::vector<TabEntryViews> entry_views(entries.size());
     for (const auto [index, header] : WorkspaceRows(entries)) {
         const TabStripEntrySnapshot& entry = entries[index];
+        const int indent = TabRowIndentDip(entry, tokens_.density);
         if (header) {
-            CefRefPtr<CollectionButtonDelegate> delegate = new CollectionButtonDelegate(
-                this, CollectionButtonAction::kToggleCollection, index);
-            tab_button_delegates_.push_back(delegate);
-            CefRefPtr<CefLabelButton> toggle = CefLabelButton::CreateLabelButton(
-                delegate, std::string(entry.folded ? "\xE2\x80\xBA  " : "\xE2\x8C\x84  ") +
-                              TruncateCollectionTitle(entry.collection));
-            toggle->SetID(static_cast<int>(ChromeViewId::kWorkspaceHeader));
-            toggle->SetAccessibleName(std::string(entry.folded ? "Expand " : "Collapse ") +
-                                      entry.collection);
-            toggle->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-            toggle->SetFocusable(true);
-            toggle->SetMinimumSize(CefSize(0, GroupedTabKickerHeightDip()));
-            tab_strip_->AddChildView(toggle);
-            group_kickers_.push_back(toggle);
+            AddWorkspaceHeader(entry, index);
         }
         if (!entry.folded && native && NeedsGroupKicker(entries, index)) {
             // The branch label is its own line above the run, indented like the child rows.
@@ -2716,7 +2786,7 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
             CefBoxLayoutSettings panel_settings;
             panel_settings.horizontal = static_cast<int>(true);
             panel_settings.between_child_spacing = 0;
-            panel_settings.inside_border_insets = CefInsets(0, GroupedTabIndentDip(), 0, 0);
+            panel_settings.inside_border_insets = CefInsets(0, indent, 0, 0);
             CefRefPtr<CefBoxLayout> panel_layout = panel->SetToBoxLayout(panel_settings);
             CefRefPtr<CefLabelButton> kicker =
                 CefLabelButton::CreateLabelButton(button_delegate_, entry.group_label);
@@ -2743,8 +2813,7 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         CefBoxLayoutSettings row_settings;
         row_settings.horizontal = static_cast<int>(true);
         row_settings.between_child_spacing = 0;
-        row_settings.inside_border_insets =
-            CefInsets(0, entry.group_parent.has_value() ? GroupedTabIndentDip() : 0, 0, 0);
+        row_settings.inside_border_insets = CefInsets(0, indent, 0, 0);
         CefRefPtr<CefBoxLayout> row_layout = views.inner->SetToBoxLayout(row_settings);
         views.row->AddChildView(views.inner);
         outline_layout->SetFlexForView(views.inner, 1);
@@ -2784,6 +2853,10 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         views.title->SetMinimumSize(CefSize(tokens_.spacing_6_dip * 2, slot));
         views.title->SetFontList(
             FontList(13, entry.active ? ChromeFontWeight::kMedium : ChromeFontWeight::kRegular));
+        if (indent > 0 && tokens_.density == Density::kCompact) {
+            // The favicon and close cells keep their own padding, so the title can give its up.
+            views.title->SetInsets(CefInsets());
+        }
         views.inner->AddChildView(views.title);
         row_layout->SetFlexForView(views.title, 1);
 
@@ -4225,6 +4298,9 @@ void BrowserChrome::ApplyCollectionTheme() {
         kicker->SetTextColor(CEF_BUTTON_STATE_DISABLED, tokens_.text_secondary.argb);
         kicker->SetFontList(FontList(GroupedTabKickerFontPx(), ChromeFontWeight::kRegular));
     }
+    for (const WorkspaceHeaderView& header : workspace_headers_) {
+        ApplyWorkspaceHeaderVisual(header);
+    }
     for (std::size_t index = 0; index < tab_entry_views_.size() && index < tab_entries_.size();
          ++index) {
         ApplyTabRowVisual(index);
@@ -4452,6 +4528,12 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
                 }
             }
         }
+        for (const WorkspaceHeaderView& header : workspace_headers_) {
+            const WindowRect row = InWindow(header.button);
+            if (header.hovered && Contains(viewport, row)) {
+                add(row);
+            }
+        }
         for (std::size_t index = 0; index < tab_entry_views_.size() && index < tab_entries_.size();
              ++index) {
             if (tab_entries_[index].folded ||
@@ -4574,6 +4656,13 @@ void BrowserChrome::RefreshRowHover() {
         if (hovered != views.hovered) {
             views.hovered = hovered;
             ApplyCollapsedTabVisual(position);
+        }
+    }
+    for (WorkspaceHeaderView& header : workspace_headers_) {
+        const bool hovered = over(header.button);
+        if (hovered != header.hovered) {
+            header.hovered = hovered;
+            ApplyWorkspaceHeaderVisual(header);
         }
     }
     const bool new_tab_hovered = new_tab_button_ != nullptr && over(new_tab_button_);
