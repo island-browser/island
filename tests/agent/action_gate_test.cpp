@@ -130,6 +130,45 @@ TEST(ActionGateTest, EnterInAFormAsks) {
     EXPECT_EQ(Classify(in, kNone).action, ActionClass::kFree);
 }
 
+TEST(ActionGateTest, KeyboardActivationFollowsTheClickRules) {
+    const auto press = [](const std::string& key, ElementFacts facts) {
+        GateInput in{.tool = "page_press_key", .facts = std::move(facts), .key = key};
+        in.page_url = "https://shop.example.com/";
+        return Classify(in, kNone).rule;
+    };
+    const ElementFacts submit{
+        .tag = "button", .type = "submit", .in_form = true, .is_submit = true};
+    EXPECT_EQ(press("Space", submit), GateRule::kSubmit);
+    EXPECT_EQ(press("Enter", submit), GateRule::kEnterInForm);
+    for (const char* key : {"Space", "Enter"}) {
+        EXPECT_EQ(press(key, {.tag = "button", .text = "Delete"}), GateRule::kConsequentialWord);
+        EXPECT_EQ(press(key, {.tag = "a", .aria_label = "Buy"}), GateRule::kConsequentialWord);
+        EXPECT_EQ(press(key, {.tag = "input", .type = "button", .text = "Send"}),
+                  GateRule::kConsequentialWord);
+        EXPECT_EQ(press(key, {.tag = "button", .text = "Show more"}), GateRule::kNone);
+    }
+}
+
+TEST(ActionGateTest, KeysThatTypeOrScrollStayFree) {
+    for (const ElementFacts& facts : {
+             ElementFacts{.tag = "input", .type = "text", .aria_label = "Send a message"},
+             ElementFacts{.tag = "input", .type = "search", .aria_label = "Search orders to pay"},
+             ElementFacts{.tag = "textarea", .text = "please delete it"},
+             ElementFacts{.tag = "div", .text = "send it tomorrow", .editable = true},
+             ElementFacts{.tag = "body", .text = "Buy now"},
+             ElementFacts{.tag = "html", .text = "Buy now"},
+         }) {
+        for (const char* key : {"Space", "Enter"}) {
+            const GateInput in{.tool = "page_press_key", .facts = facts, .key = key};
+            EXPECT_EQ(Classify(in, kNone).action, ActionClass::kFree) << facts.tag << " " << key;
+        }
+    }
+    const GateInput tab{.tool = "page_press_key",
+                        .facts = ElementFacts{.tag = "button", .text = "Delete"},
+                        .key = "Tab"};
+    EXPECT_EQ(Classify(tab, kNone).action, ActionClass::kFree);
+}
+
 TEST(ActionGateTest, ScriptsAskUnlessTrusted) {
     EXPECT_EQ(Classify(Call("page_evaluate"), kNone).rule, GateRule::kScript);
     EXPECT_EQ(Classify(Call("page_evaluate"), kTrusted).action, ActionClass::kFree);

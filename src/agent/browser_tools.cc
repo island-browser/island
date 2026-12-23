@@ -257,7 +257,8 @@ constexpr std::string_view kFactsJs = R"JS(
       id: clip(el.id), aria_label: clip(el.getAttribute('aria-label')),
       text: clip(labelled ? el.value : el.innerText),
       in_form: !!el.form || !!(el.closest && el.closest('form')),
-      is_submit: submitter && !!el.form, page_origin: location.origin};
+      is_submit: submitter && !!el.form, editable: !!el.isContentEditable,
+      page_origin: location.origin};
   };
   const __islandActiveFacts = () => {
     const active = __islandActive();
@@ -468,6 +469,7 @@ std::optional<ElementFacts> ParseFacts(const Value& script_result) {
     out.text = std::string(facts->StringOr("text", ""));
     out.in_form = facts->BoolOr("in_form", false);
     out.is_submit = facts->BoolOr("is_submit", false);
+    out.editable = facts->BoolOr("editable", false);
     out.page_origin = std::string(facts->StringOr("page_origin", ""));
     return out;
 }

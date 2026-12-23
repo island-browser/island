@@ -35,6 +35,7 @@ struct ElementFacts {
     std::string tag, type, autocomplete, name, id, aria_label, text;
     bool in_form = false;
     bool is_submit = false;
+    bool editable = false;    // a contenteditable element
     std::string page_origin;  // "https://shop.example.com"
 };
 
