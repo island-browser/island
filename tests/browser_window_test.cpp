@@ -588,7 +588,7 @@ TEST(BrowserWindowTest, GivenACameraRequestOnTheShownTabWhenAnsweredThenTheCallb
     ASSERT_TRUE(window->permissions().pending().has_value());
     EXPECT_TRUE(callback->answers.empty());
 
-    window->AnswerPermission(true);
+    window->AnswerPermission(window->permissions().pending()->number, true);
     EXPECT_EQ(callback->answers,
               std::vector<std::uint32_t>{CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE});
 }
@@ -607,6 +607,21 @@ TEST(BrowserWindowTest, GivenAWaitingCameraRequestWhenAnotherTabIsShownThenItIsR
     RequestCamera(*window, first, hidden);
     EXPECT_FALSE(window->permissions().pending().has_value());
     EXPECT_EQ(hidden->answers, std::vector<std::uint32_t>{0});
+}
+
+TEST(BrowserWindowTest, GivenADroppedCameraRequestWhenItsAnswerArrivesLateThenTheNextOneWaits) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    CefRefPtr<FakeMediaCallback> first = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), first);
+    const std::uint64_t stale = window->permissions().pending()->number;
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    CefRefPtr<FakeMediaCallback> second = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), second);
+    window->AnswerPermission(stale, true);
+
+    EXPECT_TRUE(window->permissions().pending().has_value());
+    EXPECT_TRUE(second->answers.empty());
 }
 
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <set>
 #include <utility>
 
@@ -31,6 +32,14 @@ namespace {
 }  // namespace
 
 CefRefPtr<CefPermissionHandler> BrowserWindow::GetPermissionHandler() { return this; }
+
+void BrowserWindow::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus, int,
+                                              const CefString&) {
+    CEF_REQUIRE_UI_THREAD();
+    if (const Tab* owner = FindTabByBrowser(browser)) {
+        DropPermissionPromptForTab(owner->id());
+    }
+}
 
 bool BrowserWindow::OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser,
                                                    CefRefPtr<CefFrame>,
@@ -71,16 +80,21 @@ void BrowserWindow::RequestMediaAccess(TabId tab, const std::string& page_url,
         callback->Cancel();
         return;
     }
-    const auto location = TabLocation(tab);
-    const Space& space = location ? spaces_[location->first] : active_space();
+    const std::optional<std::string> space_key = PermissionSpaceKey(tab);
+    if (!space_key) {
+        callback->Cancel();
+        return;
+    }
+    const std::uint64_t waiting = permissions_->pending() ? permissions_->pending()->number : 0;
     const Tab* shown = ShownTab();
     permissions_->Submit(
         {.tab = tab,
-         .space_key = space.web_data_key(),
+         .space_key = *space_key,
          .page_url = page_url,
          .requesting_url = requesting_url,
          .request = MediaRequest(requested),
          .tab_is_shown = shown != nullptr && shown->id() == tab && !show_internal_page_,
+         .follows_agent = FollowsAgent(),
          .resolve = [callback, requested](bool allow) {
              if (allow) {
                  callback->Continue(requested);
@@ -88,7 +102,37 @@ void BrowserWindow::RequestMediaAccess(TabId tab, const std::string& page_url,
                  callback->Cancel();
              }
          }});
-    ShowPermissionCard();
+    // Only a new question shows the card: a refused request must not bring it back.
+    if (permissions_->pending() && permissions_->pending()->number != waiting) {
+        ShowPermissionCard();
+    }
+}
+
+std::optional<std::string> BrowserWindow::PermissionSpaceKey(TabId tab) {
+    const Tab* found = FindTabById(tab);
+    if (found != nullptr && found->browser() != nullptr) {
+        // A favorite keeps the profile of the space it was opened in, so ask its page.
+        const auto context = found->browser()->GetHost()->GetRequestContext();
+        for (const Space& space : spaces_) {
+            const auto own = space.existing_request_context();
+            if (own != nullptr && own->IsSame(context)) {
+                return space.web_data_key();
+            }
+        }
+        return std::nullopt;
+    }
+    const auto location = TabLocation(tab);
+    return location ? std::optional<std::string>(spaces_[location->first].web_data_key())
+                    : std::nullopt;
+}
+
+void BrowserWindow::NoteAgentAction() { last_agent_action_ = ConfirmationNow(); }
+
+bool BrowserWindow::FollowsAgent() const {
+    // The same five seconds a click stays a user gesture in Chromium.
+    constexpr std::chrono::seconds kAfterAction{5};
+    return AgentTurnOpen() ||
+           (last_agent_action_ && ConfirmationNow() - *last_agent_action_ < kAfterAction);
 }
 
 void BrowserWindow::ShowPermissionCard() {
@@ -107,26 +151,38 @@ void BrowserWindow::ShowPermissionCard() {
     microphone_blocked = SystemBlocksMedia(PermissionKind::kMicrophone);
 #endif
     permission_card_->Show(
+        pending->number,
         MakePermissionCardText(pending->origin, pending->kinds, camera_blocked, microphone_blocked),
-        FindAnchorBounds());
+        PermissionAnchorBounds());
 }
 
-void BrowserWindow::OnPermissionChosen(bool allow) {
+CefRect BrowserWindow::PermissionAnchorBounds() const {
+    if (chrome_ == nullptr) {
+        return CefRect();
+    }
+    const DipRect page = chrome_->PageBoundsInWindow();
+    const int pad = BrowserChrome::BrowserContentPaddingDip();
+    return CefRect(page.x + pad, page.y + pad, std::max(0, page.width - 2 * pad),
+                   std::max(0, page.height - 2 * pad));
+}
+
+void BrowserWindow::OnPermissionChosen(std::uint64_t number, bool allow) {
     // Posted: hiding the card destroys the button that is still handling the press.
     CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::AnswerPermission,
-                                                            CefRefPtr<BrowserWindow>(this),
+                                                            CefRefPtr<BrowserWindow>(this), number,
                                                             std::optional<bool>(allow))));
 }
 
-void BrowserWindow::OnPermissionCardClosed() {
+void BrowserWindow::OnPermissionCardClosed(std::uint64_t number) {
     CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::AnswerPermission,
-                                                            CefRefPtr<BrowserWindow>(this),
+                                                            CefRefPtr<BrowserWindow>(this), number,
                                                             std::optional<bool>())));
 }
 
-void BrowserWindow::AnswerPermission(std::optional<bool> allow) {
+void BrowserWindow::AnswerPermission(std::uint64_t number, std::optional<bool> allow) {
     CEF_REQUIRE_UI_THREAD();
-    if (permissions_ == nullptr) {
+    if (permissions_ == nullptr || !permissions_->pending() ||
+        permissions_->pending()->number != number) {
         return;
     }
     if (permission_card_ != nullptr) {
@@ -143,7 +199,7 @@ void BrowserWindow::DropPermissionPrompt() {
     if (permissions_ == nullptr || !permissions_->pending()) {
         return;
     }
-    AnswerPermission(std::nullopt);
+    AnswerPermission(permissions_->pending()->number, std::nullopt);
 }
 
 void BrowserWindow::DropPermissionPromptForTab(TabId tab) {

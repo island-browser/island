@@ -1072,6 +1072,7 @@ CefRefPtr<CefBrowser> BrowserWindow::AgentBrowser(AgentTabRef ref) const {
 
 bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::string_view text) {
     CEF_REQUIRE_UI_THREAD();
+    NoteAgentAction();
     const AgentTabLookup lookup = ResolveAgentTab(index);
     if (closing_ || !lookup.tab.has_value() || IsAgentPrivilegedTab(lookup.tab->tab)) {
         return false;
@@ -1099,6 +1100,7 @@ bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::stri
 
 bool BrowserWindow::ActivateAgentTab(std::size_t index) {
     CEF_REQUIRE_UI_THREAD();
+    NoteAgentAction();
     const AgentTabLookup lookup = ResolveAgentTab(index);
     if (closing_ || !lookup.tab.has_value()) {
         return false;
@@ -5262,6 +5264,8 @@ void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         return;
     }
 
+    // A failed load starts no document, so OnLoadStart never drops the question.
+    DropPermissionPromptForTab(owner->id());
     owner->navigation_state().OnLoadError(static_cast<int>(error_code));
 }
 

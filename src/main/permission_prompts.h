@@ -1,6 +1,7 @@
 #ifndef ISLAND_PERMISSION_PROMPTS_H_
 #define ISLAND_PERMISSION_PROMPTS_H_
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -21,12 +22,16 @@ struct PermissionAsk {
     std::string requesting_url;
     PermissionRequest request;
     bool tab_is_shown = false;
+    // The agent is working or has just acted, so the request may be its doing.
+    bool follows_agent = false;
     // Called exactly once.
     std::function<void(bool allow)> resolve;
 };
 
 // What the card asks the person.
 struct PermissionPrompt {
+    // Never reused, so a late answer cannot land on a later request.
+    std::uint64_t number = 0;
     TabId tab;
     std::string space_key;
     std::string origin;
@@ -43,9 +48,10 @@ class PermissionPrompts final {
     PermissionPrompts(const PermissionPrompts&) = delete;
     PermissionPrompts& operator=(const PermissionPrompts&) = delete;
 
-    // Answers at once when the saved answers or the rules settle it. Otherwise the request waits,
-    // unless its tab is not on screen or another one is already waiting: then it is refused and
-    // nothing is saved.
+    // Refuses at once what the saved answers or the rules refuse. A saved Allow is applied only
+    // to the tab on screen, and asked again when the request follows the agent. Otherwise the
+    // request waits, unless its tab is not on screen or another one is already waiting: then it is
+    // refused and nothing is saved.
     void Submit(PermissionAsk ask);
     // The person's answer to the waiting request, saved for its site.
     void Choose(bool allow);
@@ -70,6 +76,7 @@ class PermissionPrompts final {
     bool keep_unreadable_copy_ = false;
     std::optional<PermissionPrompt> pending_;
     std::function<void(bool)> resolve_;
+    std::uint64_t last_number_ = 0;
 };
 
 }  // namespace island

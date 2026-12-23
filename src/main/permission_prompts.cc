@@ -24,16 +24,19 @@ PermissionPrompts::~PermissionPrompts() { Dismiss(); }
 void PermissionPrompts::Submit(PermissionAsk ask) {
     const PermissionDecision decision =
         permissions_.Decide(ask.space_key, ask.page_url, ask.requesting_url, ask.request);
-    if (decision == PermissionDecision::kAllow) {
+    const bool allowed = decision == PermissionDecision::kAllow;
+    if (allowed && ask.tab_is_shown && !ask.follows_agent) {
         ask.resolve(true);
         return;
     }
     const std::optional<std::string> origin = PermissionOrigin(ask.requesting_url);
-    if (decision != PermissionDecision::kAsk || !ask.tab_is_shown || pending_ || !origin) {
+    const bool may_ask = allowed || decision == PermissionDecision::kAsk;
+    if (!may_ask || !ask.tab_is_shown || pending_ || !origin) {
         ask.resolve(false);
         return;
     }
-    pending_ = PermissionPrompt{.tab = ask.tab,
+    pending_ = PermissionPrompt{.number = ++last_number_,
+                                .tab = ask.tab,
                                 .space_key = std::move(ask.space_key),
                                 .origin = *origin,
                                 .kinds = std::move(ask.request.kinds)};

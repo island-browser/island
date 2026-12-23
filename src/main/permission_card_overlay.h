@@ -1,6 +1,8 @@
 #ifndef ISLAND_PERMISSION_CARD_OVERLAY_H_
 #define ISLAND_PERMISSION_CARD_OVERLAY_H_
 
+#include <chrono>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,9 +23,9 @@ class PermissionCardHost {
   public:
     virtual ~PermissionCardHost() = default;
 
-    virtual void OnPermissionChosen(bool allow) = 0;
+    virtual void OnPermissionChosen(std::uint64_t number, bool allow) = 0;
     // The close button: no answer, nothing saved.
-    virtual void OnPermissionCardClosed() = 0;
+    virtual void OnPermissionCardClosed(std::uint64_t number) = 0;
 };
 
 // The card's text. Pure so tests can pin it.
@@ -39,8 +41,16 @@ struct PermissionCardText {
                                                         bool camera_blocked_by_system,
                                                         bool microphone_blocked_by_system);
 
+// Presses sooner than this after a question appears are ignored: a double click meant for the page
+// must not answer it.
+inline constexpr std::chrono::milliseconds kPermissionPressDelay{500};
+
+[[nodiscard]] constexpr bool PermissionPressCounts(std::chrono::steady_clock::duration shown_for) {
+    return shown_for >= kPermissionPressDelay;
+}
+
 // The camera and microphone question, at the top left of the page under the address field. It
-// never takes focus by itself, so keys meant for the page cannot answer it. Like every Island
+// cannot be activated, so it never takes the keyboard and keys cannot answer it. Like every Island
 // overlay it exists only while shown (see overlay_lifetime.h).
 class PermissionCardOverlay final {
   public:
@@ -51,7 +61,8 @@ class PermissionCardOverlay final {
     PermissionCardOverlay(const PermissionCardOverlay&) = delete;
     PermissionCardOverlay& operator=(const PermissionCardOverlay&) = delete;
 
-    void Show(const PermissionCardText& text, const CefRect& anchor);
+    // `number` comes back with the answer.
+    void Show(std::uint64_t number, const PermissionCardText& text, const CefRect& anchor);
     void Hide();
     void UpdateBounds(const CefRect& anchor);
     void ApplyTheme(ChromeTokens tokens);
@@ -92,6 +103,8 @@ class PermissionCardOverlay final {
     CefRefPtr<SurfaceDelegate> panel_delegate_;
     CefRefPtr<SurfaceDelegate> actions_delegate_;
     CefRefPtr<ButtonDelegate> button_delegate_;
+    std::uint64_t number_ = 0;
+    std::chrono::steady_clock::time_point shown_at_;
     bool has_note_ = false;
     bool visible_ = false;
     bool detached_ = false;

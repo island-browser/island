@@ -994,14 +994,18 @@ class BrowserWindow : public CefClient,
                                         const CefString& requesting_origin,
                                         std::uint32_t requested_permissions,
                                         CefRefPtr<CefMediaAccessCallback> callback) override;
-    void OnPermissionChosen(bool allow) override;
-    void OnPermissionCardClosed() override;
+    void OnPermissionChosen(std::uint64_t number, bool allow) override;
+    void OnPermissionCardClosed(std::uint64_t number) override;
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
+                                   int error_code, const CefString& error_string) override;
+    // The agent used or moved a page: a saved Allow is asked again for a short time.
+    void NoteAgentAction();
     // A camera or microphone request from `tab`; `requested` is a CEF_MEDIA_PERMISSION_* mask.
     void RequestMediaAccess(TabId tab, const std::string& page_url,
                             const std::string& requesting_url, std::uint32_t requested,
                             CefRefPtr<CefMediaAccessCallback> callback);
-    // Answers the waiting permission card; no value closes it without saving.
-    void AnswerPermission(std::optional<bool> allow);
+    // Answers question `number` if it still waits; no value closes it without saving.
+    void AnswerPermission(std::uint64_t number, std::optional<bool> allow);
     [[nodiscard]] const PermissionPrompts& permissions() const noexcept { return *permissions_; }
     // Counts for the find bar's "n of m" (only the find tab's results are used).
     void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
@@ -1473,6 +1477,10 @@ class BrowserWindow : public CefClient,
     void InitializeSpaceWebData();
     void InitializeSitePermissions();
     void ShowPermissionCard();
+    [[nodiscard]] CefRect PermissionAnchorBounds() const;
+    // The space whose profile the tab's page runs in; none when that cannot be told.
+    [[nodiscard]] std::optional<std::string> PermissionSpaceKey(TabId tab);
+    [[nodiscard]] bool FollowsAgent() const;
     // Refuses the waiting request and saves nothing.
     void DropPermissionPrompt();
     void DropPermissionPromptForTab(TabId tab);
@@ -1706,6 +1714,7 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<FindBarOverlay> find_overlay_;
     std::unique_ptr<PermissionPrompts> permissions_;
     std::unique_ptr<PermissionCardOverlay> permission_card_;
+    std::optional<std::chrono::steady_clock::time_point> last_agent_action_;
     std::optional<TabId> find_tab_;
     // The ⌘/ cheatsheet card; its overlay exists only while it is shown.
     std::unique_ptr<CheatsheetOverlay> cheatsheet_;

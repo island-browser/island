@@ -87,19 +87,20 @@ class PermissionCardOverlay::ButtonDelegate final : public CefButtonDelegate {
 
     void OnButtonPressed(CefRefPtr<CefButton> button) override {
         CEF_REQUIRE_UI_THREAD();
-        if (overlay_ == nullptr || overlay_->host_ == nullptr) {
+        if (overlay_ == nullptr || overlay_->host_ == nullptr ||
+            !PermissionPressCounts(std::chrono::steady_clock::now() - overlay_->shown_at_)) {
             return;
         }
         // The host answers after this press returns: answering hides the card that owns it.
         switch (static_cast<ChromeViewId>(button->GetID())) {
             case ChromeViewId::kPermissionCardAllow:
-                overlay_->host_->OnPermissionChosen(true);
+                overlay_->host_->OnPermissionChosen(overlay_->number_, true);
                 return;
             case ChromeViewId::kPermissionCardBlock:
-                overlay_->host_->OnPermissionChosen(false);
+                overlay_->host_->OnPermissionChosen(overlay_->number_, false);
                 return;
             case ChromeViewId::kPermissionCardNotNow:
-                overlay_->host_->OnPermissionCardClosed();
+                overlay_->host_->OnPermissionCardClosed(overlay_->number_);
                 return;
             default:
                 return;
@@ -173,9 +174,10 @@ void PermissionCardOverlay::BuildViews() {
             CefLabelButton::CreateLabelButton(button_delegate_, text);
         button->SetID(static_cast<int>(id));
         button->SetAccessibleName(name);
-        button->SetFocusable(true);
+        button->SetFocusable(false);
         button->SetMinimumSize(CefSize(kButtonWidthDip, kButtonHeightDip));
         button->SetInkDropEnabled(true);
+        button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
         button->SetFontList("Geist, Medium 12px");
         actions_->AddChildView(button);
         return button;
@@ -189,11 +191,14 @@ void PermissionCardOverlay::BuildViews() {
     card_.SetContentSize(kContentWidthDip, kContentHeightDip);
 }
 
-void PermissionCardOverlay::Show(const PermissionCardText& text, const CefRect& anchor) {
+void PermissionCardOverlay::Show(std::uint64_t number, const PermissionCardText& text,
+                                 const CefRect& anchor) {
     CEF_REQUIRE_UI_THREAD();
     if (detached_ || window_ == nullptr) {
         return;
     }
+    number_ = number;
+    shown_at_ = std::chrono::steady_clock::now();
     site_->SetText(text.site);
     wants_->SetText(text.wants);
     has_note_ = !text.note.empty();
@@ -206,9 +211,10 @@ void PermissionCardOverlay::Show(const PermissionCardText& text, const CefRect& 
     site_->SetAccessibleName(text.site);
     wants_->SetAccessibleName(text.wants);
     if (overlay_lifetime_.Show() == OverlayStep::kCreate) {
-        // can_activate is true so the buttons can be clicked and focused.
-        overlay_.Adopt(
-            window_->AddOverlayView(overlay_root_, CEF_DOCKING_MODE_CUSTOM, /*can_activate=*/true));
+        // Not activatable: showing an activatable overlay takes the keyboard from whatever the
+        // person is typing in, and a page decides when this one appears.
+        overlay_.Adopt(window_->AddOverlayView(overlay_root_, CEF_DOCKING_MODE_CUSTOM,
+                                               /*can_activate=*/false));
     }
     if (!overlay_.has_overlay()) {
         return;

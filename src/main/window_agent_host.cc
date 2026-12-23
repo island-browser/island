@@ -261,6 +261,7 @@ agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
         if (browser == nullptr) {
             return agent::HostStatus::Error(NoLivePageText(lookup.research, std::nullopt));
         }
+        window_->NoteAgentAction();
         switch (action) {
             case agent::AgentBrowserAction::kBack:
                 browser->GoBack();
@@ -314,7 +315,14 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
-    devtools_.Call(browser, method, std::move(params), std::move(done));
+    // The page may answer the agent's click or script after the call started, so note both ends.
+    BrowserWindow* const window = window_;
+    window->NoteAgentAction();
+    devtools_.Call(browser, method, std::move(params),
+                   [window, done = std::move(done)](agent::DevToolsReply reply) {
+                       window->NoteAgentAction();
+                       done(std::move(reply));
+                   });
 }
 
 }  // namespace island

@@ -444,6 +444,8 @@ class BrowserChrome final : public NavigationObserver {
         const std::vector<TabStripEntrySnapshot>& tabs,
         const std::vector<SpaceSwitcherEntrySnapshot>& spaces, LookPreset look, bool split_active);
     [[nodiscard]] ChromeGeometrySnapshot view_bounds_snapshot() const;
+    // The page area in window coordinates. The snapshot's is relative to the content column.
+    [[nodiscard]] DipRect PageBoundsInWindow() const;
     [[nodiscard]] AddressSelectionSnapshot address_selection_snapshot() const;
 
     // The Reader button in the address pill: `available` for an article-capable (http/https)

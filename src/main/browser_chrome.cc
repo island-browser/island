@@ -1926,6 +1926,15 @@ ChromeGeometrySnapshot BrowserChrome::view_bounds_snapshot() const {
     };
 }
 
+DipRect BrowserChrome::PageBoundsInWindow() const {
+    CEF_REQUIRE_UI_THREAD();
+    const DipRect column = ToDipRect(content_column_->GetBounds());
+    DipRect page = ToDipRect(browser_content_->GetBounds());
+    page.x += column.x;
+    page.y += column.y;
+    return page;
+}
+
 void BrowserChrome::SetReaderState(bool available, bool active) {
     CEF_REQUIRE_UI_THREAD();
     if (detached_ || (available == reader_available_ && active == reader_active_)) {

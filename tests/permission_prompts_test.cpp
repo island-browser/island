@@ -55,9 +55,38 @@ TEST_F(PermissionPromptsTest, WaitsForThePersonAndRemembersTheAnswer) {
     EXPECT_EQ(answers_, std::vector<bool>{true});
 
     PermissionPrompts reopened(File());
-    reopened.Submit(Ask({PermissionKind::kCamera}, /*shown=*/false));
+    reopened.Submit(Ask());
     EXPECT_FALSE(reopened.pending().has_value());
     EXPECT_EQ(answers_, (std::vector<bool>{true, true}));
+}
+
+TEST_F(PermissionPromptsTest, AppliesASavedAllowOnlyToTheTabOnScreen) {
+    PermissionPrompts prompts{std::filesystem::path()};
+    prompts.Submit(Ask());
+    prompts.Choose(true);
+    prompts.Submit(Ask({PermissionKind::kCamera}, /*shown=*/false));
+    EXPECT_FALSE(prompts.pending().has_value());
+    EXPECT_EQ(answers_, (std::vector<bool>{true, false}));
+}
+
+TEST_F(PermissionPromptsTest, AsksAgainWhenASavedAllowFollowsTheAgent) {
+    PermissionPrompts prompts{std::filesystem::path()};
+    prompts.Submit(Ask());
+    const std::uint64_t first = prompts.pending()->number;
+    prompts.Choose(true);
+
+    PermissionAsk ask = Ask();
+    ask.follows_agent = true;
+    prompts.Submit(std::move(ask));
+    ASSERT_TRUE(prompts.pending().has_value());
+    EXPECT_GT(prompts.pending()->number, first);
+    EXPECT_EQ(answers_, std::vector<bool>{true});
+}
+
+TEST(PermissionPressTest, IgnoresPressesRightAfterTheQuestionAppears) {
+    EXPECT_FALSE(PermissionPressCounts(std::chrono::milliseconds(0)));
+    EXPECT_FALSE(PermissionPressCounts(std::chrono::milliseconds(499)));
+    EXPECT_TRUE(PermissionPressCounts(std::chrono::milliseconds(500)));
 }
 
 TEST_F(PermissionPromptsTest, DismissRefusesAndSavesNothing) {

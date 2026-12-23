@@ -89,7 +89,7 @@ void BrowserWindow::UpdateAnchoredOverlayBounds() {
         find_overlay_->UpdateBounds(FindAnchorBounds());
     }
     if (permission_card_ != nullptr && permission_card_->visible()) {
-        permission_card_->UpdateBounds(FindAnchorBounds());
+        permission_card_->UpdateBounds(PermissionAnchorBounds());
     }
     if (cheatsheet_open()) {
         cheatsheet_->UpdateBounds(FindAnchorBounds());
