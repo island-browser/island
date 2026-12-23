@@ -64,6 +64,9 @@ class AgentSession {
     // quote context. Nothing is sent and no agent is started.
     void AddDevUserPrompt(std::string text, std::string context = {});
     void ApplyDevEvent(const AcpEvent& event);
+    // Developer capture only (`agent_fixture:article`): reports the session as ready while no
+    // agent runs, so a sample conversation does not read "Not running".
+    void SetDevReady();
     void ResolvePermission(std::int64_t request_id, std::optional<std::string> option_id);
     // Stops the agent, clears the conversation, and starts a fresh session.
     void NewChat();
@@ -94,6 +97,8 @@ class AgentSession {
     [[nodiscard]] static std::vector<std::string> LaunchArgv(const AgentSessionConfig& config);
 
   private:
+    bool dev_ready_ = false;
+
     struct Alive {
         AgentSession* session = nullptr;
     };

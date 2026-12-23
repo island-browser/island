@@ -3869,6 +3869,35 @@ void BrowserWindow::ShowThreadFixtureForDev() {
     ScheduleLocalPagesRender();
 }
 
+void BrowserWindow::ShowArticleFixtureForDev() {
+    EnsureAgentSession();
+    SetAgentPanelOpen(true);
+    agent_session_->SetDevReady();
+    const Tab* tab = active_tab();
+    const std::string context =
+        tab != nullptr ? BuildAgentContext(tab->navigation_state().snapshot().url,
+                                           tab->navigation_state().snapshot().page_title, {})
+                       : std::string();
+    agent_session_->AddDevUserPrompt("Why is the tide higher on some days than others?", context);
+    agent::AcpEvent tool;
+    tool.type = agent::AcpEvent::Type::kToolCall;
+    tool.tool_call_id = "t1";
+    tool.title = "mcp__island-browser__page_read_text How tides work";
+    tool.kind = "read";
+    tool.status = "completed";
+    agent_session_->ApplyDevEvent(tool);
+    agent::AcpEvent reply;
+    reply.type = agent::AcpEvent::Type::kAgentMessageChunk;
+    reply.text =
+        "It depends on where the **Sun and Moon** are relative to each other.\n\n"
+        "- **Spring tides:** they line up, their pulls add, and the range is largest.\n"
+        "- **Neap tides:** they sit at right angles, and the range is smallest.\n\n"
+        "The shape of the coast matters too: a funnel-shaped inlet can raise the water by "
+        "many metres.";
+    agent_session_->ApplyDevEvent(reply);
+    ScheduleLocalPagesRender();
+}
+
 void BrowserWindow::ShowQuoteFixtureForDev() {
     ShowAgentContextChip(
         {.title = "Example Domain",

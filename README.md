@@ -9,6 +9,13 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero.png" alt="The Island window: a sidebar with three tabs beside an article">
+  </picture>
+</p>
+
 Island is a web browser for macOS, Windows and Linux, written in C++20 on the Chromium Embedded
 Framework. You can use it as an everyday browser without any AI. If you already use a coding
 agent such as Claude Code or Codex, Island can run it in a side panel and let it work with your
@@ -21,6 +28,8 @@ tabs, or have it research a question while you watch.
 The [website](https://island.impelix.space/) walks through the interface.
 
 ## Research with a plan you approve
+
+![Research plan: steps in three branches, waiting for approval](docs/images/plan.png)
 
 Pick **Research** on a new tab and ask a question. The agent is told to propose a plan before it
 opens any page.
@@ -47,6 +56,8 @@ needs a sign-in. These are instructions, not a block. Island asks you before man
 through its browser tools, but [not before all of them](docs/user-guide/agent/agent-panel.md#what-confirmations-do-not-stop).
 
 ## An agent beside the page
+
+![The agent panel beside an article, with a sample question about it and the answer](docs/images/agent.png)
 
 Press `⌘J` (`Ctrl+J`) to open the panel. Island does not include a model. It starts an agent program on your
 computer: **Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code, Goose** or any command that speaks

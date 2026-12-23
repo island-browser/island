@@ -444,6 +444,13 @@ void IslandApp::ShowThreadFixture() {
     }
 }
 
+void IslandApp::ShowArticleFixture() {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->ShowArticleFixtureForDev();
+    }
+}
+
 void IslandApp::ShowCollectionReportFixture() {
     CEF_REQUIRE_UI_THREAD();
     if (browser_window_ != nullptr) {
