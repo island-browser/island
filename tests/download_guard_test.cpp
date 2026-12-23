@@ -66,5 +66,12 @@ TEST(PressGateTest, AnIgnoredPressStartsTheDelayAgain) {
     EXPECT_TRUE(gate.Press(shown + milliseconds(1100)));
 }
 
+TEST(HeldQuitTest, IsOnlyARepeatOfCommandQ) {
+    EXPECT_TRUE(IsHeldQuit(true, true, U'q'));
+    EXPECT_FALSE(IsHeldQuit(false, true, U'q'));
+    EXPECT_FALSE(IsHeldQuit(true, false, U'q'));
+    EXPECT_FALSE(IsHeldQuit(true, true, U'w'));
+}
+
 }  // namespace
 }  // namespace island

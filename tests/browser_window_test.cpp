@@ -2796,6 +2796,14 @@ TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile)
     EXPECT_NE(window->PeekDownloadHandler().get(), nullptr);
 }
 
+TEST(BrowserWindowTest, GivenAPeekWhenItsPageLoadsThenTheWindowsBlockerSeesTheRequests) {
+    // The card has its own client; without this handler nothing in it is blocked.
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+
+    EXPECT_EQ(window->PeekRequestHandler().get(), window->GetRequestHandler().get());
+    EXPECT_NE(window->PeekRequestHandler().get(), nullptr);
+}
+
 TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroUntilExit) {
     // The traffic-light inset follows fullscreen: macOS hides the lights there, so the tokens
     // reserve no band; on exit the band returns (frameless platforms only).

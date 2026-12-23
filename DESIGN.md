@@ -540,7 +540,7 @@ Asks before closing stops a running download. A 320 by 96 DIP card centred 64 DI
 the window, above the panes, on the palette panel surface. A title, one line, then `Cancel` and the
 confirming button (`Quit` or `Restart`) on the query-well surface. It never takes the keyboard:
 a click or a second close request (Cmd+Q) confirms, either one within 500 ms of the card appearing
-is ignored, and Escape cancels. The card goes when no download is left.
+is ignored, a held Cmd+Q counts once, and Escape cancels. The card goes when no download is left.
 It has no time limit.
 
 ## 6. Motion & Interaction

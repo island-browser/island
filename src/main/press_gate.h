@@ -22,6 +22,13 @@ class PressGate {
     std::chrono::steady_clock::time_point since_;
 };
 
+// A key event that only holds Cmd+Q down. Its first repeat comes later than the delay above, so
+// without this, holding the keys would confirm the question that the first press raised.
+// `character` is what the key types with Cmd held, which is Latin on other layouts too.
+[[nodiscard]] constexpr bool IsHeldQuit(bool repeat, bool command, char32_t character) noexcept {
+    return repeat && command && (character == U'q' || character == U'Q');
+}
+
 }  // namespace island
 
 #endif  // ISLAND_MAIN_PRESS_GATE_H_

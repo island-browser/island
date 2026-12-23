@@ -67,7 +67,7 @@ With the `.zip`, extract it anywhere and run the executable inside.
 
 ## Update Island
 
-Island checks GitHub for new versions on its own and installs them for you. See [About and updates](../settings/about.md).
+Island checks GitHub for new versions on its own. You choose when to download and install one. A copy that cannot write to its install folder, such as the Debian package, is updated by hand. See [About and updates](../settings/about.md).
 
 ## Next
 
