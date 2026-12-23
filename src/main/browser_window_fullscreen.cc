@@ -72,6 +72,11 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& even
         NoteEarlyEscape();
         return false;
     }
+    // The find bar is above the page: it goes first.
+    if (find_model_.open()) {
+        CloseFindBar(/*refocus_page=*/true);
+        return true;
+    }
     EndPageFullscreen();
     return true;
 }
@@ -96,7 +101,11 @@ void BrowserWindow::NoteAgentPageCall(TabId tab) {
 
 void BrowserWindow::RunEscapeShortcut() {
     if (page_fullscreen_.tab().has_value()) {
-        EndPageFullscreen();
+        if (find_model_.open()) {
+            CloseFindBar(/*refocus_page=*/true);
+        } else {
+            EndPageFullscreen();
+        }
         return;
     }
     NoteEarlyEscape();
@@ -104,8 +113,9 @@ void BrowserWindow::RunEscapeShortcut() {
 }
 
 bool BrowserWindow::EscapeLeavesPageFullscreen() const {
-    return page_fullscreen_.tab().has_value() && !OverlayShown() && !peek_open() &&
-           !cheatsheet_open();
+    // Only during the animation: afterwards an input method or a dialog gets its own Escape.
+    return window_entering_fullscreen_ && page_fullscreen_.tab().has_value() && !OverlayShown() &&
+           !peek_open() && !cheatsheet_open() && !find_model_.open();
 }
 
 void BrowserWindow::NoteEarlyEscape() {
@@ -115,8 +125,11 @@ void BrowserWindow::NoteEarlyEscape() {
 }
 
 void BrowserWindow::EnterPageFullscreen(TabId tab) {
-    if (page_fullscreen_.Enter(tab, fullscreen_) && window_ != nullptr) {
-        window_->SetFullscreen(true);
+    if (page_fullscreen_.Enter(tab, fullscreen_)) {
+        window_entering_fullscreen_ = true;
+        if (window_ != nullptr) {
+            window_->SetFullscreen(true);
+        }
     }
     ClosePeek();
     ApplyPageFullscreen();
@@ -139,6 +152,7 @@ void BrowserWindow::EndPageFullscreen() {
     if (closing_ || !id.has_value()) {
         return;
     }
+    window_entering_fullscreen_ = false;
     const bool leave_window = page_fullscreen_.Leave(fullscreen_);
     HideFullscreenHint();
     if (Tab* tab = FindTabById(*id); tab != nullptr && tab->browser() != nullptr) {
@@ -151,7 +165,14 @@ void BrowserWindow::EndPageFullscreen() {
     }
 }
 
+void* BrowserWindow::WindowViewHandle() const {
+    return window_ == nullptr ? nullptr : NativeHandlePointer(window_->GetWindowHandle());
+}
+
 void BrowserWindow::OnPageWindowTransition(bool window_fullscreen) {
+    if (window_fullscreen) {
+        window_entering_fullscreen_ = false;
+    }
     switch (page_fullscreen_.OnWindowTransition(window_fullscreen)) {
         case FullscreenStep::kEndPage:
             EndPageFullscreen();

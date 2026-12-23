@@ -42,6 +42,10 @@ const assert = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode 
   await page.focus('#input');
   await page.press('#input', 'Escape');
   assert(sent.some(m => m.type === 'cancel'), 'Esc cancels while busy');
+  // With text in the composer the button queues it; only an empty composer shows Stop.
+  await page.fill('#input', 'next one');
+  await page.click('#send');
+  assert(sent.some(m => m.type === 'send' && m.text === 'next one'), 'send button queues while busy');
   await page.click('#send');
   assert(sent.filter(m => m.type === 'cancel').length === 2, 'stop button cancels while busy');
   await render({ session: { state: 'ready', busy: false, items: [
@@ -54,6 +58,23 @@ const assert = (c, m) => { if (!c) { console.log('FAIL ' + m); process.exitCode 
   assert(sent.some(m => m.type === 'open_url' && m.url === 'https://example.com/a'), 'links open in a tab (trailing dot trimmed)');
   await page.click('#new-chat');
   assert(sent.some(m => m.type === 'new_chat'), 'new chat');
+
+  // Resizing keeps a thread that was at its end at its end, and leaves a reader in place.
+  const long = [];
+  for (let n = 0; n < 40; n++) long.push({ kind: 'agent', text: 'Line ' + n + ' of a long answer that wraps in a narrow side panel more than in a wide one.' });
+  await render({ session: { state: 'ready', busy: false, items: long } });
+  await page.waitForTimeout(1500);  // the thread scrolls to its end smoothly
+  const below = () => page.$eval('#log', l => l.scrollHeight - l.scrollTop - l.clientHeight);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.waitForTimeout(100);
+  await page.setViewportSize({ width: 380, height: 500 });
+  await page.waitForTimeout(100);
+  assert((await below()) < 2, 'the end of the thread stays visible through a resize');
+  await page.$eval('#log', l => { l.scrollTop = 0; });
+  await page.waitForTimeout(1500);
+  await page.setViewportSize({ width: 380, height: 700 });
+  await page.waitForTimeout(100);
+  assert((await page.$eval('#log', l => l.scrollTop)) === 0, 'a reader higher up is not pulled down');
 
   // Provider switcher: the header title names the provider and opens a menu.
   const providers = [

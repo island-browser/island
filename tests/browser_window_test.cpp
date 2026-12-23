@@ -565,6 +565,12 @@ TEST(BrowserWindowTest, GivenInternalPagesWhenAddressEditingBeginsThenNoDataUrlI
     EXPECT_EQ(window->address_bar_snapshot().edit_text, "island://local-page");
 }
 
+TEST(BrowserChromeGeometryTest, GivenAContentColumnWhenOffsettingAChildThenItIsInWindowCoordinates) {
+    EXPECT_EQ(BrowserChrome::OffsetByColumn({.x = 248, .y = 0, .width = 1192, .height = 900},
+                                            {.x = 0, .y = 52, .width = 1192, .height = 848}),
+              (DipRect{.x = 248, .y = 52, .width = 1192, .height = 848}));
+}
+
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const SpaceId default_space_id = window->active_space_id();
@@ -2734,8 +2740,21 @@ TEST(BrowserWindowTest, GivenAFullscreenPageThenEscapeIsTakenForItUnlessSomethin
     EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
     window->EnterPageFullscreen(window->active_tab_id());
     EXPECT_TRUE(window->EscapeLeavesPageFullscreen());
-    window->RunEscapeShortcut();
+    window->OnPageWindowTransition(/*window_fullscreen=*/true);
     EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+}
+
+TEST(BrowserWindowTest, GivenTheFindBarOverAFullscreenPageThenTheFirstEscapeClosesOnlyIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+    window->ExecuteCommand(BrowserCommand::kFindInPage);
+    ASSERT_TRUE(window->find_bar_open());
+
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->find_bar_open());
+    EXPECT_TRUE(window->page_fullscreen_tab().has_value());
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
 }
 
 TEST(BrowserWindowTest, GivenAFullscreenPageWhenAnotherTabIsSelectedThenFullscreenEnds) {
@@ -2840,6 +2859,29 @@ TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile)
 
     EXPECT_EQ(window->PeekDownloadHandler().get(), window->GetDownloadHandler().get());
     EXPECT_NE(window->PeekDownloadHandler().get(), nullptr);
+}
+
+TEST(BrowserWindowTest, GivenATabThatBecameAudibleWhenNoElementPlaysThenItStaysAwake) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    AppendTabs(*window, 2);
+    const TabId first = window->SleepInputsForTest()[0].id;
+    const TabId second = window->SleepInputsForTest()[1].id;
+
+    window->FinishSoundCheck(first, true);  // a video element: the sleep probe covers it
+    EXPECT_FALSE(SleepInputFor(*window, first).playing_audio);
+
+    window->FinishSoundCheck(first, false);          // a script or a frame
+    window->FinishSoundCheck(second, std::nullopt);  // the page did not answer
+    EXPECT_TRUE(SleepInputFor(*window, first).playing_audio);
+    EXPECT_TRUE(SleepInputFor(*window, second).playing_audio);
+}
+
+TEST(BrowserWindowTest, GivenAPeekWhenItsPageLoadsThenTheWindowsBlockerSeesTheRequests) {
+    // The card has its own client; without this handler nothing in it is blocked.
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+
+    EXPECT_EQ(window->PeekRequestHandler().get(), window->GetRequestHandler().get());
+    EXPECT_NE(window->PeekRequestHandler().get(), nullptr);
 }
 
 TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroUntilExit) {

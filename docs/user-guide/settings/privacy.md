@@ -1,14 +1,16 @@
 # Privacy and blocking settings
 
-**Planned.** This page is not written yet.
+The Privacy & blocking section controls ad and tracker blocking and site data. History settings are under **General**; see [History search](../privacy/history-search.md).
 
-The Privacy & blocking section controls ad and tracker blocking.
+## Blocking
 
-## What this page will cover
+* **Block ads** uses the EasyList rules. It is on by default.
+* **Block trackers** uses the EasyPrivacy rules. It is on by default.
+* **Filter lists** shows how many rules are loaded and when they were updated. **Update now** downloads them again.
 
-* Block ads and Block trackers
-* Filter lists and Update now
-* Allowed sites
+## Allowed sites
+
+Type a site and click **Add** to allow ads and trackers on it and its subdomains. Click **Remove** to block on it again. See [Ad and tracker blocking](../privacy/blocking.md#allow-a-site).
 
 ## Sign out of sites in a space
 

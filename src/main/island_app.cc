@@ -187,6 +187,12 @@ bool IslandApp::EscapeLeavesPageFullscreen() const {
     return browser_window_ != nullptr && browser_window_->EscapeLeavesPageFullscreen();
 }
 
+void* IslandApp::WindowViewHandle() const {
+    CEF_REQUIRE_UI_THREAD();
+
+    return browser_window_ != nullptr ? browser_window_->WindowViewHandle() : nullptr;
+}
+
 bool IslandApp::CanStopLoading() const {
     CEF_REQUIRE_UI_THREAD();
 
