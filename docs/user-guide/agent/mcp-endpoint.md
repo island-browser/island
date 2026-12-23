@@ -28,8 +28,9 @@ Island ships a bridge program, `island_mcp_bridge`, next to the browser program.
 `Island.app/Contents/MacOS/`. The same Settings card shows its full path. Point your client at it
 as a stdio MCP server. Island must be running.
 
-The bridge finds Island by itself, through the discovery file, so you do not copy a new token after
-a restart. To point it elsewhere, set `ISLAND_MCP_URL` and `ISLAND_MCP_TOKEN`, or pass
+The bridge finds Island by itself, through the discovery file, so you do not copy a token. It reads
+the file once, when it starts. After you restart Island, restart the bridge too, usually by
+restarting your client or its MCP server. To point it elsewhere, set `ISLAND_MCP_URL` and `ISLAND_MCP_TOKEN`, or pass
 `--endpoint-file <path>`.
 
 ## The discovery file
@@ -49,7 +50,8 @@ can read it.
 * List bookmarks and favorites, and add or remove them.
 * Read a page, take a screenshot, click, type, press keys, scroll and run scripts.
 
-A client cannot read or control Island's Settings or the research Plan tab.
+A client cannot read or act on the content of Island's Settings or research Plan tabs. They still
+appear in the list of tabs, and a client can switch to them.
 
 The same [confirmation cards](agent-panel.md#confirmations) apply as for the agent panel, and so do
 your trusted sites. A card waits in the agent panel, which does not open by itself; the agent dot

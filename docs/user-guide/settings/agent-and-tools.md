@@ -40,5 +40,7 @@ When the list is empty, the section says "No trusted sites yet. Choose “Trust 
 
 ## Reports
 
-This lists the finished answers from [Research](../agent/research-and-plan.md). Open a report to
-read it, copy it, save it or continue it with the agent. The command palette finds reports too.
+This lists the finished answers from [Research](../agent/research-and-plan.md) and the tables from
+[Collect from tabs](../agent/collect-from-tabs.md). Open a report to read it, copy it, save it or
+continue it with the agent. **Delete** removes it from the list. The command palette finds reports
+too.

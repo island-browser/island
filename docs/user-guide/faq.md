@@ -34,11 +34,17 @@ Island has no analytics, telemetry or crash reporting. History, bookmarks, repor
 stored on your computer. Besides the pages you open, the browser connects out to:
 
 * your search engine, for the searches you make;
+* the service you pick in the search palette (for example ChatGPT, Perplexity, Claude or Gemini),
+  which gets the text you send there;
 * `easylist.to`, for the blocking lists;
-* GitHub, to check for updates.
+* GitHub, to check for updates and to download one when you ask.
+
+The default agent, Claude Code, and Codex start through `npx`, which can download their package from
+the npm registry.
 
 The agent you run is a separate program. What you ask it, and the page content it reads, go to that
-agent's provider under its own terms.
+agent's provider under its own terms. Island's [privacy page](https://island.impelix.space/privacy/)
+says what is sent and kept.
 
 ## How do I get updates?
 
