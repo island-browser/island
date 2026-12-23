@@ -3586,6 +3586,63 @@ TEST(BrowserWindowPagesTest, AResearchRefusedBecauseTheSessionIsBusySaysSo) {
     EXPECT_NE(result.message.find("busy"), std::string::npos) << result.message;
 }
 
+TEST(BrowserWindowPagesTest, ResearchWithoutAQuestionIsRefusedAndQueuesNothing) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    const BrowserWindow::ResearchStartResult result = window->StartResearch("  \n ");
+    EXPECT_EQ(result.code, BrowserWindow::ResearchStart::kFailed);
+    EXPECT_FALSE(result.message.empty());
+    EXPECT_TRUE(window->agent_queue().tasks().empty());
+    EXPECT_EQ(window->research_status().state, "idle");
+}
+
+TEST(BrowserWindowPagesTest, ResearchThatCannotStartOpensNoSpaceAndFailsItsTask) {
+    const ScopedNoAgentEnv no_env;
+    const ScopedAgentCommand command("true");
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    window->SetAgentSendForTest([](std::string) { return false; });
+    const std::size_t spaces = window->space_count();
+
+    const BrowserWindow::ResearchStartResult result = window->StartResearch("q");
+
+    EXPECT_EQ(result.code, BrowserWindow::ResearchStart::kFailed);
+    EXPECT_FALSE(result.message.empty());
+    EXPECT_FALSE(window->research_running());
+    EXPECT_EQ(window->research_status().state, "failed");
+    EXPECT_EQ(window->research_status().question, "q");
+    EXPECT_EQ(window->space_count(), spaces);
+    ASSERT_EQ(window->agent_queue().tasks().size(), 1U);
+    EXPECT_EQ(window->agent_queue().tasks().front().state, agent::TaskState::kFailed);
+    EXPECT_EQ(window->agent_queue().current(), nullptr);
+}
+
+TEST(BrowserWindowPagesTest, AQueuedResearchThatCannotStartLetsTheNextTaskRun) {
+    const ScopedNoAgentEnv no_env;
+    const ScopedAgentCommand command("true");
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    std::vector<std::string> sent;
+    bool accept = true;
+    window->SetAgentSendForTest([&](std::string text) {
+        sent.push_back(std::move(text));
+        // Only the research prompt is refused.
+        return accept || sent.back() == "after";
+    });
+    window->SubmitAgentPromptForTest("before");
+    ASSERT_EQ(window->StartResearch("q").code, BrowserWindow::ResearchStart::kQueued);
+    window->SubmitAgentPromptForTest("after");
+    const std::size_t spaces = window->space_count();
+
+    accept = false;
+    window->FinishAgentTurnForTest(true);
+
+    ASSERT_EQ(sent.size(), 3U);
+    EXPECT_EQ(sent.back(), "after");
+    EXPECT_FALSE(window->research_running());
+    EXPECT_EQ(window->research_status().state, "failed");
+    EXPECT_EQ(window->space_count(), spaces);
+}
+
 TEST(BrowserWindowPagesTest, AChatThatCannotBeSentEndsFailedAndTheQueueMovesOn) {
     const ScopedNoAgentEnv no_env;
     CefRefPtr<BrowserWindow> window = MakeWindow();

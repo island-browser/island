@@ -72,6 +72,10 @@ void BrowserWindow::BringForwardForCloseCard() {
 }
 
 bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
+    // The question is about the browser, not the page: it needs the window back.
+    if (page_fullscreen_.tab().has_value()) {
+        EndPageFullscreen();
+    }
     if (close_card_shown_for_test_.has_value()) {
         return *close_card_shown_for_test_;
     }

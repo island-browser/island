@@ -48,6 +48,17 @@ TEST(DownloadGuardTest, CountsADownloadOfAClosedPageUntilItsFileHasTheFullSize) 
     std::filesystem::remove(file);
 }
 
+TEST(DownloadGuardTest, DropsADownloadOfAClosedPageWhoseFileIsGone) {
+    const auto file = std::filesystem::temp_directory_path() / "island_guard_gone.bin";
+    std::filesystem::remove(file);
+    DownloadGuard guard;
+    guard.Start(7, 1, file);
+    guard.Update(7, 1, true, 4);
+    EXPECT_EQ(guard.Running(), 1U);  // the page is open and reports for itself
+    guard.BrowserClosed(7);
+    EXPECT_EQ(guard.Running(), 0U);
+}
+
 TEST(CloseCardTextTest, NamesTheCountAndTheAction) {
     EXPECT_EQ(MakeCloseCardText(1, false).title, "A download is still running");
     EXPECT_TRUE(MakeCloseCardText(1, false).detail.starts_with("Quitting stops it. "));

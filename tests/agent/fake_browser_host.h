@@ -34,6 +34,7 @@ class FakeBrowserHost : public AgentBrowserHost {
     std::vector<std::string> resolved_targets;
     std::vector<DevToolsRecord> devtools;
     std::deque<DevToolsReply> replies;
+    std::string running_task = "t1";
     std::vector<std::string> trusted;
     std::vector<AgentBookmarkInfo> bookmarks = {
         {.id = 7,
@@ -100,6 +101,7 @@ class FakeBrowserHost : public AgentBrowserHost {
     }
 
     std::vector<std::string> TrustedSites() override { return trusted; }
+    std::string RunningTaskId() override { return running_task; }
     void RequestConfirmation(ConfirmationRequest request,
                              std::function<void(ConfirmationAnswer)> done) override {
         const std::string host = request.host;

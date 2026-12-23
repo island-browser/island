@@ -30,10 +30,14 @@ std::size_t DownloadGuard::Running() const {
     std::size_t running = 0;
     for (const auto& [key, download] : downloads_) {
         bool complete = false;
-        if (download.reports_stopped && download.total_bytes > 0) {
+        if (download.reports_stopped && !download.target.empty()) {
             std::error_code error;
             const std::uintmax_t size = std::filesystem::file_size(download.target, error);
-            complete = !error && size >= static_cast<std::uintmax_t>(download.total_bytes);
+            // The file has its final name from the start, so for a closed page a missing file
+            // means the download is over.
+            complete = error ? error == std::errc::no_such_file_or_directory
+                             : download.total_bytes > 0 &&
+                                   size >= static_cast<std::uintmax_t>(download.total_bytes);
         }
         if (!complete) {
             ++running;

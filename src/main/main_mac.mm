@@ -28,18 +28,23 @@
   @private
     BOOL handling_send_event_;
     BOOL stays_in_background_;
+    island::IslandApp* escape_app_;
 }
 
 // Set for --island-dev-display runs. CEF activates the app whenever it shows a window or an
 // overlay (makeKeyAndOrderFront: followed by activateIgnoringOtherApps:) and has no inactive
 // variant, so the activation is dropped here, for every caller at once.
 @property(nonatomic, assign) BOOL staysInBackground;
+// While macOS animates into full screen, an Escape reaches neither the page nor the menu, so it
+// is taken here.
+@property(nonatomic, assign) island::IslandApp* escapeApp;
 - (BOOL)isHandlingSendEvent;
 - (void)setHandlingSendEvent:(BOOL)handling_send_event;
 @end
 
 @implementation IslandApplication
 @synthesize staysInBackground = stays_in_background_;
+@synthesize escapeApp = escape_app_;
 
 - (void)activateIgnoringOtherApps:(BOOL)ignore_other_apps {
     if (!stays_in_background_) {
@@ -60,6 +65,18 @@
     if (event.type == NSEventTypeKeyDown && event.characters.length == 1 &&
         island::IsHeldQuit(event.isARepeat, (event.modifierFlags & NSEventModifierFlagCommand) != 0,
                            [event.characters characterAtIndex:0])) {
+        return;
+    }
+    constexpr unsigned short kEscape = 53;
+    constexpr NSEventModifierFlags kModifiers = NSEventModifierFlagCommand |
+                                                NSEventModifierFlagControl |
+                                                NSEventModifierFlagOption | NSEventModifierFlagShift;
+    if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown && event.keyCode == kEscape &&
+        (event.modifierFlags & kModifiers) == 0 && escape_app_->EscapeLeavesPageFullscreen() &&
+        // Only the browser's own window, and not while a sheet is open on it.
+        event.window == static_cast<NSView*>(escape_app_->WindowViewHandle()).window &&
+        event.window.attachedSheet == nil) {
+        escape_app_->RunEscapeShortcut();
         return;
     }
     [super sendEvent:event];
@@ -347,6 +364,13 @@
     }
 }
 
+// Escape leaves a full-screen page first, and otherwise stops loading.
+- (void)runEscape:(id)sender {
+    if (app_ != nullptr) {
+        app_->RunEscapeShortcut();
+    }
+}
+
 // Stop Loading is enabled only while the page loads. Its Escape twin also
 // needs no overlay, so Escape still reaches palettes, Settings, and fields.
 - (void)routeCurrentSite:(id)sender {
@@ -372,6 +396,9 @@
         [item setState:selected == candidate ? NSControlStateValueOn : NSControlStateValueOff];
         return YES;
     }
+    if ([item action] == @selector(runEscape:)) {
+        return app_ != nullptr && app_->CanStopLoadingWithEscape() ? YES : NO;
+    }
     if ([item action] != @selector(runKeyAction:)) {
         return YES;
     }
@@ -380,9 +407,6 @@
     }
     if (static_cast<island::KeyAction>([item tag] - 1) != island::KeyAction::kStopLoading) {
         return YES;
-    }
-    if ([[item keyEquivalent] isEqualToString:@"\x1B"]) {
-        return app_->CanStopLoadingWithEscape() ? YES : NO;
     }
     return app_->CanStopLoading() ? YES : NO;
 }
@@ -395,7 +419,10 @@ class MenuActionsReleaseObserver final : public island::IslandAppReleaseObserver
     explicit MenuActionsReleaseObserver(IslandMenuActions* menu_actions)
         : menu_actions_(menu_actions) {}
 
-    void OnBeforeIslandAppRelease() override { [menu_actions_ invalidate]; }
+    void OnBeforeIslandAppRelease() override {
+        static_cast<IslandApplication*>(NSApp).escapeApp = nullptr;
+        [menu_actions_ invalidate];
+    }
 
   private:
     IslandMenuActions* menu_actions_;
@@ -848,6 +875,7 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     NSMenuItem* stop_escape_menu_item =
         AddKeyActionMenuItem(browser_menu, menu_actions, @"Stop Loading (Escape)",
                              island::KeyAction::kStopLoading, keymap);
+    [stop_escape_menu_item setAction:@selector(runEscape:)];
     island::SetFixedMacMenuKey(stop_escape_menu_item, @"\x1B");
     [keymap_items addObject:stop_escape_menu_item];
     [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Zoom In",
@@ -1087,6 +1115,7 @@ int main(int argc, char* argv[]) {
         static_cast<IslandApplication*>(NSApp).staysInBackground = dev_capture.display.has_value();
         IslandMenuActions* menu_actions = [[IslandMenuActions alloc] initWithApp:app.get()];
         MenuActionsReleaseObserver release_observer(menu_actions);
+        static_cast<IslandApplication*>(NSApp).escapeApp = app.get();
         InstallMainMenu(menu_actions);
 
         if (dev_capture.enabled()) {

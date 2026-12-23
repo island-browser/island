@@ -178,6 +178,8 @@ std::vector<agent::AgentTabInfo> WindowAgentHost::ListTabs() {
 
 std::vector<std::string> WindowAgentHost::TrustedSites() { return window_->trusted_sites(); }
 
+std::string WindowAgentHost::RunningTaskId() { return window_->RunningPanelTaskId(); }
+
 void WindowAgentHost::RequestConfirmation(agent::ConfirmationRequest request,
                                           std::function<void(agent::ConfirmationAnswer)> done) {
     // Tool calls already run on the UI thread (the endpoint hops them there), so the window takes
@@ -340,7 +342,15 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
-    devtools_.Call(browser, method, std::move(params), std::move(done));
+    // A click or script of the agent counts as the person's: note it, also when it finishes.
+    BrowserWindow* const window = window_;
+    const TabId id = window->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
+    window->NoteAgentPageCall(id);
+    devtools_.Call(browser, method, std::move(params),
+                   [window, id, done = std::move(done)](agent::DevToolsReply reply) {
+                       window->NoteAgentPageCall(id);
+                       done(std::move(reply));
+                   });
 }
 
 }  // namespace island

@@ -43,6 +43,9 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     void RunKeyAction(KeyAction action);
     [[nodiscard]] bool CanStopLoading() const;
     [[nodiscard]] bool CanStopLoadingWithEscape() const;
+    void RunEscapeShortcut();
+    [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
+    [[nodiscard]] void* WindowViewHandle() const;
     void BeginAddressEditing();
     void ShowSearchPalette();
     void ShowCommandPalette();

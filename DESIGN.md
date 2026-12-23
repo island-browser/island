@@ -541,7 +541,21 @@ the window, above the panes, on the palette panel surface. A title, one line, th
 confirming button (`Quit` or `Restart`) on the query-well surface. It never takes the keyboard:
 a click or a second close request (Cmd+Q) confirms, either one within 500 ms of the card appearing
 is ignored, a held Cmd+Q counts once, and Escape cancels. The card goes when no download is left.
-It has no time limit.
+It has no time limit. Showing it
+ends page full screen, and a page is refused full screen while it is up.
+
+### Full-screen page and hint
+
+- A page in full screen is the whole window: no sidebar, toolbar, agent panel, gutter, corners,
+  shadow or split divider.
+- Over it, for 4 s, a pill says "example.com is full screen. Press Esc to exit" (without a host,
+  "Press Esc to exit full screen"): 32 pt high, 16 pt side padding, 24 pt below the top edge,
+  centered, black at 75% with white 13 pt medium system text, the same in light and dark because it
+  sits on page content. It fades out over 0.3 s and takes no input.
+- A host longer than 48 characters is cut from its start, and the pill is never wider than the
+  window.
+- Drawn by `macos/fullscreen_hint_mac.mm`. Windows and Linux have no hint yet, so there a page in
+  full screen stays inside its card.
 
 ## 6. Motion & Interaction
 
