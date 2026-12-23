@@ -1,13 +1,37 @@
 # Reader view and find in page
 
-**Planned.** This page is not written yet.
-
 Reader view strips a page down to its article. Find in page searches the text of the page you are on.
 
-## What this page will cover
+## Open Reader view
 
-* Opening and leaving Reader view (⌥⌘R, the Aa button)
-* Size, width and Auto/Light/Sepia/Dark controls, and the defaults in Settings > Reader
-* Finding text with ⌘F, the match count and match case
-* Next and previous match, and closing the bar
-* Zooming a page with ⌘=, ⌘- and ⌘0
+Click **Aa** at the end of the address field, or press ⌥⌘R (Ctrl+Alt+R). Reader view works on `http` and `https` pages. If Island finds no article, it says that Reader view is not available.
+
+To go back to the page, do one of these:
+
+* Click **Aa** or press ⌥⌘R (Ctrl+Alt+R) again.
+* Click **Original page**.
+* Press Esc.
+
+## Change how the article looks
+
+The bar at the top of Reader view has these controls:
+
+* **A−** and **A+** change the text size, from 14 to 28 pixels.
+* **Narrow**, **Medium** and **Wide** change the page width.
+* **Auto**, **Light**, **Sepia** and **Dark** change the colors. **Auto** follows Island's theme.
+
+Island keeps your choice for the next article. You can also set it in [Reader settings](../settings/reader.md).
+
+## Find text on a page
+
+1. Press ⌘F (Ctrl+F).
+2. Type the text. The bar shows which match you are on, such as "3 of 12".
+3. Press Enter or ⌘G (Ctrl+G) for the next match. Press Shift+Enter or ⇧⌘G (Ctrl+Shift+G) for the previous one.
+
+Click **Aa** in the find bar to match upper and lower case. Press Esc or the close button to close the bar.
+
+## Zoom a page
+
+* ⌘= (Ctrl+=) makes the page larger.
+* ⌘- (Ctrl+-) makes it smaller.
+* ⌘0 (Ctrl+0) returns it to 100%.

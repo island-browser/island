@@ -1,13 +1,10 @@
 # Tabs settings
 
-**Planned.** This page is not written yet.
+The Tabs section controls tab sleep and site routing.
 
-The Tabs section controls tab sleep.
+## Sleep inactive tabs
 
-## What this page will cover
-
-* Sleep inactive tabs: 15, 30, 60 minutes or Never
-* Which tabs never sleep
+Choose **Never**, **15 min**, **30 min** or **60 min**. The default is 30 minutes. See [Tab sleep](../tabs/sleep-and-peek.md#tab-sleep) for which tabs stay awake.
 
 ## Site routing
 

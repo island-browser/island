@@ -63,7 +63,7 @@ CefRect BrowserWindow::FindAnchorBounds() const {
         return CefRect();
     }
     // The page card is the browser content panel inset by the gutter that makes it float.
-    const DipRect content = chrome_->view_bounds_snapshot().browser_content_bounds;
+    const DipRect content = chrome_->PageBoundsInWindow();
     const int pad = BrowserChrome::BrowserContentPaddingDip();
     return CefRect(content.x + pad, content.y + pad, std::max(0, content.width - 2 * pad),
                    std::max(0, content.height - 2 * pad));
