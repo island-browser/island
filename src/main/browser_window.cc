@@ -619,6 +619,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
     if (closing_) {
         return;
     }
+    if (!KeepsPageFullscreen(command)) {
+        EndPageFullscreen();
+    }
 
     switch (command) {
         case BrowserCommand::kBack:
@@ -1273,6 +1276,9 @@ void BrowserWindow::EndFullAgent() {
 
 void BrowserWindow::SetFullAgent(bool full) {
     if (closing_ || full_agent_ == full || (chrome_ && !agent_panel_open())) return;
+    if (full) {
+        EndPageFullscreen();
+    }
     full_agent_ = full;
     if (!chrome_) return;
     chrome_->SetAgentPanelOpen(true, full);
@@ -1283,6 +1289,9 @@ void BrowserWindow::SetFullAgent(bool full) {
 
 void BrowserWindow::SetAgentPanelOpen(bool open) {
     CEF_REQUIRE_UI_THREAD();
+    if (open) {
+        EndPageFullscreen();
+    }
     if (!open) {
         // A chip left unsent when the panel closes is stale by the time the panel opens again.
         context_chip_.reset();
@@ -3268,6 +3277,9 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
+    if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
+        return true;  // Escape leaves page full screen, loading or not.
+    }
     // An open cheatsheet owns Escape (it closes the sheet). An open peek owns it next (it
     // closes the card) unless a palette or dialog sits above it, and only then does Escape
     // stop a loading page.
@@ -4305,7 +4317,12 @@ void BrowserWindow::DismissFailedBookmarkStatus() {
 ChromeTokens BrowserWindow::ResolvedTokens(ChromeTheme theme) const {
     ChromeTokens tokens = ChromeTokens::ForLook(prefs_.appearance.look, theme)
                               .Customized(active_space().color(), theme, prefs_.appearance);
-    if (FramelessWindowSupported() && !fullscreen_) {
+    if (page_fullscreen_.tab().has_value()) {
+        // The page is the whole window: no gutter, corners or shadow.
+        tokens.card_inset_dip = 0;
+        tokens.card_radius_dip = 0;
+        tokens.card_shadow = false;
+    } else if (FramelessWindowSupported() && !fullscreen_) {
         tokens.titlebar_band_dip = BrowserChrome::TrafficLightBandDip();
     }
     return tokens;
@@ -5217,6 +5234,9 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 
     Tab* owner = FindTabByBrowser(browser);
     if (owner != nullptr) {
+        if (page_fullscreen_.tab() == owner->id()) {
+            EndPageFullscreen();
+        }
         owner->SetBrowser(nullptr);
         owner->SetBrowserView(nullptr);
     }
@@ -5493,6 +5513,7 @@ void BrowserWindow::OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bo
         return;
     }
     fullscreen_ = fullscreen;
+    OnPageWindowTransition(fullscreen);
     // The traffic-light inset follows the window: macOS hides the buttons in fullscreen, so the
     // rail and navigation row stop reserving room for them until the window leaves fullscreen.
     ApplyTheme(window, ResolvedChromeTheme(), false);
@@ -5509,6 +5530,12 @@ void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
 
 CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView>) {
     return CefSize(kMinimumWindowWidth, kMinimumWindowHeight);
+}
+
+CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
+    // A view's own size would otherwise count: a pane that was full screen kept the whole width
+    // and left the other one none. 1 and not 0, which means "no preference" to CEF.
+    return view != nullptr && view->AsBrowserView() != nullptr ? CefSize(1, 1) : CefSize();
 }
 
 CefRect BrowserWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
@@ -5612,7 +5639,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             // Escape stops a loading page only while no overlay owns the key;
             // otherwise it passes through to the palette, Settings, or field.
             if (CanStopLoadingWithEscape()) {
-                ExecuteCommand(BrowserCommand::kStopLoading);
+                RunEscapeShortcut();
                 return true;
             }
             return false;
@@ -5924,6 +5951,7 @@ const Tab* BrowserWindow::active_tab() const noexcept {
 
 void BrowserWindow::DetachActiveTabObservers() {
     CEF_REQUIRE_UI_THREAD();
+    EndPageFullscreen();
     // Any selection change also ends a displayed favorite, so the slot returns to the selected
     // ordinary tab (the favorite keeps its virtual tab). Both candidate tabs stop reporting first.
     ClearShownTabObservers();
@@ -7990,6 +8018,8 @@ void BrowserWindow::ShowConfirmation(agent::ConfirmationRequest request,
         done(agent::ConfirmationAnswer::kWithdrawn);
         return;
     }
+    // The card lives in the agent panel, which a full-screen page hides.
+    EndPageFullscreen();
     // The card belongs to the tab the action targets: the one ResolveAgentTab names now, which is
     // the Plan's agent page during a research and the active tab otherwise. The card keeps that
     // tab's identity, not its position, and is marked "waiting for you" there.
@@ -8663,8 +8693,9 @@ void BrowserWindow::ApplySidebarState() {
     // Keep the published snapshot's rail/content split in step with the expand
     // state so observers never read a stale 286 DIP rail.
     const int window_width = window_width_dip_;
+    const bool page_only = page_fullscreen_.tab().has_value();
     const int rail_width =
-        StartSidebarHidden()
+        StartSidebarHidden() || page_only
             ? 0
             : sidebar_state_.RailWidthDip(std::min(
                   ChromeTokens::ForTheme(chrome_snapshot_.theme).rail_width_dip, window_width));
@@ -8672,7 +8703,7 @@ void BrowserWindow::ApplySidebarState() {
     // width exactly like BrowserChrome::LayoutForBounds does.
     const int panel_width =
         full_agent_ ? std::max(0, window_width - rail_width)
-        : agent_panel_open()
+        : agent_panel_open() && !page_only
             ? std::clamp(window_width - rail_width - BrowserChrome::MinimumBrowserContentWidthDip(),
                          0, BrowserChrome::AgentPanelWidthDip())
             : 0;

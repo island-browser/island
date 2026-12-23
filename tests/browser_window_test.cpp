@@ -2724,6 +2724,135 @@ TEST(BrowserWindowTest, GivenTwoSpacesWhenTheMenuDeletesTheActiveOneThenItIsRemo
     EXPECT_EQ(window->space_count(), 1U);
 }
 
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenACommandNeedsTheChromeThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ExecuteCommand(BrowserCommand::kZoomIn);
+    EXPECT_TRUE(window->page_fullscreen_tab().has_value());
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageThenEscapeIsTakenForItUnlessSomethingIsAbove) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+    window->EnterPageFullscreen(window->active_tab_id());
+    EXPECT_TRUE(window->EscapeLeavesPageFullscreen());
+    window->OnPageWindowTransition(/*window_fullscreen=*/true);
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+}
+
+TEST(BrowserWindowTest, GivenTheFindBarOverAFullscreenPageThenTheFirstEscapeClosesOnlyIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+    window->ExecuteCommand(BrowserCommand::kFindInPage);
+    ASSERT_TRUE(window->find_bar_open());
+
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->find_bar_open());
+    EXPECT_TRUE(window->page_fullscreen_tab().has_value());
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenAnotherTabIsSelectedThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    ASSERT_TRUE(window->SelectActiveSpaceTabIndex(0));
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAHiddenTabWhenItsPageAsksForFullscreenThenItIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    const TabId first = window->active_tab_id();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+
+    EXPECT_FALSE(window->MayEnterPageFullscreen(first));
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenAWaitingAgentCardWhenThePageAsksForFullscreenThenItIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ShowConfirmation({.id = "c1"}, [](agent::ConfirmationAnswer) {});
+    ASSERT_TRUE(window->HasPendingConfirmation());
+
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenTheAgentJustUsedThePageWhenItAsksForFullscreenThenItIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->NoteAgentPageCall(window->active_tab_id());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(6));
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenEscapeIsPressedThenFullscreenEndsOnEveryRoute) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+    // Enabled although nothing is loading, so the menu and accelerator routes reach it.
+    EXPECT_TRUE(window->CanStopLoadingWithEscape());
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+
+    window->EnterPageFullscreen(window->active_tab_id());
+    CefKeyEvent escape;
+    escape.type = KEYEVENT_RAWKEYDOWN;
+    escape.windows_key_code = 0x1B;
+    EXPECT_TRUE(window->OnPreKeyEvent(nullptr, escape, {}, nullptr));
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenEscapeBeforeThePageIsFullscreenThenItsRequestIsRefusedOnEveryRoute) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    const TabId tab = window->active_tab_id();
+    CefKeyEvent escape;
+    escape.type = KEYEVENT_RAWKEYDOWN;
+    escape.windows_key_code = 0x1B;
+
+    EXPECT_FALSE(window->OnPreKeyEvent(nullptr, escape, {}, nullptr));
+    EXPECT_FALSE(window->MayEnterPageFullscreen(tab));
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(1));
+    EXPECT_TRUE(window->MayEnterPageFullscreen(tab));
+
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->MayEnterPageFullscreen(tab));
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenTheAgentAsksThePersonThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ShowConfirmation({.id = "c1"}, [](agent::ConfirmationAnswer) {});
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenSplitViewIsToggledThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ExecuteCommand(BrowserCommand::kToggleSplit);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenTheExpandedConversationThenPageFullscreenEndsAndIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->SetFullAgent(true);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+
+    window->SetFullAgent(false);
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
 TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile) {
     // Alloy style cancels a download that no handler takes, so the card must have one.
     const CefRefPtr<BrowserWindow> window = MakeWindow();

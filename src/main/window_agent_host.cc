@@ -334,7 +334,15 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
-    devtools_.Call(browser, method, std::move(params), std::move(done));
+    // A click or script of the agent counts as the person's: note it, also when it finishes.
+    BrowserWindow* const window = window_;
+    const TabId id = window->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
+    window->NoteAgentPageCall(id);
+    devtools_.Call(browser, method, std::move(params),
+                   [window, id, done = std::move(done)](agent::DevToolsReply reply) {
+                       window->NoteAgentPageCall(id);
+                       done(std::move(reply));
+                   });
 }
 
 }  // namespace island

@@ -42,6 +42,7 @@
 #include "find_bar_overlay.h"
 #include "history_recorder.h"
 #include "include/cef_client.h"
+#include "include/cef_keyboard_handler.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
 #include "include/internal/cef_types.h"
@@ -51,6 +52,7 @@
 #include "link_open_policy.h"
 #include "local_page.h"
 #include "navigation_state.h"
+#include "page_fullscreen.h"
 #include "peek_overlay.h"
 #include "plan_edits.h"
 #include "plan_graph.h"
@@ -140,6 +142,7 @@ class BrowserWindow : public CefClient,
                       public CefDownloadHandler,
                       public CefAudioHandler,
                       public CefFindHandler,
+                      public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler,
                       public CefRequestHandler,
@@ -444,6 +447,27 @@ class BrowserWindow : public CefClient,
     // Fullscreen: the traffic-light inset the resolved tokens reserve, and the fullscreen flag
     // OnWindowFullscreenTransition sets (a test cannot enter real fullscreen headless).
     void SetFullscreenForTest(bool fullscreen) { fullscreen_ = fullscreen; }
+    // A page of `tab` takes the screen, and gives it back. Public so headless tests can drive it.
+    void EnterPageFullscreen(TabId tab);
+    void EndPageFullscreen();
+    [[nodiscard]] std::optional<TabId> page_fullscreen_tab() const noexcept {
+        return page_fullscreen_.tab();
+    }
+    // Whether a page of `tab` may take the screen now: only the shown tab, with no agent card
+    // waiting, and not just after the agent used the page (its clicks count as the person's).
+    [[nodiscard]] bool MayEnterPageFullscreen(TabId tab) const;
+    void NoteAgentPageCall(TabId tab);
+    void RefusePageFullscreen(CefRefPtr<CefBrowser> browser);
+    // Escape was pressed while no page was full screen: its request may still be on the way.
+    void NoteEarlyEscape();
+    // Escape as a shortcut: leaves page full screen first, else it is Stop loading.
+    void RunEscapeShortcut();
+    // An Escape pressed now belongs to page full screen and nothing above it.
+    [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
+    void OnPageWindowTransition(bool window_fullscreen);
+    [[nodiscard]] bool find_bar_open() const noexcept { return find_model_.open(); }
+    // Null without a window. macOS: the window's content view.
+    [[nodiscard]] void* WindowViewHandle() const;
     [[nodiscard]] int TitlebarBandDipForTest() const {
         return ResolvedTokens(ResolvedChromeTheme()).titlebar_band_dip;
     }
@@ -1014,6 +1038,11 @@ class BrowserWindow : public CefClient,
     void OnAudioStreamStopped(CefRefPtr<CefBrowser>) override {}
     void OnAudioStreamError(CefRefPtr<CefBrowser>, const CefString&) override {}
     CefRefPtr<CefDownloadHandler> PeekDownloadHandler() override { return this; }
+    CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override;
+    bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
+                       CefEventHandle os_event, bool* is_keyboard_shortcut) override;
+    // Page full screen (browser_window_fullscreen.cc).
+    void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
     CefRefPtr<CefRequestHandler> PeekRequestHandler() override { return this; }
     CefRefPtr<CefFindHandler> GetFindHandler() override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
@@ -1088,6 +1117,8 @@ class BrowserWindow : public CefClient,
     void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override;
     void OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool chrome_theme) override;
     CefSize GetMinimumSize(CefRefPtr<CefView> view) override;
+    // Page views ask for no width of their own, so the box layout shares it by flex alone.
+    CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
     CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
     bool CanClose(CefRefPtr<CefWindow> window) override;
     // Arc-style: on macOS the window is frameless with the traffic lights over the sidebar.
@@ -1646,6 +1677,14 @@ class BrowserWindow : public CefClient,
     std::function<bool(std::string_view)> delete_space_confirmation_for_test_;
     // True from a completed fullscreen transition until the window leaves fullscreen.
     bool fullscreen_ = false;
+    PageFullscreen page_fullscreen_;
+    // When the agent last used each tab's page (by TabId value).
+    std::unordered_map<std::uint64_t, std::chrono::steady_clock::time_point> agent_page_calls_;
+    std::optional<std::pair<TabId, std::chrono::steady_clock::time_point>> early_escape_;
+    // The window is animating into full screen for a page.
+    bool window_entering_fullscreen_ = false;
+    void ApplyPageFullscreen();
+    void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
     bool space_icon_picker_scheduled_ = false;
