@@ -15,6 +15,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Reports and saved project answers list their sources: the links selected for a question or opened
+  by a research run. Open one from the report page.
 - Developer launches can use `--island-dev-display=X,Y` to open on a chosen display. On macOS the
   app also stays in the background.
 

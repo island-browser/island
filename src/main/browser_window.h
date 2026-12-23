@@ -474,6 +474,10 @@ class BrowserWindow : public CefClient,
     void TargetAgentPageForTest(std::size_t space, std::size_t tab) {
         agent_tab_id_ = spaces_[space].tabs()[tab].id();
     }
+    // Replaces the UI-thread post that independent project runs use.
+    void SetProjectDispatcherForTest(agent::AgentSession::Dispatcher dispatch) {
+        project_dispatch_for_test_ = std::move(dispatch);
+    }
     void SetAgentSendForTest(std::function<bool(std::string)> send) {
         agent_send_for_test_ = std::move(send);
     }
@@ -1587,6 +1591,9 @@ class BrowserWindow : public CefClient,
     // The newest plan of the research agent, the person's edits to it, and the view
     // (graph | list) and selected node the Plan tab shows.
     std::vector<agent::AcpPlanEntry> plan_entries_;
+    // Links opened for the plan. They outlive the research task, so a retry after the run has
+    // ended keeps them; StartResearchTask clears them with the plan.
+    std::vector<std::string> plan_sources_;
     agent::PlanEdits plan_edits_;
     // The view the person picked (graph | list); unset means PlanView() decides.
     std::optional<std::string> plan_view_;
@@ -1636,6 +1643,7 @@ class BrowserWindow : public CefClient,
     };
     std::optional<ResearchTask> research_;
     bool research_finish_posted_ = false;
+    agent::AgentSession::Dispatcher project_dispatch_for_test_;
     std::size_t attach_count_ = 0;
     // The plan on show was proposed and the person has not approved it (set when it starts to
     // wait, cleared by an approving Run); a cancelled wait keeps it so Retry cannot start a run.

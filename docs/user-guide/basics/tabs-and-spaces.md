@@ -46,6 +46,11 @@ have other tools and access to files through its own configuration.
 * Choose **Save as report** to keep an answer in the project for editing.
   Otherwise independent conversations disappear when you quit Island or
   remove the project. Removing a task leaves its saved report in place.
+  The report's **Sources** list keeps the full addresses of the tabs you selected
+  for the question, and of the previous answer if you included it. They are saved
+  on this computer and can contain private information such as an access key. The
+  list is not part of Copy or Export. See
+  [Sources](../agent/research-and-plan.md#sources).
 
 Choose **Current sidebar conversation** for an agent that needs Island's
 browser tools or your existing conversation. These questions share the
