@@ -276,7 +276,7 @@ SUMMARY navigation, and `[Unreleased]` release notes.
 - [ ] Run final verification:
 
 ```bash
-cmake -G Ninja -B build -S . -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/Users/impelix/hsse/my-browser/.claude/worktrees/reverent-khayyam-a6066d/build-search-root/_deps/googletest-src
+cmake -G Ninja -B build -S .
 cmake --build build
 ctest --test-dir build --output-on-failure
 python3 -m pytest tests/design
