@@ -135,6 +135,7 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("./usr/bin/island-browser -> /opt/island-browser/island_browser", listing)
         self.assertIn("./usr/share/applications/island-browser.desktop", listing)
         self.assertIn("./usr/share/icons/hicolor/scalable/apps/island-browser.svg", listing)
+        self.assertIn("./usr/share/icons/hicolor/256x256/apps/island-browser.png", listing)
         sums = (self.root / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
         self.assertEqual(sums[1], f"{hashlib.sha256(deb.read_bytes()).hexdigest()}  {deb.name}")
 
