@@ -311,6 +311,21 @@ TEST(BrowserToolsTest, ReadPageEvaluatesAndReturnsPageJson) {
               std::string_view::npos);
 }
 
+TEST(BrowserToolsTest, ReadingAndScrollingDoNotClaimAUserGesture) {
+    FakeBrowserHost host;
+    host.QueueScriptResult(R"({"text":""})");
+    host.QueueScriptResult(R"({"elements":[]})");
+    host.QueueScriptResult(R"({"y":0})");
+    BrowserToolbox toolbox(host);
+    CallTool(toolbox, "page_read");
+    CallTool(toolbox, "page_snapshot");
+    CallTool(toolbox, "page_scroll", Value::MakeObject().Set("direction", Value::String("down")));
+    ASSERT_EQ(host.devtools.size(), 3U);
+    for (const auto& call : host.devtools) {
+        EXPECT_FALSE(call.params.BoolOr("userGesture", true));
+    }
+}
+
 TEST(BrowserToolsTest, HostilePageJsonIsAnErrorNotACrash) {
     // A page can replace JSON.stringify, so the page script's result is untrusted.
     FakeBrowserHost host;
