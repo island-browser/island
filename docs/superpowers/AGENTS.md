@@ -31,6 +31,6 @@ They are paired by date and slug.
 
 ### Internal
 
-- The root `AGENTS.md` names which phase is currently accepted.
+- The root `AGENTS.md` says when a spec and plan are needed. `docs/history.md` records past phases.
 
 <!-- MANUAL: -->

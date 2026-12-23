@@ -24,8 +24,8 @@ explicitly out of scope — before any code is written.
 
 ### Working In This Directory
 
-- `2026-08-08-island-browser-phase1-design.md` is the document the root `AGENTS.md` points at as
-  authoritative; Phase 0 is historical context only.
+- `2026-08-08-island-browser-phase1-design.md` and the Phase 0 document are historical
+  context only (see `docs/history.md`).
 - A spec is read-only once its phase is accepted. Corrections to a shipped phase go in a new spec,
   not as edits to the old one.
 - The sidebar/palette spec is accepted but **not implemented**: no code on `main` corresponds to

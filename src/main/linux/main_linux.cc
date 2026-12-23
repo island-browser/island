@@ -56,8 +56,8 @@ int main(int argc, char* argv[]) {
     const island::DevCaptureOptions dev_capture =
         island::DevCaptureOptions::Parse(std::span<const std::string_view>(arguments));
 
-    CefRefPtr<island::IslandApp> app(
-        new island::IslandApp(startup_options, dev_capture.remote_debugging_port));
+    CefRefPtr<island::IslandApp> app(new island::IslandApp(
+        startup_options, dev_capture.remote_debugging_port, dev_capture.display));
     return island::RunIslandMainProcess(main_args, std::move(app), nullptr, nullptr,
                                         dev_capture.remote_debugging_port);
 }

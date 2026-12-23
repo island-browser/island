@@ -69,8 +69,6 @@ namespace island {
 namespace {
 constexpr int kVirtualKeyF5 = 0x74;
 constexpr int kVirtualKeyEscape = 0x1B;
-constexpr int kChromeWindowWidth = 1440;
-constexpr int kChromeWindowHeight = 900;
 constexpr int kMinimumWindowWidth = 800;
 constexpr int kMinimumWindowHeight = 560;
 
@@ -244,11 +242,13 @@ void RunAgentTask(std::function<void()> task) {
 
 }  // namespace
 
-CefRefPtr<BrowserWindow> BrowserWindow::Create(std::string initial_url, bool persist_session) {
+CefRefPtr<BrowserWindow> BrowserWindow::Create(std::string initial_url, bool persist_session,
+                                               std::optional<CefRect> background_bounds) {
     CEF_REQUIRE_UI_THREAD();
 
     CefRefPtr<BrowserWindow> browser_window(
         new BrowserWindow(std::move(initial_url), persist_session));
+    browser_window->background_bounds_ = background_bounds;
     if (browser_window->ReadyActiveSpaceContext()) {
         CefWindow::CreateTopLevelWindow(browser_window);
     }
@@ -5314,15 +5314,19 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
         }
     });
     window_->SetTitle(CefString("Island"));
-    window_->CenterWindow(CefSize(kChromeWindowWidth, kChromeWindowHeight));
+    if (!background_bounds_.has_value()) {
+        window_->CenterWindow(CefSize(kChromeWindowWidth, kChromeWindowHeight));
+    }
     ApplyTheme(window_, theme, true);
     window_->Show();
-    window_->Activate();
+    if (!background_bounds_.has_value()) {
+        window_->Activate();
 #if defined(OS_LINUX)
-    FocusBrowserView();
+        FocusBrowserView();
 #else
-    browser_view->RequestFocus();
+        browser_view->RequestFocus();
 #endif
+    }
 
     ApplyKeymap();
 
@@ -5449,6 +5453,10 @@ void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
 
 CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView>) {
     return CefSize(kMinimumWindowWidth, kMinimumWindowHeight);
+}
+
+CefRect BrowserWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
+    return background_bounds_.value_or(CefRect());
 }
 
 bool BrowserWindow::IsFrameless(CefRefPtr<CefWindow>) { return FramelessWindowSupported(); }

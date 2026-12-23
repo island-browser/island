@@ -303,9 +303,9 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
   26 compact) and 16px icons on a 4/8/12 DIP rhythm: back/forward, then the address as one soft
   `well` pill (the outline turns `--accent` while the field has focus), then the tab list — rows
   on the canvas, the selected tab a soft `selected` fill, the hovered one `hover`, no outline — and
-  a footer with a quiet space chip and icon buttons. A "+ New tab" row sits directly under the
-  "<Space> · Tabs" header, before the first tab row, in every look (owner decision 2026-10-26; it
-  supersedes the 0.9 spec §9-4 removal). It is a row of the tab list (the same height and neutral
+  a footer with a quiet space chip and icon buttons. A "+ New tab" row follows the last
+  tab row in every look (0.11; it sat under the tabs header in 0.9 and 0.10). Its glyph shares the
+  favicon column and its label starts at the tab titles' x. It is a row of the tab list (the same height and neutral
   `hover` plate as a tab row, no accent) and opens a tab exactly like ⌘T. Its keyboard focus ring
   sits in a 4 DIP inset around the row (a wrapper panel; the ring is drawn about 4 DIP outside the
   row, so a 2 DIP inset clipped its sides), so the ring is neutral, rounded and not clipped by the
@@ -331,6 +331,13 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
     rows, rail icons, footer and status buttons) shows a rounded neutral 2 DIP `text_secondary` ring
     (`BrowserChrome::TextfieldFocusRingColor`, `address_focused=false`), in every look and theme. Only the
     address field keeps the accent focus ring. Tests: `BrowserChromeFocusRingStyleTest`.
+  - *Named groups:* a group's header is a row as tall as a tab row: a 13 px chevron in the favicon
+    column (right when folded, down when open), then the name at the tab titles' x in 13 px medium
+    `text`, so it never reads as the small `text_2` section header. Hover is the neutral row plate.
+    Its tabs indent their icon and title by 16 DIP; the selected and hover fills keep the full row
+    width. In compact density the step is 12 DIP and the title drops its own side padding, so it is
+    as wide as outside a group. Research branches step the same way outside a
+    group, and one step more inside one. Named groups come before the ungrouped tabs.
 - **Collapsed rail, Arc and Graphite:** the rail shows only tabs and spaces (no Back, Forward or
   address controls). This is the intended toolbar-less rail for those looks, not a defect.
 - **Collapsed icon rail (native):** Cmd/Ctrl+B swaps the 286 DIP sidebar for a 52 DIP rail on the

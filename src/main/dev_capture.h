@@ -26,17 +26,26 @@
 //       with a sample conversation (a user message, three tool rows, a Markdown reply) and one
 //       queued message. `report_fixture:collection` opens a collection report with its Export
 //       menu open.
-//       `bookmarks` opens the local Bookmarks page. `settings:<section>` opens Settings on one section (appearance,
-//       shortcuts, ...). `appearance:<key>=<value>` (sidebar_tint, sidebar_side, card_radius,
-//       density, font,
-//       card_shadow, full_bleed, reset) and `space_color:<index>=#RRGGBB` run the
-//       Settings > Appearance path. `space_icon:<index>=<id>` chooses a space icon.
+//       `bookmarks` opens the local Bookmarks page. `settings:<section>` opens Settings on one
+//       section (appearance, shortcuts, ...). `appearance:<key>=<value>` (sidebar_tint,
+//       sidebar_side, card_radius, density, font, card_shadow, full_bleed, reset) and
+//       `space_color:<index>=#RRGGBB` run the Settings > Appearance path. `space_icon:<index>=<id>`
+//       chooses a space icon.
 //   --island-dev-capture=/tmp/shot.png
 //       Saves the window (with any overlays) after the actions, then quits.
 //   --island-dev-delay=4
 //       Seconds to wait after the last action before capturing (default 3).
 //   --island-dev-remote-debugging[=PORT]
 //       Opens the DevTools Protocol port on 127.0.0.1 (default 9222). Off otherwise.
+//   --island-dev-display=3840,600
+//       Opens the window centered on the display that contains this point and keeps the app in the
+//       background, so a test copy leaves the main screen and the keyboard alone. The point is in
+//       DIP with the origin at the top left of the main display. A malformed point, or one on no
+//       display, stops the launch with an error instead of opening on another screen. On macOS
+//       launch the bundle with `open -g`, because plain `open` activates it from outside. `open`
+//       also hides the exit status and the error; run the binary directly to see them. Windows and
+//       Linux under X11 place the window the same way, but showing it can still take focus there.
+//       Under Wayland an app cannot choose where its window opens.
 //   --island-dev-keep-open
 //       Do not quit after capturing.
 //
@@ -49,6 +58,8 @@
 #include <string_view>
 #include <vector>
 
+#include "chrome_snapshot.h"
+
 namespace island {
 
 struct DevCaptureOptions {
@@ -58,6 +69,9 @@ struct DevCaptureOptions {
     bool keep_open = false;
     // --island-dev-remote-debugging[=PORT] (PORT 1024-65535, bare flag 9222).
     std::optional<int> remote_debugging_port;
+    // The unparsed --island-dev-display value (empty for the bare flag). Unlike the other flags a
+    // bad value is not ignored: DevWindowBounds rejects it and the launch stops.
+    std::optional<std::string> display;
 
     [[nodiscard]] bool enabled() const { return !actions.empty() || !capture_path.empty(); }
 
@@ -65,6 +79,18 @@ struct DevCaptureOptions {
     // kept), never fatal: these flags must not be able to break a normal run.
     [[nodiscard]] static DevCaptureOptions Parse(std::span<const std::string_view> arguments);
 };
+
+struct DevDisplay {
+    DipRect bounds;
+    DipRect work_area;
+};
+
+// Where --island-dev-display=`point` ("X,Y") puts a `width` x `height` window: centered in the work
+// area of the display containing the point, and no larger than it. Empty when the point is
+// malformed or on none of `displays`.
+[[nodiscard]] std::optional<DipRect> DevWindowBounds(std::string_view point,
+                                                     std::span<const DevDisplay> displays,
+                                                     int width, int height);
 
 // The menu selector a menu-backed action name runs ("cheatsheet" -> "showCheatsheet:"), or ""
 // for parameterized and unknown actions.
