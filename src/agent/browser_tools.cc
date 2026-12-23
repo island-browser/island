@@ -1467,11 +1467,13 @@ void BrowserToolbox::Gate(AgentCaller caller, GateInput input, std::optional<std
 
 void BrowserToolbox::ReadFocusedFacts(std::optional<std::size_t> tab,
                                       std::function<void(std::optional<ElementFacts>)> done) {
-    Evaluate(tab, ActiveElementScript(),
-             [done = std::move(done)](bool ok, Value value, std::string /*error*/) {
-                 std::optional<Value> result = ok ? ParseScriptJson(value) : std::nullopt;
-                 done(result ? ParseFacts(*result) : std::nullopt);
-             });
+    Evaluate(
+        tab, ActiveElementScript(),
+        [done = std::move(done)](bool ok, Value value, std::string /*error*/) {
+            std::optional<Value> result = ok ? ParseScriptJson(value) : std::nullopt;
+            done(result ? ParseFacts(*result) : std::nullopt);
+        },
+        /*user_gesture=*/false);
 }
 
 void BrowserToolbox::Click(const json::Value& args, ToolCallback done, AgentCaller caller) {
@@ -1524,7 +1526,8 @@ void BrowserToolbox::Click(const json::Value& args, ToolCallback done, AgentCall
                     out.facts = ParseFacts(*target);
                 }
                 got(std::move(out));
-            });
+            },
+            /*user_gesture=*/false);
     };
     // Performs the click the gate allowed: a real click at the point, or element.click() for an
     // element without a box, which is found again and compared with the one that was judged.
@@ -1547,7 +1550,8 @@ void BrowserToolbox::Click(const json::Value& args, ToolCallback done, AgentCall
                 } else {
                     finish(ToolResult::Text("Clicked (element has no box; used element.click())."));
                 }
-            });
+            },
+            /*user_gesture=*/true);
     };
     locate([this, tab, locate, act, caller, done = std::move(done)](Located target) mutable {
         if (!target.error.empty()) {
@@ -1622,32 +1626,34 @@ void BrowserToolbox::TypeText(const json::Value& args, ToolCallback done, AgentC
             });
             return;
         }
-        Evaluate(tab, FocusScript(locator, clear),
-                 [got = std::move(got)](bool ok, Value value, std::string error) {
-                     if (!ok) {
-                         got("page_type failed: " + error, std::nullopt);
-                         return;
-                     }
-                     std::optional<Value> focused = ParseScriptJson(value);
-                     if (!focused) {
-                         got("page_type returned no data.", std::nullopt);
-                         return;
-                     }
-                     const std::string_view focus_error = focused->StringOr("error", "");
-                     if (!focus_error.empty()) {
-                         got(std::string(focus_error), std::nullopt);
-                         return;
-                     }
-                     // The focus did not land on the target: typing now would reach whatever
-                     // has focus, so the tool refuses instead of reporting "Typed.".
-                     if (!focused->BoolOr("ok", false)) {
-                         got("page_type could not focus that element; call page_snapshot for "
-                             "fresh refs.",
-                             std::nullopt);
-                         return;
-                     }
-                     got({}, ParseFacts(*focused));
-                 });
+        Evaluate(
+            tab, FocusScript(locator, clear),
+            [got = std::move(got)](bool ok, Value value, std::string error) {
+                if (!ok) {
+                    got("page_type failed: " + error, std::nullopt);
+                    return;
+                }
+                std::optional<Value> focused = ParseScriptJson(value);
+                if (!focused) {
+                    got("page_type returned no data.", std::nullopt);
+                    return;
+                }
+                const std::string_view focus_error = focused->StringOr("error", "");
+                if (!focus_error.empty()) {
+                    got(std::string(focus_error), std::nullopt);
+                    return;
+                }
+                // The focus did not land on the target: typing now would reach whatever
+                // has focus, so the tool refuses instead of reporting "Typed.".
+                if (!focused->BoolOr("ok", false)) {
+                    got("page_type could not focus that element; call page_snapshot for "
+                        "fresh refs.",
+                        std::nullopt);
+                    return;
+                }
+                got({}, ParseFacts(*focused));
+            },
+            /*user_gesture=*/false);
     };
     read_facts([this, tab, submit, type_into_focus, read_facts, caller, done = std::move(done)](
                    std::string error, std::optional<ElementFacts> facts) mutable {
@@ -1754,13 +1760,15 @@ void BrowserToolbox::EvaluateTool(const json::Value& args, ToolCallback done, Ag
         caller, std::move(input), tab,
         [this, tab, script = std::string(expression)](ToolCallback finish) {
             Evaluate(
-                tab, script, [finish = std::move(finish)](bool ok, Value value, std::string error) {
+                tab, script,
+                [finish = std::move(finish)](bool ok, Value value, std::string error) {
                     if (!ok) {
                         finish(ToolResult::Error("Evaluation failed: " + error));
                         return;
                     }
                     finish(ToolResult::Json(Value::MakeObject().Set("value", std::move(value))));
-                });
+                },
+                /*user_gesture=*/true);
         },
         std::move(done));
 }

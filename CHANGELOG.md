@@ -31,8 +31,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is
   told, and that Island asks before many such actions but not all.
-- When the agent reads, snapshots or scrolls a page, the page no longer treats that as a click by
-  you, so it cannot use it to open a window or start a download.
+- Scripts that only look at or prepare the page no longer count as a click by you, so the page
+  cannot open a window from them.
 
 ### Fixed
 

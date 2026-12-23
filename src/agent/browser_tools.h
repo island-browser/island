@@ -254,7 +254,7 @@ class BrowserToolbox {
   private:
     void Evaluate(std::optional<std::size_t> tab, std::string expression,
                   std::function<void(bool ok, json::Value value, std::string error)> done,
-                  bool user_gesture = true);
+                  bool user_gesture);
 
     void ReadPage(const json::Value& args, ToolCallback done);
     void Snapshot(const json::Value& args, ToolCallback done);
