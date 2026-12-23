@@ -6,13 +6,22 @@ item is accepted. One pull request per unit, each with `ctest` tests that open n
 
 | Unit | Issue | Work | Tests |
 | --- | --- | --- | --- |
-| U1 | #88 | `OnFullscreenModeChange`, window full screen, hidden chrome, Escape | state rules; window test with a faked transition |
-| U2 | #87 | permission handler, per-site store, card, Settings list | store and policy unit tests; handler tests |
-| U3 | #89 | download model, handler shared with Peek, toolbar button, list | model tests; Peek download regression test |
-| U4 | #90 | dialog cards, leave-page warning, certificate and load error pages | policy tests; page tests |
-| U5 | #91 | print command and shortcut | keymap and command tests |
-| U6 | #91 | default browser and `open` URL events (macOS first) | URL intake tests |
-| U7 | #92 | Windows clipboard, then Linux | unit test per platform; needs native CI |
+| U1 | #88 | full screen: window, hidden chrome, Escape, hint | state rules; window tests |
+| U2 | #89 | download handler for Peek, alone | Peek download regression test |
+| U3 | #92 | copy through `CefTextfield`; native fallback only if it fails | copy tests; needs native CI |
+| U4 | #87 | permission policy and per-space store | store and policy tests |
+| U5 | #87 | handler, card, macOS usage texts | handler tests |
+| U6 | #87 | Settings list | page tests |
+| U7 | #89 | download model, toolbar button, list, quit question | model tests |
+| U8 | #90 | `alert`, `confirm`, `prompt` cards | policy tests |
+| U9 | #90 | leave-page warning, including the quit path | close and quit tests |
+| U10 | #90 | certificate and load error pages | page tests |
+| U11 | #91 | print command and shortcut | keymap and command tests |
+| U12 | #91 | default browser and `open` URL events (macOS first) | URL intake tests |
 
-Manual check (#86), on the owner's go-ahead for windows on the virtual display: one local test
-page per row of the spec's table, then correct the table.
+U1, U2, U5, U8 and U9 touch the same window code, so they run one after another. A unit is one
+issue and one small pull request; an issue with several units is closed by the last one.
+
+Window check (#86), on the owner's go-ahead for windows on the virtual display: one local test
+page per row of the spec's table, then correct the table. It comes before U8 to U11, because it
+may change them.

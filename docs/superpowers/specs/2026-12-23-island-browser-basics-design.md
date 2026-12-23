@@ -15,7 +15,8 @@ so #86 stays open until it is.
 | Page full screen | no `OnFullscreenModeChange` | the page fills its card only; sidebar and toolbar stay | #88 |
 | Downloads | saved to Downloads; no `OnDownloadUpdated` | no list, progress or cancel | #89 |
 | Downloads from Peek | the Peek client has no `CefDownloadHandler` | cancelled silently | #89 |
-| `alert`, `confirm`, `prompt` | no `CefJSDialogHandler` | CEF default, **unverified** | #90 |
+| `alert`, `confirm`, `prompt`, macOS | no `CefJSDialogHandler` | CEF's native dialogs, probably, **unverified** | #90 |
+| Same, Windows and Linux | same | no native runner: CEF dismisses the dialog and accepts leaving the page, **unverified** | #90 |
 | Leave-page warning | tabs close with `CloseBrowser(true)` | closing a tab never asks | #90 |
 | Invalid certificate | no `OnCertificateError` | request cancelled | #90 |
 | Failed load | the error code is stored, the chrome does not show it | blank page or CEF default, **unverified** | #90 |
@@ -28,36 +29,64 @@ to other apps such as `mailto:` (`OnProtocolExecution`). File chooser dialogs ne
 
 ## 2. Proposed behaviour
 
-Each item is what the owner is asked to accept. New behaviour goes in its own files with CEF-free
-policy code and tests; `browser_window.cc` and `browser_chrome.cc` only forward calls.
+Each item is what the owner is asked to accept. Nothing here is decided. New behaviour goes in its
+own files with CEF-free policy code and tests; `browser_window.cc` and `browser_chrome.cc` only
+forward calls.
 
 - **Full screen (#88).** A page that asks for full screen gets the whole window in macOS full
-  screen, without sidebar or toolbar. Escape leaves it. A short line "Press Esc to exit full
-  screen" shows for a few seconds. A window that was already in full screen stays there.
-- **Permissions (#87).** A card under the address field names the site and what it wants, with
-  **Allow** and **Block**. The answer is kept per site and per space, because spaces have separate
-  web data. Closing the card means "not now" and saves nothing. Settings lists saved answers with
-  a button to remove each. An agent can never answer the card.
+  screen, without sidebar or toolbar. Escape leaves it and is handled before the page sees it
+  (`OnPreKeyEvent`). A short native line names the site and says how to exit. A window that was
+  already in full screen stays there. A tab that is not shown is refused. The page leaves full
+  screen when a permission card, a dialog or an agent confirmation appears. Peek is unchanged:
+  full screen there stays inside the card.
+- **Permissions (#87).**
+  - The first version asks for camera and microphone only. Location and notifications come later,
+    after checking that they would work at all: location needs a provider that may send network
+    data to an outside service, and notifications need something to display them.
+  - Every other kind (screen capture, clipboard, MIDI, local network, file system access, multiple
+    downloads and the rest) is refused, including a mixed request with one unlisted kind.
+  - The card under the address field names the site and what it wants, with **Allow** and
+    **Block**. Closing it saves nothing.
+  - An answer is saved per full origin (scheme, host, port), per kind and per space, until removed
+    in Settings, which lists them. An answer for one kind never covers another.
+  - A frame from another site is refused in the first version.
+  - Only the tab on screen gets a card. Navigation, tab close or `OnDismissPermissionPrompt` drop
+    it. An agent can never answer it.
+  - macOS: add `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` to both
+    `Info.plist.in` files (without them macOS ends the app), and say so on the card when the person
+    allowed the site but macOS refused.
 - **Downloads (#89).** A button appears in the toolbar once something is downloaded. It opens a
-  list with name, progress, **Cancel** and **Show in folder**. The list lasts until quit. Files
-  still go to Downloads without a dialog.
+  list with name, progress, **Cancel** and **Show in folder**, with no "Open". The list lasts until
+  quit. Files still go to Downloads without a dialog. Cancel leaves no partial file. Quitting with
+  a download running asks first. Downloads that a page starts by itself are limited. Check that
+  macOS files get the quarantine attribute.
 - **Dialogs (#90).** `alert`, `confirm` and `prompt` are a card over the page that shows the site's
-  host, with a way to mute a page that repeats them. Closing a tab with unsaved changes asks first.
+  host, with a way to mute a page that repeats them.
+- **Leaving a page (#90).** Closing a tab, or quitting, with unsaved changes asks first, and
+  "stay" leaves the window as it was. Today `CanClose` sets `closing_`, stops the agent and
+  force-closes the other tabs before it asks the shown one, and nothing resets `closing_`. Tab
+  close removes the tab from the model before `CloseBrowser(true)`; space deletion and favorite
+  tabs force-close too. All of these have to ask before anything is torn down.
 - **Certificate errors (#90).** A local page names the host and the reason and offers **Back**.
-  There is no "continue anyway" in this version.
+  There is no way past the error. The address field keeps the failed address, Reload tries again,
+  and the error page cannot send local page messages (`\x01island:`). CEF reports main-frame
+  errors only and blocks bad sub-resources itself.
 - **Print (#91).** `Cmd/Ctrl+P` and a menu item open the system print dialog, which saves to PDF on
   macOS.
 - **Default browser (#91).** A button in Settings asks the system. Links from other apps open in a
   new tab, following the space routing rules.
-- **Copy address (#92).** Windows uses the Win32 clipboard and needs nothing new. Linux needs a
-  decision, see below.
+- **Copy address (#92).** First try CEF's own clipboard through a `CefTextfield` (`SelectAll`, then
+  `ExecuteCommand(CEF_TFC_COPY)`), which needs nothing new on any system. Only if that fails:
+  the Win32 clipboard on Windows, and a decision about a Linux dependency.
 
-## 3. Questions for the owner
+New cards and the downloads list are shown to the owner in pictures before their merge.
 
-1. Permissions: remember per space, as recommended above, or once for all spaces?
-2. Certificate errors: no bypass (recommended), or an "Advanced" way to continue?
-3. Linux clipboard: link GTK, which CEF already needs at run time (recommended), or leave Linux
-   without copying? Linking it is a new build dependency.
+## 3. Proposed answers to the owner's questions
+
+1. Permissions are remembered per space until removed, with a list in Settings.
+2. Camera and microphone come first, location and notifications later.
+3. No way past a certificate error.
+4. Quit asks, as closing a tab does, when there are unsaved changes or a running download.
 
 ## 4. Out of scope
 
