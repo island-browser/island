@@ -1,14 +1,33 @@
 # History search
 
-**Planned.** This page is not written yet.
+Island remembers the pages you visit and searches them from the command palette. The search runs on your computer.
 
-Island remembers the pages you visit on your computer and searches them from the command palette.
+## Search your history
 
-## What this page will cover
+1. Press ⌘K (Ctrl+K).
+2. Type the start of a word from a page's title or address. `git` finds `github`, but `hub` does not.
+3. Pick a result under **History**.
 
-* What is recorded: http and https addresses and titles, never local, credentialed or data pages
-* The 50,000-visit limit
-* Searching history from the command palette
-* Stopping Island from remembering new visits
-* Clearing your history, and what that clears (tiles on the start page)
-* What never leaves your computer
+## What is recorded
+
+* The address and title of each `http` and `https` page that loads in a tab.
+* Addresses with a user name or password in them are not recorded. Island's own pages and `data:` pages are not recorded.
+* Pages the agent opens in a tab are recorded like your own. Pages in Peek are not recorded.
+* A search results page has your search words in its address, so they are recorded too.
+* Island keeps the latest 50,000 visits.
+
+Island has no private browsing mode. To keep a visit out of history, turn history off first.
+
+The history is a file in Island's data folder. It is part of an Island backup.
+
+## Stop recording
+
+Open **Settings > General** and turn off **Remember history**. Island records no new visits. Visits that are already saved stay in search until you clear them.
+
+## Clear history
+
+Open **Settings > General** and click **Clear browsing history**. This removes the saved history from Island and empties the site tiles on the start page. Backups you made earlier, and the copy Island keeps after a restore, still contain it. It does not sign you out of sites. For that, see [Privacy and blocking settings](../settings/privacy.md#sign-out-of-sites-in-a-space).
+
+## Related
+
+* [Command palette](../search/command-palette.md)
