@@ -210,6 +210,12 @@ input.family { width: 180px; font-family: var(--font); font-size: 13px; }
 .allow-sites { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .allow-site { display: flex; align-items: center; gap: 8px; font: 12px var(--mono); }
 .allow-site span { flex: 1; overflow-wrap: anywhere; }
+/* Saved camera and microphone answers: a line between rows, and the page font on Remove. */
+#site-permissions { margin-top: 0; gap: 0; }
+#site-permissions .note { margin: 0; }
+#site-permissions .allow-site { padding: 8px 0; font: inherit; }
+#site-permissions .allow-site + .allow-site { border-top: 1px solid var(--border); }
+#site-permissions .allow-site span { font: 12px var(--mono); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; padding: 8px 0; font-size: 13px; }
 dt { color: var(--text-2); font: 11px/1.8 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
 dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all; }
