@@ -25,6 +25,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
+  buttons line up.
 - "Allow for this task" grants are cleared when a task ends.
 - A tab whose sound comes from a script or an embedded frame no longer goes to sleep while it
   plays. Such a tab stays awake until it opens another page.
