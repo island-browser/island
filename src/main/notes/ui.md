@@ -140,7 +140,10 @@ Template cache of rasterized space icons keyed by id, size and color (`SpaceIcon
   scrollbars) through `CefRequestContext::SetChromeColorScheme`. `BrowserWindow::ApplyWebColorScheme`
   runs from `ApplyTheme` and `Space::SetWebColorScheme` stores the mode, so a context created later
   gets it too; System passes `CEF_COLOR_VARIANT_SYSTEM`. The setter compares the current mode first,
-  because the color-mode change notifies the theme path again.
+  because the color-mode change notifies the theme path again. The local pages (agent panel,
+  Settings and the rest) use the global context, so `ApplyGlobalWebColorScheme`
+  (`web_color_scheme.cc`) sets it as well: left on the system scheme, opening one of them turned the
+  tab pages and the window's text colors back to it.
 
 ## Native address field
 
