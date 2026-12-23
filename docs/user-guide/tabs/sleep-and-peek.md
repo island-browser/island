@@ -45,4 +45,4 @@ Island checks for typed text and playing sound in the main page only. It may not
 
 ### Sleeping favorites
 
-A favorite you open from the sidebar has its own tab. When you switch to another tab, that favorite's tab follows the same sleep timer as any other tab. While the favorite is on screen it never sleeps, and neither does the tab you had selected before it. When you open it again, it wakes at the page where you left it.
+A favorite you open from the sidebar has its own tab. When you switch to another tab, that favorite's tab follows the same sleep timer as any other tab. While the favorite is on screen it never sleeps, and neither does the tab you had selected before it. When you open the favorite again, it wakes at the page where you left it.
