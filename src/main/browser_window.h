@@ -700,6 +700,8 @@ class BrowserWindow : public CefClient,
     void AnswerCloseCard(bool close);
     // Tests have no window: whether the card counts as shown.
     void SetCloseCardShownForTest(bool shown) { close_card_shown_for_test_ = shown; }
+    void RefreshCloseQuestionForTest() { RefreshCloseQuestion(); }
+    [[nodiscard]] int CloseCardFrontedForTest() const noexcept { return close_card_fronted_; }
     [[nodiscard]] bool close_card_asking() const noexcept { return proceed_after_card_ != nullptr; }
     [[nodiscard]] DownloadGuard& download_guard() noexcept { return downloads_; }
     // Closed-tab stack depth, for tests.
@@ -1903,6 +1905,9 @@ class BrowserWindow : public CefClient,
     bool close_card_restart_ = false;
     bool close_answer_pending_ = false;
     std::optional<bool> close_card_shown_for_test_;
+    int close_card_fronted_ = 0;
+    // Only the question itself brings the window forward, not a later change of its text.
+    void BringForwardForCloseCard();
     [[nodiscard]] bool ShowCloseCard(std::size_t downloads);
     void EndCloseQuestion();
     void RefreshCloseQuestion();

@@ -609,6 +609,15 @@ TEST(BrowserWindowTest, GivenTheCloseCardWhenClosingAgainAfterThePauseThenItGoes
     EXPECT_FALSE(window->close_card_asking());
 }
 
+TEST(BrowserWindowTest, GivenTheCloseCardWhenADownloadReportsThenTheWindowIsNotBroughtForward) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_EQ(window->CloseCardFrontedForTest(), 1);
+    window->RefreshCloseQuestionForTest();
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_EQ(window->CloseCardFrontedForTest(), 1);
+}
+
 TEST(BrowserWindowTest, GivenNoWayToShowTheCloseCardThenClosingGoesOn) {
     const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
     window->SetCloseCardShownForTest(false);

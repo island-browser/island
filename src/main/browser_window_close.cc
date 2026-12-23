@@ -36,21 +36,39 @@ bool BrowserWindow::MayStopDownloads(bool restart, std::function<void()> proceed
         }
         return true;
     }
-    if (!close_card_asking()) {
-        close_gate_.Start(ConfirmationNow());
-    } else if (!restart && close_gate_.Press(ConfirmationNow())) {
+    const bool first = !close_card_asking();
+    if (!first && !restart && close_gate_.Press(ConfirmationNow())) {
         // Closing again is the keyboard's way to press Quit.
         EndCloseQuestion();
         return true;
     }
     proceed_after_card_ = std::move(proceed);
     close_card_restart_ = restart;
+    BringForwardForCloseCard();
     if (!ShowCloseCard(running)) {
         // A question nobody can see must not keep Island open.
         EndCloseQuestion();
         return true;
     }
+    // The pause counts from the card being on screen: restoring a minimized window takes time,
+    // and one Cmd+Q can arrive here twice.
+    if (first) {
+        close_gate_.Start(ConfirmationNow());
+    }
     return false;
+}
+
+void BrowserWindow::BringForwardForCloseCard() {
+    ++close_card_fronted_;
+    if (window_ == nullptr) {
+        return;
+    }
+    // The question must be seen, also when a shutdown of the system asks for the close.
+    if (window_->IsMinimized()) {
+        window_->Restore();
+    }
+    window_->Show();
+    window_->Activate();
 }
 
 bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
@@ -60,12 +78,6 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     if (window_ == nullptr) {
         return false;
     }
-    // The question must be seen, also when a shutdown of the system asks for the close.
-    if (window_->IsMinimized()) {
-        window_->Restore();
-    }
-    window_->Show();
-    window_->Activate();
     if (close_card_ == nullptr) {
         close_card_ = std::make_unique<CloseCardOverlay>(*this, window_,
                                                          ResolvedTokens(ResolvedChromeTheme()));
