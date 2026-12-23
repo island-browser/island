@@ -482,6 +482,11 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
             <p class="status error" id="web-data-status" role="status" hidden></p>
           </div>
           <div class="group">
+            <h3 class="group-title">Camera and microphone</h3>
+            <p class="group-note">Sites you allowed or blocked. Removing one means the site asks again; a call already running keeps its access until you reload or close the page.</p>
+            <div class="card"><div class="allow-sites row row-block" id="site-permissions"></div></div>
+          </div>
+          <div class="group">
             <h3 class="group-title">Blocking</h3>
             <div class="card">
               <div class="row">
@@ -1264,6 +1269,31 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     });
   }
 
+  function renderSitePermissions() {
+    var list = $("site-permissions");
+    var saved = state.settings.site_permissions || [];
+    var signature = JSON.stringify(saved);
+    if (list.dataset.signature === signature) return;
+    list.dataset.signature = signature;
+    list.textContent = "";
+    if (!saved.length) {
+      list.appendChild(el("p", "note", "No saved answers."));
+    }
+    saved.forEach(function (entry) {
+      var kind = entry.kind === "camera" ? "Camera" : "Microphone";
+      var answer = entry.allow ? "allowed" : "blocked";
+      var row = el("div", "allow-site");
+      row.appendChild(el("span", "", entry.origin + " \u00b7 " + kind + " " + answer + " \u00b7 " + entry.space));
+      var remove = el("button", "btn quiet", "Remove");
+      remove.setAttribute("aria-label", "Remove " + kind.toLowerCase() + " answer for " + entry.origin);
+      remove.addEventListener("click", function () {
+        post({ type: "remove_site_permission", space_id: entry.space_id, origin: entry.origin, kind: entry.kind });
+      });
+      row.appendChild(remove);
+      list.appendChild(row);
+    });
+  }
+
   function renderTabSleep(tabs) {
     var box = $("tab-sleep");
     var choices = [[0, "Never"], [15, "15 min"], [30, "30 min"], [60, "60 min"]];
@@ -1411,6 +1441,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     renderBackup();
     renderPrivacy();
     renderSiteRoutes();
+    renderSitePermissions();
     renderUpdate();
     var about = $("about-list");
     about.textContent = "";

@@ -18,5 +18,7 @@ The buttons start working half a second after the card appears.
 
 ## Removing a saved answer
 
-There is no list of saved answers yet. Deleting a space, or signing it out of all sites, removes the
-space's answers.
+Saved answers are listed in Settings, under Privacy & blocking, in **Camera and microphone**. Each
+row shows the site, what was allowed or blocked, and the space. **Remove** makes the site ask again.
+A call already running keeps its access until you reload or close the page. Deleting a space, or
+signing it out of all sites, removes the space's answers.

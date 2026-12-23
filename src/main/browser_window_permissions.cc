@@ -41,6 +41,44 @@ bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
     return false;
 }
 
+json::Value BrowserWindow::SitePermissionsJson() const {
+    auto entries = json::Value::MakeArray();
+    for (const Space& space : spaces_) {
+        for (const SitePermission& saved : permissions_->permissions().entries()) {
+            if (saved.space_key != space.web_data_key()) {
+                continue;
+            }
+            entries.Push(
+                json::Value::MakeObject()
+                    .Set("space_id", json::Value::Int(static_cast<std::int64_t>(space.id().value)))
+                    .Set("space", json::Value::String(space.name()))
+                    .Set("origin", json::Value::String(saved.origin))
+                    .Set("kind",
+                         json::Value::String(saved.kind == PermissionKind::kCamera ? "camera"
+                                                                                   : "microphone"))
+                    .Set("allow", json::Value::Bool(saved.allow)));
+        }
+    }
+    return entries;
+}
+
+void BrowserWindow::RemoveSitePermission(const json::Value& message) {
+    const json::Value* space_id = message.FindMember("space_id");
+    const std::string_view kind = message.StringOr("kind", "");
+    if (space_id == nullptr || !space_id->IsInt() || (kind != "camera" && kind != "microphone")) {
+        return;
+    }
+    // The page names a space by id: the key the answers are saved under stays in the window.
+    for (const Space& space : spaces_) {
+        if (static_cast<std::int64_t>(space.id().value) == space_id->int_val) {
+            permissions_->Forget(
+                space.web_data_key(), message.StringOr("origin", ""),
+                kind == "camera" ? PermissionKind::kCamera : PermissionKind::kMicrophone);
+        }
+    }
+    ScheduleLocalPagesRender();
+}
+
 CefRefPtr<CefPermissionHandler> BrowserWindow::GetPermissionHandler() { return this; }
 
 void BrowserWindow::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus, int,
@@ -283,6 +321,7 @@ void BrowserWindow::AnswerPermission(std::uint64_t number, std::optional<bool> a
             SetTabAsksAgain(*asking, false);
         }
         permissions_->Choose(*allow);
+        ScheduleLocalPagesRender();
     } else {
         permissions_->Dismiss();
     }

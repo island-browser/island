@@ -1957,6 +1957,7 @@ std::string BrowserWindow::SettingsStateJson() const {
                  Value::MakeObject()
                      .Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes))
                      .Set("site_routes", SiteRoutingJson()))
+            .Set("site_permissions", SitePermissionsJson())
             .Set("reader", Value::MakeObject()
                                .Set("size", Value::Int(reader.size))
                                .Set("width", Value::String(reader.width))
@@ -2528,6 +2529,8 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         } else {
             settings_message_ = "Browsing history cleared.";
         }
+    } else if (type == "remove_site_permission") {
+        RemoveSitePermission(message);
     } else if (type == "set_tab_sleep") {
         static_cast<void>(SetTabSleepMinutes(static_cast<int>(message.IntOr("minutes", -1))));
     } else if (type == "set_reader_settings") {

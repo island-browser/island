@@ -68,6 +68,15 @@ void PermissionPrompts::Dismiss() {
     std::exchange(resolve_, nullptr)(false);
 }
 
+bool PermissionPrompts::Forget(std::string_view space_key, std::string_view origin,
+                               PermissionKind kind) {
+    if (!permissions_.Forget(space_key, origin, kind)) {
+        return false;
+    }
+    Save();
+    return true;
+}
+
 void PermissionPrompts::RemoveSpace(const std::string& space_key) {
     if (pending_ && pending_->space_key == space_key) {
         Dismiss();

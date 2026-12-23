@@ -747,6 +747,26 @@ TEST(BrowserWindowTest, GivenAMarkedTabWhenItIsClosedAndReopenedThenItIsStillMar
     EXPECT_TRUE(ShowsCard(*window));
 }
 
+TEST(BrowserWindowTest, GivenASavedAnswerWhenItIsRemovedInSettingsThenTheSiteAsksAgain) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    const json::Value saved = window->SitePermissionsJson();
+    ASSERT_EQ(saved.array_val.size(), 1U);
+    const json::Value& entry = saved.array_val[0];
+    EXPECT_EQ(entry.StringOr("kind", ""), "camera");
+
+    json::Value message = json::Value::MakeObject()
+                              .Set("space_id", *entry.FindMember("space_id"))
+                              .Set("origin", *entry.FindMember("origin"))
+                              .Set("kind", json::Value::String("screen"));
+    window->RemoveSitePermission(message);
+    EXPECT_FALSE(ShowsCard(*window));
+
+    message.Set("kind", json::Value::String("camera"));
+    window->RemoveSitePermission(message);
+    EXPECT_TRUE(window->SitePermissionsJson().array_val.empty());
+    EXPECT_TRUE(ShowsCard(*window));
+}
+
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const SpaceId default_space_id = window->active_space_id();

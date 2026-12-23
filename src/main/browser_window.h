@@ -1023,6 +1023,9 @@ class BrowserWindow : public CefClient,
     // A main-frame navigation of `tab` starts, and commits. Public for tests.
     void NoteBrowseStart(TabId tab, std::string_view url, bool is_redirect);
     void NoteCommittedPage(TabId tab, std::string_view url);
+    // The saved answers for the Settings list, and its Remove button.
+    [[nodiscard]] json::Value SitePermissionsJson() const;
+    void RemoveSitePermission(const json::Value& message);
     void NoteTypedAddressForTest(const std::string& url) { NoteTypedAddress(url); }
     // A camera or microphone request from `tab`; `requested` is a CEF_MEDIA_PERMISSION_* mask.
     void RequestMediaAccess(TabId tab, const std::string& page_url,
