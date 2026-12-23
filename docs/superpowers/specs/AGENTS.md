@@ -12,20 +12,17 @@ explicitly out of scope — before any code is written.
 
 | File | Description |
 |------|-------------|
-| `2026-08-07-island-browser-phase0-design.md` | Phase 0 infrastructure — historical |
-| `2026-08-08-island-browser-phase1-design.md` | Phase 1: single window, single `CefBrowserView` — the accepted contract |
-| `2026-08-08-island-browser-phase2-design.md` | Phase 2 chrome |
 | `2026-08-09-island-browser-phase3-design.md` | Phase 3 chrome |
 | `2026-08-10-island-search-phase-s0-design.md` | Search S0 primitives — code landed under `src/search/`, opt-in only |
 | `2026-08-12-island-sidebar-palette-design.md` | Sidebar + command palette — accepted spec, not yet implemented |
 | `2026-10-27-island-0.10-data-migration-design.md` | 0.10 "Data and migration": persistent per-space web data, CDP off by default, debounced session save, Arc import completion, space routing, backup/restore, second-launch handling — accepted 2026-10-27; plan `../plans/2026-10-27-island-0.10-data-migration.md` |
 
+Phase 0–2 specs are in `../../archive/specs/`.
+
 ## For AI Agents
 
 ### Working In This Directory
 
-- `2026-08-08-island-browser-phase1-design.md` and the Phase 0 document are historical
-  context only (see `docs/history.md`).
 - A spec is read-only once its phase is accepted. Corrections to a shipped phase go in a new spec,
   not as edits to the old one.
 - The sidebar/palette spec is accepted but **not implemented**: no code on `main` corresponds to

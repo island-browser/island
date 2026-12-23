@@ -1,15 +1,15 @@
 # Phase 2 visual acceptance evidence
 
 Tracks the manual/visual sign-off required by
-[Unit U8 of the Phase 2 plan](superpowers/plans/2026-08-08-island-browser-phase2.md) and the
-[Phase 2 design's acceptance section](superpowers/specs/2026-08-08-island-browser-phase2-design.md).
+[Unit U8 of the Phase 2 plan](plans/2026-08-08-island-browser-phase2.md) and the
+[Phase 2 design's acceptance section](specs/2026-08-08-island-browser-phase2-design.md).
 The design requires recorded macOS arm64 evidence at 1440x900 and 800x560 DIP, in both OS themes,
 before Phase 2 can be called visually accepted.
 
 ## Status
 
 No visual evidence has been captured yet. This file is the place to attach it once someone runs
-[`tests/manual/phase2_chrome_checklist.md`](../tests/manual/phase2_chrome_checklist.md) on real
+[`docs/archive/phase2_chrome_checklist.md`](phase2_chrome_checklist.md) on real
 hardware with a display - that checklist cannot be completed from a headless/automated session.
 
 Automated coverage that *is* in place and does not require a human:

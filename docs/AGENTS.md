@@ -18,7 +18,6 @@ each accepted phase.
 | `supported-platforms.md` | Which targets are claimed supported and what evidence backs each claim |
 | `dependency-update-process.md` | How a lock-file bump is proposed, verified, and accepted |
 | `release-process.md` | Release gating, including the signing/notarization blocker |
-| `phase2-visual-acceptance.md` | Phase 2 visual acceptance criteria and evidence template |
 | `phase3-visual-acceptance.md` | Phase 3 visual acceptance criteria and evidence template |
 | `bookmarks-favorites-visual-acceptance.md` | Island 0.9 visual and keyboard checklist with evidence table |
 
@@ -26,6 +25,7 @@ each accepted phase.
 
 | Directory | Purpose |
 |-----------|---------|
+| `archive/` | Phase 0–2 records that are no longer in use (see `archive/AGENTS.md`) |
 | `superpowers/` | Dated phase specs and plans (see `superpowers/AGENTS.md`) |
 | `user-guide/` | The end-user guide in GitBook layout (see `user-guide/AGENTS.md`) |
 | `images/` | README screenshots (PNG, 1600 px wide, each under 600 KB), captured with the `--island-dev-*` flags; no `AGENTS.md` of its own. `reviews/` holds before and after sheets that pull requests show, named by pull request number |
