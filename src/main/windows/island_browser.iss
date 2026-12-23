@@ -18,7 +18,7 @@ AppName=Island
 AppVersion={#AppVersion}
 AppVerName=Island {#AppVersion}
 AppPublisher=Island
-AppPublisherURL=https://island-browser.github.io/site/
+AppPublisherURL=https://island.impelix.space/
 AppSupportURL=https://github.com/island-browser/island/issues
 ; Per-user by default: no administrator prompt, and the in-browser updater can replace the
 ; install in place. The dialog still offers an all-users install.
