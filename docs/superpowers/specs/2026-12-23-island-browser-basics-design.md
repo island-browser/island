@@ -1,6 +1,6 @@
 # Basic browser functions: design
 
-Status: **proposed**, waiting for the owner. Issues: #86 (audit), #87 to #92.
+Status: **accepted** by the owner on 2026-12-23, with the decisions in §3. Issues: #86 (audit), #87 to #92.
 
 ## 1. What happens today
 
@@ -29,7 +29,7 @@ to other apps such as `mailto:` (`OnProtocolExecution`). File chooser dialogs ne
 
 ## 2. Proposed behaviour
 
-Each item is what the owner is asked to accept. Nothing here is decided. New behaviour goes in its
+New behaviour goes in its
 own files with CEF-free policy code and tests; `browser_window.cc` and `browser_chrome.cc` only
 forward calls.
 
@@ -37,7 +37,8 @@ forward calls.
   screen, without sidebar or toolbar. Escape leaves it and is handled before the page sees it
   (`OnPreKeyEvent`). A short native line names the site and says how to exit. A window that was
   already in full screen stays there. A tab that is not shown is refused. The page leaves full
-  screen when a permission card, a dialog or an agent confirmation appears. Peek is unchanged:
+  screen when a permission card, a dialog or an agent confirmation appears, and full screen is refused
+  while a card or dialog is still open. Peek is unchanged:
   full screen there stays inside the card.
 - **Permissions (#87).**
   - The first version asks for camera and microphone only. Location and notifications come later,
@@ -81,12 +82,19 @@ forward calls.
 
 New cards and the downloads list are shown to the owner in pictures before their merge.
 
-## 3. Proposed answers to the owner's questions
+## 3. Decisions
 
-1. Permissions are remembered per space until removed, with a list in Settings.
-2. Camera and microphone come first, location and notifications later.
-3. No way past a certificate error.
-4. Quit asks, as closing a tab does, when there are unsaved changes or a running download.
+Decided by the owner on 2026-12-23:
+
+1. Site permissions are remembered per space until removed in Settings. Camera and microphone come
+   first.
+2. A site with a bad certificate does not open. There is no "continue anyway".
+3. Island asks before closing a tab or quitting when there are unsaved changes or a running
+   download.
+4. Full screen has no sidebar and shows a hint about Escape.
+
+The owner has not seen how the new cards and the downloads list look: show pictures before those
+pull requests merge.
 
 ## 4. Out of scope
 

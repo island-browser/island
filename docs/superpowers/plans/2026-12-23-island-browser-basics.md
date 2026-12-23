@@ -1,7 +1,6 @@
 # Basic browser functions: plan
 
-Spec: `../specs/2026-12-23-island-browser-basics-design.md`. Not to be started before the spec's
-item is accepted. One pull request per unit, each with `ctest` tests that open no window, a
+Spec: `../specs/2026-12-23-island-browser-basics-design.md`. The spec was accepted on 2026-12-23. One pull request per unit, each with `ctest` tests that open no window, a
 `CHANGELOG.md` line, and before and after screenshots where the look changes.
 
 | Unit | Issue | Work | Tests |
