@@ -50,7 +50,7 @@ std::string NegotiateVersion(std::string_view requested) {
 McpServer::McpServer(BrowserToolbox& toolbox, Dispatcher dispatcher)
     : toolbox_(toolbox), dispatcher_(std::move(dispatcher)) {}
 
-void McpServer::HandleMessage(std::string_view text, Reply reply) {
+void McpServer::HandleMessage(std::string_view text, Reply reply, AgentCaller caller) {
     jsonrpc::Message message = jsonrpc::Classify(text);
     switch (message.kind) {
         case jsonrpc::MessageKind::kInvalid:
@@ -109,11 +109,14 @@ void McpServer::HandleMessage(std::string_view text, Reply reply) {
         if (const Value* args = message.params.FindMember("arguments"); args && args->IsObject()) {
             arguments = *args;
         }
-        dispatcher_([this, id, tool = std::string(name), arguments = std::move(arguments),
+        dispatcher_([this, id, caller, tool = std::string(name), arguments = std::move(arguments),
                      reply = std::move(reply)]() mutable {
-            toolbox_.Call(tool, arguments, [id, reply = std::move(reply)](ToolResult result) {
-                reply(jsonrpc::MakeResult(id, result.ToJson()));
-            });
+            toolbox_.Call(
+                tool, arguments,
+                [id, reply = std::move(reply)](ToolResult result) {
+                    reply(jsonrpc::MakeResult(id, result.ToJson()));
+                },
+                caller);
         });
         return;
     }

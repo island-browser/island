@@ -178,6 +178,8 @@ std::vector<agent::AgentTabInfo> WindowAgentHost::ListTabs() {
 
 std::vector<std::string> WindowAgentHost::TrustedSites() { return window_->trusted_sites(); }
 
+std::string WindowAgentHost::RunningTaskId() { return window_->RunningPanelTaskId(); }
+
 void WindowAgentHost::RequestConfirmation(agent::ConfirmationRequest request,
                                           std::function<void(agent::ConfirmationAnswer)> done) {
     // Tool calls already run on the UI thread (the endpoint hops them there), so the window takes
@@ -349,6 +351,14 @@ void WindowAgentHost::ForwardDevTools(std::optional<std::size_t> tab, std::strin
     if (by_agent) {
         window_->NoteAgentAction(window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id());
     }
+    // While Island asks about closing, only the person answers.
+    if (method.starts_with("Input.") && window_->close_card_asking()) {
+        agent::DevToolsReply reply;
+        reply.ok = false;
+        reply.error = "Island is asking the person about closing. Try again later.";
+        done(std::move(reply));
+        return;
+    }
     CefRefPtr<CefBrowser> browser = window_->AgentBrowser(*lookup.tab);
     if (browser == nullptr) {
         // Never activates the page: that would move the person's view to the agent's space.
@@ -372,12 +382,15 @@ void WindowAgentHost::ForwardDevTools(std::optional<std::size_t> tab, std::strin
         devtools_.Call(browser, method, std::move(params), std::move(done));
         return;
     }
-    // The page may answer the agent's click or script after the call started, so note both ends.
+    // A click or script of the agent counts as the person's, and the page may answer it after the
+    // call started: note both ends.
     BrowserWindow* const window = window_;
     const TabId id = window->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
+    window->NoteAgentPageCall(id);
     devtools_.Call(browser, method, std::move(params),
                    [window, id, done = std::move(done)](agent::DevToolsReply reply) {
                        window->NoteAgentAction(id);
+                       window->NoteAgentPageCall(id);
                        done(std::move(reply));
                    });
 }

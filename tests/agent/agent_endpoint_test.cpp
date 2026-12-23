@@ -53,6 +53,12 @@ TEST(AgentEndpointPolicyTest, RequestsNeedTokenLoopbackAndPost) {
     BrowserToolbox toolbox(host);
     AgentEndpoint endpoint(toolbox, [](std::function<void()> task) { task(); });
     ASSERT_EQ(endpoint.token().size(), 64U);
+    ASSERT_EQ(endpoint.panel_token().size(), 64U);
+    ASSERT_NE(endpoint.panel_token(), endpoint.token());
+    EXPECT_EQ(endpoint.CheckRequest(MakeRequest(endpoint.panel_token())).status, 0);
+    EXPECT_EQ(endpoint.CallerOf(MakeRequest(endpoint.panel_token())), AgentCaller::kPanel);
+    EXPECT_EQ(endpoint.CallerOf(MakeRequest(endpoint.token())), AgentCaller::kOutside);
+    EXPECT_EQ(endpoint.CallerOf(MakeRequest("")), AgentCaller::kOutside);
 
     EXPECT_EQ(endpoint.CheckRequest(MakeRequest(endpoint.token())).status, 0);
 
@@ -139,6 +145,19 @@ TEST_F(LiveEndpointTest, ServesMcpOverHttp) {
     EXPECT_EQ(unauthorized->status, 401);
 }
 
+constexpr std::string_view kRemoveFavorite =
+    R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":)"
+    R"({"name":"browser_remove_favorite","arguments":{"id":7,"scope":"12"}}})";
+
+TEST_F(LiveEndpointTest, TaskGrantsBelongToThePanelTokenOverHttp) {
+    host_.answers = {ConfirmationAnswer::kAllowForTask, ConfirmationAnswer::kCancel};
+    ASSERT_TRUE(Post(kRemoveFavorite, endpoint_.panel_token()).has_value());
+    ASSERT_TRUE(Post(kRemoveFavorite, endpoint_.panel_token()).has_value());
+    EXPECT_EQ(host_.confirmations.size(), 1U);
+    ASSERT_TRUE(Post(kRemoveFavorite, endpoint_.token()).has_value());
+    EXPECT_EQ(host_.confirmations.size(), 2U);
+}
+
 TEST_F(LiveEndpointTest, HandlesConcurrentClients) {
     std::vector<std::thread> clients;
     std::atomic<int> ok{0};
@@ -172,6 +191,7 @@ TEST_F(LiveEndpointTest, DiscoveryFileIsOwnerOnlyAndRemovedOnStop) {
     ASSERT_TRUE(parsed.has_value());
     EXPECT_EQ(parsed->StringOr("url", ""), endpoint_.url());
     EXPECT_EQ(parsed->StringOr("token", ""), endpoint_.token());
+    EXPECT_EQ(content.find(endpoint_.panel_token()), std::string::npos);
     const auto perms = std::filesystem::status(file).permissions();
     EXPECT_EQ(perms & (std::filesystem::perms::group_all | std::filesystem::perms::others_all),
               std::filesystem::perms::none);
@@ -272,6 +292,94 @@ TEST_F(LiveEndpointTest, StdioBridgeRelaysToTheEndpoint) {
     ASSERT_NE(content, nullptr);
     EXPECT_NE(content->array_val[0].StringOr("text", "").find("island.test"),
               std::string_view::npos);
+    bridge.Terminate();
+    std::filesystem::remove_all(dir);
+}
+
+TEST_F(LiveEndpointTest, BridgeReadsTheDiscoveryFileAgainAfterARestart) {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() /
+                                      ("island-bridge-again-" + endpoint_.token().substr(0, 8));
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path file = dir / "endpoint.json";
+    std::ofstream(file) << json::Serialize(Value::MakeObject()
+                                               .Set("url", Value::String(endpoint_.url()))
+                                               .Set("token", Value::String("stale")));
+
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::vector<std::string> lines;
+    AgentProcess bridge;
+    std::string error;
+    ASSERT_TRUE(bridge.Start(
+        {ISLAND_AGENT_BRIDGE_PATH, "--endpoint-file", file.string()}, dir,
+        [&](std::string line) {
+            std::lock_guard<std::mutex> lock(mutex);
+            lines.push_back(std::move(line));
+            cv.notify_all();
+        },
+        [](int, std::string) {}, &error))
+        << error;
+    const auto ping = [&]() -> std::string {
+        std::unique_lock<std::mutex> lock(mutex);
+        const std::size_t before = lines.size();
+        lock.unlock();
+        EXPECT_TRUE(bridge.WriteLine(R"({"jsonrpc":"2.0","id":1,"method":"ping"})"));
+        lock.lock();
+        EXPECT_TRUE(
+            cv.wait_for(lock, std::chrono::seconds(10), [&] { return lines.size() > before; }));
+        return lines.size() > before ? lines.back() : std::string();
+    };
+    // The file still says what it said, so there is nothing to try again.
+    EXPECT_NE(ping().find("HTTP 401"), std::string::npos);
+
+    // A new token is picked up.
+    ASSERT_TRUE(endpoint_.WriteDiscoveryFile(file));
+    EXPECT_NE(ping().find("\"result\""), std::string::npos);
+
+    // So is a new browser on another port, after the old one is gone.
+    AgentEndpoint restarted{toolbox_, [](std::function<void()> task) { task(); }};
+    ASSERT_TRUE(restarted.Start(0, &error)) << error;
+    endpoint_.Stop();
+    ASSERT_TRUE(restarted.WriteDiscoveryFile(file));
+    EXPECT_NE(ping().find("\"result\""), std::string::npos);
+
+    bridge.Terminate();
+    restarted.Stop();
+    std::filesystem::remove_all(dir);
+}
+
+TEST_F(LiveEndpointTest, TaskGrantsWorkForThePanelOverTheBridge) {
+    host_.answers = {ConfirmationAnswer::kAllowForTask};
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() /
+                                      ("island-bridge-panel-" + endpoint_.token().substr(0, 8));
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path file = dir / "endpoint.json";
+    std::ofstream(file) << json::Serialize(
+        Value::MakeObject()
+            .Set("url", Value::String(endpoint_.url()))
+            .Set("token", Value::String(endpoint_.panel_token())));
+
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::vector<std::string> lines;
+    AgentProcess bridge;
+    std::string error;
+    ASSERT_TRUE(bridge.Start(
+        {ISLAND_AGENT_BRIDGE_PATH, "--endpoint-file", file.string()}, dir,
+        [&](std::string line) {
+            std::lock_guard<std::mutex> lock(mutex);
+            lines.push_back(std::move(line));
+            cv.notify_all();
+        },
+        [](int, std::string) {}, &error))
+        << error;
+    for (std::size_t call = 1; call <= 2; ++call) {
+        ASSERT_TRUE(bridge.WriteLine(std::string(kRemoveFavorite)));
+        std::unique_lock<std::mutex> lock(mutex);
+        ASSERT_TRUE(
+            cv.wait_for(lock, std::chrono::seconds(10), [&] { return lines.size() == call; }));
+    }
+    EXPECT_EQ(host_.confirmations.size(), 1U);
     bridge.Terminate();
     std::filesystem::remove_all(dir);
 }

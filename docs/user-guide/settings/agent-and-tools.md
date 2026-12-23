@@ -2,11 +2,28 @@
 
 The Agent & tools section sets up the sidebar agent and the MCP endpoint, and lists your research reports.
 
-This page describes **Trusted sites**. The other parts of the section are still planned.
-
 {% hint style="warning" %}
 **The agent does not work on Windows yet.** The sidebar agent and the MCP endpoint need macOS or Linux.
 {% endhint %}
+
+## Agent in the sidebar
+
+Choose which agent the [agent panel](../agent/agent-panel.md) runs. Each one shows **Installed** or
+**Not found**, the command Island starts and, if it is missing, how to install it. **Docs** opens
+the agent's own documentation. The list and what each agent needs are in
+[Choose an agent](../agent/agent-panel.md#choose-an-agent).
+
+To use another agent, choose the custom option, type a command that starts an Agent Client Protocol
+agent over stdio, and choose **Save**. If Island was started with `ISLAND_AGENT_COMMAND`, that
+command runs instead, and the card says so.
+
+**Open agent** opens the panel.
+
+## MCP endpoint
+
+The card shows whether the endpoint is running, the config to paste into another MCP client with a
+**Copy config** button, and the path of the stdio bridge. See
+[The MCP endpoint](../agent/mcp-endpoint.md).
 
 ## Trusted sites
 
@@ -21,13 +38,9 @@ Trust never covers card fields or an action the agent cannot classify. Those alw
 
 When the list is empty, the section says "No trusted sites yet. Choose “Trust this site” when the agent asks."
 
-## Other MCP clients
+## Reports
 
-If you connect another MCP client to Island, set its tool timeout to at least 150 seconds, or it may stop waiting while Island asks you to confirm. A confirmation card waits up to 120 seconds for your answer.
-
-## What this page will cover
-
-* Choosing an agent and setting a custom command
-* Open agent
-* Copying the MCP config
-* The Reports list
+This lists the finished answers from [Research](../agent/research-and-plan.md) and the tables from
+[Collect from tabs](../agent/collect-from-tabs.md). Open a report to read it, copy it, save it or
+continue it with the agent. **Delete** removes it from the list. The command palette finds reports
+too.

@@ -2,9 +2,10 @@
 #define ISLAND_AGENT_AGENT_ENDPOINT_H_
 
 // The browser's MCP endpoint for AI agents: http://127.0.0.1:<port>/mcp,
-// guarded by a per-launch bearer token and DNS-rebinding checks (Host and
-// Origin must be loopback). The URL and token are published to a 0600
-// discovery file so local agents (and island_mcp_bridge) can connect.
+// guarded by per-launch bearer tokens and DNS-rebinding checks (Host and
+// Origin must be loopback). The URL and one token are published to a 0600
+// discovery file so local agents (and island_mcp_bridge) can connect. A second
+// token, never written to disk, goes to the agent in Island's own panel.
 
 #include <filesystem>
 #include <memory>
@@ -32,6 +33,10 @@ class AgentEndpoint {
     [[nodiscard]] int port() const { return http_.port(); }
     [[nodiscard]] std::string url() const;
     [[nodiscard]] const std::string& token() const { return token_; }
+    // For the panel's own agent only.
+    [[nodiscard]] const std::string& panel_token() const { return panel_token_; }
+    // Which of the two tokens the request carries; anything else is kOutside.
+    [[nodiscard]] AgentCaller CallerOf(const HttpRequest& request) const;
 
     // Writes {"url": ..., "token": ..., "pid": ...} with owner-only
     // permissions. Removed again by Stop().
@@ -50,6 +55,7 @@ class AgentEndpoint {
     McpServer mcp_;
     LoopbackHttpServer http_;
     std::string token_;
+    std::string panel_token_;
     std::filesystem::path discovery_file_;
 };
 

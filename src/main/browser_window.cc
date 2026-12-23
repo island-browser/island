@@ -136,6 +136,9 @@ bool IsWebUrl(std::string_view url) {
 // and the prefix of the probe's reply (a console message carrying a per-probe random token).
 constexpr int kSleepTickMs = 30 * 1000;
 constexpr int kSleepProbeTimeoutMs = 500;
+// The same question after a tab became audible. Sound often starts while a page is still loading
+// and busy, and a missed answer keeps the tab awake, while sleep is minutes away.
+constexpr int kSoundCheckTimeoutMs = 10 * 1000;
 constexpr std::string_view kSleepProbePrefix = "\x01island-sleep:";
 
 std::string RandomHexToken() {
@@ -619,6 +622,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
     if (closing_) {
         return;
     }
+    if (!KeepsPageFullscreen(command)) {
+        EndPageFullscreen();
+    }
 
     switch (command) {
         case BrowserCommand::kBack:
@@ -742,6 +748,11 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kStopLoading: {
+            // Escape on the close card means "keep Island open".
+            if (close_card_asking()) {
+                AnswerCloseCard(false);
+                return;
+            }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
             // The palettes do not block this command, only the Escape route (see below).
             switch (ResolveStopLoading(cheatsheet_open(), peek_open() && !OverlayShown(),
@@ -1160,6 +1171,24 @@ agent::ResolvedAgentCommand BrowserWindow::ResolvedAgent() const {
                                       env_command != nullptr ? env_command : "");
 }
 
+agent::AcpMcpServer BrowserWindow::PanelMcpServer(const agent::AgentEndpoint& endpoint,
+                                                  std::string bridge_command) {
+    return {.name = "island-browser",
+            .url = endpoint.url(),
+            .bearer_token = endpoint.panel_token(),
+            .bridge_command = std::move(bridge_command)};
+}
+
+std::string BrowserWindow::McpClientConfigJson(const agent::AgentEndpoint& endpoint) {
+    // The snippet MCP clients paste: the HTTP transport with the bearer token for this launch.
+    return "{\n  \"mcpServers\": {\n    \"island\": {\n      \"type\": \"http\",\n"
+           "      \"url\": \"" +
+           endpoint.url() +
+           "\",\n      \"headers\": {\n"
+           "        \"Authorization\": \"Bearer " +
+           endpoint.token() + "\"\n      }\n    }\n  }\n}";
+}
+
 agent::AgentSessionConfig BrowserWindow::AgentConfig() const {
     const agent::ResolvedAgentCommand resolved = ResolvedAgent();
     agent::AgentSessionConfig config;
@@ -1172,10 +1201,7 @@ agent::AgentSessionConfig BrowserWindow::AgentConfig() const {
     const agent::AgentEndpoint* endpoint =
         agent_host_ != nullptr ? agent_host_->endpoint() : nullptr;
     if (endpoint != nullptr && endpoint->running()) {
-        config.mcp_servers.push_back({.name = "island-browser",
-                                      .url = endpoint->url(),
-                                      .bearer_token = endpoint->token(),
-                                      .bridge_command = McpBridgePath()});
+        config.mcp_servers.push_back(PanelMcpServer(*endpoint, McpBridgePath()));
     }
     return config;
 }
@@ -1279,6 +1305,7 @@ void BrowserWindow::SetFullAgent(bool full) {
     if (full) {
         // The card would sit over a page the person cannot see.
         DropPermissionPrompt();
+        EndPageFullscreen();
     }
     full_agent_ = full;
     if (!chrome_) return;
@@ -1290,6 +1317,9 @@ void BrowserWindow::SetFullAgent(bool full) {
 
 void BrowserWindow::SetAgentPanelOpen(bool open) {
     CEF_REQUIRE_UI_THREAD();
+    if (open) {
+        EndPageFullscreen();
+    }
     if (!open) {
         // A chip left unsent when the panel closes is stale by the time the panel opens again.
         context_chip_.reset();
@@ -1845,15 +1875,7 @@ std::string BrowserWindow::SettingsStateJson() const {
     Value endpoint = Value::MakeObject().Set("running", Value::Bool(false));
     const agent::AgentEndpoint* live = agent_host_ != nullptr ? agent_host_->endpoint() : nullptr;
     if (live != nullptr && live->running()) {
-        // The snippet MCP clients paste: the HTTP transport with the bearer
-        // token for this launch.
-        const std::string config =
-            "{\n  \"mcpServers\": {\n    \"island\": {\n      \"type\": \"http\",\n"
-            "      \"url\": \"" +
-            live->url() +
-            "\",\n      \"headers\": {\n"
-            "        \"Authorization\": \"Bearer " +
-            live->token() + "\"\n      }\n    }\n  }\n}";
+        const std::string config = McpClientConfigJson(*live);
         endpoint.Set("running", Value::Bool(true))
             .Set("url", Value::String(live->url()))
             .Set("config_json", Value::String(config))
@@ -2725,6 +2747,10 @@ void BrowserWindow::RestartToUpdate() {
     if (closing_ || updater_ == nullptr) {
         return;
     }
+    // Ask before the installer starts waiting for this process to exit.
+    if (!MayStopDownloads(/*restart=*/true, [this] { RestartToUpdate(); })) {
+        return;
+    }
     const std::optional<std::filesystem::path> script =
         updater_->PrepareInstall(update::CurrentProcessId());
     if (!script.has_value()) {
@@ -3282,6 +3308,12 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
+    if (close_card_asking()) {
+        return true;
+    }
+    if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
+        return true;  // Escape leaves page full screen, loading or not.
+    }
     // An open cheatsheet owns Escape (it closes the sheet). An open peek owns it next (it
     // closes the card) unless a palette or dialog sits above it, and only then does Escape
     // stop a loading page.
@@ -3517,6 +3549,11 @@ void BrowserWindow::StartDeferredTask() {
     const agent::AgentTask task = std::move(*deferred_task_);
     deferred_task_.reset();
     StartQueuedTask(task);
+}
+
+std::string BrowserWindow::RunningPanelTaskId() const {
+    const agent::AgentTask* task = agent_queue_.current();
+    return task != nullptr && !deferred_task_.has_value() ? task->id : std::string();
 }
 
 std::optional<agent::TaskKind> BrowserWindow::TaskKindOf(std::string_view id) const {
@@ -4314,7 +4351,12 @@ void BrowserWindow::DismissFailedBookmarkStatus() {
 ChromeTokens BrowserWindow::ResolvedTokens(ChromeTheme theme) const {
     ChromeTokens tokens = ChromeTokens::ForLook(prefs_.appearance.look, theme)
                               .Customized(active_space().color(), theme, prefs_.appearance);
-    if (FramelessWindowSupported() && !fullscreen_) {
+    if (page_fullscreen_.tab().has_value()) {
+        // The page is the whole window: no gutter, corners or shadow.
+        tokens.card_inset_dip = 0;
+        tokens.card_radius_dip = 0;
+        tokens.card_shadow = false;
+    } else if (FramelessWindowSupported() && !fullscreen_) {
         tokens.titlebar_band_dip = BrowserChrome::TrafficLightBandDip();
     }
     return tokens;
@@ -5196,7 +5238,8 @@ bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser>, const CefString&, const C
 // itself: straight into the Downloads folder, no dialog, never overwriting an
 // existing file (CEF does not de-duplicate names). With no known home
 // directory CEF's own default (suggested name in its temp directory) applies.
-bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>,
+bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
+                                     CefRefPtr<CefDownloadItem> download_item,
                                      const CefString& suggested_name,
                                      CefRefPtr<CefBeforeDownloadCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
@@ -5209,6 +5252,10 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloa
     std::filesystem::create_directories(directory, error);
     const std::filesystem::path target = ResolveDownloadPath(directory, suggested_name.ToString());
     // native() is UTF-8 on POSIX and UTF-16 on Windows; CefString takes both.
+    if (download_item != nullptr) {
+        downloads_.Start(browser != nullptr ? browser->GetIdentifier() : 0,
+                         download_item->GetId(), target);
+    }
     callback->Continue(CefString(target.native()), false);
     return true;
 }
@@ -5234,6 +5281,9 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     Tab* owner = FindTabByBrowser(browser);
     if (owner != nullptr) {
         DropPermissionPromptForTab(owner->id());
+        if (page_fullscreen_.tab() == owner->id()) {
+            EndPageFullscreen();
+        }
         owner->SetBrowser(nullptr);
         owner->SetBrowserView(nullptr);
     }
@@ -5274,6 +5324,11 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     NoteCommittedPage(owner->id(), frame->GetURL().ToString());
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
+    // The old page's sound ends with it, and so does any question about it.
+    owner->SetUnexplainedSound(false);
+    std::erase_if(sleep_probes_, [id = owner->id()](const auto& entry) {
+        return entry.second.tab == id && entry.second.sound_check;
+    });
     if (ShownTab() == owner) {
         RefreshAddressIndicators();
     }
@@ -5497,6 +5552,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     if (peek_open()) {
         peek_->UpdateBounds(chrome_snapshot_.content_bounds);
     }
+    if (close_card_ != nullptr) {
+        close_card_->UpdateBounds();
+    }
     PublishChromeSnapshot();
 }
 
@@ -5510,6 +5568,7 @@ void BrowserWindow::OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bo
         return;
     }
     fullscreen_ = fullscreen;
+    OnPageWindowTransition(fullscreen);
     // The traffic-light inset follows the window: macOS hides the buttons in fullscreen, so the
     // rail and navigation row stop reserving room for them until the window leaves fullscreen.
     ApplyTheme(window, ResolvedChromeTheme(), false);
@@ -5526,6 +5585,12 @@ void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
 
 CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView>) {
     return CefSize(kMinimumWindowWidth, kMinimumWindowHeight);
+}
+
+CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
+    // A view's own size would otherwise count: a pane that was full screen kept the whole width
+    // and left the other one none. 1 and not 0, which means "no preference" to CEF.
+    return view != nullptr && view->AsBrowserView() != nullptr ? CefSize(1, 1) : CefSize();
 }
 
 CefRect BrowserWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
@@ -5551,6 +5616,10 @@ bool BrowserWindow::GetTitlebarHeight(CefRefPtr<CefWindow>, float* titlebar_heig
 
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
     CEF_REQUIRE_UI_THREAD();
+    // Before anything is torn down: Cmd+Q and the close button both come through here.
+    if (!closing_ && !MayStopDownloads(/*restart=*/false, [this] { RequestClose(); })) {
+        return false;
+    }
 
     const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
     const auto closes_gracefully = [&shutdown](TabId id) {
@@ -5629,7 +5698,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             // Escape stops a loading page only while no overlay owns the key;
             // otherwise it passes through to the palette, Settings, or field.
             if (CanStopLoadingWithEscape()) {
-                ExecuteCommand(BrowserCommand::kStopLoading);
+                RunEscapeShortcut();
                 return true;
             }
             return false;
@@ -5941,6 +6010,7 @@ const Tab* BrowserWindow::active_tab() const noexcept {
 
 void BrowserWindow::DetachActiveTabObservers() {
     CEF_REQUIRE_UI_THREAD();
+    EndPageFullscreen();
     // Any selection change also ends a displayed favorite, so the slot returns to the selected
     // ordinary tab (the favorite keeps its virtual tab). Both candidate tabs stop reporting first.
     ClearShownTabObservers();
@@ -7140,6 +7210,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (permission_card_ != nullptr) {
         permission_card_->ApplyTheme(tokens);
     }
+    if (close_card_ != nullptr) {
+        close_card_->ApplyTheme(tokens);
+    }
     if (find_overlay_ != nullptr) {
         find_overlay_->ApplyTheme(tokens);
     }
@@ -7177,6 +7250,12 @@ void BrowserWindow::DetachChromeAndObservers() {
         space_rename_overlay_->Detach();
         space_rename_overlay_.reset();
     }
+    if (close_card_ != nullptr) {
+        close_card_->Detach();
+        close_card_.reset();
+    }
+    proceed_after_card_ = nullptr;
+    download_browsers_.clear();
     if (peek_ != nullptr) {
         peek_->Detach();
         peek_.reset();
@@ -7252,6 +7331,7 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
             input.sleeping = tab.sleeping();
             input.has_browser = tab.browser() != nullptr;
             input.web_page = !WebUrlOf(tab).empty();
+            input.playing_audio = tab.unexplained_sound();
             inputs.push_back(input);
         }
     }
@@ -7264,6 +7344,7 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
         input.sleeping = tab.sleeping();
         input.has_browser = tab.browser() != nullptr;
         input.web_page = !WebUrlOf(tab).empty();
+        input.playing_audio = tab.unexplained_sound();
         inputs.push_back(input);
     }
     return inputs;
@@ -7361,30 +7442,58 @@ std::size_t BrowserWindow::SleepInactiveTabsNow() {
     return started;
 }
 
-bool BrowserWindow::BeginSleepProbe(Tab& tab) {
+bool BrowserWindow::GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioParameters&) {
+    CEF_REQUIRE_UI_THREAD();
+    Tab* tab = closing_ ? nullptr : FindTabByBrowser(browser);
+    if (tab != nullptr && !tab->unexplained_sound() &&
+        !BeginSleepProbe(*tab, /*sound_check=*/true)) {
+        FinishSoundCheck(tab->id(), std::nullopt);
+    }
+    return false;  // capturing would take the sound away from the speakers
+}
+
+void BrowserWindow::FinishSoundCheck(TabId id, std::optional<bool> element_playing) {
+    CEF_REQUIRE_UI_THREAD();
+    Tab* tab = closing_ ? nullptr : FindTabById(id);
+    // A playing element is left to the sleep probe, so a paused video can still sleep.
+    if (tab != nullptr && !element_playing.value_or(false)) {
+        tab->SetUnexplainedSound(true);
+    }
+}
+
+bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check) {
     const CefRefPtr<CefBrowser> browser = tab.browser();
     const CefRefPtr<CefFrame> frame = browser != nullptr ? browser->GetMainFrame() : nullptr;
     if (frame == nullptr) {
         return false;
     }
     for (const auto& [token, probe] : sleep_probes_) {
-        if (probe.tab == tab.id()) {
-            return false;  // already asking
+        if (probe.tab == tab.id() && probe.sound_check == sound_check) {
+            return sound_check;  // already asking; the pending answer covers a new sound too
         }
     }
     const std::string token = RandomHexToken();
-    sleep_probes_[token] = {.tab = tab.id(), .browser_id = browser->GetIdentifier()};
+    sleep_probes_[token] = {
+        .tab = tab.id(), .browser_id = browser->GetIdentifier(), .sound_check = sound_check};
     frame->ExecuteJavaScript(SleepProbeScript(token), frame->GetURL(), 0);
     CefPostDelayedTask(TID_UI,
                        CefCreateClosureTask(base::BindOnce(&BrowserWindow::ExpireSleepProbe,
                                                            CefRefPtr<BrowserWindow>(this), token)),
-                       kSleepProbeTimeoutMs);
+                       sound_check ? kSoundCheckTimeoutMs : kSleepProbeTimeoutMs);
     return true;
 }
 
 void BrowserWindow::ExpireSleepProbe(const std::string& token) {
     // A page that did not answer in time is busy or hostile: it stays awake this round.
-    sleep_probes_.erase(token);
+    const auto found = sleep_probes_.find(token);
+    if (found == sleep_probes_.end()) {
+        return;
+    }
+    const SleepProbe probe = found->second;
+    sleep_probes_.erase(found);
+    if (probe.sound_check) {
+        FinishSoundCheck(probe.tab, std::nullopt);
+    }
 }
 
 bool BrowserWindow::HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser,
@@ -7409,9 +7518,19 @@ bool BrowserWindow::HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser,
         char* end = nullptr;
         field = std::strtod(cursor, &end);
         if (end == cursor) {
+            if (probe.sound_check) FinishSoundCheck(probe.tab, std::nullopt);
             return true;
         }
         cursor = *end == ',' ? end + 1 : end;
+    }
+    if (probe.sound_check) {
+        FinishSoundCheck(probe.tab, fields[3] != 0.0);
+        return true;
+    }
+    for (const auto& [other, pending] : sleep_probes_) {
+        if (pending.tab == probe.tab && pending.sound_check) {
+            return true;  // it just became audible: decide on a later round
+        }
     }
     if (fields[2] != 0.0 || fields[3] != 0.0) {
         return true;  // unsaved input or playing media: skip this round
@@ -7985,6 +8104,8 @@ void BrowserWindow::ShowConfirmation(agent::ConfirmationRequest request,
         done(agent::ConfirmationAnswer::kWithdrawn);
         return;
     }
+    // The card lives in the agent panel, which a full-screen page hides.
+    EndPageFullscreen();
     // The card belongs to the tab the action targets: the one ResolveAgentTab names now, which is
     // the Plan's agent page during a research and the active tab otherwise. The card keeps that
     // tab's identity, not its position, and is marked "waiting for you" there.
@@ -8139,11 +8260,13 @@ void BrowserWindow::RefreshConfirmationUi() {
 json::Value BrowserWindow::ConfirmationsStateJson() const {
     json::Value list = json::Value::MakeArray();
     for (const PendingConfirmation& pending : pending_confirmations_) {
-        list.Push(json::Value::MakeObject()
-                      .Set("id", json::Value::String(pending.request.id))
-                      .Set("summary", json::Value::String(pending.request.summary))
-                      .Set("host", json::Value::String(pending.request.host))
-                      .Set("trusted_allowed", json::Value::Bool(pending.request.trusted_allowed)));
+        list.Push(
+            json::Value::MakeObject()
+                .Set("id", json::Value::String(pending.request.id))
+                .Set("summary", json::Value::String(pending.request.summary))
+                .Set("host", json::Value::String(pending.request.host))
+                .Set("trusted_allowed", json::Value::Bool(pending.request.trusted_allowed))
+                .Set("task_grant_allowed", json::Value::Bool(pending.request.task_grant_allowed)));
     }
     return list;
 }
@@ -8657,8 +8780,9 @@ void BrowserWindow::ApplySidebarState() {
     // Keep the published snapshot's rail/content split in step with the expand
     // state so observers never read a stale 286 DIP rail.
     const int window_width = window_width_dip_;
+    const bool page_only = page_fullscreen_.tab().has_value();
     const int rail_width =
-        StartSidebarHidden()
+        StartSidebarHidden() || page_only
             ? 0
             : sidebar_state_.RailWidthDip(std::min(
                   ChromeTokens::ForTheme(chrome_snapshot_.theme).rail_width_dip, window_width));
@@ -8666,7 +8790,7 @@ void BrowserWindow::ApplySidebarState() {
     // width exactly like BrowserChrome::LayoutForBounds does.
     const int panel_width =
         full_agent_ ? std::max(0, window_width - rail_width)
-        : agent_panel_open()
+        : agent_panel_open() && !page_only
             ? std::clamp(window_width - rail_width - BrowserChrome::MinimumBrowserContentWidthDip(),
                          0, BrowserChrome::AgentPanelWidthDip())
             : 0;

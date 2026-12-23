@@ -128,7 +128,7 @@ void BrowserWindow::RequestMediaAccess(TabId tab, const std::string& page_url,
                                        const std::string& requesting_url, std::uint32_t requested,
                                        CefRefPtr<CefMediaAccessCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || full_agent_ || FindTabById(tab) == nullptr) {
+    if (closing_ || full_agent_ || close_card_asking() || FindTabById(tab) == nullptr) {
         callback->Cancel();
         return;
     }
@@ -268,7 +268,14 @@ bool BrowserWindow::FollowsAgent() const {
 
 void BrowserWindow::ShowPermissionCard() {
     const auto& pending = permissions_->pending();
-    if (!pending || window_ == nullptr || chrome_ == nullptr) {
+    if (!pending) {
+        return;
+    }
+    // The card needs the chrome back: a page in full screen would hide it.
+    if (page_fullscreen_.tab().has_value()) {
+        EndPageFullscreen();
+    }
+    if (window_ == nullptr || chrome_ == nullptr) {
         return;
     }
     if (permission_card_ == nullptr) {

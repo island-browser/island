@@ -17,9 +17,11 @@
 #include <string_view>
 #include <system_error>
 
+#include "agent/fake_browser_host.h"
 #include "agent/http_server.h"
 #include "agent/plan_fixture.h"
 #include "agent_context.h"
+#include "agent_endpoint.h"
 #include "browser_window.h"
 #include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_panel.h"
@@ -3503,6 +3505,34 @@ TEST(BrowserWindowPagesTest, ARetryOutsideTheQueueIsRefusedWhileTheQueueHasWork)
     EXPECT_FALSE(window.research_running());
 }
 
+TEST(BrowserWindowPagesTest, APanelTaskIsNamedOnlyWhileItRuns) {
+    const ScopedNoAgentEnv no_env;
+    QueueWindow qw = MakeQueueWindow();
+    BrowserWindow& window = *qw.window;
+    EXPECT_EQ(window.RunningPanelTaskId(), "");
+    window.SetAgentBusyForTest(true);  // a plan continuation holds the session
+    window.SubmitAgentPromptForTest("a");
+    EXPECT_EQ(window.RunningPanelTaskId(), "");
+
+    window.SetAgentBusyForTest(false);
+    window.CheckInFlightTurnForTest();
+    EXPECT_EQ(window.RunningPanelTaskId(), "t1");
+    window.FinishAgentTurnForTest(true);
+    EXPECT_EQ(window.RunningPanelTaskId(), "");
+}
+
+TEST(BrowserWindowPagesTest, OnlyThePanelsAgentIsGivenThePanelToken) {
+    agent::testing::FakeBrowserHost host;
+    agent::BrowserToolbox toolbox(host);
+    const agent::AgentEndpoint endpoint(toolbox, [](std::function<void()> task) { task(); });
+
+    EXPECT_EQ(BrowserWindow::PanelMcpServer(endpoint, "bridge").bearer_token,
+              endpoint.panel_token());
+    const std::string copied = BrowserWindow::McpClientConfigJson(endpoint);
+    EXPECT_NE(copied.find(endpoint.token()), std::string::npos);
+    EXPECT_EQ(copied.find(endpoint.panel_token()), std::string::npos);
+}
+
 TEST(BrowserWindowPagesTest, ATaskStartedWhileATurnRunsOutsideTheQueueWaitsForThatTurn) {
     const ScopedNoAgentEnv no_env;
     QueueWindow qw = MakeQueueWindow();
@@ -3596,6 +3626,63 @@ TEST(BrowserWindowPagesTest, AResearchRefusedBecauseTheSessionIsBusySaysSo) {
     const BrowserWindow::ResearchStartResult result = window->StartResearch("q");
     EXPECT_EQ(result.code, BrowserWindow::ResearchStart::kFailed);
     EXPECT_NE(result.message.find("busy"), std::string::npos) << result.message;
+}
+
+TEST(BrowserWindowPagesTest, ResearchWithoutAQuestionIsRefusedAndQueuesNothing) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    const BrowserWindow::ResearchStartResult result = window->StartResearch("  \n ");
+    EXPECT_EQ(result.code, BrowserWindow::ResearchStart::kFailed);
+    EXPECT_FALSE(result.message.empty());
+    EXPECT_TRUE(window->agent_queue().tasks().empty());
+    EXPECT_EQ(window->research_status().state, "idle");
+}
+
+TEST(BrowserWindowPagesTest, ResearchThatCannotStartOpensNoSpaceAndFailsItsTask) {
+    const ScopedNoAgentEnv no_env;
+    const ScopedAgentCommand command("true");
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    window->SetAgentSendForTest([](std::string) { return false; });
+    const std::size_t spaces = window->space_count();
+
+    const BrowserWindow::ResearchStartResult result = window->StartResearch("q");
+
+    EXPECT_EQ(result.code, BrowserWindow::ResearchStart::kFailed);
+    EXPECT_FALSE(result.message.empty());
+    EXPECT_FALSE(window->research_running());
+    EXPECT_EQ(window->research_status().state, "failed");
+    EXPECT_EQ(window->research_status().question, "q");
+    EXPECT_EQ(window->space_count(), spaces);
+    ASSERT_EQ(window->agent_queue().tasks().size(), 1U);
+    EXPECT_EQ(window->agent_queue().tasks().front().state, agent::TaskState::kFailed);
+    EXPECT_EQ(window->agent_queue().current(), nullptr);
+}
+
+TEST(BrowserWindowPagesTest, AQueuedResearchThatCannotStartLetsTheNextTaskRun) {
+    const ScopedNoAgentEnv no_env;
+    const ScopedAgentCommand command("true");
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    std::vector<std::string> sent;
+    bool accept = true;
+    window->SetAgentSendForTest([&](std::string text) {
+        sent.push_back(std::move(text));
+        // Only the research prompt is refused.
+        return accept || sent.back() == "after";
+    });
+    window->SubmitAgentPromptForTest("before");
+    ASSERT_EQ(window->StartResearch("q").code, BrowserWindow::ResearchStart::kQueued);
+    window->SubmitAgentPromptForTest("after");
+    const std::size_t spaces = window->space_count();
+
+    accept = false;
+    window->FinishAgentTurnForTest(true);
+
+    ASSERT_EQ(sent.size(), 3U);
+    EXPECT_EQ(sent.back(), "after");
+    EXPECT_FALSE(window->research_running());
+    EXPECT_EQ(window->research_status().state, "failed");
+    EXPECT_EQ(window->space_count(), spaces);
 }
 
 TEST(BrowserWindowPagesTest, AChatThatCannotBeSentEndsFailedAndTheQueueMovesOn) {

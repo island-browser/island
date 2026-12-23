@@ -20,6 +20,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   refused without a word. Settings lists the saved answers and removes them.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
+- On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
+  site, and Escape brings them back.
 
 ### Changed
 
@@ -28,6 +30,14 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Quitting, closing the window or restarting for an update while a download is running asks first
+  instead of stopping the download without a word.
+- A client connected through `island_mcp_bridge` keeps working after you restart Island.
+- "Allow for this task" grants are cleared when a task ends, and the option appears only for the
+  agent in Island's own panel.
+- A tab whose sound comes from a script or an embedded frame no longer goes to sleep while it
+  plays. Such a tab stays awake until it opens another page.
+- Ads and trackers are blocked in Peek too, with the same allowed sites as in a tab.
 - The expanded agent conversation and the side panel keep the end of the thread in view when
   their size changes.
 - A download started in Peek is saved instead of being cancelled without a word.

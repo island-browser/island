@@ -37,6 +37,9 @@ add_library(island_browser_core STATIC
     row_raster.cc
     devtools_bridge.cc
     download_path.cc
+    download_guard.cc
+    close_card_overlay.cc
+    browser_window_close.cc
     icon_catalog.cc
     history_recorder.cc
     backup.cc
@@ -46,6 +49,8 @@ add_library(island_browser_core STATIC
     browser_window_relaunch.cc
     keymap.cc
     find_bar_model.cc
+    page_fullscreen.cc
+    browser_window_fullscreen.cc
     site_permissions.cc
     permission_prompts.cc
     permission_card_overlay.cc
@@ -104,6 +109,7 @@ if(APPLE)
 
     target_sources(island_browser_core PRIVATE macos/bookmark_import_mac.mm
                                                macos/clipboard_mac.mm
+                                               macos/fullscreen_hint_mac.mm
                                                macos/font_registry_mac.mm
                                                macos/keymap_menu_mac.mm
                                                macos/media_access_mac.mm
@@ -112,6 +118,7 @@ if(APPLE)
     set_source_files_properties(macos/media_access_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/mouse_down_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/page_card_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    set_source_files_properties(macos/fullscreen_hint_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(island_browser_core PRIVATE "-framework CoreFoundation" "-framework CoreText"
                           "-framework Cocoa" "-framework QuartzCore" "-framework AVFoundation")
 

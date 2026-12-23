@@ -59,6 +59,7 @@ class WindowAgentHost final : public agent::AgentBrowserHost {
                            agent::DevToolsCallback done);
     // The saved trusted sites. Confirmations show as a card in the agent panel (BrowserWindow).
     std::vector<std::string> TrustedSites() override;
+    std::string RunningTaskId() override;
     void RequestConfirmation(agent::ConfirmationRequest request,
                              std::function<void(agent::ConfirmationAnswer)> done) override;
     std::optional<std::string> ResolveNavigationTarget(std::string_view text) override;

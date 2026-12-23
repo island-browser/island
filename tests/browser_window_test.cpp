@@ -3,6 +3,7 @@
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
 #include "browser_window.h"
+#include "window_agent_host.h"
 
 #include <gtest/gtest.h>
 
@@ -771,6 +772,112 @@ TEST(BrowserChromeGeometryTest, GivenAContentColumnWhenOffsettingAChildThenItIsI
     EXPECT_EQ(BrowserChrome::OffsetByColumn({.x = 248, .y = 0, .width = 1192, .height = 900},
                                             {.x = 0, .y = 52, .width = 1192, .height = 848}),
               (DipRect{.x = 248, .y = 52, .width = 1192, .height = 848}));
+}
+
+// A window with one running download and a card that counts as shown.
+CefRefPtr<BrowserWindow> MakeDownloadingWindow() {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetCloseCardShownForTest(true);
+    window->download_guard().Start(7, 1, "/nowhere/a.bin");
+    return window;
+}
+
+TEST(BrowserWindowTest, GivenARunningDownloadThenClosingWaitsForTheAnswer) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->CanClose(nullptr));
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_TRUE(window->CanStopLoadingWithEscape());
+
+    window->ExecuteCommand(BrowserCommand::kStopLoading);
+    EXPECT_FALSE(window->close_card_asking());
+
+    int closed = 0;
+    EXPECT_FALSE(window->MayStopDownloads(false, [&] {
+        EXPECT_TRUE(window->MayStopDownloads(false, {}));
+        ++closed;
+    }));
+    window->AnswerCloseCard(true);
+    EXPECT_EQ(closed, 1);
+    // A close that did not happen asks again next time.
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+}
+
+TEST(BrowserWindowTest, GivenTheCloseCardWhenClosingAgainAfterThePauseThenItGoesOn) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(1));
+    EXPECT_TRUE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenTheCloseCardWhenADownloadReportsThenTheWindowIsNotBroughtForward) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_EQ(window->CloseCardFrontedForTest(), 1);
+    window->RefreshCloseQuestionForTest();
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_EQ(window->CloseCardFrontedForTest(), 1);
+}
+
+TEST(BrowserWindowTest, GivenNoWayToShowTheCloseCardThenClosingGoesOn) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    window->SetCloseCardShownForTest(false);
+    EXPECT_TRUE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenTheCloseCardThenAPageIsNotInFullScreen) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+
+    window->AnswerCloseCard(false);
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenACameraCardWhenClosingIsAskedThenItGoesAndNewRequestsAreRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    window->GiveSpacesWebDataKeysForTest();
+    CefRefPtr<FakeMediaCallback> waiting = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), waiting);
+    ASSERT_TRUE(window->permissions().pending());
+
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->permissions().pending());
+    CefRefPtr<FakeMediaCallback> refused = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), refused);
+    EXPECT_FALSE(window->permissions().pending());
+}
+
+TEST(BrowserWindowTest, GivenAPageInFullScreenWhenTheCameraCardShowsThenItLeavesAndStaysOut) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->GiveSpacesWebDataKeysForTest();
+    const TabId tab = *window->shown_tab_id();
+    window->EnterPageFullscreen(tab);
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+
+    RequestCamera(*window, tab, callback);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(tab));
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+
+    window->AnswerPermission(window->permissions().pending()->number, false);
+    EXPECT_TRUE(window->MayEnterPageFullscreen(tab));
+}
+
+TEST(BrowserWindowTest, GivenTheCloseCardThenAgentInputIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    WindowAgentHost host(*window);
+    std::string error;
+    host.DevToolsCall(std::nullopt, "Input.dispatchKeyEvent", json::Value::MakeObject(),
+                      [&error](agent::DevToolsReply reply) { error = reply.error; });
+    EXPECT_NE(error.find("about closing"), std::string::npos) << error;
 }
 
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
@@ -2929,12 +3036,164 @@ TEST(BrowserWindowTest, GivenTwoSpacesWhenTheMenuDeletesTheActiveOneThenItIsRemo
     EXPECT_EQ(window->space_count(), 1U);
 }
 
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenACommandNeedsTheChromeThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ExecuteCommand(BrowserCommand::kZoomIn);
+    EXPECT_TRUE(window->page_fullscreen_tab().has_value());
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageThenEscapeIsTakenForItUnlessSomethingIsAbove) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+    window->EnterPageFullscreen(window->active_tab_id());
+    EXPECT_TRUE(window->EscapeLeavesPageFullscreen());
+    window->OnPageWindowTransition(/*window_fullscreen=*/true);
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+}
+
+TEST(BrowserWindowTest, GivenTheFindBarOverAFullscreenPageThenTheFirstEscapeClosesOnlyIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+    window->ExecuteCommand(BrowserCommand::kFindInPage);
+    ASSERT_TRUE(window->find_bar_open());
+
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->find_bar_open());
+    EXPECT_TRUE(window->page_fullscreen_tab().has_value());
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenAnotherTabIsSelectedThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    ASSERT_TRUE(window->SelectActiveSpaceTabIndex(0));
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAHiddenTabWhenItsPageAsksForFullscreenThenItIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    const TabId first = window->active_tab_id();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+
+    EXPECT_FALSE(window->MayEnterPageFullscreen(first));
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenAWaitingAgentCardWhenThePageAsksForFullscreenThenItIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ShowConfirmation({.id = "c1"}, [](agent::ConfirmationAnswer) {});
+    ASSERT_TRUE(window->HasPendingConfirmation());
+
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenTheAgentJustUsedThePageWhenItAsksForFullscreenThenItIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->NoteAgentPageCall(window->active_tab_id());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(6));
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenEscapeIsPressedThenFullscreenEndsOnEveryRoute) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+    // Enabled although nothing is loading, so the menu and accelerator routes reach it.
+    EXPECT_TRUE(window->CanStopLoadingWithEscape());
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+
+    window->EnterPageFullscreen(window->active_tab_id());
+    CefKeyEvent escape;
+    escape.type = KEYEVENT_RAWKEYDOWN;
+    escape.windows_key_code = 0x1B;
+    EXPECT_TRUE(window->OnPreKeyEvent(nullptr, escape, {}, nullptr));
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenEscapeBeforeThePageIsFullscreenThenItsRequestIsRefusedOnEveryRoute) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    const TabId tab = window->active_tab_id();
+    CefKeyEvent escape;
+    escape.type = KEYEVENT_RAWKEYDOWN;
+    escape.windows_key_code = 0x1B;
+
+    EXPECT_FALSE(window->OnPreKeyEvent(nullptr, escape, {}, nullptr));
+    EXPECT_FALSE(window->MayEnterPageFullscreen(tab));
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(1));
+    EXPECT_TRUE(window->MayEnterPageFullscreen(tab));
+
+    window->RunEscapeShortcut();
+    EXPECT_FALSE(window->MayEnterPageFullscreen(tab));
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenTheAgentAsksThePersonThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ShowConfirmation({.id = "c1"}, [](agent::ConfirmationAnswer) {});
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenAFullscreenPageWhenSplitViewIsToggledThenFullscreenEnds) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->ExecuteCommand(BrowserCommand::kToggleSplit);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+}
+
+TEST(BrowserWindowTest, GivenTheExpandedConversationThenPageFullscreenEndsAndIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    window->SetFullAgent(true);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+
+    window->SetFullAgent(false);
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
 TEST(BrowserWindowTest, GivenAPeekWhenItsPageDownloadsThenTheWindowSavesTheFile) {
     // Alloy style cancels a download that no handler takes, so the card must have one.
     const CefRefPtr<BrowserWindow> window = MakeWindow();
 
     EXPECT_EQ(window->PeekDownloadHandler().get(), window->GetDownloadHandler().get());
     EXPECT_NE(window->PeekDownloadHandler().get(), nullptr);
+}
+
+TEST(BrowserWindowTest, GivenATabThatBecameAudibleWhenNoElementPlaysThenItStaysAwake) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    AppendTabs(*window, 2);
+    const TabId first = window->SleepInputsForTest()[0].id;
+    const TabId second = window->SleepInputsForTest()[1].id;
+
+    window->FinishSoundCheck(first, true);  // a video element: the sleep probe covers it
+    EXPECT_FALSE(SleepInputFor(*window, first).playing_audio);
+
+    window->FinishSoundCheck(first, false);          // a script or a frame
+    window->FinishSoundCheck(second, std::nullopt);  // the page did not answer
+    EXPECT_TRUE(SleepInputFor(*window, first).playing_audio);
+    EXPECT_TRUE(SleepInputFor(*window, second).playing_audio);
+}
+
+TEST(BrowserWindowTest, GivenAPeekWhenItsPageLoadsThenTheWindowsBlockerSeesTheRequests) {
+    // The card has its own client; without this handler nothing in it is blocked.
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+
+    EXPECT_EQ(window->PeekRequestHandler().get(), window->GetRequestHandler().get());
+    EXPECT_NE(window->PeekRequestHandler().get(), nullptr);
 }
 
 TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroUntilExit) {

@@ -23,10 +23,6 @@ Builds are not code-signed or notarized. macOS Gatekeeper and Windows SmartScree
 | Linux, x64 | `island_browser-<version>-linux64.deb` | `island_browser-<version>-linux64.tar.gz` |
 | Linux, ARM64 | `island_browser-<version>-linuxarm64.deb` | `island_browser-<version>-linuxarm64.tar.gz` |
 
-{% hint style="info" %}
-While the repository is private, only people with access to it can see releases and download assets.
-{% endhint %}
-
 ## Verify the download (optional)
 
 Each release has a `SHA256SUMS.txt`. To check a file on macOS or Linux:
@@ -67,7 +63,7 @@ With the `.zip`, extract it anywhere and run the executable inside.
 
 ## Update Island
 
-Island checks GitHub for new versions on its own and installs them for you. See [About and updates](../settings/about.md).
+Island checks GitHub for new versions on its own. You choose when to download and install one. A copy that cannot write to its install folder, such as the Debian package, is updated by hand. See [About and updates](../settings/about.md).
 
 ## Next
 

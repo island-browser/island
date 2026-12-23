@@ -52,6 +52,28 @@ enum class BrowserCommand : std::uint8_t {
     kShowCheatsheet,
 };
 
+// Whether a command leaves a full-screen page as it is: the ones that act on the page itself.
+// Every other command needs the chrome, so it ends page full screen first.
+[[nodiscard]] constexpr bool KeepsPageFullscreen(BrowserCommand command) noexcept {
+    switch (command) {
+        case BrowserCommand::kBack:
+        case BrowserCommand::kForward:
+        case BrowserCommand::kReload:
+        case BrowserCommand::kReloadIgnoringCache:
+        case BrowserCommand::kStopLoading:
+        case BrowserCommand::kZoomIn:
+        case BrowserCommand::kZoomOut:
+        case BrowserCommand::kZoomReset:
+        case BrowserCommand::kFindInPage:
+        case BrowserCommand::kFindNext:
+        case BrowserCommand::kFindPrevious:
+        case BrowserCommand::kCopyTabUrl:
+            return true;
+        default:
+            return false;
+    }
+}
+
 }  // namespace island
 
 #endif
