@@ -1,6 +1,6 @@
-#include "web_color_scheme.h"
-
 #include <gtest/gtest.h>
+
+#include "web_color_scheme.h"
 
 namespace island {
 namespace {
