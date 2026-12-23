@@ -28,8 +28,6 @@ paused workflow, restore its original `on:` block from git history.
 | `search.yml` | Dispatch only (automatic triggers paused) | The only automated coverage of the search kernel. Configures `src/search` as its own source root with `-DISLAND_ENABLE_SEARCH=ON` on all six targets, builds `island_search`/`island_search_tests`/`island_search_posting_codec_harness`, and runs `ctest --no-tests=error` |
 | `dependency-check.yml` | Dispatch only (the weekly cron is paused) | Read-only upstream check for newer pinned dependencies |
 | `version-tag.yml` | Push to `main` touching `VERSION`; dispatch | Tags the commit `v<VERSION>` (annotated, by `github-actions[bot]`) unless the tag exists; needs `contents: write` on that job only |
-| `claude.yml` | Dispatch only (comment triggers paused) | Claude Code agent invoked from a comment |
-| `claude-code-review.yml` | Dispatch only (PR triggers paused) | Automated Claude review pass on pull requests |
 
 ## For AI Agents
 

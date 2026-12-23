@@ -75,7 +75,6 @@ Actions minutes, and the original triggers are in git history.
 - `release.yml`: the gate for a signed release. It fails on purpose until signing exists.
 - `linux-container.yml` and `portable-container.yml`: the container builds, see
   `docs/build-execution-policy.md`. They do not work at the moment (#104).
-- `claude.yml` and `claude-code-review.yml`: Claude on GitHub.
 
 `.github/workflows/AGENTS.md` has more detail on most of them. No workflow merges dependency updates or
 publishes a signed release.
