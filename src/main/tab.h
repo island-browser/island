@@ -62,6 +62,9 @@ class Tab {
     // The address the person typed, until a page commits for it.
     void SetTypedUrl(std::string url) { typed_url_ = std::move(url); }
     [[nodiscard]] const std::string& typed_url() const noexcept { return typed_url_; }
+    // The last address the browser reported for the typed navigation, redirects included.
+    void SetTypedTarget(std::string url) { typed_target_ = std::move(url); }
+    [[nodiscard]] const std::string& typed_target() const noexcept { return typed_target_; }
     [[nodiscard]] bool opened_by_agent() const noexcept { return opened_by_agent_; }
 
     // Research pages are ordinary tabs grouped one level below their Plan tab. The optional
@@ -147,6 +150,7 @@ class Tab {
     bool opened_by_agent_ = false;
     bool asks_again_ = false;
     std::string typed_url_;
+    std::string typed_target_;
     bool settings_document_ready_ = false;
     std::optional<TabId> group_parent_;
     std::string group_label_;

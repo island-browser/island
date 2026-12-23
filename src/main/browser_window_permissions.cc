@@ -86,7 +86,7 @@ void BrowserWindow::RequestMediaAccess(TabId tab, const std::string& page_url,
                                        const std::string& requesting_url, std::uint32_t requested,
                                        CefRefPtr<CefMediaAccessCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || FindTabById(tab) == nullptr) {
+    if (closing_ || full_agent_ || FindTabById(tab) == nullptr) {
         callback->Cancel();
         return;
     }
@@ -140,6 +140,7 @@ void BrowserWindow::NoteAgentAction(std::optional<TabId> tab) {
     last_agent_action_ = ConfirmationNow();
     if (Tab* used = tab ? FindTabById(*tab) : nullptr) {
         used->SetTypedUrl({});
+        used->SetTypedTarget({});
         SetTabAsksAgain(*used, true);
     }
 }
@@ -153,25 +154,29 @@ void BrowserWindow::NoteAgentViewChange() {
 }
 
 void BrowserWindow::SetTabAsksAgain(Tab& tab, bool asks) {
+    if (tab.asks_again() != asks) {
+        MarkSessionDirty();
+    }
     tab.SetAsksAgain(asks);
     for (const auto& [key, favorite] : virtual_tabs_) {
         if (favorite.id() == tab.id()) {
             favorite_tabs_.SetConfirmSavedAccess(key, asks);
         }
     }
-    ScheduleSessionSave();
 }
 
 void BrowserWindow::NoteTypedAddress(const std::string& url) {
     if (Tab* shown = ShownTab()) {
         shown->SetTypedUrl(url);
+        shown->SetTypedTarget({});
     }
 }
 
 namespace {
 
-// Chromium adds a slash to a bare host.
-std::string_view WithoutTrailingSlash(std::string_view url) {
+// An address without its fragment and final slash, which Chromium may add to a bare host.
+std::string_view Comparable(std::string_view url) {
+    url = url.substr(0, url.find('#'));
     if (url.ends_with('/')) {
         url.remove_suffix(1);
     }
@@ -182,16 +187,24 @@ std::string_view WithoutTrailingSlash(std::string_view url) {
 
 void BrowserWindow::NoteBrowseStart(TabId tab, std::string_view url, bool is_redirect) {
     Tab* found = FindTabById(tab);
-    // A navigation to somewhere else: the typed address did not load.
-    if (found != nullptr && !is_redirect &&
-        WithoutTrailingSlash(url) != WithoutTrailingSlash(found->typed_url())) {
+    if (found == nullptr || found->typed_url().empty()) {
+        return;
+    }
+    if (!is_redirect && Comparable(url) != Comparable(found->typed_url())) {
+        // A navigation to somewhere else: the typed address is not loading any more.
         found->SetTypedUrl({});
+        found->SetTypedTarget({});
+    } else if (!is_redirect || !found->typed_target().empty()) {
+        found->SetTypedTarget(std::string(url));
     }
 }
 
-void BrowserWindow::NoteCommittedPage(TabId tab) {
-    if (Tab* found = FindTabById(tab); found != nullptr && !found->typed_url().empty()) {
+void BrowserWindow::NoteCommittedPage(TabId tab, std::string_view url) {
+    Tab* found = FindTabById(tab);
+    if (found != nullptr && !found->typed_target().empty() &&
+        Comparable(url) == Comparable(found->typed_target())) {
         found->SetTypedUrl({});
+        found->SetTypedTarget({});
         SetTabAsksAgain(*found, false);
     }
 }

@@ -692,19 +692,49 @@ TEST(BrowserWindowTest, GivenATypedAddressThenTheCardStaysUntilItsPageCommits) {
     window->NoteAgentAction(tab);
     window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
 
+    // Another page commits while the typed address waits.
     window->NoteTypedAddressForTest("https://other.test");
+    window->NoteCommittedPage(tab, "https://meet.test/");
+    window->NoteCommittedPage(tab, "about:blank");
     EXPECT_TRUE(ShowsCard(*window));
 
-    // The load never committed and the old page went somewhere itself.
+    // The typed load never committed and the old page went somewhere itself.
     window->NoteBrowseStart(tab, "https://meet.test/next", false);
-    window->NoteCommittedPage(tab);
+    window->NoteCommittedPage(tab, "https://meet.test/next");
     EXPECT_TRUE(ShowsCard(*window));
 
     window->NoteTypedAddressForTest("https://other.test");
     window->NoteBrowseStart(tab, "https://other.test/", false);
     window->NoteBrowseStart(tab, "https://www.other.test/", true);
-    window->NoteCommittedPage(tab);
+    window->NoteCommittedPage(tab, "https://www.other.test/#top");
     EXPECT_FALSE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenAPersistingWindowWhenTheTabStateChangesThenTheSessionIsDirty) {
+    const island::testing::ScopedDataHome home;
+    const auto window = BrowserWindow::CreatePersistingForTest(
+        "data:text/html,Island", SessionStore::DefaultSessionFilePath());
+    const std::size_t before = window->SessionDirtyMarksForTest();
+
+    window->NoteAgentAction(window->shown_tab_id());
+    EXPECT_EQ(window->SessionDirtyMarksForTest(), before + 1);
+    window->NoteAgentAction(window->shown_tab_id());
+    EXPECT_EQ(window->SessionDirtyMarksForTest(), before + 1);
+}
+
+TEST(BrowserWindowTest, GivenTheExpandedConversationThenACardIsDroppedAndRequestsAreRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->GiveSpacesWebDataKeysForTest();
+    CefRefPtr<FakeMediaCallback> waiting = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), waiting);
+    ASSERT_TRUE(window->permissions().pending());
+
+    window->SetFullAgent(true);
+    EXPECT_FALSE(window->permissions().pending());
+
+    CefRefPtr<FakeMediaCallback> refused = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), refused);
+    EXPECT_FALSE(window->permissions().pending());
 }
 
 TEST(BrowserWindowTest, GivenAMarkedTabWhenItIsClosedAndReopenedThenItIsStillMarked) {

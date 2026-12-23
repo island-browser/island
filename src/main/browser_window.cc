@@ -1276,6 +1276,10 @@ void BrowserWindow::EndFullAgent() {
 
 void BrowserWindow::SetFullAgent(bool full) {
     if (closing_ || full_agent_ == full || (chrome_ && !agent_panel_open())) return;
+    if (full) {
+        // The card would sit over a page the person cannot see.
+        DropPermissionPrompt();
+    }
     full_agent_ = full;
     if (!chrome_) return;
     chrome_->SetAgentPanelOpen(true, full);
@@ -4185,7 +4189,6 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
             const auto address = ResolveAddressInput(query);
             if (address.is_valid()) {
                 frame->LoadURL(address.url);
-                NoteTypedAddress(address.url);
             } else {
                 frame->ExecuteJavaScript(
                     "window.islandNote('Enter a valid HTTP or HTTPS address.')", StartPageUrl(), 0);
@@ -4240,7 +4243,6 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
         const CefRefPtr<CefFrame> frame = target != nullptr ? target->GetMainFrame() : nullptr;
         if (frame != nullptr) {
             frame->LoadURL(std::string(url));
-            NoteTypedAddress(std::string(url));
         }
     } else if (type == "open_settings") {
         ShowSettingsSection("agent");
@@ -4670,11 +4672,11 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
         return;
     }
 
+    NoteTypedAddress(*url);
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
     }
-    NoteTypedAddress(*url);
     EndTransientSidebarExpand();
 }
 
@@ -5266,7 +5268,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
 
     // The document that asked is gone.
     DropPermissionPromptForTab(owner->id());
-    NoteCommittedPage(owner->id());
+    NoteCommittedPage(owner->id(), frame->GetURL().ToString());
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
     if (ShownTab() == owner) {
@@ -7485,6 +7487,7 @@ void BrowserWindow::SubmitSearchQuery(std::string_view query, SearchProviderId p
         return;
     }
 
+    NoteTypedAddress(decision.url);
     CefRefPtr<CefFrame> main_frame = browser->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(decision.url);
@@ -7493,7 +7496,6 @@ void BrowserWindow::SubmitSearchQuery(std::string_view query, SearchProviderId p
         search_palette_->Hide();
     }
     FocusBrowserView();
-    NoteTypedAddress(decision.url);
 }
 
 void BrowserWindow::OnSearchPaletteDismissed() {
@@ -8499,11 +8501,11 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     if (!url.has_value() || tab == nullptr || tab->browser() == nullptr) {
         return;
     }
+    NoteTypedAddress(*url);
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
     }
-    NoteTypedAddress(*url);
 }
 
 void BrowserWindow::BeginSpaceRenaming() {
