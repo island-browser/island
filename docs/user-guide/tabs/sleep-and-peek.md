@@ -43,7 +43,7 @@ The default time is 30 minutes. To choose 15, 30 or 60 minutes, or **Never**, op
 
 Island checks for typed text in the main page only. It may not notice text inside an embedded frame, so pin a tab you must not lose.
 
-Some sound does not come from an audio or video player in the page: a script makes it, or an embedded frame. A tab that has made such a sound stays awake until you open another page in it, because Island cannot tell when the sound stops.
+Some sound does not come from an audio or video player in the page: a script makes it, or an embedded frame. A tab that has made such a sound stays awake until you open another page in it, because Island cannot tell when the sound stops. A single notification sound in a chat tab is enough. If a player in the page is playing when the sound starts, Island watches only the player, so the tab can still sleep once the player stops.
 
 ### Sleeping favorites
 

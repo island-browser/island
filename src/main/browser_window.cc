@@ -136,6 +136,9 @@ bool IsWebUrl(std::string_view url) {
 // and the prefix of the probe's reply (a console message carrying a per-probe random token).
 constexpr int kSleepTickMs = 30 * 1000;
 constexpr int kSleepProbeTimeoutMs = 500;
+// The same question after a tab became audible. Sound often starts while a page is still loading
+// and busy, and a missed answer keeps the tab awake, while sleep is minutes away.
+constexpr int kSoundCheckTimeoutMs = 10 * 1000;
 constexpr std::string_view kSleepProbePrefix = "\x01island-sleep:";
 
 std::string RandomHexToken() {
@@ -7348,7 +7351,7 @@ bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check) {
     }
     for (const auto& [token, probe] : sleep_probes_) {
         if (probe.tab == tab.id() && probe.sound_check == sound_check) {
-            return false;  // already asking
+            return sound_check;  // already asking; the pending answer covers a new sound too
         }
     }
     const std::string token = RandomHexToken();
@@ -7358,7 +7361,7 @@ bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check) {
     CefPostDelayedTask(TID_UI,
                        CefCreateClosureTask(base::BindOnce(&BrowserWindow::ExpireSleepProbe,
                                                            CefRefPtr<BrowserWindow>(this), token)),
-                       kSleepProbeTimeoutMs);
+                       sound_check ? kSoundCheckTimeoutMs : kSleepProbeTimeoutMs);
     return true;
 }
 
