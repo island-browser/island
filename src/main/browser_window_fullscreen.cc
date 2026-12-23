@@ -83,7 +83,8 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& even
 
 bool BrowserWindow::MayEnterPageFullscreen(TabId tab) const {
     const Tab* shown = ShownTab();
-    if (shown == nullptr || shown->id() != tab || !pending_confirmations_.empty() || full_agent_) {
+    if (shown == nullptr || shown->id() != tab || !pending_confirmations_.empty() || full_agent_ ||
+        close_card_asking()) {
         return false;
     }
     if (early_escape_ && early_escape_->first == tab &&
@@ -115,7 +116,7 @@ void BrowserWindow::RunEscapeShortcut() {
 bool BrowserWindow::EscapeLeavesPageFullscreen() const {
     // Only during the animation: afterwards an input method or a dialog gets its own Escape.
     return window_entering_fullscreen_ && page_fullscreen_.tab().has_value() && !OverlayShown() &&
-           !peek_open() && !cheatsheet_open() && !find_model_.open();
+           !close_card_asking() && !peek_open() && !cheatsheet_open() && !find_model_.open();
 }
 
 void BrowserWindow::NoteEarlyEscape() {

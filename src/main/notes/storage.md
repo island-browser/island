@@ -62,3 +62,10 @@ Preferences JSON (theme, history capture, agent provider + custom command with m
   is not attached, so always null-check before use.
 - The global CEF context leaves cookie persistence off. macOS uses the mock keychain switch
   and Linux uses the basic password store.
+
+## Closing with a download running
+
+`download_guard.*` records running downloads; `browser_window_close.cc` asks on the close card
+before `CanClose` or `RestartToUpdate` goes on. A page that closed reports nothing more about its
+downloads, so those count until the file reaches the last known size or is gone; a partial file
+of unknown size counts until Island quits. A card that cannot be shown does not hold up the close.

@@ -3,6 +3,7 @@
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
 #include "browser_window.h"
+#include "window_agent_host.h"
 
 #include <gtest/gtest.h>
 
@@ -569,6 +570,82 @@ TEST(BrowserChromeGeometryTest, GivenAContentColumnWhenOffsettingAChildThenItIsI
     EXPECT_EQ(BrowserChrome::OffsetByColumn({.x = 248, .y = 0, .width = 1192, .height = 900},
                                             {.x = 0, .y = 52, .width = 1192, .height = 848}),
               (DipRect{.x = 248, .y = 52, .width = 1192, .height = 848}));
+}
+
+// A window with one running download and a card that counts as shown.
+CefRefPtr<BrowserWindow> MakeDownloadingWindow() {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetCloseCardShownForTest(true);
+    window->download_guard().Start(7, 1, "/nowhere/a.bin");
+    return window;
+}
+
+TEST(BrowserWindowTest, GivenARunningDownloadThenClosingWaitsForTheAnswer) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->CanClose(nullptr));
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_TRUE(window->CanStopLoadingWithEscape());
+
+    window->ExecuteCommand(BrowserCommand::kStopLoading);
+    EXPECT_FALSE(window->close_card_asking());
+
+    int closed = 0;
+    EXPECT_FALSE(window->MayStopDownloads(false, [&] {
+        EXPECT_TRUE(window->MayStopDownloads(false, {}));
+        ++closed;
+    }));
+    window->AnswerCloseCard(true);
+    EXPECT_EQ(closed, 1);
+    // A close that did not happen asks again next time.
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+}
+
+TEST(BrowserWindowTest, GivenTheCloseCardWhenClosingAgainAfterThePauseThenItGoesOn) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(1));
+    EXPECT_TRUE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenTheCloseCardWhenADownloadReportsThenTheWindowIsNotBroughtForward) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_EQ(window->CloseCardFrontedForTest(), 1);
+    window->RefreshCloseQuestionForTest();
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_EQ(window->CloseCardFrontedForTest(), 1);
+}
+
+TEST(BrowserWindowTest, GivenNoWayToShowTheCloseCardThenClosingGoesOn) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    window->SetCloseCardShownForTest(false);
+    EXPECT_TRUE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenTheCloseCardThenAPageIsNotInFullScreen) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    window->EnterPageFullscreen(window->active_tab_id());
+
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(window->active_tab_id()));
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+
+    window->AnswerCloseCard(false);
+    EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenTheCloseCardThenAgentInputIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    WindowAgentHost host(*window);
+    std::string error;
+    host.DevToolsCall(std::nullopt, "Input.dispatchKeyEvent", json::Value::MakeObject(),
+                      [&error](agent::DevToolsReply reply) { error = reply.error; });
+    EXPECT_NE(error.find("about closing"), std::string::npos) << error;
 }
 
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {

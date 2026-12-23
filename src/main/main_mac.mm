@@ -20,6 +20,7 @@
 #include "island_app.h"
 #include "keymap.h"
 #include "macos/keymap_menu_mac.h"
+#include "press_gate.h"
 #include "space_icon.h"
 #include "startup_options.h"
 
@@ -61,6 +62,11 @@
 
 - (void)sendEvent:(NSEvent*)event {
     CefScopedSendingEvent sending_event;
+    if (event.type == NSEventTypeKeyDown && event.characters.length == 1 &&
+        island::IsHeldQuit(event.isARepeat, (event.modifierFlags & NSEventModifierFlagCommand) != 0,
+                           [event.characters characterAtIndex:0])) {
+        return;
+    }
     constexpr unsigned short kEscape = 53;
     constexpr NSEventModifierFlags kModifiers = NSEventModifierFlagCommand |
                                                 NSEventModifierFlagControl |
