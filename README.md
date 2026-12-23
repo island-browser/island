@@ -15,6 +15,9 @@
 
 > **Status:** pre-1.0. Every build is **unsigned**: each `vX.Y.Z` is the latest GitHub release, and `nightly` is a prerelease. Only macOS Apple Silicon
 > (arm64) has been built, run and packaged by hand. See [Status and platforms](#status-and-platforms).
+>
+> **On Windows the agent does not work yet.** Ask Agent, Research, Collect from tabs and the MCP
+> endpoint need macOS or Linux.
 
 ## Why Island
 
@@ -159,10 +162,10 @@ points* or type your own request. The current tab is shared as context.
    branch.
 5. Read the answer in the Report tab; save or copy it, or continue in the agent panel.
 
-**Use Island from Claude Code or another MCP client.** Island serves its browser tools at
-`http://127.0.0.1:<port>/mcp` on your machine, protected by a bearer token that changes on every
-launch. **Settings > Agent & tools > MCP endpoint** shows the live config with a Copy button. It
-looks like this:
+**Use Island from Claude Code or another MCP client** (macOS and Linux). Island serves its browser
+tools at `http://127.0.0.1:<port>/mcp` on your machine, protected by a bearer token that changes on
+every launch. **Settings > Agent & tools > MCP endpoint** shows the live config with a Copy button.
+It looks like this:
 
 ```json
 {
@@ -185,7 +188,6 @@ Island also writes a discovery file, `agent-endpoint.json`, with the `url`, `tok
 |----|------|
 | macOS | `~/Library/Application Support/Island/agent-endpoint.json` |
 | Linux | `$XDG_DATA_HOME/Island/` or `~/.local/share/Island/agent-endpoint.json` |
-| Windows | `%APPDATA%\Island\agent-endpoint.json` (no `pid` field) |
 
 For clients that only launch stdio MCP servers, use the bridge that ships next to the browser
 binary (`island_mcp_bridge`, in `Island.app/Contents/MacOS/` on macOS). It finds the endpoint from

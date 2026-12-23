@@ -2,6 +2,10 @@
 
 Research mode turns a question into a plan you can read, change and approve before the agent opens a single page. This page shows how to run a research, steer its plan and read the report.
 
+{% hint style="warning" %}
+**The agent does not work on Windows yet.** Research needs an agent, so it needs macOS or Linux.
+{% endhint %}
+
 ## Start a research
 
 1. Open a new tab. On the [start page](../search/start-page.md), choose **Research**.

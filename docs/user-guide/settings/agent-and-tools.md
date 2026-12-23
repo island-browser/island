@@ -4,6 +4,10 @@ The Agent & tools section sets up the sidebar agent and the MCP endpoint, and li
 
 This page describes **Trusted sites**. The other parts of the section are still planned.
 
+{% hint style="warning" %}
+**The agent does not work on Windows yet.** The sidebar agent and the MCP endpoint need macOS or Linux.
+{% endhint %}
+
 ## Trusted sites
 
 **Settings > Agent & tools > Trusted sites** lists the sites you trust the agent on. For a trusted site, the agent acts without asking on the consequential actions described in [The agent panel](../agent/agent-panel.md#confirmations): submit buttons, words such as Buy or Delete, Enter in a form, scripts, navigation to another site in your tab, and closing your tab.
