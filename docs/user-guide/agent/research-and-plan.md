@@ -52,7 +52,7 @@ If a step fails, select it and click **Retry this step** in the Inspector. You c
 
 ## What Research does not stop
 
-The Plan tab says the agent never purchases, posts or deletes, signs in only after asking you, and never types passwords or payment details. Island gives the agent similar limits as instructions. Instructions are not a block.
+The Plan tab says what the agent is told: to ask before a step that needs a sign-in, not to purchase, post or delete, and not to type passwords or payment details. These are instructions, not a block.
 
 What Island itself does during Research is the same as in any other agent work:
 

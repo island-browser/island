@@ -848,9 +848,10 @@ label.field { display: block; font-size: 12px; color: var(--text-2); margin-bott
     var perms = $("perms");
     clear(perms);
     perms.appendChild(el("li", "", "\u2713 reads pages on " + (sites.length ? sites.join(", ") : "the sites it opens")));
-    perms.appendChild(el("li", "", "! signs in to a site only after asking you"));
-    perms.appendChild(el("li", "", "\u2298 never purchases, posts or deletes"));
-    perms.appendChild(el("li", "", "\u2298 never types passwords or payment details"));
+    perms.appendChild(el("li", "", "! is told to ask you before a step that needs a sign-in"));
+    perms.appendChild(el("li", "", "! is told not to purchase, post or delete"));
+    perms.appendChild(el("li", "", "! is told not to type passwords or payment details"));
+    perms.appendChild(el("li", "", "\u2713 Island asks you before many actions, such as Buy or Delete buttons, but not all"));
   }
 
   function renderToolbar() {
@@ -860,7 +861,7 @@ label.field { display: block; font-size: 12px; color: var(--text-2); margin-bott
     var text = "No research running";
     var tone = "idle";
     if (state.awaiting) {
-      text = "Paused \u00b7 nothing runs until you approve";
+      text = "Paused \u00b7 waiting for your approval";
       tone = "awaiting";
     } else if (state.running) {
       text = "Running \u00b7 " + done + " of " + total;
