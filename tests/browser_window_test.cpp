@@ -565,6 +565,50 @@ TEST(BrowserWindowTest, GivenInternalPagesWhenAddressEditingBeginsThenNoDataUrlI
     EXPECT_EQ(window->address_bar_snapshot().edit_text, "island://local-page");
 }
 
+class FakeMediaCallback final : public CefMediaAccessCallback {
+  public:
+    void Continue(std::uint32_t allowed) override { answers.push_back(allowed); }
+    void Cancel() override { answers.push_back(0); }
+
+    std::vector<std::uint32_t> answers;
+
+  private:
+    IMPLEMENT_REFCOUNTING(FakeMediaCallback);
+};
+
+void RequestCamera(BrowserWindow& window, TabId tab, CefRefPtr<FakeMediaCallback> callback) {
+    window.RequestMediaAccess(tab, "https://meet.example/room", "https://meet.example/",
+                              CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE, callback);
+}
+
+TEST(BrowserWindowTest, GivenACameraRequestOnTheShownTabWhenAnsweredThenTheCallbackContinues) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), callback);
+    ASSERT_TRUE(window->permissions().pending().has_value());
+    EXPECT_TRUE(callback->answers.empty());
+
+    window->AnswerPermission(true);
+    EXPECT_EQ(callback->answers,
+              std::vector<std::uint32_t>{CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE});
+}
+
+TEST(BrowserWindowTest, GivenAWaitingCameraRequestWhenAnotherTabIsShownThenItIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    const TabId first = *window->shown_tab_id();
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, first, callback);
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    EXPECT_FALSE(window->permissions().pending().has_value());
+    EXPECT_EQ(callback->answers, std::vector<std::uint32_t>{0});
+
+    CefRefPtr<FakeMediaCallback> hidden = new FakeMediaCallback();
+    RequestCamera(*window, first, hidden);
+    EXPECT_FALSE(window->permissions().pending().has_value());
+    EXPECT_EQ(hidden->answers, std::vector<std::uint32_t>{0});
+}
+
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const SpaceId default_space_id = window->active_space_id();

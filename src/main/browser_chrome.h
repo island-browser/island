@@ -192,6 +192,11 @@ enum class ChromeViewId : int {
     kTabsNewTabRow = 1094,
     kCollapsedRailNewTab = 1095,
     kWorkspaceHeader = 1096,
+    // The camera and microphone card.
+    kPermissionCard = 1097,
+    kPermissionCardNotNow = 1098,
+    kPermissionCardBlock = 1099,
+    kPermissionCardAllow = 1100,
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.

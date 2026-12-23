@@ -318,6 +318,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
         spaces_.push_back(CreateDefaultSpace());
     }
     InitializeSpaceWebData();
+    InitializeSitePermissions();
     UpdateDisplayedOrdinaryLayout();
     if (persist_session_) {
         HistoryRecorder::Options history_options;
@@ -1750,6 +1751,7 @@ void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     // Local slot pages replace the page the find bar was searching.
     CloseFindBar(/*refocus_page=*/false);
     internal_page_ = kind;
+    DropPermissionPrompt();
     show_internal_page_ = true;
     UpdateAddressBarForCurrentPage();
     if (chrome_ != nullptr) {
@@ -5166,6 +5168,7 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 
     Tab* owner = FindTabByBrowser(browser);
     if (owner != nullptr) {
+        DropPermissionPromptForTab(owner->id());
         owner->SetBrowser(nullptr);
         owner->SetBrowserView(nullptr);
     }
@@ -5201,6 +5204,8 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         return;
     }
 
+    // The document that asked is gone.
+    DropPermissionPromptForTab(owner->id());
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
     if (ShownTab() == owner) {
@@ -5941,6 +5946,10 @@ void BrowserWindow::AttachActiveTabObservers() {
         CloseFindBar(/*refocus_page=*/false);
     }
     RefreshAddressIndicators();
+    if (permissions_ != nullptr && permissions_->pending() &&
+        (tab == nullptr || permissions_->pending()->tab != tab->id())) {
+        DropPermissionPrompt();
+    }
     if (tab == nullptr) {
         UpdateChromeCollections();
         return;
@@ -6224,6 +6233,7 @@ void BrowserWindow::SetAttachedViewsForSwapTest(std::vector<TabId> tabs) {
 void BrowserWindow::SetAttachedInternalPageForSwapTest(LocalPageKind kind) {
     attached_view_for_test_ = true;
     internal_page_ = kind;
+    DropPermissionPrompt();
     show_internal_page_ = true;
     SetAttachedViews(
         {AttachedView{.local_page_for_test = kind, .browser_created_at_for_test = ViewSwapNow()}});
@@ -6235,6 +6245,7 @@ void BrowserWindow::ToggleInternalPageForSwapTest(LocalPageKind kind) {
         return;
     }
     internal_page_ = kind;
+    DropPermissionPrompt();
     show_internal_page_ = true;
     RequestViewSwap();
 }
@@ -7052,6 +7063,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (cheatsheet_ != nullptr) {
         cheatsheet_->ApplyTheme(tokens);
     }
+    if (permission_card_ != nullptr) {
+        permission_card_->ApplyTheme(tokens);
+    }
     if (find_overlay_ != nullptr) {
         find_overlay_->ApplyTheme(tokens);
     }
@@ -7100,6 +7114,11 @@ void BrowserWindow::DetachChromeAndObservers() {
     if (find_overlay_ != nullptr) {
         find_overlay_->Detach();
         find_overlay_.reset();
+    }
+    DropPermissionPrompt();
+    if (permission_card_ != nullptr) {
+        permission_card_->Detach();
+        permission_card_.reset();
     }
     ClearShownTabObservers();
     if (chrome_ != nullptr) {

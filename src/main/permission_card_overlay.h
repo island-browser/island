@@ -1,0 +1,102 @@
+#ifndef ISLAND_PERMISSION_CARD_OVERLAY_H_
+#define ISLAND_PERMISSION_CARD_OVERLAY_H_
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "browser_chrome.h"
+#include "design_tokens.h"
+#include "overlay_card.h"
+#include "overlay_lifetime.h"
+#include "site_permissions.h"
+
+class CefLabelButton;
+class CefPanel;
+class CefWindow;
+
+namespace island {
+
+class PermissionCardHost {
+  public:
+    virtual ~PermissionCardHost() = default;
+
+    virtual void OnPermissionChosen(bool allow) = 0;
+    // The close button: no answer, nothing saved.
+    virtual void OnPermissionCardClosed() = 0;
+};
+
+// The card's text. Pure so tests can pin it.
+struct PermissionCardText {
+    std::string site;
+    std::string wants;
+    // Empty unless the system itself blocks what the site asks for.
+    std::string note;
+};
+
+[[nodiscard]] PermissionCardText MakePermissionCardText(std::string_view origin,
+                                                        const std::vector<PermissionKind>& kinds,
+                                                        bool camera_blocked_by_system,
+                                                        bool microphone_blocked_by_system);
+
+// The camera and microphone question, at the top left of the page under the address field. It
+// never takes focus by itself, so keys meant for the page cannot answer it. Like every Island
+// overlay it exists only while shown (see overlay_lifetime.h).
+class PermissionCardOverlay final {
+  public:
+    PermissionCardOverlay(PermissionCardHost& host, CefRefPtr<CefWindow> window,
+                          ChromeTokens tokens);
+    ~PermissionCardOverlay();
+
+    PermissionCardOverlay(const PermissionCardOverlay&) = delete;
+    PermissionCardOverlay& operator=(const PermissionCardOverlay&) = delete;
+
+    void Show(const PermissionCardText& text, const CefRect& anchor);
+    void Hide();
+    void UpdateBounds(const CefRect& anchor);
+    void ApplyTheme(ChromeTokens tokens);
+    void Detach();
+
+    [[nodiscard]] bool visible() const noexcept { return visible_; }
+
+    static constexpr int kContentWidthDip = 320;
+    static constexpr int kContentHeightDip = 96;
+    static constexpr int kNoteHeightDip = 40;
+    static constexpr int kAnchorInsetDip = 12;
+
+    [[nodiscard]] static DipRect CardBounds(const DipRect& anchor, bool has_note) noexcept;
+
+  private:
+    class SurfaceDelegate;
+    class ButtonDelegate;
+
+    void BuildViews();
+    void ApplyColors();
+
+    PermissionCardHost* host_;
+    CefRefPtr<CefWindow> window_;
+    ChromeTokens tokens_;
+    OverlayCard card_;
+    CefRefPtr<CefPanel> panel_;
+    CefRefPtr<CefPanel> actions_;
+    CefRefPtr<CefPanel> overlay_root_;
+    CefRefPtr<CefLabelButton> site_;
+    CefRefPtr<CefLabelButton> wants_;
+    CefRefPtr<CefLabelButton> note_;
+    CefRefPtr<CefLabelButton> note_action_;
+    CefRefPtr<CefLabelButton> close_;
+    CefRefPtr<CefLabelButton> block_;
+    CefRefPtr<CefLabelButton> allow_;
+    OverlaySlot overlay_;
+    OverlayLifetime overlay_lifetime_;
+    CefRefPtr<SurfaceDelegate> panel_delegate_;
+    CefRefPtr<SurfaceDelegate> actions_delegate_;
+    CefRefPtr<ButtonDelegate> button_delegate_;
+    bool has_note_ = false;
+    bool visible_ = false;
+    bool detached_ = false;
+};
+
+}  // namespace island
+
+#endif  // ISLAND_PERMISSION_CARD_OVERLAY_H_

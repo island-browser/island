@@ -42,6 +42,7 @@
 #include "find_bar_overlay.h"
 #include "history_recorder.h"
 #include "include/cef_client.h"
+#include "include/cef_permission_handler.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
 #include "include/internal/cef_types.h"
@@ -52,6 +53,8 @@
 #include "local_page.h"
 #include "navigation_state.h"
 #include "peek_overlay.h"
+#include "permission_card_overlay.h"
+#include "permission_prompts.h"
 #include "plan_edits.h"
 #include "plan_graph.h"
 #include "prefs_store.h"
@@ -153,6 +156,8 @@ class BrowserWindow : public CefClient,
                       public SpaceRenameOverlayHost,
                       public PeekOverlayHost,
                       public FindBarOverlayHost,
+                      public PermissionCardHost,
+                      public CefPermissionHandler,
                       public CheatsheetOverlayHost,
                       public WelcomeFlowHost,
                       public LocalPageDelegate,
@@ -984,6 +989,20 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override;
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override;
     CefRefPtr<CefFindHandler> GetFindHandler() override;
+    CefRefPtr<CefPermissionHandler> GetPermissionHandler() override;
+    bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                        const CefString& requesting_origin,
+                                        std::uint32_t requested_permissions,
+                                        CefRefPtr<CefMediaAccessCallback> callback) override;
+    void OnPermissionChosen(bool allow) override;
+    void OnPermissionCardClosed() override;
+    // A camera or microphone request from `tab`; `requested` is a CEF_MEDIA_PERMISSION_* mask.
+    void RequestMediaAccess(TabId tab, const std::string& page_url,
+                            const std::string& requesting_url, std::uint32_t requested,
+                            CefRefPtr<CefMediaAccessCallback> callback);
+    // Answers the waiting permission card; no value closes it without saving.
+    void AnswerPermission(std::optional<bool> allow);
+    [[nodiscard]] const PermissionPrompts& permissions() const noexcept { return *permissions_; }
     // Counts for the find bar's "n of m" (only the find tab's results are used).
     void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
                       const CefRect& selection_rect, int active_match_ordinal,
@@ -1452,6 +1471,12 @@ class BrowserWindow : public CefClient,
     void ConfirmBackupRestore(const RestoreChoices& choices);
     void CancelBackupRestore();
     void InitializeSpaceWebData();
+    void InitializeSitePermissions();
+    void ShowPermissionCard();
+    // Refuses the waiting request and saves nothing.
+    void DropPermissionPrompt();
+    void DropPermissionPromptForTab(TabId tab);
+    void ForgetSpacePermissions(const std::string& space_key);
     void AssignWebData(Space& space);
     void TombstoneWebData(const Space& space);
     void ScheduleSessionSave();
@@ -1679,6 +1704,8 @@ class BrowserWindow : public CefClient,
     // closes it.
     FindBarModel find_model_;
     std::unique_ptr<FindBarOverlay> find_overlay_;
+    std::unique_ptr<PermissionPrompts> permissions_;
+    std::unique_ptr<PermissionCardOverlay> permission_card_;
     std::optional<TabId> find_tab_;
     // The ⌘/ cheatsheet card; its overlay exists only while it is shown.
     std::unique_ptr<CheatsheetOverlay> cheatsheet_;

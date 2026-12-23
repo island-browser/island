@@ -563,6 +563,15 @@ the window margin on macOS, optional in Settings). No glass stacks, no glow, no 
 | Arc corners are native patches, not view radii | `src/main/macos/page_card_mac.mm`, `src/main/browser_chrome.cc` | CEF 150 `cef_views` exposes no corner radius, clips button images to the button insets, and the Views compositor is opaque, so rounded fills and the rounded page card are drawn by a native macOS overlay (corner patches and a ring frame) on top of square views. Windows/Linux keep square corners and the platform frame. The interface-font choice applies to the sidebar and the internal pages; the palettes and the welcome card keep Geist. | Close if CEF exposes view corner radii or custom-drawn views. |
 | Focus ring on the address pill stays square | `src/main/browser_chrome.cc` | The 1 px accent ring is a panel behind the pill, so its square corners show beside the rounded fill while the field has focus. | Same exit. |
 
+### Camera and microphone card
+
+- One overlay card at the top left of the page, 12 DIP in from its corner, 320 DIP wide, with the
+  find bar's surface, hairline and shadow. It never takes focus by itself.
+- Lines: the site (medium 13), what it wants (13, secondary text), and only when the system itself
+  refuses the device, two 12 px secondary lines saying so. A long host keeps its end.
+- Buttons, right aligned: "Not now", "Block", "Allow". All three share the neutral `QueryWell` fill;
+  none is filled with `text` or `accent`.
+
 ### Peek card (0.9)
 
 - The card is sized from the content area: 80% of its width and 85% of its height, centered, with

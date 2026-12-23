@@ -13,6 +13,12 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- Sites can ask for the camera and microphone. A card names the site, and Allow or Block is
+  remembered for that site in that space; Not now saves nothing. Before this, every request was
+  refused without a word.
+
 ## [0.11.2] - 2026-12-23
 
 ### Added
