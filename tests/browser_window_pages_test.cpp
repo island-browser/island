@@ -584,12 +584,24 @@ TEST(BrowserWindowPagesTest, KeyboardAndCommandNavigationEndTheExpandedConversat
     for (const BrowserCommand command :
          {BrowserCommand::kNewTab, BrowserCommand::kNextTab, BrowserCommand::kPreviousTab,
           BrowserCommand::kReopenClosedTab, BrowserCommand::kNewSpace, BrowserCommand::kReload,
-          BrowserCommand::kBack, BrowserCommand::kForward}) {
+          BrowserCommand::kBack, BrowserCommand::kForward, BrowserCommand::kReloadIgnoringCache,
+          BrowserCommand::kFindInPage, BrowserCommand::kFindNext, BrowserCommand::kFindPrevious,
+          BrowserCommand::kToggleReaderMode}) {
         window->SetFullAgent(true);
         window->ExecuteCommand(command);
         EXPECT_FALSE(window->full_agent()) << static_cast<int>(command);
         if (command == BrowserCommand::kNextTab) window->ExecuteCommand(BrowserCommand::kCloseTab);
     }
+}
+
+TEST(BrowserWindowPagesTest, APaletteBookmarkEndsTheExpandedConversation) {
+    auto window = MakeWindow();
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    window->SetFullAgent(true);
+    PaletteBookmarkEntry bookmark;
+    bookmark.url = "https://b.test/";
+    window->OpenPaletteBookmarkForTest(bookmark);
+    EXPECT_FALSE(window->full_agent());
 }
 
 TEST(BrowserWindowPagesTest, TheAgentsOwnMovesKeepTheConversationExpanded) {

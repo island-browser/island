@@ -731,6 +731,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kReloadIgnoringCache: {
+            EndFullAgent();
             Tab* tab = ShownTab();
             if (tab != nullptr && tab->browser() != nullptr) {
                 tab->browser()->ReloadIgnoreCache();
@@ -773,15 +774,19 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kFindInPage:
+            EndFullAgent();
             FindInPage();
             return;
         case BrowserCommand::kFindNext:
+            EndFullAgent();
             StepFind(/*forward=*/true);
             return;
         case BrowserCommand::kFindPrevious:
+            EndFullAgent();
             StepFind(/*forward=*/false);
             return;
         case BrowserCommand::kToggleReaderMode:
+            EndFullAgent();
             ToggleReaderMode();
             return;
         case BrowserCommand::kShowCheatsheet:
@@ -8421,6 +8426,7 @@ void BrowserWindow::ActivatePaletteSpace(SpaceId id) {
 
 void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddress& address) {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     if (closing_) {
         return;
     }

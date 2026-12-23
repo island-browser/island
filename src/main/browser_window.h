@@ -1514,8 +1514,9 @@ class BrowserWindow : public CefClient,
     // Destroys a virtual tab and closes its browser. Its record is left to the caller.
     void DropVirtualTab(const FavoriteTabKey& key);
     [[nodiscard]] Tab* FindVirtualTab(const FavoriteTabKey& key) noexcept;
-    // Returns the content slot to the selected ordinary tab when a virtual tab is displayed.
+    // Ends the expanded conversation for something the person did.
     void EndFullAgent();
+    // Returns the content slot to the selected ordinary tab when a virtual tab is displayed.
     void ReturnToOrdinaryTab();
     // Closes every CefBrowser owned by |space|'s tabs. Must run after the
     // model mutation, never while iterating spaces_.
