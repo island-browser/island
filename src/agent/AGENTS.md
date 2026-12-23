@@ -89,13 +89,19 @@ others become kFree on a trusted host. Summaries are what the card shows the per
 | 1 | `kPassword` | `page_type`, `page_press_key` into a password or one-time-code field | kBlocked, never asked | no |
 | 2 | `kCardField` | `page_type` into a card field (`autocomplete` `cc-*`, or a name/id with card, cvv, cvc, csc, ccnum, cc-num, expir, exp-date, exp_date, security-code) | kConfirm | no |
 | – | `kUnclassified` | `page_type` without facts; `page_press_key` other than Enter without facts | kConfirm | no |
-| 3 | `kSubmit` | `page_click` on a submit control, or a click without facts | kConfirm | yes |
-| 4 | `kConsequentialWord` | `page_click` whose text or `aria-label` holds a word from `kConsequentialWords` | kConfirm | yes |
+| 3 | `kSubmit` | `page_click` on a submit control, or a click without facts; Space or Enter on such a control (see below) | kConfirm | yes |
+| 4 | `kConsequentialWord` | `page_click` whose text or `aria-label` holds a word from `kConsequentialWords`; Space or Enter on such an element | kConfirm | yes |
 | 5 | `kEnterInForm` | `page_type` with `submit`, or Enter in a form (or Enter without facts) | kConfirm | yes |
 | 6 | `kScript` | `page_evaluate` | kConfirm | yes |
 | 7 | `kForeignNavigation` | `browser_navigate` to another origin, in a tab the person opened (agent-opened tabs are free) | kConfirm | yes |
 | 8 | `kClosePersonTab` | `browser_close_tab` on a tab the person opened | kConfirm | yes |
 | 9 | `kBookmarkMutation` | `browser_add/remove_bookmark`, `browser_add/remove_favorite` | kConfirm | no |
+
+`page_press_key` with Space or Enter on a focused element, and `page_type` with `submit` outside a
+form, follow rules 3 and 4 like a click. Left out: text inputs, `textarea`, contenteditable elements
+and `body`/`html`, where the keys type or scroll. A button, link, `summary`, input or an element
+with role button, link or menuitem counts as a control even when editable. Enter in a form stays
+rule 5.
 
 Not in the table: a Plan tab is refused before the gate asks anyone (`AgentTabInfo::refusal`), and a
 page with no host or origin is never trusted or granted. "Allow for this task" grants are keyed by
