@@ -22,6 +22,9 @@ struct LoopbackUrl {
 // including non-loopback hosts, is rejected.
 [[nodiscard]] std::optional<LoopbackUrl> ParseLoopbackUrl(std::string_view url);
 
+// The start of the error when no connection was made, so nothing was sent.
+inline constexpr std::string_view kConnectFailed = "Could not connect";
+
 // Sends one request and reads the whole response. std::nullopt on transport
 // failure.
 [[nodiscard]] std::optional<HttpResponse> LoopbackHttpRequest(

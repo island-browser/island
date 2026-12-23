@@ -1160,6 +1160,24 @@ agent::ResolvedAgentCommand BrowserWindow::ResolvedAgent() const {
                                       env_command != nullptr ? env_command : "");
 }
 
+agent::AcpMcpServer BrowserWindow::PanelMcpServer(const agent::AgentEndpoint& endpoint,
+                                                  std::string bridge_command) {
+    return {.name = "island-browser",
+            .url = endpoint.url(),
+            .bearer_token = endpoint.panel_token(),
+            .bridge_command = std::move(bridge_command)};
+}
+
+std::string BrowserWindow::McpClientConfigJson(const agent::AgentEndpoint& endpoint) {
+    // The snippet MCP clients paste: the HTTP transport with the bearer token for this launch.
+    return "{\n  \"mcpServers\": {\n    \"island\": {\n      \"type\": \"http\",\n"
+           "      \"url\": \"" +
+           endpoint.url() +
+           "\",\n      \"headers\": {\n"
+           "        \"Authorization\": \"Bearer " +
+           endpoint.token() + "\"\n      }\n    }\n  }\n}";
+}
+
 agent::AgentSessionConfig BrowserWindow::AgentConfig() const {
     const agent::ResolvedAgentCommand resolved = ResolvedAgent();
     agent::AgentSessionConfig config;
@@ -1172,10 +1190,7 @@ agent::AgentSessionConfig BrowserWindow::AgentConfig() const {
     const agent::AgentEndpoint* endpoint =
         agent_host_ != nullptr ? agent_host_->endpoint() : nullptr;
     if (endpoint != nullptr && endpoint->running()) {
-        config.mcp_servers.push_back({.name = "island-browser",
-                                      .url = endpoint->url(),
-                                      .bearer_token = endpoint->panel_token(),
-                                      .bridge_command = McpBridgePath()});
+        config.mcp_servers.push_back(PanelMcpServer(*endpoint, McpBridgePath()));
     }
     return config;
 }
@@ -1846,15 +1861,7 @@ std::string BrowserWindow::SettingsStateJson() const {
     Value endpoint = Value::MakeObject().Set("running", Value::Bool(false));
     const agent::AgentEndpoint* live = agent_host_ != nullptr ? agent_host_->endpoint() : nullptr;
     if (live != nullptr && live->running()) {
-        // The snippet MCP clients paste: the HTTP transport with the bearer
-        // token for this launch.
-        const std::string config =
-            "{\n  \"mcpServers\": {\n    \"island\": {\n      \"type\": \"http\",\n"
-            "      \"url\": \"" +
-            live->url() +
-            "\",\n      \"headers\": {\n"
-            "        \"Authorization\": \"Bearer " +
-            live->token() + "\"\n      }\n    }\n  }\n}";
+        const std::string config = McpClientConfigJson(*live);
         endpoint.Set("running", Value::Bool(true))
             .Set("url", Value::String(live->url()))
             .Set("config_json", Value::String(config))
