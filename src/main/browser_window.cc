@@ -5348,6 +5348,12 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
                               int http_status_code) {
     CEF_REQUIRE_UI_THREAD();
 
+    if (browser != nullptr && frame->IsMain() && frame->GetURL() == "about:blank" &&
+        awaiting_blank_ids_.erase(browser->GetIdentifier()) != 0) {
+        ScheduleRetiredPageRelease();
+        return;
+    }
+
     Tab* owner = FindTabByBrowser(browser);
     if (closing_ || owner == nullptr || !frame->IsMain()) {
         return;

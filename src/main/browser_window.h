@@ -1790,8 +1790,13 @@ class BrowserWindow : public CefClient,
     // nor, during shutdown, the window's final close.
     std::unordered_set<int> retired_browser_ids_;
     RetiredPages<CefRefPtr<CefBrowserView>> retired_pages_;
-    // Retired pages kept for a download that still show their document.
+    // Retired pages that still show their document and must not.
     std::vector<CefRefPtr<CefBrowser>> pages_to_empty_;
+    // Destroying a browser with a JavaScript dialog crashes CEF, and CEF does not say when its own
+    // dialog closes. A page that has shown one is emptied first (a navigation closes the dialog)
+    // and kept until the empty document has loaded.
+    std::unordered_set<int> dialog_browser_ids_;
+    std::unordered_set<int> awaiting_blank_ids_;
     bool sleep_tick_scheduled_ = false;
     // Find in page (browser_window_find_reader.cc). The bar belongs to one tab: switching tabs
     // closes it.
@@ -1982,6 +1987,7 @@ class BrowserWindow : public CefClient,
     void ScheduleRetiredPageRelease();
     void ReleaseRetiredPages();
     [[nodiscard]] bool IsInWindow(const CefRefPtr<CefBrowserView>& view) const;
+    [[nodiscard]] bool AwaitsBlank(const CefRefPtr<CefBrowserView>& view) const;
     void RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view) override;
     std::unique_ptr<CloseCardOverlay> close_card_;
     // Set while the card waits for its answer.
