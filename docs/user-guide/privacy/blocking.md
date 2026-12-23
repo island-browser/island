@@ -29,6 +29,7 @@ Ads and trackers are then allowed on pages of that site and its subdomains. Type
 
 ## What is not blocked
 
+* Pages in Peek. Ads and trackers are not blocked there. Open the page as a tab to block on it.
 * The page you open yourself. Blocking applies to what a page asks for.
 * The space an ad leaves behind. Island blocks requests and does not hide parts of a page.
 
