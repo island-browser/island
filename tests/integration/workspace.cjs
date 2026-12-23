@@ -75,7 +75,7 @@ async function run(restored, source = "") {
       "YES",
       "--island-dev-remote-debugging=" + (20000 + (process.pid % 20000)),
       restored ? "--island-dev-actions=wait:1" : "--island-dev-actions=wait:3,tab_overview",
-      source ? "--island-dev-delay=37" : restored ? "--island-dev-delay=16" : "--island-dev-delay=14",
+      source ? "--island-dev-delay=40" : restored ? "--island-dev-delay=16" : "--island-dev-delay=14",
       "--island-dev-capture=" + path.join(home, "workspace.png"),
     ],
     { env: { ...process.env, HOME: home, ISLAND_AGENT_COMMAND: 'python3 "' + agent + '" --workspace "' + trace + '"' }, stdio: ["ignore", "ignore", "pipe"] },
@@ -133,12 +133,24 @@ async function run(restored, source = "") {
       await fixture.evaluate(() => history.pushState(null, "", "/other"));
       await list.getByText("Run now").click();
       await page.waitForSelector("#workflow-error:not(:empty)");
+      await page.click("#workflow-done");
+      await page.getByRole("button", { name: "Local capture", exact: true }).first().click();
+      const report = await pageWith("#edit");
+      report.setDefaultTimeout(3500);
+      await report.click("#sources summary");
+      assert.deepEqual(await report.locator("#sources button").allTextContents(), [source]);
+      const opened = context.waitForEvent("page", { timeout: 5000 });
+      await report.click("#sources button");
+      const reopened = await opened;
+      await reopened.waitForURL(source, { timeout: 4000 });
+      assert.equal(await reopened.innerText("#fixture"), "First version");
       const [code] = await done;
       assert.equal(code, 0);
       const project = JSON.parse(readFileSync(path.join(data, "session.json"))).spaces[0].workspace[0];
       assert.equal(project.reports.length, 2);
       assert.equal(project.workflows[0].url, source);
       const reports = JSON.parse(readFileSync(path.join(data, "reports.json"))).reports;
+      assert.deepEqual(reports[0].sources, [source]);
       assert.match(reports[0].markdown, /Second version/);
       assert.match(reports[1].markdown, /First version/);
       console.log("Native automations passed", home);
@@ -316,6 +328,7 @@ async function run(restored, source = "") {
     report.setDefaultTimeout(2200);
     report.on("pageerror", (e) => errors.push(e.message));
     await report.waitForFunction(() => getComputedStyle(document.body).backgroundImage.includes("linear-gradient"));
+    assert(await report.locator("#sources").isHidden());
     await report.click("#edit");
     await report.fill("#draft", "Revised");
     await report.click("#commit");

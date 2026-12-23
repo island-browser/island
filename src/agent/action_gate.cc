@@ -207,6 +207,35 @@ std::string ClickSummary(const ElementFacts& facts, const std::string& host) {
     return "Click \"" + Clip(label) + "\" on " + host;
 }
 
+// True when Space or Enter on the focused element does what a click does. Not for fields that take
+// text, or for the page itself: there the keys type or scroll.
+bool KeysActivate(const ElementFacts& facts) {
+    const std::string tag = Lowercase(facts.tag);
+    const std::string role = Lowercase(facts.role);
+    // A control stays a control when its content is editable.
+    const bool control = tag == "button" || tag == "a" || tag == "summary" || tag == "input" ||
+                         role == "button" || role == "link" || role == "menuitem";
+    if ((facts.editable && !control) || tag == "textarea" || tag == "body" || tag == "html") {
+        return false;
+    }
+    if (tag != "input") return true;
+    const std::string type = Lowercase(facts.type);
+    for (std::string_view kind :
+         {"submit", "button", "reset", "image", "checkbox", "radio", "file", "color"}) {
+        if (type == kind) return true;
+    }
+    return false;
+}
+
+// The rule a click on a known element falls under: kNone when it is free.
+GateRule ClickRule(const ElementFacts& facts) {
+    if (facts.is_submit) return GateRule::kSubmit;
+    if (IsConsequentialText(facts.text) || IsConsequentialText(facts.aria_label)) {
+        return GateRule::kConsequentialWord;
+    }
+    return GateRule::kNone;
+}
+
 // The parts of an absolute URL that matter to the gate.
 struct UrlParts {
     std::string scheme;  // lowercase
@@ -385,13 +414,9 @@ GateDecision Classify(const GateInput& input, const std::vector<std::string>& tr
         if (!facts_present) {
             rule = GateRule::kSubmit;
             summary = "Click an element on " + host;
-        } else if (input.facts->is_submit) {
-            rule = GateRule::kSubmit;
-            summary = ClickSummary(*input.facts, host);
-        } else if (IsConsequentialText(input.facts->text) ||
-                   IsConsequentialText(input.facts->aria_label)) {
-            rule = GateRule::kConsequentialWord;
-            summary = ClickSummary(*input.facts, host);
+        } else {
+            rule = ClickRule(*input.facts);
+            if (rule != GateRule::kNone) summary = ClickSummary(*input.facts, host);
         }
     } else if (typing && input.submit) {
         // page_type with submit presses Enter after the text, so it is judged like page_press_key
@@ -399,11 +424,18 @@ GateDecision Classify(const GateInput& input, const std::vector<std::string>& tr
         if (facts_present && input.facts->in_form) {
             rule = GateRule::kEnterInForm;
             summary = "Press Enter in a form on " + host;
+        } else if (facts_present && KeysActivate(*input.facts)) {
+            rule = ClickRule(*input.facts);
+            if (rule != GateRule::kNone) summary = ClickSummary(*input.facts, host);
         }
     } else if (keying) {
         if (input.key == "Enter" && (!facts_present || input.facts->in_form)) {
             rule = GateRule::kEnterInForm;
             summary = "Press Enter in a form on " + host;
+        } else if ((input.key == "Enter" || input.key == "Space") && facts_present &&
+                   KeysActivate(*input.facts)) {
+            rule = ClickRule(*input.facts);
+            if (rule != GateRule::kNone) summary = ClickSummary(*input.facts, host);
         }
     } else if (input.tool == "page_evaluate") {
         rule = GateRule::kScript;

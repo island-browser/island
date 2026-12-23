@@ -30,6 +30,9 @@ struct ResearchReport {
     // Newest previous Markdown first. The live document stays at the same report ID.
     std::vector<std::string> history;
 
+    // Web links selected for a question or opened by a research run, never page bodies.
+    std::vector<std::string> sources;
+
     bool operator==(const ResearchReport&) const = default;
 };
 
@@ -72,6 +75,9 @@ class ReportStore {
     [[nodiscard]] static bool IsValidId(std::string_view id) noexcept;
     // A fresh id for a report created at `created_ms`, unique within `state`.
     [[nodiscard]] static std::string MakeId(const ReportState& state, std::int64_t created_ms);
+
+    // Deduplicate in selection order and discard non-web links and embedded credentials.
+    static void AddSource(std::vector<std::string>& sources, std::string_view url);
 
     // Inserts `report` first (assigning an id when it has none, clipping an
     // oversized body, dropping the oldest past kMaxReports) and returns its id.

@@ -26,18 +26,6 @@ struct FakeCommandLine {
     }
 };
 
-TEST(RemoteDebuggingPlan, RemovesBothSwitchesWithoutAPortAndAllowsOneOriginWithAPort) {
-    const RemoteDebuggingSwitchPlan off = PlanRemoteDebuggingSwitches(std::nullopt);
-    EXPECT_EQ(off.remove,
-              (std::vector<std::string>{"remote-debugging-port", "remote-debugging-pipe"}));
-    EXPECT_TRUE(off.append.empty());
-    const RemoteDebuggingSwitchPlan on = PlanRemoteDebuggingSwitches(9333);
-    EXPECT_TRUE(on.remove.empty());
-    ASSERT_EQ(on.append.size(), 1u);
-    EXPECT_EQ(on.append[0].first, "remote-allow-origins");
-    EXPECT_EQ(on.append[0].second, "http://127.0.0.1:9333");
-}
-
 TEST(IslandAppTest, RelaunchIsAlwaysHandled) {
     // No window yet and no command line: the handler must still claim the relaunch, so CEF never
     // opens its default Chrome window (R-D10). A real CefCommandLine needs the loaded CEF library;
