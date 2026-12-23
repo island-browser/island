@@ -861,7 +861,7 @@ label.field { display: block; font-size: 12px; color: var(--text-2); margin-bott
     var text = "No research running";
     var tone = "idle";
     if (state.awaiting) {
-      text = "Paused \u00b7 nothing runs until you approve";
+      text = "Paused \u00b7 waiting for your approval";
       tone = "awaiting";
     } else if (state.running) {
       text = "Running \u00b7 " + done + " of " + total;
