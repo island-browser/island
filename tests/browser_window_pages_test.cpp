@@ -578,6 +578,35 @@ TEST(BrowserWindowPagesTest, ThePersonsNavigationEndsTheExpandedConversation) {
     EXPECT_TRUE(expanded_then([&] { window->OpenBookmarksPage(); })) << "Bookmarks already open";
 }
 
+TEST(BrowserWindowPagesTest, KeyboardAndCommandNavigationEndTheExpandedConversation) {
+    auto window = MakeWindow();
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    for (const BrowserCommand command :
+         {BrowserCommand::kNewTab, BrowserCommand::kNextTab, BrowserCommand::kPreviousTab,
+          BrowserCommand::kReopenClosedTab, BrowserCommand::kNewSpace, BrowserCommand::kReload,
+          BrowserCommand::kBack, BrowserCommand::kForward}) {
+        window->SetFullAgent(true);
+        window->ExecuteCommand(command);
+        EXPECT_FALSE(window->full_agent()) << static_cast<int>(command);
+        if (command == BrowserCommand::kNextTab) window->ExecuteCommand(BrowserCommand::kCloseTab);
+    }
+}
+
+TEST(BrowserWindowPagesTest, TheAgentsOwnMovesKeepTheConversationExpanded) {
+    auto window = MakeWindow();
+    ASSERT_TRUE(window->OpenNewTab("https://a.test/"));
+    ASSERT_TRUE(window->CreateSpace("Other", /*opened_by_agent=*/false));
+    WindowAgentHost host(*window);
+    window->SetFullAgent(true);
+    EXPECT_TRUE(host.SwitchSpace(0).ok);
+    EXPECT_TRUE(host.OpenTab("https://b.test/").ok);
+    EXPECT_TRUE(host.ActivateTab(0).ok);
+    EXPECT_TRUE(host.NewSpace("Third").ok);
+    EXPECT_TRUE(window->full_agent());
+    window->SelectSpace(0);
+    EXPECT_FALSE(window->full_agent());
+}
+
 TEST(BrowserWindowPagesTest, OverviewGroupsFollowTabIdentityAndReleaseMovedTabs) {
     auto window = MakeWindow();
     ASSERT_TRUE(window->OpenNewTab("https://a.test/"));

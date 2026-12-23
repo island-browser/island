@@ -353,6 +353,7 @@ void BrowserWindow::FinishResearch() {
 
 void BrowserWindow::CompleteResearch(const ResearchOutcome& outcome) {
     CEF_REQUIRE_UI_THREAD();
+    const AgentActing acting(*this);  // the report opens on the agent's account
     if (!research_.has_value()) {
         return;
     }

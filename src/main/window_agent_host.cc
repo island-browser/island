@@ -190,10 +190,12 @@ std::optional<std::string> WindowAgentHost::ResolveNavigationTarget(std::string_
 }
 
 agent::HostStatus WindowAgentHost::OpenTab(std::string_view url) {
+    const BrowserWindow::AgentActing acting(*window_);
     return StatusFor(window_->OpenAgentTab(url), "Could not open that address.");
 }
 
 agent::HostStatus WindowAgentHost::Navigate(std::optional<std::size_t> tab, std::string_view url) {
+    const BrowserWindow::AgentActing acting(*window_);
     const BrowserWindow::AgentTabLookup lookup = window_->ResolveAgentTab(tab);
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
@@ -206,6 +208,7 @@ agent::HostStatus WindowAgentHost::Navigate(std::optional<std::size_t> tab, std:
 }
 
 agent::HostStatus WindowAgentHost::ActivateTab(std::size_t tab) {
+    const BrowserWindow::AgentActing acting(*window_);
     const BrowserWindow::AgentTabLookup lookup = window_->ResolveAgentTab(tab);
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
@@ -214,6 +217,7 @@ agent::HostStatus WindowAgentHost::ActivateTab(std::size_t tab) {
 }
 
 agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
+    const BrowserWindow::AgentActing acting(*window_);
     const BrowserWindow::AgentTabLookup lookup = window_->ResolveAgentTab(tab);
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
@@ -227,6 +231,7 @@ agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
 }
 
 agent::HostStatus WindowAgentHost::PinTab(std::size_t tab, bool pinned) {
+    const BrowserWindow::AgentActing acting(*window_);
     const BrowserWindow::AgentTabLookup lookup = window_->ResolveAgentTab(tab);
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
@@ -235,16 +240,19 @@ agent::HostStatus WindowAgentHost::PinTab(std::size_t tab, bool pinned) {
 }
 
 agent::HostStatus WindowAgentHost::SwitchSpace(std::size_t space) {
+    const BrowserWindow::AgentActing acting(*window_);
     return StatusFor(window_->SelectSpaceIndex(space),
                      "No space at index " + std::to_string(space) + ".");
 }
 
 agent::HostStatus WindowAgentHost::NewSpace(std::string_view name) {
+    const BrowserWindow::AgentActing acting(*window_);
     return StatusFor(window_->CreateSpace(name, /*opened_by_agent=*/true),
                      "Could not create a space.");
 }
 
 agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
+    const BrowserWindow::AgentActing acting(*window_);
     const bool history = action == agent::AgentBrowserAction::kBack ||
                          action == agent::AgentBrowserAction::kForward ||
                          action == agent::AgentBrowserAction::kReload;

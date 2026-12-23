@@ -621,6 +621,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kBack:
         case BrowserCommand::kForward:
         case BrowserCommand::kReload: {
+            EndFullAgent();
             Tab* tab = ShownTab();
             if (tab == nullptr || tab->browser() == nullptr) {
                 return;
@@ -879,7 +880,6 @@ std::optional<std::string> BrowserWindow::ResolveNewTabTarget(std::string_view t
 
 bool BrowserWindow::OpenNewTab(std::string_view text, bool route) {
     CEF_REQUIRE_UI_THREAD();
-    SetFullAgent(false);
     if (closing_) {
         return false;
     }
@@ -1245,6 +1245,10 @@ bool BrowserWindow::agent_panel_open() const noexcept {
 }
 
 void BrowserWindow::ToggleAgentPanel() { SetAgentPanelOpen(!agent_panel_open()); }
+
+void BrowserWindow::EndFullAgent() {
+    if (agent_acting_ == 0) SetFullAgent(false);
+}
 
 void BrowserWindow::SetFullAgent(bool full) {
     if (closing_ || full_agent_ == full || (chrome_ && !agent_panel_open())) return;
@@ -1681,7 +1685,7 @@ void BrowserWindow::OpenSettings() { OpenSettingsTab(); }
 
 void BrowserWindow::OpenBookmarksPage() {
     CEF_REQUIRE_UI_THREAD();
-    SetFullAgent(false);
+    EndFullAgent();
     if (internal_page_ == LocalPageKind::kBookmarks) {
         if (bookmarks_page_ != nullptr) {
             bookmarks_page_->Focus();
@@ -1708,7 +1712,7 @@ std::optional<std::pair<std::size_t, std::size_t>> BrowserWindow::SettingsTabLoc
 
 void BrowserWindow::OpenSettingsTab() {
     CEF_REQUIRE_UI_THREAD();
-    SetFullAgent(false);
+    EndFullAgent();
     // Headless tests cannot ask CEF to build the data document. Tests of Settings tabs inject
     // that exact URL through SetSettingsPageUrlForTest; other headless command tests keep the
     // historical no-chrome no-op behavior.
@@ -1742,7 +1746,7 @@ bool BrowserWindow::CloseSettingsTab() {
 
 void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     CEF_REQUIRE_UI_THREAD();
-    SetFullAgent(false);
+    EndFullAgent();
     if (closing_ || chrome_ == nullptr || kind == LocalPageKind::kAgent ||
         kind == LocalPageKind::kSettings || kind == LocalPageKind::kStart ||
         kind == LocalPageKind::kReport || kind == LocalPageKind::kPlan) {
@@ -4292,7 +4296,6 @@ void BrowserWindow::ShutdownAgentHost() {
 
 bool BrowserWindow::SelectActiveSpaceTabIndex(std::size_t index) {
     CEF_REQUIRE_UI_THREAD();
-    SetFullAgent(false);
     if (closing_) {
         return false;
     }
@@ -4329,7 +4332,6 @@ void BrowserWindow::SelectTabWithOneAttach(std::size_t space, std::size_t tab) {
 
 bool BrowserWindow::SelectSpaceIndex(std::size_t index) {
     CEF_REQUIRE_UI_THREAD();
-    SetFullAgent(false);
     if (closing_ || index >= spaces_.size()) {
         return false;
     }
@@ -4546,7 +4548,7 @@ void BrowserWindow::ExecuteBrowserCommand(BrowserCommand command) { ExecuteComma
 
 void BrowserWindow::BeginAddressEditing() {
     CEF_REQUIRE_UI_THREAD();
-    SetFullAgent(false);
+    EndFullAgent();
     if (closing_) {
         return;
     }
@@ -5949,6 +5951,7 @@ std::optional<TabId> BrowserWindow::shown_tab_id() const noexcept {
 
 void BrowserWindow::AttachActiveTabObservers() {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     if (closing_) {
         return;
     }
@@ -6752,6 +6755,7 @@ Tab* BrowserWindow::FindVirtualTab(const FavoriteTabKey& key) noexcept {
 }
 
 void BrowserWindow::ReturnToOrdinaryTab() {
+    EndFullAgent();
     if (!displayed_tabs_.favorite().has_value()) {
         return;
     }
@@ -6783,6 +6787,7 @@ bool BrowserWindow::ActivateFavoriteForDev(bool global, std::size_t index) {
 
 bool BrowserWindow::ActivateFavorite(FavoriteScope scope, std::uint64_t bookmark_id) {
     CEF_REQUIRE_UI_THREAD();
+    EndFullAgent();
     const FavoriteTabKey key{.scope = scope, .bookmark_id = bookmark_id};
     const Bookmark* bookmark = bookmarks_.FindBookmark(bookmark_id);
     if (closing_ || bookmark == nullptr || !FavoriteListContains(key)) {
@@ -8668,7 +8673,7 @@ void BrowserWindow::ApplyDragRegions() {
         // Leave the traffic lights, sidebar toggle and new-tab controls clickable.
         const int left = BrowserChrome::TrafficLightClearDip() + 52;
         const int width = chrome_snapshot_.content_bounds.width - left - 96;
-        if (width > 0 && tokens.titlebar_band_dip > 0 &&
+        if (!full_agent_ && width > 0 && tokens.titlebar_band_dip > 0 &&
             address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
             CefDraggableRegion band;
             band.bounds = CefRect(chrome_snapshot_.content_bounds.x + left, 0, width,
@@ -8681,7 +8686,7 @@ void BrowserWindow::ApplyDragRegions() {
     }
     for (const BrowserChrome::DragRegion& region : BrowserChrome::DragRegionsForBounds(
              {.x = 0, .y = 0, .width = window_width_dip_, .height = window_height_dip_}, tokens,
-             sidebar_state_.expanded(), agent_panel_open())) {
+             sidebar_state_.expanded(), agent_panel_open(), full_agent_)) {
         if (region.bounds.width <= 0 || region.bounds.height <= 0) {
             continue;
         }

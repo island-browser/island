@@ -832,11 +832,12 @@ BrowserChrome::CardInsets BrowserChrome::ContentInsets(DipRect root_bounds,
 
 BrowserChrome::CardInsets BrowserChrome::AgentPanelInsets(DipRect root_bounds,
                                                           const ChromeTokens& tokens,
-                                                          bool sidebar_expanded) {
+                                                          bool sidebar_expanded, bool full_agent) {
     if (tokens.look == LookPreset::kNative) {
         return {};
     }
-    const LayoutColumns columns = ComputeColumns(root_bounds, tokens, sidebar_expanded, true);
+    LayoutColumns columns = ComputeColumns(root_bounds, tokens, sidebar_expanded, true);
+    if (full_agent) columns.agent.x = std::min(columns.agent.x, columns.content.x);
     const int inset = tokens.card_inset_dip;
     // The panel keeps an inset on the window edge only; the page card's own inset separates the
     // two.
@@ -853,24 +854,34 @@ BrowserChrome::CardInsets BrowserChrome::AgentPanelInsets(DipRect root_bounds,
 }
 
 std::vector<BrowserChrome::DragRegion> BrowserChrome::DragRegionsForBounds(
-    DipRect root_bounds, const ChromeTokens& tokens, bool sidebar_expanded, bool agent_panel_open) {
+    DipRect root_bounds, const ChromeTokens& tokens, bool sidebar_expanded, bool agent_panel_open,
+    bool full_agent) {
     std::vector<DragRegion> regions;
     if (tokens.titlebar_band_dip <= 0) {
         return regions;
     }
-    const LayoutColumns columns =
-        ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open);
+    LayoutColumns columns = ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open);
+    const bool full = agent_panel_open && full_agent;
+    if (full) {
+        columns.agent.x = std::min(columns.agent.x, columns.content.x);
+        columns.agent.width += columns.content.width;
+        columns.content.width = 0;
+    }
     const int band = tokens.titlebar_band_dip;
     regions.push_back(
         {{.x = columns.rail.x, .y = 0, .width = columns.rail.width, .height = band}, true});
     // The canvas margin above each card drags too.
     const CardInsets content =
         ContentInsets(root_bounds, tokens, sidebar_expanded, agent_panel_open);
-    regions.push_back(
-        {{.x = columns.content.x, .y = 0, .width = columns.content.width, .height = content.top},
-         true});
+    if (!full) {
+        regions.push_back({{.x = columns.content.x,
+                            .y = 0,
+                            .width = columns.content.width,
+                            .height = content.top},
+                           true});
+    }
     if (columns.agent.width > 0) {
-        const CardInsets agent = AgentPanelInsets(root_bounds, tokens, sidebar_expanded);
+        const CardInsets agent = AgentPanelInsets(root_bounds, tokens, sidebar_expanded, full);
         regions.push_back(
             {{.x = columns.agent.x, .y = 0, .width = columns.agent.width, .height = agent.top},
              true});
@@ -3532,7 +3543,7 @@ void BrowserChrome::ApplyLayoutTokens() {
     }
     const DipRect root = {.x = 0, .y = 0, .width = bounds.width, .height = bounds.height};
     const CardInsets content = ContentInsets(root, tokens_, sidebar_expanded_, agent_panel_open_);
-    const CardInsets agent = AgentPanelInsets(root, tokens_, sidebar_expanded_);
+    const CardInsets agent = AgentPanelInsets(root, tokens_, sidebar_expanded_, full_agent_);
     const std::string key = std::to_string(tokens_.titlebar_band_dip) + "/" +
                             std::to_string(static_cast<int>(tokens_.sidebar_side)) + "/" +
                             std::to_string(tokens_.control_height_dip) + "/" +
