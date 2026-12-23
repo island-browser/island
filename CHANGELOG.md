@@ -22,6 +22,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- On macOS, Escape stops a loading page again: the menu item had lost its key.
 - The same confirmation rules now apply when the agent activates a control from the keyboard.
 - A file name such as `notes.txt` passed to a second launch is no longer opened as a website.
 - With `--island-dev-remote-debugging`, any other `--remote-debugging-port` or
