@@ -46,6 +46,7 @@ add_library(island_browser_core STATIC
     browser_window_relaunch.cc
     keymap.cc
     find_bar_model.cc
+    site_permissions.cc
     cheatsheet_overlay.cc
     find_bar_overlay.cc
     reader_mode.cc

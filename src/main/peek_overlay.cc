@@ -112,6 +112,9 @@ class PeekOverlay::Client final : public CefClient,
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override {
+        return overlay_ != nullptr ? overlay_->host_->PeekDownloadHandler() : nullptr;
+    }
 
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                        const CefString& target_url, const CefString&, cef_window_open_disposition_t,

@@ -1,7 +1,3 @@
-> Superseded in part: Cmd/Ctrl+B now collapses the sidebar to a 52 DIP icon rail instead of hiding
-> it, and the edge sliver and macOS hover reveal were removed. The hover and sliver rows below are
-> historical; verify the icon rail through `docs/phase3-visual-acceptance.md` captures instead.
-
 # Sidebar/palette manual acceptance checklist
 
 This is a template for the manual verification pass required by
@@ -33,43 +29,15 @@ cmake --build build
 open build/src/main/island_browser.app
 ```
 
-The sidebar starts hidden (0 DIP rail plus the edge sliver). If the rail is permanently visible or
-`Cmd/Ctrl+B` does nothing, the feature is not wired in this build; stop and fix before recording
-any results.
-
-## Sidebar hover-reveal (macOS arm64 only)
-
-- [ ] **Hidden default state:** on launch, the rail occupies 0 DIP of layout width — content starts
-      at the window's left edge — and a visible 1–2 DIP vertical sliver marks the left edge. Confirm
-      the sliver exists with a screenshot, not just the absence of the rail.
-- [ ] **Reveal band (12 DIP):** with the sidebar hidden, move the cursor into the leftmost 12-DIP
-      band of the window. The rail reveals immediately to its full 286 DIP and the sliver hides.
-      The transition is instantaneous — no slide, fade, or animated width change.
-- [ ] **Grace band (16 DIP):** with the rail hover-revealed, move the cursor away from the rail.
-      It stays revealed while the cursor is within the 16-DIP grace band past the rail's edge, and
-      hides only once the cursor leaves that band. Document the measured behavior.
-- [ ] **Hover idempotence:** cross the reveal and grace bands repeatedly (enter, leave, enter). The
-      rail reveals and hides each time with no flicker, no missed transition, and no stuck state.
-- [ ] **Revealed layout:** while hover-revealed, the rail is the standard 286 DIP Phase 2 rail
-      (window controls, navigation buttons, address control, tab strip, space switcher) — the
-      reveal changes width only, not the rail's internal structure.
+`Cmd/Ctrl+B` collapses the sidebar to a 52 DIP icon rail and expands it again. If it does nothing,
+the feature is not wired in this build; stop and fix before recording any results.
 
 ## Cmd/Ctrl+B toggle (all platforms)
 
-- [ ] **Toggle reveal (macOS: Cmd+B):** press Cmd+B while the sidebar is hidden. The rail reveals
-      and stays revealed (pinned) even when the cursor leaves the window entirely.
-- [ ] **Toggle hide:** press Cmd+B again. The rail hides back to the 0-DIP-plus-sliver state.
-- [ ] **Toggle precedence over hover:** with a pinned reveal, hovering outside the rail must NOT
-      hide it; with the sidebar hidden by toggle, moving the cursor into the 12-DIP band must NOT
-      reveal it. Hover only applies to the unpinned hidden state.
-- [ ] **Repeated presses are idempotent:** toggling quickly several times in a row leaves the
-      sidebar in a consistent state matching the last press.
-- [ ] **Windows/Linux rows — toggle-only, hover deferred:** repeat the toggle rows on
-      `windows64`/`windowsarm64`/`linux64`/`linuxarm64` builds (Ctrl+B). Hover reveal/hide is a
-      macOS-only feature (plan unit U5 deferral): mark the hover section N/A on those targets and
-      record "toggle-only, hover deferred" in the notes. No native CI evidence covers Phase 3-era
-      code on those targets yet (`docs/supported-platforms.md`); do not claim parity from a macOS
-      run.
+- [ ] **Collapse (macOS: Cmd+B):** press Cmd+B with the sidebar expanded. It becomes the 52 DIP
+      icon rail, and moving the pointer over the rail does not expand it.
+- [ ] **Expand:** press Cmd+B again. The full sidebar returns.
+- [ ] **Repeated presses:** toggling quickly several times leaves the sidebar matching the last press.
 
 ## Search palette — open, navigate, submit (all platforms)
 
@@ -78,7 +46,7 @@ any results.
       focused and five provider rows are listed in this exact order: ChatGPT, Perplexity, Claude,
       Gemini, Google.
 - [ ] **Focus trap:** while the palette is open, Tab cycles only within the palette (query field,
-      provider rows) and never escapes into the rail or the web content.
+      provider rows) and never escapes into the sidebar or the web content.
 - [ ] **Arrow-key selection:** ArrowUp/ArrowDown move the highlighted provider row. Document
       whether selection wraps at the ends and which row is highlighted on open.
 - [ ] **Enter submits the highlighted provider:** pressing Enter navigates the active tab to that
@@ -131,15 +99,15 @@ For each row: focus the query field, type `island browser test`, select the prov
       The palette's surfaces re-assert their token backgrounds — no stale light-theme rectangles,
       no unreadable text, no flicker. Screenshot.
 - [ ] **Dark→light with palette open:** same in reverse. Screenshot.
-- [ ] **Sidebar under theme switch:** with the OS in the new theme, toggle and hover the sidebar;
-      the sliver and rail colors match the active theme's tokens in both states.
+- [ ] **Sidebar under theme switch:** with the OS in the new theme, toggle the sidebar;
+      the sidebar and rail colors match the active theme's tokens in both states.
 
 ## Regression carryover
 
-- [ ] **Startup remains data-only:** opening/closing the palette and revealing/hiding the sidebar
+- [ ] **Startup remains data-only:** opening/closing the palette and collapsing/expanding the sidebar
       triggers no network request; the only external request is an explicit provider submission
       (check a network monitor, not visual absence of a spinner).
-- [ ] **One `CefWindow` throughout:** the palette and the sliver are window overlays — no second
+- [ ] **One `CefWindow` throughout:** the palette is a window overlay — no second
       top-level window, Dock icon, or taskbar entry ever appears.
 - [ ] **Popup rejection:** attempting to open a popup/new window is still rejected.
 - [ ] **Smoke test and process cleanup:** `open build/src/main/island_browser.app --args
@@ -153,15 +121,14 @@ Fill in once every box above is checked on a given target:
 | Target | OS build | Date | Verified by | Notes / known deviations |
 | --- | --- | --- | --- | --- |
 | macosarm64 | | | | |
-| macosx64 (toggle-only, hover deferred) | | | | |
-| windows64 (toggle-only, hover deferred) | | | | |
-| windowsarm64 (toggle-only, hover deferred) | | | | |
-| linux64 (toggle-only, hover deferred) | | | | |
-| linuxarm64 (toggle-only, hover deferred) | | | | |
+| macosx64 | | | | |
+| windows64 | | | | |
+| windowsarm64 | | | | |
+| linux64 | | | | |
+| linuxarm64 | | | | |
 
 **Instructions:**
-1. Run this checklist on macOS arm64 first; the Windows/Linux rows are toggle-only until a native
-   hover seam and native CI evidence land for them.
+1. Run this checklist on macOS arm64 first.
 2. For each checkbox, test the behavior and mark complete. If a feature cannot be verified (e.g.,
    no network access for the live provider submissions), write "N/A — <reason>" instead of leaving
    it blank.

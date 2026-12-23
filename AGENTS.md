@@ -101,7 +101,7 @@ These open a window: `island_browser.app`, also with `--island-smoke-test` or
 
 - `src/main/`: the browser and its interface. `src/agent/`: agent, MCP and ACP. `src/search/`:
   local search. Each has its own `AGENTS.md`.
-- `tests/`, `scripts/`, `deps/`, `cmake/`, `docker/`, `.github/`: tests, tooling and releases.
+- `tests/`, `scripts/`, `deps/`, `cmake/`, `.github/`: tests, tooling and releases.
 - `docs/`: specs, plans, acceptance checklists and the user guide.
 - The website is a separate repository, `island-browser/site`. It reads `VERSION`, `CHANGELOG.md`
   and the user guide at the newest release tag.
