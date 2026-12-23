@@ -22,6 +22,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A download started in Peek is saved instead of being cancelled without a word.
 - The same confirmation rules now apply when the agent activates a control from the keyboard.
 - A file name such as `notes.txt` passed to a second launch is no longer opened as a website.
 - With `--island-dev-remote-debugging`, any other `--remote-debugging-port` or
