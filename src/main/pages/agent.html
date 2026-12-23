@@ -457,6 +457,22 @@ body.full-agent .composer { margin-bottom: 24px; }
     return root;
   }
 
+  // A thread scrolled to its end stays there when the panel changes size (expand, collapse,
+  // window resize). The browser keeps the top line otherwise.
+  var atEnd = true;
+  var seenSize = "";
+  function logSize() { return log.clientWidth + "x" + log.clientHeight; }
+  log.addEventListener("scroll", function () {
+    // A scroll event that arrives with a new size says nothing about what the reader chose.
+    if (logSize() !== seenSize) return;
+    atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  });
+  new ResizeObserver(function () {
+    seenSize = logSize();
+    // Instant: the thread scrolls smoothly otherwise, and a second resize would catch it midway.
+    if (atEnd) log.scrollTo({ top: log.scrollHeight, behavior: "instant" });
+  }).observe(log);
+
   // Links open in a new Island tab through native; only http(s) goes out.
   log.addEventListener("click", function (event) {
     var link = event.target && event.target.closest ? event.target.closest("a[href]") : null;

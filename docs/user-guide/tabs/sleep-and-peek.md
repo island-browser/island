@@ -1,6 +1,6 @@
 # Tab sleep and Peek
 
-**Partly written.** The Peek section below is current. The tab sleep section is still planned.
+Peek lets you look at a link without leaving your page. Tab sleep frees memory from tabs you are not using.
 
 ## Peek
 
@@ -25,17 +25,26 @@ Pop-ups that a page opens without a click are blocked.
 
 ## Tab sleep
 
-**Planned.** This section is not written yet.
+A tab you have not used for a while goes to sleep. Island closes the page behind it to free memory. The tab stays in the sidebar, dimmed, with its title and icon.
 
-Tab sleep frees memory from tabs you are not using.
+Select a sleeping tab to wake it. The page loads again at the same address and scrolls back to where you were. Its back and forward history is gone.
+
+The default time is 30 minutes. To choose 15, 30 or 60 minutes, or **Never**, open [Tabs settings](../settings/tabs.md). To put tabs to sleep at once, run **Sleep inactive tabs now** from the command palette. It works with **Never** too.
+
+### Tabs that stay awake
+
+* The tab on screen.
+* Pinned tabs.
+* Both tabs of a split view.
+* A tab that is playing sound.
+* A tab where you have typed into a form, or in which an editable area with text has focus.
+* Island's own pages, such as Settings.
+* A page that does not answer when Island checks it.
+
+Island checks for typed text in the main page only. It may not notice text inside an embedded frame, so pin a tab you must not lose.
+
+Some sound does not come from an audio or video player in the page: a script makes it, or an embedded frame. A tab that has made such a sound stays awake until you open another page in it, because Island cannot tell when the sound stops.
 
 ### Sleeping favorites
 
-A favorite you open from the sidebar has its own tab. When you switch to another tab, that favorite's tab follows the same sleep timer as any other tab. While the favorite is on screen it never sleeps. When you open it again, it wakes at the page where you left it.
-
-## What this page will cover (tab sleep)
-
-* How sleep works and what a sleeping tab keeps (URL, title, favicon, scroll position)
-* Choosing 15, 30 or 60 minutes, or Never, in Settings > Tabs
-* Which tabs never sleep
-* Sleeping tabs now from the command palette
+A favorite you open from the sidebar has its own tab. When you switch to another tab, that favorite's tab follows the same sleep timer as any other tab. While the favorite is on screen it never sleeps, and neither does the tab you had selected before it. When you open the favorite again, it wakes at the page where you left it.
