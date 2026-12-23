@@ -37,6 +37,7 @@ struct AgentTabInfo {
     // Non-empty: Island's own page (the research Plan tab). Page tools and navigation refuse the
     // tab with this message before the action gate asks anyone.
     std::string refusal;
+    std::uint64_t id = 0;  // stable for the tab's life; indices move
 };
 
 struct AgentSpaceInfo {
@@ -149,6 +150,13 @@ class AgentBrowserHost {
     // The id of the panel task that is running, never reused; empty when none runs. "Allow for
     // this task" is offered and honoured only while it names the task that earned it.
     virtual std::string RunningTaskId() = 0;
+    // The number of the Research whose read-only rule is on, never reused; 0 when none is. It
+    // stays on after the run ends or is stopped, until another kind of message goes to the agent.
+    virtual std::uint64_t ResearchRun() { return 0; }
+    // Whether the space the agent's tab indices refer to is the one on screen.
+    virtual bool ViewingAgentSpace() { return true; }
+    // Tells the person, in the agent panel, that the rule refused something.
+    virtual void ResearchRefused(const std::string& message) { (void)message; }
     // Asks the person to approve an action and reports the answer exactly once, possibly
     // synchronously. The host owns timeouts and reports kTimeout.
     virtual void RequestConfirmation(ConfirmationRequest request,
@@ -296,8 +304,23 @@ class BrowserToolbox {
     void WithBookmark(std::uint64_t id, std::function<void(AgentBookmarkInfo, ToolCallback)> run,
                       ToolCallback done);
 
+    // The read-only rule of a Research (browser_tools_research.cc).
+    void SyncResearchRun(std::uint64_t run);
+    // Why the rule refuses `tool` on `tab` for this caller; empty when it does not.
+    [[nodiscard]] std::string ResearchRefusal(std::string_view tool, std::optional<std::size_t> tab,
+                                              AgentCaller caller);
+    // Why the rule refuses to open `address`; empty when it does not.
+    [[nodiscard]] std::string ResearchAddressRefusal(const std::string& address) const;
+    [[nodiscard]] ToolResult Refused(const std::string& what, const std::string& why);
+    void ResearchOpenTab(const std::string& url, ToolCallback done);
+    void ResearchClick(const json::Value& args, ToolCallback done);
+
     AgentBrowserHost& host_;
     std::vector<ToolDefinition> definitions_;
+    std::uint64_t research_run_ = 0;           // the run the three below belong to
+    std::set<std::uint64_t> research_tabs_;    // ids of the tabs this run opened
+    std::set<std::string> research_refused_;   // addresses refused in this run
+    bool research_notified_ = false;
     // (host, rule, scope): scope is the target origin for a foreign navigation, else empty.
     std::set<std::tuple<std::string, GateRule, std::string>> task_grants_;
     std::string grant_task_;  // the task the grants belong to

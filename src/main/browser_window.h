@@ -261,6 +261,12 @@ class BrowserWindow : public CefClient,
         bool research = false;
     };
     [[nodiscard]] std::size_t AgentSpaceIndex() const;
+    // The number of the Research whose read-only rule is on, or 0 (AgentBrowserHost::ResearchRun).
+    [[nodiscard]] std::uint64_t ResearchReadOnlyRun() const {
+        return research_read_only_ ? research_runs_ : 0;
+    }
+    // Says in the agent panel what that rule refused.
+    void NoteResearchRefusal(const std::string& message);
     [[nodiscard]] AgentTabLookup ResolveAgentTab(std::optional<std::size_t> index) const;
     // Island-owned tab documents are never agent targets. Refusal happens before navigation or a
     // DevTools call, so Settings cannot receive an agent-generated bridge message.
@@ -1714,6 +1720,10 @@ class BrowserWindow : public CefClient,
     void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
+    // On from the moment a Research turn is sent until another kind of message goes to the agent,
+    // so a call that arrives after the run ended or was stopped is still held to the rule.
+    bool research_read_only_ = false;
+    std::uint64_t research_runs_ = 0;
     bool space_icon_picker_scheduled_ = false;
     bool ui_tasks_enabled_for_test_ = true;
     std::size_t space_icon_picker_shows_ = 0;

@@ -920,6 +920,23 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
         return;
     }
 
+    if (const std::uint64_t run = host_.ResearchRun(); run != 0) {
+        SyncResearchRun(run);
+        const std::string why = ResearchRefusal(name, tab_arg.tab, caller);
+        if (!why.empty()) {
+            done(Refused("use " + std::string(name), why));
+            return;
+        }
+        if (caller == AgentCaller::kPanel && name == "browser_open_tab") {
+            ResearchOpenTab(std::string(arguments.StringOr("url", "")), std::move(done));
+            return;
+        }
+        if (caller == AgentCaller::kPanel && name == "page_click") {
+            ResearchClick(arguments, std::move(done));
+            return;
+        }
+    }
+
     if (name == "browser_list_tabs") {
         std::vector<AgentTabInfo> tabs = host_.ListTabs();
         std::string space_name;
@@ -969,6 +986,14 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
         }
         const std::optional<std::string> target = host_.ResolveNavigationTarget(url);
         const std::string requested(url);
+        if (caller == AgentCaller::kPanel && host_.ResearchRun() != 0 && target) {
+            const std::string why = ResearchAddressRefusal(*target);
+            if (!why.empty()) {
+                research_refused_.insert(*target);
+                done(Refused("open " + *target, why));
+                return;
+            }
+        }
         auto navigate = [this, tab = tab_arg.tab, requested](ToolCallback finish) {
             finish(
                 StatusResult(host_.Navigate(tab, requested), "Navigation started: " + requested));
@@ -1396,6 +1421,20 @@ bool BrowserToolbox::StillApproved(GateInput approved, GateInput fresh) {
 void BrowserToolbox::Gate(AgentCaller caller, GateInput input, std::optional<std::size_t> tab,
                           std::function<void(ToolCallback)> run, ToolCallback done,
                           std::function<void(ToolCallback)> after_wait) {
+    // A Research can start while an action is on its way here or waits on a card, so the rule is
+    // asked again just before acting.
+    auto refused_now = [this, caller, tab, tool = input.tool]() -> std::optional<ToolResult> {
+        const std::uint64_t run = host_.ResearchRun();
+        if (run == 0) return std::nullopt;
+        SyncResearchRun(run);
+        const std::string why = ResearchRefusal(tool, tab, caller);
+        if (why.empty()) return std::nullopt;
+        return Refused("use " + tool, why);
+    };
+    if (std::optional<ToolResult> refused = refused_now()) {
+        done(std::move(*refused));
+        return;
+    }
     const GateDecision decision = Decide(input);
     if (decision.action == ActionClass::kFree) {
         run(std::move(done));
@@ -1429,12 +1468,15 @@ void BrowserToolbox::Gate(AgentCaller caller, GateInput input, std::optional<std
     request.task_grant_allowed = grantable;
     host_.RequestConfirmation(
         std::move(request),
-        [this, grant, grantable, task, run = std::move(run), after_wait = std::move(after_wait),
+        [this, grant, grantable, task, refused_now, run = std::move(run),
+         after_wait = std::move(after_wait),
          done = std::move(done)](ConfirmationAnswer answer) mutable {
             // The person may have used the page while the card was open, so the action re-reads
             // its target when it can.
             auto proceed = [&] {
-                if (after_wait) {
+                if (std::optional<ToolResult> refused = refused_now()) {
+                    done(std::move(*refused));
+                } else if (after_wait) {
                     after_wait(std::move(done));
                 } else {
                     run(std::move(done));

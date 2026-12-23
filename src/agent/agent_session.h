@@ -67,6 +67,8 @@ class AgentSession {
     // Developer capture only (`agent_fixture:article`): reports the session as ready while no
     // agent runs, so a sample conversation does not read "Not running".
     void SetDevReady();
+    // Adds a line from Island itself to the conversation.
+    void AddNotice(std::string text);
     void ResolvePermission(std::int64_t request_id, std::optional<std::string> option_id);
     // Stops the agent, clears the conversation, and starts a fresh session.
     void NewChat();

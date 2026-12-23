@@ -29,6 +29,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Changed
 
+- A research only reads. Island refuses its own tools that type, press buttons, run scripts or
+  otherwise change a site, follows plain links only, and changes pages only in the tabs the research
+  opened.
 - The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is
   told, and that Island asks before many such actions but not all.
 - Scripts that only look at or prepare the page no longer count as a click by you, so the page

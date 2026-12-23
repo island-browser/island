@@ -88,6 +88,15 @@ struct GateDecision {
 // True when text contains a consequential word or phrase (§2.2) as whole words, case-insensitive.
 [[nodiscard]] bool IsConsequentialText(std::string_view text);
 
+// True when text is nothing but one consequential word or phrase ("Delete", "Sign up →"), so
+// "Best book of 2026" is not.
+[[nodiscard]] bool IsConsequentialLabel(std::string_view text);
+
+// True when opening the address likely changes something by itself: a whole path part such as
+// /logout or /account/delete, or a parameter such as ?action=delete or ?unsubscribe. Search
+// queries (?q=delete) do not count.
+[[nodiscard]] bool IsStateChangingAddress(std::string_view url);
+
 [[nodiscard]] GateDecision Classify(const GateInput& input,
                                     const std::vector<std::string>& trusted_sites);
 

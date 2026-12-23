@@ -50,17 +50,30 @@ As the agent works, the pages it opens appear as indented child tabs under the P
 
 If a step fails, select it and click **Retry this step** in the Inspector. You can retry while the run goes on or after it ends. You cannot retry while the plan waits for approval, or after you cancelled it before approving.
 
-## What Research does not stop
+## Research only reads
 
-The Plan tab says what the agent is told: to ask before a step that needs a sign-in, not to purchase, post or delete, and not to type passwords or payment details. These are instructions, not a block.
+While you research, Island refuses its own tools that could change a site. This starts when the research starts and stays on after it ends or you stop it, until you send the agent another message. Trusted sites and **Allow for this task** do not lift it, and no confirmation card is offered.
 
-What Island itself does during Research is the same as in any other agent work:
+The agent can read, screenshot and scroll pages, open new tabs, and in the tabs this research opened it can go to another address, go back, reload and follow plain links. A link is followed as an address, so the page's own click handling does not run.
 
-* It refuses to type into a password or sign-in code field with its typing and key tools.
-* It asks you with a [confirmation card](agent-panel.md#confirmations) before the actions listed there, including typing into a card field. If you allow the card, the action runs.
-* It does not recognize signing in as its own action.
+Island refuses:
 
-Some actions get no card. See [What confirmations do not stop](agent-panel.md#what-confirmations-do-not-stop). Check the plan before you run it. Trust a site only if you accept that the agent acts on it without asking.
+* typing, key presses and scripts;
+* clicks on anything that is not a link to another web page, including buttons;
+* links whose whole label is a word such as **Delete**, **Buy** or **Subscribe**, and download links;
+* addresses that look like signing out, deleting or unsubscribing, such as `/logout` or `?action=delete`;
+* changes to bookmarks and favorites, spaces, pinned tabs and the window layout;
+* acting on your tabs.
+
+A refused action shows as failed in the agent panel, with one line saying what was refused. Content behind a button, such as **Show more**, stays unread, and cookie banners are left open.
+
+What this does not cover:
+
+* **The agent program's own tools.** A terminal or its own web access is outside Island. With a terminal it can also reach Island as an outside client, which these rules do not bind.
+* **Sites that change something on a plain visit.** An unusual address or a redirect can get through.
+* **What an address carries.** Opening an address can send text the agent has read to another site.
+
+A step that needs a sign-in waits for you: sign in yourself, in the tab.
 
 ## Stop or keep a research
 

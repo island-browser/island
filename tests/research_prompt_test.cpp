@@ -96,6 +96,8 @@ TEST(BuildResearchPromptTest, ForbidsPurchasePostDeleteAndSecretsWithoutAskingFi
     EXPECT_NE(prompt.find("Never purchase, post or delete"), std::string::npos);
     EXPECT_NE(prompt.find("never type passwords or payment details"), std::string::npos);
     EXPECT_NE(prompt.find("needs_you set"), std::string::npos);
+    EXPECT_NE(prompt.find("A research only reads"), std::string::npos);
+    EXPECT_EQ(prompt.find("page_type"), std::string::npos);
 }
 
 TEST(BuildResearchPromptTest, ClipsAnOversizedQuestion) {

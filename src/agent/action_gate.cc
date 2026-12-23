@@ -330,6 +330,77 @@ bool IsConsequentialText(std::string_view text) {
     return false;
 }
 
+bool IsConsequentialLabel(std::string_view text) {
+    const std::string label = NormalizeForMatch(text);
+    // Arrows, crosses and punctuation around the word do not make it another label.
+    std::size_t begin = 0;
+    std::size_t end = label.size();
+    while (begin < end && !IsWordCharacter(DecodeAt(label, begin))) {
+        begin += std::max<std::size_t>(Utf8Length(label[begin]), 1);
+    }
+    while (end > begin && !IsWordCharacter(DecodeBefore(label, end))) {
+        --end;
+        while (end > begin && (static_cast<unsigned char>(label[end]) & 0xC0) == 0x80) --end;
+    }
+    const std::string_view core = std::string_view(label).substr(begin, end - begin);
+    return std::find(std::begin(kConsequentialWords), std::end(kConsequentialWords), core) !=
+           std::end(kConsequentialWords);
+}
+
+bool IsStateChangingAddress(std::string_view url) {
+    constexpr std::string_view kWords[] = {"logout",      "log-out", "log_out",     "signout",
+                                           "sign-out",    "sign_out", "delete",     "remove",
+                                           "unsubscribe", "deactivate", "destroy"};
+    constexpr std::string_view kActionKeys[] = {"action", "do", "op", "cmd", "act"};
+    const auto one_of = [](std::string_view value, const auto& list) {
+        return std::find(std::begin(list), std::end(list), value) != std::end(list);
+    };
+    const auto decoded = [](std::string_view part) {
+        const auto hex = [](char c) {
+            if (IsAsciiDigit(c)) return c - '0';
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            return -1;
+        };
+        const std::string lower = Lowercase(part);
+        std::string out;
+        for (std::size_t i = 0; i < lower.size(); ++i) {
+            if (lower[i] == '%' && i + 2 < lower.size() && hex(lower[i + 1]) >= 0 &&
+                hex(lower[i + 2]) >= 0) {
+                out += static_cast<char>(hex(lower[i + 1]) * 16 + hex(lower[i + 2]));
+                i += 2;
+            } else {
+                out += lower[i];
+            }
+        }
+        return Lowercase(out);
+    };
+    url = url.substr(0, url.find('#'));
+    const std::size_t scheme = url.find("://");
+    if (scheme == std::string_view::npos) return false;
+    const std::size_t query_at = url.find('?');
+    const std::string_view before = url.substr(0, query_at);
+    for (std::size_t slash = before.find('/', scheme + 3); slash != std::string_view::npos;) {
+        const std::size_t next = before.find('/', slash + 1);
+        if (one_of(decoded(before.substr(slash + 1, next - slash - 1)), kWords)) return true;
+        slash = next;
+    }
+    if (query_at == std::string_view::npos) return false;
+    std::string_view query = url.substr(query_at + 1);
+    while (!query.empty()) {
+        const std::size_t amp = query.find('&');
+        const std::string_view pair = query.substr(0, amp);
+        const std::size_t equals = pair.find('=');
+        const std::string key = decoded(pair.substr(0, equals));
+        if (one_of(key, kWords)) return true;
+        if (equals != std::string_view::npos && one_of(key, kActionKeys) &&
+            one_of(decoded(pair.substr(equals + 1)), kWords)) {
+            return true;
+        }
+        query = amp == std::string_view::npos ? std::string_view{} : query.substr(amp + 1);
+    }
+    return false;
+}
+
 GateDecision Classify(const GateInput& input, const std::vector<std::string>& trusted_sites) {
     GateDecision decision;
     decision.host = HostOf(input.page_url);
