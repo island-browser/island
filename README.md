@@ -44,7 +44,7 @@ flowchart LR
 
 The agent is told not to purchase, post or delete, and to get your approval before a step that
 needs a sign-in. These are instructions, not a block. Island asks you before many such actions made
-through its browser tools, but [not before all of them](docs/user-guide/agent/agent-panel.md#confirmations).
+through its browser tools, but [not before all of them](docs/user-guide/agent/agent-panel.md#what-confirmations-do-not-stop).
 
 ## An agent beside the page
 
@@ -240,7 +240,8 @@ Build-time detail: [AGENTS.md](AGENTS.md), [docs/release-process.md](docs/releas
 
 - Read [AGENTS.md](AGENTS.md) first. Only units of an accepted spec and plan are implemented.
 - Follow [docs/agent-workflow.md](docs/agent-workflow.md): claim the issue, work on a branch and
-  open a pull request. Build and test locally; most GitHub Actions workflows run only by hand.
+  open a pull request. Build and test locally: pull requests run only the checks that need no
+  CEF build.
 - Add your change to `## [Unreleased]` in `CHANGELOG.md`. Do not edit `VERSION` by hand: the
   project owner bumps it with `python3 scripts/version.py bump <part>` and merges the PR. Run
   `python3 scripts/version.py check` before committing version changes.

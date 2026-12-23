@@ -10,6 +10,7 @@
 #include "design_tokens.h"
 #include "icon_catalog.h"
 #include "include/cef_base.h"
+#include "include/cef_download_handler.h"
 #include "overlay_card.h"
 #include "overlay_lifetime.h"
 #include "peek_state.h"
@@ -32,6 +33,8 @@ class PeekOverlayHost {
     virtual void OnPeekOpenAsTab(std::string url) = 0;
     // The card closed (button, Escape, or a replacement); focus returns to the page.
     virtual void OnPeekClosed() = 0;
+    // Saves what the card's page downloads. Alloy style cancels a download nobody handles.
+    [[nodiscard]] virtual CefRefPtr<CefDownloadHandler> PeekDownloadHandler() = 0;
 };
 
 // The floating "Little Arc" card: a rounded-looking card (CEF views cannot round corners; the

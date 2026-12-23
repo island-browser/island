@@ -13,6 +13,13 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Fixed
+
+- A download started in Peek is saved instead of being cancelled without a word.
+- On macOS, Escape stops a loading page again: the menu item had lost its key.
+
+## [0.11.2] - 2026-12-23
+
 ### Added
 
 - Reports and saved project answers list their sources: the links selected for a question or opened
@@ -20,16 +27,21 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Developer launches can use `--island-dev-display=X,Y` to open on a chosen display. On macOS the
   app also stays in the background.
 
+### Changed
+
+- The package and installer homepage is now <https://island.impelix.space/>.
+- The README and user guide say that the agent and the MCP endpoint do not work on Windows yet.
+
 ### Fixed
 
+- Island no longer crashes in the Native look when the sidebar shows a research branch, including
+  at startup when the saved session has one. The crash was introduced in 0.11.0.
 - The same confirmation rules now apply when the agent activates a control from the keyboard.
 - A file name such as `notes.txt` passed to a second launch is no longer opened as a website.
 - With `--island-dev-remote-debugging`, any other `--remote-debugging-port` or
   `--remote-debugging-pipe` on the command line is now removed.
 - Tab groups in the sidebar read as groups: the header is a full row with a proper chevron,
   its tabs are indented under it, and New tab lines up with the tab titles.
-- Island no longer crashes in the Native look when the sidebar shows a research branch, including
-  at startup when the saved session has one. The crash was introduced in 0.11.0.
 
 ## [0.11.1] - 2026-12-12
 
@@ -764,7 +776,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/island-browser/island/releases/tag/v0.11.2
 [0.11.1]: https://github.com/island-browser/island/releases/tag/v0.11.1
 [0.11.0]: https://github.com/island-browser/island/releases/tag/v0.11.0
 [0.10.0]: https://github.com/island-browser/island/releases/tag/v0.10.0

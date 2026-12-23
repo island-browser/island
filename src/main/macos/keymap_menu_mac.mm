@@ -51,6 +51,12 @@ void ApplyMacMenuKeyBinding(NSMenuItem* item, KeyAction action, const Keymap& ke
     [item setKeyEquivalentModifierMask:ModifierMask(*equivalent)];
 }
 
+void SetFixedMacMenuKey(NSMenuItem* item, NSString* key) {
+    [item setRepresentedObject:nil];
+    [item setKeyEquivalent:key];
+    [item setKeyEquivalentModifierMask:0];
+}
+
 void RefreshMacMenuKeymap(const Keymap& keymap) {
     if ([NSApp mainMenu] != nil) {
         RefreshMenu([NSApp mainMenu], keymap);
