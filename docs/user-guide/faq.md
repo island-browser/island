@@ -1,21 +1,49 @@
 # FAQ
 
-**Partly written.** The extensions answer below is current; the other questions are still planned.
-
 Short answers to common questions.
+
+## Is Island Chromium?
+
+Island is a browser built on CEF, the Chromium Embedded Framework, with its own native interface.
+Pages are drawn by Chromium's engine.
 
 ## Can I install extensions?
 
 No. Island does not run browser extensions, including the Chrome Web Store's "Add to Chrome" button, because it uses the Alloy runtime.
 
-## What this page will cover
+## Which systems are supported?
 
-* Is Island Chromium?
-* Why is it unsigned?
-* Does Island sync or have profiles?
-* Where is my data kept, and does anything leave my computer?
-* Which platforms are supported?
-* How do I get updates?
+Island is built for macOS, Windows and Linux, each on x64 and ARM64 (Apple Silicon and Intel on the
+Mac). Only macOS on Apple Silicon is used by hand during development. The agent, Research and the
+MCP endpoint do not work on Windows yet.
+
+## Why is it unsigned?
+
+Signing and notarization are not set up yet, so your system warns you the first time. See
+[Install Island](getting-started/install.md).
+
+## Does Island sync, or have accounts or profiles?
+
+No. Spaces keep separate tabs and website sign-ins on one computer. To move your data, use
+[Back up and restore](settings/general.md#back-up-and-restore-your-profile). Website sign-ins are
+not part of a backup.
+
+## Does anything leave my computer?
+
+Island has no analytics, telemetry or crash reporting. History, bookmarks, reports and settings are
+stored on your computer. Besides the pages you open, the browser connects out to:
+
+* your search engine, for the searches you make;
+* `easylist.to`, for the blocking lists;
+* GitHub, to check for updates.
+
+The agent you run is a separate program. What you ask it, and the page content it reads, go to that
+agent's provider under its own terms.
+
+## How do I get updates?
+
+Island checks for them and you choose when to install. See
+[About and updates](settings/about.md#update-island).
 
 ## Where are my sign-ins stored?
 
