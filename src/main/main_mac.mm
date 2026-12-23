@@ -341,6 +341,13 @@
     }
 }
 
+// Escape leaves a full-screen page first, and otherwise stops loading.
+- (void)runEscape:(id)sender {
+    if (app_ != nullptr) {
+        app_->RunEscapeShortcut();
+    }
+}
+
 // Stop Loading is enabled only while the page loads. Its Escape twin also
 // needs no overlay, so Escape still reaches palettes, Settings, and fields.
 - (void)routeCurrentSite:(id)sender {
@@ -366,6 +373,9 @@
         [item setState:selected == candidate ? NSControlStateValueOn : NSControlStateValueOff];
         return YES;
     }
+    if ([item action] == @selector(runEscape:)) {
+        return app_ != nullptr && app_->CanStopLoadingWithEscape() ? YES : NO;
+    }
     if ([item action] != @selector(runKeyAction:)) {
         return YES;
     }
@@ -374,9 +384,6 @@
     }
     if (static_cast<island::KeyAction>([item tag] - 1) != island::KeyAction::kStopLoading) {
         return YES;
-    }
-    if ([[item keyEquivalent] isEqualToString:@"\x1B"]) {
-        return app_->CanStopLoadingWithEscape() ? YES : NO;
     }
     return app_->CanStopLoading() ? YES : NO;
 }
@@ -842,6 +849,7 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     NSMenuItem* stop_escape_menu_item =
         AddKeyActionMenuItem(browser_menu, menu_actions, @"Stop Loading (Escape)",
                              island::KeyAction::kStopLoading, keymap);
+    [stop_escape_menu_item setAction:@selector(runEscape:)];
     [stop_escape_menu_item setKeyEquivalent:@"\x1B"];
     [stop_escape_menu_item setKeyEquivalentModifierMask:0];
     [keymap_items addObject:stop_escape_menu_item];

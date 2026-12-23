@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 namespace island {
 namespace {
 
@@ -50,6 +52,14 @@ TEST(PageFullscreenTest, GivenAnUnfinishedExitWhenThePageEntersAgainThenTheWindo
 TEST(PageFullscreenTest, GivenASiteWhenTheHintIsWrittenThenItNamesTheSite) {
     EXPECT_EQ(FullscreenHintText("example.com"), "example.com is full screen. Press Esc to exit");
     EXPECT_EQ(FullscreenHintText(""), "Press Esc to exit full screen");
+}
+
+TEST(PageFullscreenTest, GivenAVeryLongHostWhenTheHintIsWrittenThenItsDomainAndEscStay) {
+    const std::string text = FullscreenHintText(std::string(200, 'a') + ".evil.example");
+
+    EXPECT_LT(text.size(), 100U);
+    EXPECT_NE(text.find(".evil.example is full screen. Press Esc to exit"), std::string::npos);
+    EXPECT_EQ(text.rfind("\xE2\x80\xA6", 0), 0U);
 }
 
 }  // namespace

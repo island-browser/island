@@ -173,6 +173,14 @@ void IslandApp::RunKeyAction(KeyAction action) {
     }
 }
 
+void IslandApp::RunEscapeShortcut() {
+    CEF_REQUIRE_UI_THREAD();
+
+    if (browser_window_ != nullptr) {
+        browser_window_->RunEscapeShortcut();
+    }
+}
+
 bool IslandApp::CanStopLoading() const {
     CEF_REQUIRE_UI_THREAD();
 

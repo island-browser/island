@@ -44,8 +44,12 @@ void ShowFullscreenHint(const std::vector<void*>& handles, std::string_view text
     label.font = [NSFont systemFontOfSize:kHintFontSize weight:NSFontWeightMedium];
     label.textColor = NSColor.whiteColor;
     [label sizeToFit];
-    const CGFloat width = label.frame.size.width + 2 * kHintPadding;
     const NSRect bounds = content.bounds;
+    // Never wider than the window: the start of the line gives way, the domain and Esc stay.
+    const CGFloat room = bounds.size.width - 2 * (kHintPadding + kHintTopMargin);
+    label.lineBreakMode = NSLineBreakByTruncatingHead;
+    const CGFloat text_width = MIN(label.frame.size.width, MAX(room, 0));
+    const CGFloat width = text_width + 2 * kHintPadding;
     const CGFloat y =
         content.isFlipped ? kHintTopMargin : bounds.size.height - kHintTopMargin - kHintHeight;
     IslandFullscreenHintView* hint = [[IslandFullscreenHintView alloc]
@@ -55,8 +59,8 @@ void ShowFullscreenHint(const std::vector<void*>& handles, std::string_view text
     hint.wantsLayer = YES;
     hint.layer.backgroundColor = [NSColor colorWithWhite:0.0 alpha:0.75].CGColor;
     hint.layer.cornerRadius = kHintHeight / 2;
-    label.frame = NSMakeRect(kHintPadding, (kHintHeight - label.frame.size.height) / 2,
-                             label.frame.size.width, label.frame.size.height);
+    label.frame = NSMakeRect(kHintPadding, (kHintHeight - label.frame.size.height) / 2, text_width,
+                             label.frame.size.height);
     [hint addSubview:label];
     [content addSubview:hint positioned:NSWindowAbove relativeTo:nil];
     g_hint = hint;

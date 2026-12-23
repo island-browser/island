@@ -452,6 +452,12 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::optional<TabId> page_fullscreen_tab() const noexcept {
         return page_fullscreen_.tab();
     }
+    // Whether a page of `tab` may take the screen now: only the shown tab, with no agent card
+    // waiting, and not just after the agent used the page (its clicks count as the person's).
+    [[nodiscard]] bool MayEnterPageFullscreen(TabId tab) const;
+    void NoteAgentPageCall(TabId tab);
+    // Escape as a shortcut: leaves page full screen first, else it is Stop loading.
+    void RunEscapeShortcut();
     [[nodiscard]] int TitlebarBandDipForTest() const {
         return ResolvedTokens(ResolvedChromeTheme()).titlebar_band_dip;
     }
@@ -1625,6 +1631,8 @@ class BrowserWindow : public CefClient,
     // True from a completed fullscreen transition until the window leaves fullscreen.
     bool fullscreen_ = false;
     PageFullscreen page_fullscreen_;
+    // When the agent last used each tab's page (by TabId value).
+    std::unordered_map<std::uint64_t, std::chrono::steady_clock::time_point> agent_page_calls_;
     void OnPageWindowTransition(bool window_fullscreen);
     void ApplyPageFullscreen();
     void ShowPageFullscreenHint();

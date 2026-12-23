@@ -1,12 +1,32 @@
 #include "page_fullscreen.h"
 
+#include <cstddef>
+
 namespace island {
+namespace {
+
+// Long enough for real names, short enough that the pill stays inside the smallest window.
+constexpr std::size_t kMaxHintHost = 48;
+
+// Cuts from the start: the end of a host is the domain that says who it is.
+std::string ShortHost(std::string_view host) {
+    if (host.size() <= kMaxHintHost) {
+        return std::string(host);
+    }
+    std::size_t start = host.size() - kMaxHintHost;
+    while (start < host.size() && (static_cast<unsigned char>(host[start]) & 0xC0) == 0x80) {
+        ++start;  // never split a UTF-8 character
+    }
+    return "\xE2\x80\xA6" + std::string(host.substr(start));
+}
+
+}  // namespace
 
 std::string FullscreenHintText(std::string_view host) {
     if (host.empty()) {
         return "Press Esc to exit full screen";
     }
-    return std::string(host) + " is full screen. Press Esc to exit";
+    return ShortHost(host) + " is full screen. Press Esc to exit";
 }
 
 bool PageFullscreen::Enter(TabId tab, bool window_fullscreen) noexcept {

@@ -3233,6 +3233,9 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
+    if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
+        return true;  // Escape leaves page full screen, loading or not.
+    }
     // An open cheatsheet owns Escape (it closes the sheet). An open peek owns it next (it
     // closes the card) unless a palette or dialog sits above it, and only then does Escape
     // stop a loading page.
@@ -5571,7 +5574,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
             // Escape stops a loading page only while no overlay owns the key;
             // otherwise it passes through to the palette, Settings, or field.
             if (CanStopLoadingWithEscape()) {
-                ExecuteCommand(BrowserCommand::kStopLoading);
+                RunEscapeShortcut();
                 return true;
             }
             return false;

@@ -6,11 +6,14 @@
 #include "history_recorder.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
+#include "native_handle.h"
 
 namespace island {
 namespace {
 
 constexpr int kEscapeKeyCode = 0x1B;
+// How long Chromium lets a click authorize full screen.
+constexpr std::chrono::seconds kUserActivationLifetime{5};
 
 }  // namespace
 
@@ -28,8 +31,11 @@ void BrowserWindow::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool f
         }
         return;
     }
-    if (ShownTab() != owner) {
-        // A page the person is not looking at may not take over the screen.
+    // Without a hint nothing would say whose page covers the screen: it stays inside its card.
+    if (!kFullscreenHintAvailable) {
+        return;
+    }
+    if (!MayEnterPageFullscreen(owner->id())) {
         browser->GetHost()->ExitFullscreen(true);
         return;
     }
@@ -45,6 +51,28 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& even
     }
     EndPageFullscreen();
     return true;
+}
+
+bool BrowserWindow::MayEnterPageFullscreen(TabId tab) const {
+    const Tab* shown = ShownTab();
+    if (shown == nullptr || shown->id() != tab || !pending_confirmations_.empty()) {
+        return false;
+    }
+    const auto call = agent_page_calls_.find(tab.value);
+    return call == agent_page_calls_.end() ||
+           ConfirmationNow() - call->second >= kUserActivationLifetime;
+}
+
+void BrowserWindow::NoteAgentPageCall(TabId tab) {
+    agent_page_calls_[tab.value] = ConfirmationNow();
+}
+
+void BrowserWindow::RunEscapeShortcut() {
+    if (page_fullscreen_.tab().has_value()) {
+        EndPageFullscreen();
+        return;
+    }
+    ExecuteCommand(BrowserCommand::kStopLoading);
 }
 
 void BrowserWindow::EnterPageFullscreen(TabId tab) {
@@ -63,7 +91,7 @@ void BrowserWindow::ShowPageFullscreenHint() {
         return;
     }
     const std::string url = tab->browser()->GetMainFrame()->GetURL().ToString();
-    ShowFullscreenHint(NativeContentHandles(),
+    ShowFullscreenHint({NativeHandlePointer(tab->browser()->GetHost()->GetWindowHandle())},
                        FullscreenHintText(WebUrlHost(url).value_or(std::string())));
 }
 
