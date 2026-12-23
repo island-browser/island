@@ -42,8 +42,10 @@
 //       background, so a test copy leaves the main screen and the keyboard alone. The point is in
 //       DIP with the origin at the top left of the main display. A malformed point, or one on no
 //       display, stops the launch with an error instead of opening on another screen. On macOS
-//       launch the bundle with `open -g`, because plain `open` activates it from outside. Linux
-//       and Windows place the window the same way, but showing it can still take focus there.
+//       launch the bundle with `open -g`, because plain `open` activates it from outside. `open`
+//       also hides the exit status and the error; run the binary directly to see them. Windows and
+//       Linux under X11 place the window the same way, but showing it can still take focus there.
+//       Under Wayland an app cannot choose where its window opens.
 //   --island-dev-keep-open
 //       Do not quit after capturing.
 //
