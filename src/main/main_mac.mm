@@ -560,6 +560,7 @@ bool RunParameterizedDevAction(island::IslandApp* app, const std::string& action
         {"quote", &island::IslandApp::ShowQuoteFixture},
         {"collect", &island::IslandApp::ShowCollectFixture},
         {"thread", &island::IslandApp::ShowThreadFixture},
+        {"article", &island::IslandApp::ShowArticleFixture},
     };
     const std::string_view agent_fixture = island::DevAgentFixtureName(action);
     for (const AgentFixture& fixture : kAgentFixtures) {
