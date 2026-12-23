@@ -565,6 +565,12 @@ TEST(BrowserWindowTest, GivenInternalPagesWhenAddressEditingBeginsThenNoDataUrlI
     EXPECT_EQ(window->address_bar_snapshot().edit_text, "island://local-page");
 }
 
+TEST(BrowserChromeGeometryTest, GivenAContentColumnWhenOffsettingAChildThenItIsInWindowCoordinates) {
+    EXPECT_EQ(BrowserChrome::OffsetByColumn({.x = 248, .y = 0, .width = 1192, .height = 900},
+                                            {.x = 0, .y = 52, .width = 1192, .height = 848}),
+              (DipRect{.x = 248, .y = 52, .width = 1192, .height = 848}));
+}
+
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const SpaceId default_space_id = window->active_space_id();
@@ -2739,6 +2745,14 @@ TEST(BrowserWindowTest, GivenATabThatBecameAudibleWhenNoElementPlaysThenItStaysA
     window->FinishSoundCheck(second, std::nullopt);  // the page did not answer
     EXPECT_TRUE(SleepInputFor(*window, first).playing_audio);
     EXPECT_TRUE(SleepInputFor(*window, second).playing_audio);
+}
+
+TEST(BrowserWindowTest, GivenAPeekWhenItsPageLoadsThenTheWindowsBlockerSeesTheRequests) {
+    // The card has its own client; without this handler nothing in it is blocked.
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+
+    EXPECT_EQ(window->PeekRequestHandler().get(), window->GetRequestHandler().get());
+    EXPECT_NE(window->PeekRequestHandler().get(), nullptr);
 }
 
 TEST(BrowserWindowTest, GivenFullscreenWhenTheTitlebarInsetResolvesThenItIsZeroUntilExit) {

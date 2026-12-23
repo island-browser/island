@@ -48,7 +48,7 @@ Click the space you are already in (its segment in the bottom bar, or its icon i
 * **Change icon** picks one of the bundled icons.
 * **Colour** sets the space colour: Blue, Green, Amber, Red or Violet.
 * **New space** creates a space.
-* **Delete space** closes this space. It is offered only when another space remains. It does not ask first.
+* **Delete space** closes this space. It is offered only when another space remains. Island asks you to confirm first.
 
 Click a different space to switch to it.
 

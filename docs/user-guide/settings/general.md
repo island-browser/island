@@ -1,19 +1,35 @@
 # General settings
 
-**Planned.** This page is not written yet.
-
-The General section covers search, history, imports and updates.
+Settings > General covers search, history, imports, backups and updates.
 
 Settings opens as an ordinary tab in the current space. There is one Settings tab per window:
 opening any Settings section again focuses that tab. You can switch to it, reorder it and close it
 with ⌘W (Ctrl+W). Settings is intentionally not restored after restarting Island.
 
-## What this page will cover
+## Search engine
 
-* Search engine (Google or DuckDuckGo)
-* Remember history, and Clear browsing history
-* Import from another browser
-* Updates: check automatically, include pre-releases (also covered in About and updates)
+Choose **Google** (the default), **DuckDuckGo** or **Yandex**. Island uses it for text in the
+address field that is not an address, and for searches from the start page.
+
+## History
+
+* **Remember history** is on by default. History stays on this computer and gives the command
+  palette its history results.
+* **Clear browsing history** removes the saved history at once, without asking. It does not change
+  backups you have made. See [History search](../privacy/history-search.md).
+
+## Import from another browser
+
+Island looks for browsers on this computer and offers what it can read. Nothing is sent anywhere.
+
+| Browser | What is imported |
+| --- | --- |
+| Google Chrome, Microsoft Edge, Brave, Chromium, Vivaldi, Opera | Bookmarks |
+| Firefox | Bookmarks, from the profile or from Firefox's latest bookmark backup |
+| Safari (**macOS only**) | Bookmarks |
+| Arc | Spaces, their colors and pinned tabs. See [Moving from Arc](../getting-started/moving-from-arc.md). |
+
+A browser that Island cannot read has its button turned off, with the reason next to it.
 
 ## Back up and restore your profile
 
@@ -25,3 +41,7 @@ To restore, choose the backup file and review the counts and preference changes.
 choose whether to restore the saved agent command, trusted sites and MCP configuration.
 Confirm, then restart Island. Island keeps the previous profile files in a
 `pre-restore-…` directory.
+
+## Updates
+
+The update controls are at the bottom of General. See [About and updates](about.md).

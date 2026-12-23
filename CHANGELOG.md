@@ -27,10 +27,13 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - A tab whose sound comes from a script or an embedded frame no longer goes to sleep while it
   plays. Such a tab stays awake until it opens another page.
+- Ads and trackers are blocked in Peek too, with the same allowed sites as in a tab.
 - The expanded agent conversation and the side panel keep the end of the thread in view when
   their size changes.
 - A download started in Peek is saved instead of being cancelled without a word.
 - On macOS, Escape stops a loading page again: the menu item had lost its key.
+- The find bar and the shortcut cheatsheet are placed over the page. With the sidebar open they sat
+  about a sidebar's width to the left.
 
 ## [0.11.2] - 2026-12-23
 
