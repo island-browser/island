@@ -354,7 +354,9 @@ jobs:
           echo "Published ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/nightly" >> "$GITHUB_STEP_SUMMARY"
 
   # SITE_DEPLOY_HOOK is a Vercel deploy hook for the site's main branch. It can only
-  # start a site build, and a failure here never fails the release.
+  # start a site build, and a failure here never fails the release. The secret lives in
+  # the site-deploy environment, which only allows main, so workflows on other branches
+  # cannot read it.
   notify-site:
     name: Ask the site to rebuild
     needs: [resolve, publish-version, publish-nightly]
@@ -362,6 +364,7 @@ jobs:
       ${{ !cancelled() && github.ref == 'refs/heads/main'
       && (needs.publish-version.result == 'success' || needs.publish-nightly.result == 'success') }}
     runs-on: ubuntu-24.04
+    environment: site-deploy
     timeout-minutes: 5
     continue-on-error: true
     permissions: {}
