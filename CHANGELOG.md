@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Fixed
+
+- A download started in Peek is saved instead of being cancelled without a word.
+- On macOS, Escape stops a loading page again: the menu item had lost its key.
+
 ## [0.11.2] - 2026-12-23
 
 ### Added
