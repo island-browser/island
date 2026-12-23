@@ -998,8 +998,11 @@ class BrowserWindow : public CefClient,
     void OnPermissionCardClosed(std::uint64_t number) override;
     void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
                                    int error_code, const CefString& error_string) override;
-    // The agent used or moved a page: a saved Allow is asked again for a short time.
-    void NoteAgentAction();
+    // The agent used `tab`, or changed which tabs are on screen.
+    void NoteAgentAction(std::optional<TabId> tab);
+    void NoteAgentViewChange();
+    // Headless windows have no web data keys, so answers could not be saved in tests.
+    void GiveSpacesWebDataKeysForTest();
     // A camera or microphone request from `tab`; `requested` is a CEF_MEDIA_PERMISSION_* mask.
     void RequestMediaAccess(TabId tab, const std::string& page_url,
                             const std::string& requesting_url, std::uint32_t requested,
@@ -1481,6 +1484,8 @@ class BrowserWindow : public CefClient,
     // The space whose profile the tab's page runs in; none when that cannot be told.
     [[nodiscard]] std::optional<std::string> PermissionSpaceKey(TabId tab);
     [[nodiscard]] bool FollowsAgent() const;
+    // The person opened an address in the shown tab.
+    void NoteTypedAddress();
     // Refuses the waiting request and saves nothing.
     void DropPermissionPrompt();
     void DropPermissionPromptForTab(TabId tab);

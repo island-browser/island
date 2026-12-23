@@ -49,6 +49,21 @@ inline constexpr std::chrono::milliseconds kPermissionPressDelay{500};
     return shown_for >= kPermissionPressDelay;
 }
 
+// Lets a press through only after a pause. An ignored press starts the pause again, so steady
+// clicking in one spot never gets through.
+class PermissionPressGate {
+  public:
+    void Start(std::chrono::steady_clock::time_point now) noexcept { since_ = now; }
+    [[nodiscard]] bool Press(std::chrono::steady_clock::time_point now) noexcept {
+        const bool counts = PermissionPressCounts(now - since_);
+        since_ = now;
+        return counts;
+    }
+
+  private:
+    std::chrono::steady_clock::time_point since_;
+};
+
 // The camera and microphone question, at the top left of the page under the address field. It
 // cannot be activated, so it never takes the keyboard and keys cannot answer it. Like every Island
 // overlay it exists only while shown (see overlay_lifetime.h).
@@ -104,7 +119,7 @@ class PermissionCardOverlay final {
     CefRefPtr<SurfaceDelegate> actions_delegate_;
     CefRefPtr<ButtonDelegate> button_delegate_;
     std::uint64_t number_ = 0;
-    std::chrono::steady_clock::time_point shown_at_;
+    PermissionPressGate gate_;
     bool has_note_ = false;
     bool visible_ = false;
     bool detached_ = false;

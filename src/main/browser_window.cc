@@ -857,12 +857,15 @@ void BrowserWindow::AddTabToActiveSpace(std::string startup_url, TabPlacement pl
 void BrowserWindow::AddTabInSpace(std::size_t space_index, std::string startup_url,
                                   TabPlacement placement, bool opened_by_agent) {
     context_chip_.reset();  // the new tab is a new page context
+    const Tab* from = ShownTab();
+    const bool asks_again = opened_by_agent || (from != nullptr && from->asks_again());
     DetachActiveTabObservers();
     active_space_index_ = space_index;
     Space& space = active_space();
     Tab tab{NextTabId()};
     tab.SetStartupUrl(std::move(startup_url));
     tab.SetOpenedByAgent(opened_by_agent);
+    tab.SetAsksAgain(asks_again);
     if (placement == TabPlacement::kAfterActive) {
         static_cast<void>(space.InsertTabAfterActive(std::move(tab), /*activate=*/true));
     } else {
@@ -1072,7 +1075,6 @@ CefRefPtr<CefBrowser> BrowserWindow::AgentBrowser(AgentTabRef ref) const {
 
 bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::string_view text) {
     CEF_REQUIRE_UI_THREAD();
-    NoteAgentAction();
     const AgentTabLookup lookup = ResolveAgentTab(index);
     if (closing_ || !lookup.tab.has_value() || IsAgentPrivilegedTab(lookup.tab->tab)) {
         return false;
@@ -1100,7 +1102,6 @@ bool BrowserWindow::NavigateAgentTab(std::optional<std::size_t> index, std::stri
 
 bool BrowserWindow::ActivateAgentTab(std::size_t index) {
     CEF_REQUIRE_UI_THREAD();
-    NoteAgentAction();
     const AgentTabLookup lookup = ResolveAgentTab(index);
     if (closing_ || !lookup.tab.has_value()) {
         return false;
@@ -4623,6 +4624,7 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
     }
+    NoteTypedAddress();
     EndTransientSidebarExpand();
 }
 
@@ -5028,12 +5030,18 @@ void BrowserWindow::HandleLinkOpen(CefRefPtr<CefBrowser> browser, const std::str
         DeferPeek(url);
         return;
     }
+    const Tab* opener = FindTabByBrowser(browser);
+    const bool asks_again = opener != nullptr && opener->asks_again();
     // Like the peek, the tab opens on the next UI task, outside CEF's dispatch.
     CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
-                            [](CefRefPtr<BrowserWindow> window, std::string target) {
-                                static_cast<void>(window->OpenLinkTab(target));
+                            [](CefRefPtr<BrowserWindow> window, std::string target, bool again) {
+                                if (window->OpenLinkTab(target) && again) {
+                                    if (Tab* opened = window->ShownTab()) {
+                                        opened->SetAsksAgain(true);
+                                    }
+                                }
                             },
-                            CefRefPtr<BrowserWindow>(this), url)));
+                            CefRefPtr<BrowserWindow>(this), url, asks_again)));
 }
 
 PeekOverlay& BrowserWindow::EnsurePeek() {
@@ -7428,6 +7436,7 @@ void BrowserWindow::SubmitSearchQuery(std::string_view query, SearchProviderId p
         search_palette_->Hide();
     }
     FocusBrowserView();
+    NoteTypedAddress();
 }
 
 void BrowserWindow::OnSearchPaletteDismissed() {
@@ -8436,6 +8445,7 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
     }
+    NoteTypedAddress();
 }
 
 void BrowserWindow::BeginSpaceRenaming() {

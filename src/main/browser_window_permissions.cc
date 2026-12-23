@@ -1,13 +1,14 @@
-#include <algorithm>
 #include <set>
 #include <utility>
 
 #include "browser_window.h"
 #include "data_paths.h"
 #include "include/cef_task.h"
+#include "include/views/cef_browser_view.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "web_data.h"
 #if defined(__APPLE__)
 #include "macos/media_access_mac.h"
 #endif
@@ -94,7 +95,7 @@ void BrowserWindow::RequestMediaAccess(TabId tab, const std::string& page_url,
          .requesting_url = requesting_url,
          .request = MediaRequest(requested),
          .tab_is_shown = shown != nullptr && shown->id() == tab && !show_internal_page_,
-         .follows_agent = FollowsAgent(),
+         .ask_again = FindTabById(tab)->asks_again() || FollowsAgent(),
          .resolve = [callback, requested](bool allow) {
              if (allow) {
                  callback->Continue(requested);
@@ -126,7 +127,34 @@ std::optional<std::string> BrowserWindow::PermissionSpaceKey(TabId tab) {
                     : std::nullopt;
 }
 
-void BrowserWindow::NoteAgentAction() { last_agent_action_ = ConfirmationNow(); }
+void BrowserWindow::NoteAgentAction(std::optional<TabId> tab) {
+    last_agent_action_ = ConfirmationNow();
+    if (Tab* used = tab ? FindTabById(*tab) : nullptr) {
+        used->SetAsksAgain(true);
+    }
+}
+
+void BrowserWindow::NoteAgentViewChange() {
+    NoteAgentAction(shown_tab_id());
+    if (!spaces_.empty() && active_space().split()) {
+        NoteAgentAction(active_space().split()->first);
+        NoteAgentAction(active_space().split()->second);
+    }
+}
+
+void BrowserWindow::NoteTypedAddress() {
+    if (Tab* shown = ShownTab()) {
+        shown->SetAsksAgain(false);
+    }
+}
+
+void BrowserWindow::GiveSpacesWebDataKeysForTest() {
+    for (Space& space : spaces_) {
+        if (!IsValidWebDataKey(space.web_data_key())) {
+            space.SetWebDataKey(NewWebDataKey());
+        }
+    }
+}
 
 bool BrowserWindow::FollowsAgent() const {
     // The same five seconds a click stays a user gesture in Chromium.
@@ -157,13 +185,14 @@ void BrowserWindow::ShowPermissionCard() {
 }
 
 CefRect BrowserWindow::PermissionAnchorBounds() const {
-    if (chrome_ == nullptr) {
+    const Tab* shown = ShownTab();
+    const CefRefPtr<CefBrowserView> view = shown != nullptr ? shown->browser_view() : nullptr;
+    CefPoint origin(0, 0);
+    if (view == nullptr || !view->ConvertPointToWindow(origin)) {
         return CefRect();
     }
-    const DipRect page = chrome_->PageBoundsInWindow();
-    const int pad = BrowserChrome::BrowserContentPaddingDip();
-    return CefRect(page.x + pad, page.y + pad, std::max(0, page.width - 2 * pad),
-                   std::max(0, page.height - 2 * pad));
+    const CefRect bounds = view->GetBounds();
+    return CefRect(origin.x, origin.y, bounds.width, bounds.height);
 }
 
 void BrowserWindow::OnPermissionChosen(std::uint64_t number, bool allow) {
@@ -189,6 +218,9 @@ void BrowserWindow::AnswerPermission(std::uint64_t number, std::optional<bool> a
         permission_card_->Hide();
     }
     if (allow) {
+        if (Tab* asking = FindTabById(permissions_->pending()->tab)) {
+            asking->SetAsksAgain(false);
+        }
         permissions_->Choose(*allow);
     } else {
         permissions_->Dismiss();

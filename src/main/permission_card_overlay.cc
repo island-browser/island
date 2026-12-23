@@ -88,7 +88,7 @@ class PermissionCardOverlay::ButtonDelegate final : public CefButtonDelegate {
     void OnButtonPressed(CefRefPtr<CefButton> button) override {
         CEF_REQUIRE_UI_THREAD();
         if (overlay_ == nullptr || overlay_->host_ == nullptr ||
-            !PermissionPressCounts(std::chrono::steady_clock::now() - overlay_->shown_at_)) {
+            !overlay_->gate_.Press(std::chrono::steady_clock::now())) {
             return;
         }
         // The host answers after this press returns: answering hides the card that owns it.
@@ -198,7 +198,7 @@ void PermissionCardOverlay::Show(std::uint64_t number, const PermissionCardText&
         return;
     }
     number_ = number;
-    shown_at_ = std::chrono::steady_clock::now();
+    gate_.Start(std::chrono::steady_clock::now());
     site_->SetText(text.site);
     wants_->SetText(text.wants);
     has_note_ = !text.note.empty();

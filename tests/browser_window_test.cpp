@@ -3,6 +3,7 @@
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
 #include "browser_window.h"
+#include "window_agent_host.h"
 
 #include <gtest/gtest.h>
 
@@ -622,6 +623,67 @@ TEST(BrowserWindowTest, GivenADroppedCameraRequestWhenItsAnswerArrivesLateThenTh
 
     EXPECT_TRUE(window->permissions().pending().has_value());
     EXPECT_TRUE(second->answers.empty());
+}
+
+// A window with a saved camera Allow for the test site in its first space.
+CefRefPtr<BrowserWindow> MakeWindowWithSavedAllow() {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->GiveSpacesWebDataKeysForTest();
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), callback);
+    window->AnswerPermission(window->permissions().pending()->number, true);
+    return window;
+}
+
+// Whether the shown tab's camera request shows the card. Closes it without saving.
+bool ShowsCard(BrowserWindow& window) {
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(window, *window.shown_tab_id(), callback);
+    if (!window.permissions().pending()) {
+        return false;
+    }
+    window.AnswerPermission(window.permissions().pending()->number, std::nullopt);
+    return true;
+}
+
+TEST(BrowserWindowTest, GivenAnAgentActionLongAgoThenTheCardShowsUntilThePersonAnswers) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    EXPECT_FALSE(ShowsCard(*window));
+
+    window->NoteAgentAction(window->shown_tab_id());
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+    EXPECT_TRUE(ShowsCard(*window));
+    EXPECT_TRUE(ShowsCard(*window));
+
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), callback);
+    window->AnswerPermission(window->permissions().pending()->number, true);
+    EXPECT_FALSE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenAMarkedTabWhenATabIsOpenedFromItThenTheNewTabIsMarked) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    window->NoteAgentAction(window->shown_tab_id());
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    EXPECT_TRUE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenAnAgentSwitchesSpaceOrClosesATabThenTheTabThatAppearsIsMarked) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    const TabId first = *window->shown_tab_id();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    WindowAgentHost host(*window);
+    ASSERT_TRUE(host.CloseTab(1).ok);
+    ASSERT_EQ(window->shown_tab_id(), first);
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+    EXPECT_TRUE(ShowsCard(*window));
+
+    ASSERT_TRUE(host.NewSpace("Work").ok);
+    ASSERT_TRUE(host.SwitchSpace(0).ok);
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+    EXPECT_TRUE(ShowsCard(*window));
 }
 
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {

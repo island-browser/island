@@ -650,7 +650,6 @@ TabId BrowserWindow::AppendChildOfPlan(std::size_t space_index, std::string star
 
 bool BrowserWindow::OpenAgentTab(std::string_view text) {
     CEF_REQUIRE_UI_THREAD();
-    NoteAgentAction();
     if (closing_) {
         return false;
     }

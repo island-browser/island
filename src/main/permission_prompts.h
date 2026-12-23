@@ -22,8 +22,8 @@ struct PermissionAsk {
     std::string requesting_url;
     PermissionRequest request;
     bool tab_is_shown = false;
-    // The agent is working or has just acted, so the request may be its doing.
-    bool follows_agent = false;
+    // Show the card even though an Allow is saved.
+    bool ask_again = false;
     // Called exactly once.
     std::function<void(bool allow)> resolve;
 };
@@ -49,7 +49,7 @@ class PermissionPrompts final {
     PermissionPrompts& operator=(const PermissionPrompts&) = delete;
 
     // Refuses at once what the saved answers or the rules refuse. A saved Allow is applied only
-    // to the tab on screen, and asked again when the request follows the agent. Otherwise the
+    // to the tab on screen, and not when `ask_again` is set. Otherwise the
     // request waits, unless its tab is not on screen or another one is already waiting: then it is
     // refused and nothing is saved.
     void Submit(PermissionAsk ask);

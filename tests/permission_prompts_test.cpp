@@ -69,18 +69,29 @@ TEST_F(PermissionPromptsTest, AppliesASavedAllowOnlyToTheTabOnScreen) {
     EXPECT_EQ(answers_, (std::vector<bool>{true, false}));
 }
 
-TEST_F(PermissionPromptsTest, AsksAgainWhenASavedAllowFollowsTheAgent) {
+TEST_F(PermissionPromptsTest, ShowsTheCardDespiteASavedAllowWhenToldTo) {
     PermissionPrompts prompts{std::filesystem::path()};
     prompts.Submit(Ask());
     const std::uint64_t first = prompts.pending()->number;
     prompts.Choose(true);
 
     PermissionAsk ask = Ask();
-    ask.follows_agent = true;
+    ask.ask_again = true;
     prompts.Submit(std::move(ask));
     ASSERT_TRUE(prompts.pending().has_value());
     EXPECT_GT(prompts.pending()->number, first);
     EXPECT_EQ(answers_, std::vector<bool>{true});
+}
+
+TEST(PermissionPressTest, AnIgnoredPressStartsTheDelayAgain) {
+    using std::chrono::milliseconds;
+    const std::chrono::steady_clock::time_point shown{};
+    PermissionPressGate gate;
+    gate.Start(shown);
+    EXPECT_FALSE(gate.Press(shown + milliseconds(400)));
+    EXPECT_FALSE(gate.Press(shown + milliseconds(600)));
+    EXPECT_FALSE(gate.Press(shown + milliseconds(900)));
+    EXPECT_TRUE(gate.Press(shown + milliseconds(1400)));
 }
 
 TEST(PermissionPressTest, IgnoresPressesRightAfterTheQuestionAppears) {

@@ -56,6 +56,9 @@ class Tab {
     // agent created). The agent may navigate and close such a tab without asking. The Plan and
     // the Report are not agent tabs, and a tab the person moved to another space is theirs.
     void SetOpenedByAgent(bool opened) noexcept { opened_by_agent_ = opened; }
+    // While set, a saved camera or microphone Allow shows the card again in this tab.
+    void SetAsksAgain(bool asks) noexcept { asks_again_ = asks; }
+    [[nodiscard]] bool asks_again() const noexcept { return asks_again_; }
     [[nodiscard]] bool opened_by_agent() const noexcept { return opened_by_agent_; }
 
     // Research pages are ordinary tabs grouped one level below their Plan tab. The optional
@@ -139,6 +142,7 @@ class Tab {
     std::string startup_url_;
     bool pinned_ = false;
     bool opened_by_agent_ = false;
+    bool asks_again_ = false;
     bool settings_document_ready_ = false;
     std::optional<TabId> group_parent_;
     std::string group_label_;

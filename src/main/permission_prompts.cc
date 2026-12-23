@@ -25,7 +25,7 @@ void PermissionPrompts::Submit(PermissionAsk ask) {
     const PermissionDecision decision =
         permissions_.Decide(ask.space_key, ask.page_url, ask.requesting_url, ask.request);
     const bool allowed = decision == PermissionDecision::kAllow;
-    if (allowed && ask.tab_is_shown && !ask.follows_agent) {
+    if (allowed && ask.tab_is_shown && !ask.ask_again) {
         ask.resolve(true);
         return;
     }
