@@ -2,6 +2,10 @@
 
 Collect from tabs asks the agent to read several of your tabs and answer with one table. You get the table as a report you can export as CSV, JSON or Markdown.
 
+{% hint style="warning" %}
+**The agent does not work on Windows yet.** Collect from tabs needs an agent, so it needs macOS or Linux.
+{% endhint %}
+
 ## Start a collection
 
 1. Open the command palette (⌘K, Ctrl+K) and choose **Collect from tabs…**. The Collect sheet opens in the agent panel.
