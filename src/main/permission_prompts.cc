@@ -71,10 +71,9 @@ void PermissionPrompts::Dismiss() {
 bool PermissionPrompts::Forget(std::string_view space_key, std::string_view origin,
                                PermissionKind kind) {
     if (!permissions_.Forget(space_key, origin, kind)) {
-        return false;
+        return true;
     }
-    Save();
-    return true;
+    return Save();
 }
 
 void PermissionPrompts::RemoveSpace(const std::string& space_key) {
@@ -100,9 +99,9 @@ void PermissionPrompts::RetainSpaces(const std::set<std::string>& live_keys) {
     }
 }
 
-void PermissionPrompts::Save() {
+bool PermissionPrompts::Save() {
     if (file_.empty()) {
-        return;
+        return true;
     }
     if (keep_unreadable_copy_) {
         std::error_code error;
@@ -111,13 +110,15 @@ void PermissionPrompts::Save() {
         if (error) {
             std::fputs("Island did not save site permissions: the old file cannot be copied.\n",
                        stderr);
-            return;
+            return false;
         }
         keep_unreadable_copy_ = false;
     }
     if (SaveSitePermissions(file_, permissions_) != SitePermissionsError::kNone) {
         std::fputs("Island could not save site permissions.\n", stderr);
+        return false;
     }
+    return true;
 }
 
 }  // namespace island

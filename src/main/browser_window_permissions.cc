@@ -71,9 +71,13 @@ void BrowserWindow::RemoveSitePermission(const json::Value& message) {
     // The page names a space by id: the key the answers are saved under stays in the window.
     for (const Space& space : spaces_) {
         if (static_cast<std::int64_t>(space.id().value) == space_id->int_val) {
-            permissions_->Forget(
+            const bool saved = permissions_->Forget(
                 space.web_data_key(), message.StringOr("origin", ""),
                 kind == "camera" ? PermissionKind::kCamera : PermissionKind::kMicrophone);
+            settings_message_ =
+                saved ? std::string()
+                      : "The answer was removed, but that could not be saved. It may be back after "
+                        "a restart.";
         }
     }
     ScheduleLocalPagesRender();

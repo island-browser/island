@@ -63,7 +63,8 @@ class PermissionPrompts final {
     }
     [[nodiscard]] const SitePermissions& permissions() const noexcept { return permissions_; }
 
-    // Removes one saved answer; the site is asked about again. False if there was none.
+    // Removes one saved answer; the site is asked about again. False if the removal could not be
+    // written, so it would be back after a restart.
     bool Forget(std::string_view space_key, std::string_view origin, PermissionKind kind);
     // Forgets a deleted space.
     void RemoveSpace(const std::string& space_key);
@@ -71,7 +72,7 @@ class PermissionPrompts final {
     void RetainSpaces(const std::set<std::string>& live_keys);
 
   private:
-    void Save();
+    bool Save();
 
     std::filesystem::path file_;
     SitePermissions permissions_;

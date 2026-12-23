@@ -83,6 +83,30 @@ TEST_F(PermissionPromptsTest, ShowsTheCardDespiteASavedAllowWhenToldTo) {
     EXPECT_EQ(answers_, std::vector<bool>{true});
 }
 
+TEST(PermissionRemovalTest, ReportsARemovalThatCannotBeWritten) {
+    const auto dir = std::filesystem::temp_directory_path() / "island_permission_unwritable";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "sub");
+    PermissionPrompts prompts(dir / "sub" / "permissions.json");
+    prompts.Submit({.tab = TabId{1},
+                    .space_key = std::string(32, 'a'),
+                    .page_url = "https://meet.test/",
+                    .requesting_url = "https://meet.test/",
+                    .request = {.kinds = {PermissionKind::kCamera}},
+                    .tab_is_shown = true,
+                    .resolve = [](bool) {}});
+    prompts.Choose(true);
+    ASSERT_EQ(prompts.permissions().entries().size(), 1U);
+
+    // A file where the folder was: nothing below it can be written.
+    std::filesystem::remove_all(dir / "sub");
+    std::ofstream(dir / "sub") << "x";
+    EXPECT_FALSE(
+        prompts.Forget(std::string(32, 'a'), "https://meet.test", PermissionKind::kCamera));
+    EXPECT_TRUE(prompts.permissions().entries().empty());
+    std::filesystem::remove_all(dir);
+}
+
 TEST(PermissionPressTest, AnIgnoredPressStartsTheDelayAgain) {
     using std::chrono::milliseconds;
     const std::chrono::steady_clock::time_point shown{};
