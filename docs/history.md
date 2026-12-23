@@ -7,7 +7,7 @@ each part are in the `AGENTS.md` next to its code. Paths below are relative to t
 The text is kept as it was written, so some statements are no longer true:
 
 - The repository is public, not private.
-- `docker/` and `tests/container/` are on `main`.
+- The container build (`docker/`, `tests/container/`) has since been removed (#104).
 - The site reads `VERSION`, `CHANGELOG.md` and the user guide at the newest release tag, not from
   `main`, and does not import `scripts/version.py`.
 - A spec and plan are required for large features only, not for every phase.

@@ -33,7 +33,6 @@ jobs:
         run: python3 scripts/deps.py install --target linux64
       - name: Install pytest
         run: python3 -m pip install pytest==9.0.3
-      # tests/container is left out: it does not import on main (issue #104).
       - name: Run Python tests
         run: python3 -m pytest tests/deps tests/package tests/design tests/version tests/scripts
       - name: Check version consistency

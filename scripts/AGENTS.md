@@ -23,11 +23,6 @@ Every non-CMake entrypoint: vendoring the binary dependencies and packaging unsi
 | `package_resources.py` | Declares the font/icon files staged into a packaged artifact and their digests. `EXPECTED_ICON_OUTPUTS` must equal the icon gate in the root `CMakeLists.txt`; `tests/package` checks that they agree, so adding icons means updating both |
 | `anonymize_arc_sidebar.py` | Anonymizes a real Arc `StorableSidebar.json` for a committed fixture (R-I5): keeps ids, structure and colours, replaces titles with `T<n>` and URLs with `https://example.test/<n>`, and writes the counts (spaces, pinned tabs, folders, favorites) counted by the same rules as `ParseArcSidebarStructure`; stdlib only. Its tests are `tests/scripts` |
 
-That table is the complete contents of this directory on `main`. A hybrid native/container build
-router (`island.py`, `container_runner.py`, `image_lock.py`, `task_model.py`, `report_writer.py`)
-exists only as uncommitted work in some working trees — do not document, import, or invoke those
-modules until they land.
-
 ## For AI Agents
 
 ### Working In This Directory
@@ -35,7 +30,7 @@ modules until they land.
 - `deps.py` deliberately *removes* its own directory from `sys.path` so `deps.*` resolves to the
   package at the repository root rather than to this file.
 - The pytest suites reach these scripts by path (`Path(__file__).resolve().parents[2]`) and by
-  package-relative import, not through a root `conftest.py` — there is no `conftest.py` on `main`.
+  package-relative import. The root `conftest.py` only puts the repository root on `sys.path`.
 - Stdlib only. No third-party runtime dependencies in any script here.
 - `setup_deps.sh` outputs stay gitignored. Do not replace the vendoring with CMake `FetchContent`
   and do not commit the binaries.

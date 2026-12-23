@@ -10,8 +10,8 @@ Two independent test systems live side by side here:
 - **C++ / GoogleTest**, driven by `CMakeLists.txt` and run through `ctest`.
 - **Python / pytest**, for the dependency, packaging, and design-token tooling. These are
   discovered from the repository root and locate the code under test by path
-  (`Path(__file__).resolve().parents[2]`) plus package-relative imports. There is no root
-  `conftest.py` on `main` and none is needed.
+  (`Path(__file__).resolve().parents[2]`) plus package-relative imports. The root `conftest.py`
+  puts the repository root on `sys.path` for the `deps` package.
 
 ## Key Files
 
