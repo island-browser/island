@@ -118,6 +118,20 @@ TEST(PermissionPressTest, AnIgnoredPressStartsTheDelayAgain) {
     EXPECT_TRUE(gate.Press(shown + milliseconds(1400)));
 }
 
+TEST(PermissionPressTest, AMovedCardStartsTheDelayAgain) {
+    using std::chrono::milliseconds;
+    const std::chrono::steady_clock::time_point shown{};
+    const DipRect first{.x = 12, .y = 12, .width = 320, .height = 96};
+    PermissionPressGate gate;
+    gate.Start(shown);
+    gate.Place(first, shown);
+    gate.Place(first, shown + milliseconds(400));  // same place: the delay goes on
+    EXPECT_TRUE(gate.Press(shown + milliseconds(600)));
+
+    gate.Place({.x = 260, .y = 64, .width = 320, .height = 96}, shown + milliseconds(2000));
+    EXPECT_FALSE(gate.Press(shown + milliseconds(2300)));
+}
+
 TEST(PermissionPressTest, IgnoresPressesRightAfterTheQuestionAppears) {
     EXPECT_FALSE(PermissionPressCounts(std::chrono::milliseconds(0)));
     EXPECT_FALSE(PermissionPressCounts(std::chrono::milliseconds(499)));

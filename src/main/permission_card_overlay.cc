@@ -242,6 +242,7 @@ void PermissionCardOverlay::UpdateBounds(const CefRect& anchor) {
     }
     const DipRect card = CardBounds(
         {.x = anchor.x, .y = anchor.y, .width = anchor.width, .height = anchor.height}, has_note_);
+    gate_.Place(card, std::chrono::steady_clock::now());
     card_.SetContentSize(card.width, card.height);
     overlay_.get()->SetBounds(
         OverlayCard::OverlayBoundsForContent(CefRect(card.x, card.y, card.width, card.height)));

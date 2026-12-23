@@ -594,7 +594,7 @@ the window margin on macOS, optional in Settings). No glass stacks, no glow, no 
 
 - One overlay card at the top left of the page, 12 DIP in from its corner, 320 DIP wide, with the
   find bar's surface, hairline and shadow. It never takes the keyboard. Its buttons ignore presses
-  for half a second after a question appears.
+  for half a second after a question appears, and again after the card moves.
 - Lines: the site (medium 13), what it wants (13, secondary text), and only when the system itself
   refuses the device, two 12 px secondary lines saying so. A long host keeps its end.
 - Buttons, right aligned: "Not now", "Block", "Allow". All three share the neutral `QueryWell` fill;

@@ -59,9 +59,17 @@ class PermissionPressGate {
         since_ = now;
         return counts;
     }
+    // The card moved under the pointer: what was aimed at the page must not land on a button.
+    void Place(const DipRect& card, std::chrono::steady_clock::time_point now) noexcept {
+        if (card != placed_) {
+            placed_ = card;
+            since_ = now;
+        }
+    }
 
   private:
     std::chrono::steady_clock::time_point since_;
+    DipRect placed_{};
 };
 
 // The camera and microphone question, at the top left of the page under the address field. It
