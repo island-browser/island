@@ -258,6 +258,7 @@ constexpr std::string_view kFactsJs = R"JS(
       text: clip(labelled ? el.value : el.innerText),
       in_form: !!el.form || !!(el.closest && el.closest('form')),
       is_submit: submitter && !!el.form, editable: !!el.isContentEditable,
+      role: clip(el.getAttribute('role')).split(' ')[0].toLowerCase(),
       page_origin: location.origin};
   };
   const __islandActiveFacts = () => {
@@ -470,6 +471,7 @@ std::optional<ElementFacts> ParseFacts(const Value& script_result) {
     out.in_form = facts->BoolOr("in_form", false);
     out.is_submit = facts->BoolOr("is_submit", false);
     out.editable = facts->BoolOr("editable", false);
+    out.role = std::string(facts->StringOr("role", ""));
     out.page_origin = std::string(facts->StringOr("page_origin", ""));
     return out;
 }
@@ -481,7 +483,7 @@ bool SameElement(const std::optional<ElementFacts>& a, const std::optional<Eleme
     return a->tag == b->tag && a->type == b->type && LiveLabelsMatch(a->text, b->text) &&
            a->autocomplete == b->autocomplete && a->name == b->name && a->id == b->id &&
            LiveLabelsMatch(a->aria_label, b->aria_label) && a->is_submit == b->is_submit &&
-           a->page_origin == b->page_origin;
+           a->editable == b->editable && a->role == b->role && a->page_origin == b->page_origin;
 }
 
 const char kPageChanged[] = "The page changed while waiting; take a fresh snapshot.";
@@ -497,6 +499,8 @@ std::string FactsLiteral(const ElementFacts& facts) {
                                .Set("aria_label", Value::String(facts.aria_label))
                                .Set("text", Value::String(facts.text))
                                .Set("in_form", Value::Bool(facts.in_form))
+                               .Set("editable", Value::Bool(facts.editable))
+                               .Set("role", Value::String(facts.role))
                                .Set("is_submit", Value::Bool(facts.is_submit)));
 }
 

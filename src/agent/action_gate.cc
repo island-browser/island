@@ -211,7 +211,13 @@ std::string ClickSummary(const ElementFacts& facts, const std::string& host) {
 // text, or for the page itself: there the keys type or scroll.
 bool KeysActivate(const ElementFacts& facts) {
     const std::string tag = Lowercase(facts.tag);
-    if (facts.editable || tag == "textarea" || tag == "body" || tag == "html") return false;
+    const std::string role = Lowercase(facts.role);
+    // A control stays a control when its content is editable.
+    const bool control = tag == "button" || tag == "a" || tag == "summary" || tag == "input" ||
+                         role == "button" || role == "link" || role == "menuitem";
+    if ((facts.editable && !control) || tag == "textarea" || tag == "body" || tag == "html") {
+        return false;
+    }
     if (tag != "input") return true;
     const std::string type = Lowercase(facts.type);
     for (std::string_view kind :
@@ -418,6 +424,9 @@ GateDecision Classify(const GateInput& input, const std::vector<std::string>& tr
         if (facts_present && input.facts->in_form) {
             rule = GateRule::kEnterInForm;
             summary = "Press Enter in a form on " + host;
+        } else if (facts_present && KeysActivate(*input.facts)) {
+            rule = ClickRule(*input.facts);
+            if (rule != GateRule::kNone) summary = ClickSummary(*input.facts, host);
         }
     } else if (keying) {
         if (input.key == "Enter" && (!facts_present || input.facts->in_form)) {

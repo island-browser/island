@@ -36,6 +36,7 @@ struct ElementFacts {
     bool in_form = false;
     bool is_submit = false;
     bool editable = false;    // a contenteditable element
+    std::string role;         // the first token of the role attribute, lowercase
     std::string page_origin;  // "https://shop.example.com"
 };
 

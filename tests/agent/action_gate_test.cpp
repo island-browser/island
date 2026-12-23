@@ -169,6 +169,33 @@ TEST(ActionGateTest, KeysThatTypeOrScrollStayFree) {
     EXPECT_EQ(Classify(tab, kNone).action, ActionClass::kFree);
 }
 
+TEST(ActionGateTest, TypeWithSubmitOnAControlFollowsTheClickRules) {
+    GateInput in{.tool = "page_type",
+                 .facts = ElementFacts{.tag = "button", .text = "Delete"},
+                 .submit = true};
+    EXPECT_EQ(Classify(in, kNone).rule, GateRule::kConsequentialWord);
+    in.submit = false;
+    EXPECT_EQ(Classify(in, kNone).action, ActionClass::kFree);
+    in.submit = true;
+    in.facts = ElementFacts{.tag = "input", .type = "text", .aria_label = "Send"};
+    EXPECT_EQ(Classify(in, kNone).action, ActionClass::kFree);
+}
+
+TEST(ActionGateTest, EditableDoesNotExemptAControl) {
+    for (const ElementFacts& facts : {
+             ElementFacts{.tag = "button", .text = "Delete", .editable = true},
+             ElementFacts{.tag = "a", .text = "Delete", .editable = true},
+             ElementFacts{.tag = "summary", .text = "Delete", .editable = true},
+             ElementFacts{.tag = "div", .text = "Delete", .editable = true, .role = "button"},
+             ElementFacts{.tag = "div", .text = "Delete", .editable = true, .role = "link"},
+             ElementFacts{.tag = "div", .text = "Delete", .editable = true, .role = "menuitem"},
+         }) {
+        const GateInput in{.tool = "page_press_key", .facts = facts, .key = "Space"};
+        EXPECT_EQ(Classify(in, kNone).rule, GateRule::kConsequentialWord)
+            << facts.tag << " " << facts.role;
+    }
+}
+
 TEST(ActionGateTest, ScriptsAskUnlessTrusted) {
     EXPECT_EQ(Classify(Call("page_evaluate"), kNone).rule, GateRule::kScript);
     EXPECT_EQ(Classify(Call("page_evaluate"), kTrusted).action, ActionClass::kFree);
