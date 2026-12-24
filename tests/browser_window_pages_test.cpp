@@ -346,6 +346,22 @@ TEST(BrowserWindowPagesTest, SettingsStateCarriesTheVersionAndTheBaseLook) {
     EXPECT_EQ(settings->FindMember("appearance")->StringOr("base_look", ""), "native");
 }
 
+TEST(BrowserWindowPagesTest, ALookKeepsTheChosenAppIconAndResetBringsAutomaticBack) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    const auto chosen = [&window] {
+        const auto state = json::Parse(window->SettingsStateJson());
+        return std::string(
+            state->FindMember("settings")->FindMember("appearance")->StringOr("app_icon", ""));
+    };
+    EXPECT_EQ(chosen(), "auto");
+    window->ApplyAppearanceForDev("app_icon", "ink");
+    EXPECT_EQ(chosen(), "ink");
+    window->ApplyAppearanceForDev("look", "arc");
+    EXPECT_EQ(chosen(), "ink");
+    window->ApplyAppearanceForDev("reset", "");
+    EXPECT_EQ(chosen(), "auto");
+}
+
 TEST(BrowserWindowPagesTest, NativeLightThemeJsonExposesPageTokens) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     window->HandleSettingsMessageForTest(*json::Parse(R"({"type":"set_look","look":"native"})"));

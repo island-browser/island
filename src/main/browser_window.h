@@ -1614,6 +1614,7 @@ class BrowserWindow : public CefClient,
     // Puts the chosen app icon on the Dock (macOS) or the window and taskbar.
     void ApplyAppIcon();
     bool app_icon_replaced_ = false;
+    bool system_dark_ = false;
     void PublishChromeSnapshot();
     void DetachChromeAndObservers();
     void ApplySidebarState();

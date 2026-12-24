@@ -47,6 +47,7 @@ class AppIconChoiceTests(unittest.TestCase):
             for mode in ("light", "dark"):
                 name = f"{variant}-{mode}"
                 self.assertEqual(png_size(BRAND / "app-icons" / f"{name}.png"), (1024, 1024), name)
+                self.assertEqual(png_size(BRAND / "app-icons" / f"{name}-256.png"), (256, 256), name)
                 self.assertTrue((BRAND / "variants" / f"{name}.svg").is_file(), name)
                 self.assertIn(f'"{name}": "data:image/png;base64,', previews)
 

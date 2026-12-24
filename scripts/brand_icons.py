@@ -284,6 +284,9 @@ def write_variants() -> list[Path]:
                 target = APP_ICONS / f"{name}.png"
                 image.save(target, "PNG", optimize=True)
                 written.append(target)
+                window_sized = APP_ICONS / f"{name}-256.png"
+                image.resize((256, 256), Image.LANCZOS).save(window_sized, "PNG", optimize=True)
+                written.append(window_sized)
                 small = Path(workdir) / f"{name}.png"
                 image.resize((PREVIEW_SIZE, PREVIEW_SIZE), Image.LANCZOS).save(small, "PNG", optimize=True)
                 previews[name] = data_uri(small)

@@ -53,6 +53,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "island_version.h"
 #include "link_open_policy.h"
+#include "system_appearance.h"
 #if defined(__APPLE__)
 #include "macos/dock_icon_mac.h"
 #include "macos/keymap_menu_mac.h"
@@ -1962,6 +1963,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("full_bleed", Value::Bool(look.full_bleed))
             .Set("frameless", Value::Bool(FramelessWindowSupported()))
             .Set("app_icon", Value::String(prefs_.app_icon))
+            .Set("system_dark", Value::Bool(system_dark_))
             .Set("spaces", std::move(appearance_spaces));
     Value settings =
         Value::MakeObject()
@@ -2417,6 +2419,8 @@ void BrowserWindow::ApplyAppearanceForDev(std::string_view key, std::string_view
     } else if (key == "app_icon") {
         message.Set("type", Value::String("set_app_icon"))
             .Set("icon", Value::String(std::string(value)));
+        HandleSettingsMessage(message);
+        return;
     } else if (key == "space_color") {
         const std::size_t equals = value.find('=');
         if (equals == std::string_view::npos) {
@@ -5466,6 +5470,12 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     }
     ApplyTheme(window_, theme, true);
     window_->Show();
+#if defined(__APPLE__)
+    WatchSystemAppearance([this] {
+        ApplyAppIcon();
+        ScheduleLocalPagesRender();
+    });
+#endif
     ApplyAppIcon();
     if (!background_bounds_.has_value()) {
         window_->Activate();
@@ -5606,23 +5616,23 @@ void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
 
 void BrowserWindow::ApplyAppIcon() {
     CEF_REQUIRE_UI_THREAD();
+    if (window_ == nullptr) {
+        return;
+    }
+    // The art follows the system, not Island's theme; Settings shows the same.
+    system_dark_ = SystemPrefersDark();
     // Untouched, the system already shows the bundle icon.
-    if (window_ == nullptr || (prefs_.app_icon == "auto" && !app_icon_replaced_)) {
+    if (prefs_.app_icon == "auto" && !app_icon_replaced_) {
         return;
     }
     app_icon_replaced_ = true;
     const std::filesystem::path directory = CurrentProcessAppIconDirectory();
 #if defined(__APPLE__)
-    if (prefs_.app_icon == "auto") {
-        SetDockIcon({}, {});
-    } else {
-        SetDockIcon(AppIconFile(directory, prefs_.app_icon, false),
-                    AppIconFile(directory, prefs_.app_icon, true));
-    }
+    SetDockIcon(prefs_.app_icon == "auto" ? std::filesystem::path()
+                                          : AppIconFile(directory, prefs_.app_icon, system_dark_));
 #else
-    std::ifstream file(
-        AppIconFile(directory, prefs_.app_icon, ResolvedChromeTheme() == ChromeTheme::kDark),
-        std::ios::binary);
+    std::ifstream file(AppIconFile(directory, prefs_.app_icon, system_dark_, true),
+                       std::ios::binary);
     const std::string png{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
     const CefRefPtr<CefImage> image = CefImage::CreateImage();
     if (!png.empty() && image->AddPNG(1.0F, png.data(), png.size())) {
@@ -7291,6 +7301,9 @@ void BrowserWindow::DetachChromeAndObservers() {
         close_card_->Detach();
         close_card_.reset();
     }
+#if defined(__APPLE__)
+    WatchSystemAppearance({});
+#endif
     proceed_after_card_ = nullptr;
     download_browsers_.clear();
     if (peek_ != nullptr) {
