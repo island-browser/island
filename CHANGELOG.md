@@ -43,6 +43,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- New visits are recorded again after "Clear browsing history" fails.
 - A full history no longer rewrites its whole file on every visit.
 - Browsing history is no longer lost when Island is killed or the computer loses power while
   starting. History left aside by such an interruption comes back at the next start (#217).
