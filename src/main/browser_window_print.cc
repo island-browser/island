@@ -129,7 +129,8 @@ void BrowserWindow::ShowNotice(const std::string& title, const std::string& deta
 }
 
 void BrowserWindow::RefreshNotice() {
-    if (closing_ || close_card_asking() || PageQuestionShown() || !notice_text_) {
+    if (closing_ || close_card_asking() || PageQuestionShown() ||
+        (permissions_ != nullptr && permissions_->pending()) || !notice_text_) {
         notice_.reset();
     } else if (notice_ == nullptr && window_ != nullptr) {
         notice_ = std::make_unique<NoticeOverlay>(

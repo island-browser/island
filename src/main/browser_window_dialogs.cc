@@ -139,7 +139,8 @@ void BrowserWindow::RefreshPageDialog() {
     if (dialog != nullptr) {
         static_cast<void>(CloseAddressSuggestions());
     }
-    // The notice waits for the question.
+    // The camera card and the notice wait for the question.
+    RefreshPermissionCard();
     RefreshNotice();
 }
 

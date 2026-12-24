@@ -1694,6 +1694,8 @@ class BrowserWindow : public CefClient,
     void InitializeSpaceWebData();
     void InitializeSitePermissions();
     void ShowPermissionCard();
+    // Puts a waiting camera card away while a page question shows, and brings it back after.
+    void RefreshPermissionCard();
     [[nodiscard]] CefRect PermissionAnchorBounds() const;
     // The space whose profile the tab's page runs in; none when that cannot be told.
     [[nodiscard]] std::optional<std::string> PermissionSpaceKey(TabId tab);

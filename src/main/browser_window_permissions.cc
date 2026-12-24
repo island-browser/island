@@ -260,7 +260,7 @@ void BrowserWindow::ShowPermissionCard() {
     }
     // Closed first: the card starts its pause when nothing lies over it.
     static_cast<void>(CloseAddressSuggestions());
-    if (window_ == nullptr || chrome_ == nullptr) {
+    if (window_ == nullptr || chrome_ == nullptr || PageQuestionShown()) {
         return;
     }
     if (permission_card_ == nullptr) {
@@ -277,6 +277,20 @@ void BrowserWindow::ShowPermissionCard() {
         pending->number,
         MakePermissionCardText(pending->origin, pending->kinds, camera_blocked, microphone_blocked),
         PermissionAnchorBounds());
+    RefreshNotice();
+}
+
+void BrowserWindow::RefreshPermissionCard() {
+    if (permissions_ == nullptr || !permissions_->pending()) {
+        return;
+    }
+    if (PageQuestionShown()) {
+        if (permission_card_ != nullptr) {
+            permission_card_->Hide();
+        }
+    } else if (permission_card_ == nullptr || !permission_card_->visible()) {
+        ShowPermissionCard();
+    }
 }
 
 CefRect BrowserWindow::PermissionAnchorBounds() const {
@@ -321,6 +335,7 @@ void BrowserWindow::AnswerPermission(std::uint64_t number, std::optional<bool> a
     } else {
         permissions_->Dismiss();
     }
+    RefreshNotice();
 }
 
 void BrowserWindow::DropPermissionPrompt() {
