@@ -80,7 +80,8 @@ class PageDialogOverlay::FieldDelegate final : public CefTextfieldDelegate {
 };
 
 PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> window,
-                                     ChromeTokens tokens, int browser, const PageDialog& dialog)
+                                     ChromeTokens tokens, int browser, const PageDialog& dialog,
+                                     bool take_keyboard)
     : host_(&host),
       window_(std::move(window)),
       tokens_(tokens),
@@ -192,7 +193,7 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     gate_.Start(std::chrono::steady_clock::now());
     UpdateBounds();
     overlay_.get()->SetVisible(true);
-    if (field_ != nullptr) {
+    if (field_ != nullptr && take_keyboard) {
         field_->RequestFocus();
         field_->SelectAll(/*reversed=*/false);
     }
