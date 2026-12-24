@@ -19,7 +19,6 @@ void ApplyCertificatePolicy(CefRefPtr<CefRequestContext> context) {
     }
     // Exceptions a profile already holds would outlast the preference.
     context->ClearCertificateExceptions(nullptr);
-    context->CloseAllConnections(nullptr);
 }
 
 }  // namespace island
