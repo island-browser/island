@@ -2061,7 +2061,7 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool AskToLeavePage(CefRefPtr<CefBrowser> browser, bool is_reload,
                                       CefRefPtr<CefJSDialogCallback> callback);
     [[nodiscard]] std::optional<int> DialogBrowserToShow() const;
-    [[nodiscard]] bool MayPromptTakeKeyboard(int browser) const;
+    [[nodiscard]] bool MayPromptTakeKeyboard(int browser);
     void RefreshPageDialog();
     void AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input,
                           bool stop);
