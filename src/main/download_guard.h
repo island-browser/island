@@ -28,6 +28,8 @@ class DownloadGuard {
     std::vector<std::pair<int, std::uint32_t>> Stop(std::uint64_t space);
     [[nodiscard]] bool Stopped(int browser_id, std::uint32_t id) const;
     void BrowserClosed(int browser_id);
+    // Whether this page has a download that is not over.
+    [[nodiscard]] bool Downloading(int browser_id) const;
     // Downloads still running. One whose page is gone counts until its file has the full size;
     // the file has its final name from the start, so its presence proves nothing.
     // With `space`, only that space's downloads.

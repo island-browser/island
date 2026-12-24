@@ -43,6 +43,9 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
         } else {
             download_callbacks_.erase(key);
         }
+        if (!download_item->IsInProgress()) {
+            ScheduleRetiredPageRelease();
+        }
         RefreshCloseQuestion();
     }
 }
@@ -66,6 +69,7 @@ void BrowserWindow::StopDownloads(std::uint64_t space) {
             found->second->Cancel();
         }
     }
+    ScheduleRetiredPageRelease();  // a page kept only for such a download can go
 }
 
 bool BrowserWindow::BeingAskedToClose(TabId tab) const {
@@ -331,17 +335,6 @@ void BrowserWindow::AskThenCloseTab(TabId id) {
     if (MayClose(std::move(question))) {
         close();
     }
-}
-
-bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool,
-                                         CefRefPtr<CefJSDialogCallback> callback) {
-    CEF_REQUIRE_UI_THREAD();
-    if (!closing_) {
-        return false;  // navigating away: CEF's own dialog asks
-    }
-    // The person has answered on the close card; a second dialog would stop halfway.
-    callback->Continue(true, CefString());
-    return true;
 }
 
 }  // namespace island

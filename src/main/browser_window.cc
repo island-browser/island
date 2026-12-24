@@ -3133,8 +3133,8 @@ bool BrowserWindow::CloseTabAt(std::size_t space_index, std::size_t tab) {
         RememberClosedTab(space.tabs()[tab]);
         std::optional<Tab> removed = space.RemoveTab(closed_id);
         ForgetPlanTabMapping(closed_id);
-        if (removed.has_value() && removed->browser() != nullptr) {
-            removed->browser()->GetHost()->CloseBrowser(true);
+        if (removed.has_value()) {
+            RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
         }
         UpdateChromeCollections();
     }
@@ -4471,8 +4471,8 @@ bool BrowserWindow::CloseActiveSpaceTabIndex(std::size_t index) {
     const std::optional<Tab> removed = active_space().RemoveTab(closed_id);
     ForgetPlanTabMapping(closed_id);
     AttachActiveTabObservers();
-    if (removed.has_value() && removed->browser() != nullptr) {
-        removed->browser()->GetHost()->CloseBrowser(true);
+    if (removed.has_value()) {
+        RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
     }
     return true;
 }
@@ -5292,9 +5292,13 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     }
     unsaved_bridge_.ForgetBrowser(browser);
 
-    if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {
-        // A tab put to sleep: its model entry already dropped the browser and the window stays
-        // up, even if this close lands after shutdown began.
+    if (browser != nullptr) {
+        dialog_browser_ids_.erase(browser->GetIdentifier());
+        awaiting_blank_ids_.erase(browser->GetIdentifier());
+    }
+    if (browser != nullptr && retired_browser_ids_.erase(browser->GetIdentifier()) > 0) {
+        // A tab closed or put to sleep: its model entry already dropped the browser and the
+        // window stays up, even if this close lands after shutdown began.
         return;
     }
 
@@ -5332,6 +5336,10 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool, bo
 void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                 TransitionType) {
     CEF_REQUIRE_UI_THREAD();
+
+    if (browser != nullptr && frame->IsMain()) {
+        ForgetDialog(browser->GetIdentifier());  // a new document cancels its dialogs
+    }
 
     Tab* owner = FindTabByBrowser(browser);
     if (closing_ || owner == nullptr || !frame->IsMain()) {
@@ -5631,7 +5639,12 @@ bool BrowserWindow::GetTitlebarHeight(CefRefPtr<CefWindow>, float* titlebar_heig
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
     CEF_REQUIRE_UI_THREAD();
     // Before anything is torn down: Cmd+Q and the close button both come through here.
-    if (!closing_ && !MayStopDownloads(/*restart=*/false, [this] { RequestClose(); })) {
+    // While the close waits for a page's dialog the person has already agreed.
+    if (!closing_ && !close_waits_for_dialogs_ &&
+        !MayStopDownloads(/*restart=*/false, [this] { RequestClose(); })) {
+        return false;
+    }
+    if (!closing_ && HoldCloseForDialogs()) {
         return false;
     }
 
@@ -5674,6 +5687,10 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
                 tab.browser()->GetHost()->CloseBrowser(true);
             }
         }
+        // Pages kept only for a download go now: closing was agreed to stop it.
+        pages_to_empty_.clear();
+        awaiting_blank_ids_.clear();
+        static_cast<void>(retired_pages_.TakeAll());
         // Virtual favorite tabs are not in a space, so they close here too.
         for (const auto& entry : virtual_tabs_) {
             if (entry.second.browser() != nullptr && !closes_gracefully(entry.second.id())) {
@@ -5915,9 +5932,7 @@ void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
         // The close paths walk the model's browsers, which this one is not part of: its tab was
         // closed or put to sleep while it was being created, or shutdown began. Left open it
         // would keep the process alive, so it closes here.
-        if (browser != nullptr) {
-            browser->GetHost()->CloseBrowser(true);
-        }
+        RetirePage(browser, browser_view, /*keep_downloads=*/true);
         SchedulePendingViewSwap();
         return;
     }
@@ -6267,6 +6282,8 @@ void BrowserWindow::SetAttachedViews(std::vector<AttachedView> attached) {
     }
     attached_views_ = std::move(attached);
     displayed_tabs_.DidAttach(std::move(surfaces));
+    // A view just taken off the screen may be a retired page's.
+    ScheduleRetiredPageRelease();
     fallback_timer_generation_.reset();
     uncreated_fallback_generation_.reset();
 }
@@ -6572,9 +6589,11 @@ void BrowserWindow::UpdateChromeCollections() {
 void BrowserWindow::CloseSpaceBrowsers(Space& space) {
     CEF_REQUIRE_UI_THREAD();
     for (Tab& tab : space.tabs()) {
-        if (tab.browser() != nullptr) {
-            tab.browser()->GetHost()->CloseBrowser(true);
-        }
+        const CefRefPtr<CefBrowser> browser = tab.browser();
+        const CefRefPtr<CefBrowserView> view = tab.browser_view();
+        tab.SetBrowser(nullptr);
+        tab.SetBrowserView(nullptr);
+        RetirePage(browser, view, /*keep_downloads=*/true);
     }
     TombstoneWebData(space);
 }
@@ -6875,10 +6894,9 @@ void BrowserWindow::DropVirtualTab(const FavoriteTabKey& key) {
         return;
     }
     const CefRefPtr<CefBrowser> browser = found->second.browser();
+    const CefRefPtr<CefBrowserView> view = found->second.browser_view();
     virtual_tabs_.erase(found);
-    if (browser != nullptr) {
-        browser->GetHost()->CloseBrowser(true);
-    }
+    RetirePage(browser, view, /*keep_downloads=*/true);
 }
 
 Tab* BrowserWindow::FindVirtualTab(const FavoriteTabKey& key) noexcept {
@@ -7571,12 +7589,10 @@ bool BrowserWindow::SleepTab(TabId id, double scroll_x, double scroll_y) {
     // Order matters: OnBrowserDestroyed tears the chrome down for any browser it can still map
     // to a tab, so the tab forgets the browser and view before the close is requested.
     const CefRefPtr<CefBrowser> browser = tab->browser();
+    const CefRefPtr<CefBrowserView> view = tab->browser_view();
     tab->SetBrowser(nullptr);
     tab->SetBrowserView(nullptr);
-    if (browser != nullptr) {
-        sleep_closing_browser_ids_.insert(browser->GetIdentifier());
-        browser->GetHost()->CloseBrowser(true);
-    }
+    RetirePage(browser, view, /*keep_downloads=*/true);
     UpdateChromeCollections();
     return true;
 }

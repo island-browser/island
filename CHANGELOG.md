@@ -40,6 +40,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Closing a tab, closing a space or putting a tab to sleep now stops its page. Before, the page
+  kept running unseen: its scripts, sound and memory stayed until you quit Island. A download that
+  is still running finishes first.
 - In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
   buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first
