@@ -27,23 +27,6 @@ namespace island {
 namespace search {
 namespace {
 
-// A rename is only durable once the containing directory entry itself is
-// flushed; without this the segment can survive a power loss under its old
-// temporary name. POSIX only — Win32 has no directory-handle fsync equivalent.
-void SyncDirectoryAfterRename(const std::filesystem::path& segment_path) {
-#if !defined(_WIN32)
-    const std::filesystem::path parent =
-        segment_path.has_parent_path() ? segment_path.parent_path() : ".";
-    const int dir_fd = ::open(parent.c_str(), O_RDONLY);
-    if (dir_fd >= 0) {
-        ::fsync(dir_fd);
-        ::close(dir_fd);
-    }
-#else
-    static_cast<void>(segment_path);
-#endif
-}
-
 SearchError MakeError(SearchErrorKind kind, std::string detail) {
     SearchError error;
     error.kind = kind;
@@ -246,6 +229,23 @@ class CountingSink {
 };
 
 }  // namespace
+
+// A rename is only durable once the containing directory entry itself is
+// flushed; without this the segment can survive a power loss under its old
+// temporary name. POSIX only — Win32 has no directory-handle fsync equivalent.
+void SyncDirectoryAfterRename(const std::filesystem::path& segment_path) {
+#if !defined(_WIN32)
+    const std::filesystem::path parent =
+        segment_path.has_parent_path() ? segment_path.parent_path() : ".";
+    const int dir_fd = ::open(parent.c_str(), O_RDONLY);
+    if (dir_fd >= 0) {
+        ::fsync(dir_fd);
+        ::close(dir_fd);
+    }
+#else
+    static_cast<void>(segment_path);
+#endif
+}
 
 std::vector<std::uint8_t> EncodeSegment(const MemTable& table) {
     const std::uint64_t doc_count = table.doc_count();
