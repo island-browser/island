@@ -260,7 +260,8 @@ void BrowserWindow::ShowPermissionCard() {
     }
     // Closed first: the card starts its pause when nothing lies over it.
     static_cast<void>(CloseAddressSuggestions());
-    if (window_ == nullptr || chrome_ == nullptr || PageQuestionShown()) {
+    if (window_ == nullptr || chrome_ == nullptr || closing_ || close_card_asking() ||
+        PageQuestionShown()) {
         return;
     }
     if (permission_card_ == nullptr) {
