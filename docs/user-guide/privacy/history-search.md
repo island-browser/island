@@ -17,7 +17,7 @@ Choose **History** in the macOS menu bar, or run **History** from the command pa
 * **Forget** deletes every saved visit to that address.
 * **Clear all history** asks first, then deletes everything.
 
-History is one list for all spaces. The agent cannot read the History page or your history. Backups you made earlier, and the copy Island keeps after a restore, still contain what you delete. So does a damaged history file that Island set aside; **Clear** removes that file, **Forget** does not.
+History is one list for all spaces. The agent cannot read the History page or your history. Backups you made earlier, and the copy Island keeps after a restore, still contain what you delete. So does a damaged history file that Island set aside; **Clear all history** removes that file, **Forget** does not.
 
 ## What is recorded
 

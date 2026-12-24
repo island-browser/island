@@ -620,14 +620,21 @@ bool ForgetUrl(const HistoryRecorder::Options& options, HistoryRecorder::WorkerS
     if (state.index == nullptr) {
         return false;
     }
-    if (std::erase_if(state.visits, [&url](const HistoryRecorder::Visit& visit) {
-            return visit.url == url;
-        }) == 0) {
-        return true;
+    // A backup still on disk may hold the address, so forgetting is not done while one is there.
+    std::filesystem::path backup = options.segment_path;
+    backup += ".rebuild-backup";
+    std::error_code error;
+    const auto erased = std::erase_if(
+        state.visits, [&url](const HistoryRecorder::Visit& visit) { return visit.url == url; });
+    // The file may hold more than the visits, such as entries the limit has just pushed out, so
+    // an address that is not among them is only gone once the file holds nothing else.
+    if (erased == 0 && state.physical_documents == state.visits.size()) {
+        return !std::filesystem::exists(backup, error) && !error;
     }
     // The index cannot delete one document, so it is written again without these. A rebuild
     // that fell back to the old segment holds more documents than there are visits.
-    return RebuildIndex(options, state) && state.physical_documents == state.visits.size();
+    return RebuildIndex(options, state) && state.physical_documents == state.visits.size() &&
+           !std::filesystem::exists(backup, error) && !error;
 }
 
 bool ClearHistory(const HistoryRecorder::Options& options, HistoryRecorder::WorkerState& state) {

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -546,6 +547,58 @@ TEST(HistoryRecorderTest, AFullHistoryIsRewrittenOnlyNowAndThen) {
     HistoryRecorder reopened(options);
     EXPECT_EQ(reopened.EntryCountForTest(), 100U);
     EXPECT_EQ(reopened.QueryForTest("test", 1000, 500).size(), 100U);
+}
+
+TEST(HistoryRecorderTest, ForgettingFailsWhileABackupIsStillOnDisk) {
+    const std::filesystem::path path = HistoryPath("forget-backup");
+    HistoryRecorder recorder(TestOptions(path));
+    ASSERT_TRUE(recorder.RecordNavigation("https://a.test/", "Alpha", 100));
+    recorder.WaitForIdleForTest();
+    std::filesystem::path backup = path;
+    backup += ".rebuild-backup";
+    std::ofstream(backup) << "may hold anything";
+
+    std::promise<bool> forgotten;
+    recorder.ForgetAsync("https://other.test/", [&forgotten](bool ok) { forgotten.set_value(ok); });
+    EXPECT_FALSE(forgotten.get_future().get());
+}
+
+bool ForgetAndWait(HistoryRecorder& recorder, const std::string& url) {
+    std::promise<bool> forgotten;
+    recorder.ForgetAsync(url, [&forgotten](bool ok) { forgotten.set_value(ok); });
+    return forgotten.get_future().get();
+}
+
+std::string FileText(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+// The address is no longer among the visits, but the file may still hold it.
+TEST(HistoryRecorderTest, ForgettingAnAddressTheLimitPushedOutRemovesItFromTheFile) {
+    const std::filesystem::path path = HistoryPath("forget-pushed-out");
+    auto options = TestOptions(path);
+    options.max_entries = 100;
+    HistoryRecorder recorder(options);
+    ASSERT_TRUE(recorder.RecordNavigation("https://pushed-out.test/", "Old", 1));
+    for (int visit = 0; visit < 100; ++visit) {
+        ASSERT_TRUE(recorder.RecordNavigation("https://a.test/" + std::to_string(visit), "Page",
+                                              100 + visit));
+    }
+    EXPECT_TRUE(ForgetAndWait(recorder, "https://pushed-out.test/"));
+    EXPECT_EQ(FileText(path).find("pushed-out"), std::string::npos);
+}
+
+TEST(HistoryRecorderTest, ForgettingAnUnknownAddressRewritesAFileThatHoldsMoreThanTheVisits) {
+    const std::filesystem::path path = HistoryPath("forget-extra");
+    HistoryRecorder recorder(TestOptions(path));
+    ASSERT_TRUE(recorder.RecordNavigation("https://a.test/", "Superseded", 100));
+    ASSERT_TRUE(recorder.UpdateTitle("https://a.test/", "Current"));
+    recorder.WaitForIdleForTest();
+
+    EXPECT_TRUE(ForgetAndWait(recorder, "https://other.test/"));
+    EXPECT_EQ(FileText(path).find("Superseded"), std::string::npos);
+    EXPECT_NE(FileText(path).find("Current"), std::string::npos);
 }
 
 }  // namespace
