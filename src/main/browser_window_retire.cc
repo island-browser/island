@@ -29,29 +29,18 @@ bool BrowserWindow::OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource) {
 }
 
 // A retired page that asks to stay is not asked: its tab is already gone. Nor is any page once
-// Island is closing: the person has answered on the close card.
-bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&, bool,
+// Island is closing: the person has answered on the close card. Otherwise the person is navigating
+// away or reloading, and is asked on Island's card; CEF asks for a page without a tab.
+bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&,
+                                         bool is_reload,
                                          CefRefPtr<CefJSDialogCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
     if (!closing_ &&
         (browser == nullptr || !retired_browser_ids_.contains(browser->GetIdentifier()))) {
-        return false;
+        return browser != nullptr && AskToLeavePage(browser, is_reload, callback);
     }
     callback->Continue(true, CefString());
     return true;
-}
-
-bool BrowserWindow::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString&, JSDialogType,
-                               const CefString&, const CefString&, CefRefPtr<CefJSDialogCallback>,
-                               bool& suppress_message) {
-    CEF_REQUIRE_UI_THREAD();
-    // Nobody could answer a dialog of a page that is not shown.
-    suppress_message =
-        browser != nullptr && retired_browser_ids_.contains(browser->GetIdentifier());
-    if (browser != nullptr && !suppress_message) {
-        dialog_browser_ids_.insert(browser->GetIdentifier());
-    }
-    return false;
 }
 
 bool BrowserWindow::AwaitsBlank(const CefRefPtr<CefBrowserView>& view) const {
@@ -79,6 +68,9 @@ void BrowserWindow::RetirePage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrows
             agent_host_->OnBrowserClosed(browser);
         }
         unsaved_bridge_.ForgetBrowser(browser);
+        // A card's question goes with its page: dropping the callback refuses it.
+        page_dialogs_.Forget(id);
+        RefreshPageDialog();
     }
     const RetirePlan plan = PlanRetirement(dialog_browser_ids_.contains(id),
                                            keep_downloads && downloads_.Downloading(id), closing_);
@@ -150,6 +142,8 @@ void BrowserWindow::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, Ter
     CEF_REQUIRE_UI_THREAD();
     if (browser != nullptr) {
         ForgetDialog(browser->GetIdentifier());
+        page_dialogs_.Drop(browser->GetIdentifier());
+        RefreshPageDialog();
     }
 }
 

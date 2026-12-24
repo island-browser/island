@@ -1,0 +1,198 @@
+// The questions a page puts to the person, and the page shown for a bad certificate.
+
+#include <utility>
+#include <vector>
+
+#include "browser_window.h"
+#include "cert_error_page.h"
+#include "include/base/cef_callback.h"
+#include "include/views/cef_window.h"
+#include "include/wrapper/cef_byte_read_handler.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
+#include "include/wrapper/cef_stream_resource_handler.h"
+
+namespace island {
+namespace {
+
+class OwnedPage final : public CefBaseRefCounted {
+  public:
+    explicit OwnedPage(std::string text) : text_(std::move(text)) {}
+    [[nodiscard]] const std::string& text() const { return text_; }
+
+  private:
+    const std::string text_;
+    IMPLEMENT_REFCOUNTING(OwnedPage);
+};
+
+void Refuse(CefRefPtr<CefJSDialogCallback> callback) { callback->Continue(false, CefString()); }
+
+void RefuseLater(CefRefPtr<CefJSDialogCallback> callback) {
+    if (callback) {
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&Refuse, callback)));
+    }
+}
+
+}  // namespace
+
+bool BrowserWindow::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                               JSDialogType dialog_type, const CefString& message_text,
+                               const CefString& default_prompt_text,
+                               CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message) {
+    CEF_REQUIRE_UI_THREAD();
+    // Nobody could answer a dialog of a page that is not shown, and a dialog of CEF's own on a
+    // page that is going away is not safe to destroy.
+    if (closing_ ||
+        (browser != nullptr && retired_browser_ids_.contains(browser->GetIdentifier()))) {
+        suppress_message = true;
+        return false;
+    }
+    if (FindTabByBrowser(browser) == nullptr) {
+        // CEF shows its own, as for Peek: such a page is emptied before it is destroyed.
+        if (browser != nullptr) {
+            dialog_browser_ids_.insert(browser->GetIdentifier());
+        }
+        return false;
+    }
+    PageDialog dialog;
+    dialog.kind = dialog_type == JSDIALOGTYPE_CONFIRM  ? PageDialogKind::kConfirm
+                  : dialog_type == JSDIALOGTYPE_PROMPT ? PageDialogKind::kPrompt
+                                                       : PageDialogKind::kAlert;
+    dialog.origin = origin_url.ToString();
+    dialog.message = message_text.ToString();
+    dialog.default_prompt = default_prompt_text.ToString();
+    CefRefPtr<CefJSDialogCallback> displaced;
+    if (!page_dialogs_.Ask(browser->GetIdentifier(), std::move(dialog), callback, &displaced)) {
+        suppress_message = true;
+        return false;
+    }
+    RefuseLater(displaced);
+    RefreshPageDialog();
+    return true;
+}
+
+bool BrowserWindow::AskToLeavePage(CefRefPtr<CefBrowser> browser, bool is_reload,
+                                   CefRefPtr<CefJSDialogCallback> callback) {
+    if (FindTabByBrowser(browser) == nullptr) {
+        return false;
+    }
+    PageDialog dialog;
+    dialog.kind = is_reload ? PageDialogKind::kReload : PageDialogKind::kLeave;
+    CefRefPtr<CefJSDialogCallback> displaced;
+    static_cast<void>(
+        page_dialogs_.Ask(browser->GetIdentifier(), std::move(dialog), callback, &displaced));
+    RefuseLater(displaced);
+    RefreshPageDialog();
+    return true;
+}
+
+void BrowserWindow::OnResetDialogState(CefRefPtr<CefBrowser> browser) {
+    CEF_REQUIRE_UI_THREAD();
+    page_dialogs_.Reset(browser->GetIdentifier());
+    RefreshPageDialog();
+}
+
+std::optional<int> BrowserWindow::DialogBrowserToShow() const {
+    if (closing_ || question_.has_value() || internal_page_.has_value()) {
+        return std::nullopt;
+    }
+    std::vector<const Tab*> visible{ShownTab()};
+    // The other half of a split is on screen too.
+    if (!displayed_tabs_.favorite().has_value() && !spaces_.empty() &&
+        active_space().split().has_value()) {
+        const auto& split = *active_space().split();
+        visible.push_back(FindTabById(split.first));
+        visible.push_back(FindTabById(split.second));
+    }
+    for (const Tab* tab : visible) {
+        if (tab != nullptr && tab->browser() != nullptr &&
+            page_dialogs_.Pending(tab->browser()->GetIdentifier()) != nullptr) {
+            return tab->browser()->GetIdentifier();
+        }
+    }
+    return std::nullopt;
+}
+
+void BrowserWindow::RefreshPageDialog() {
+    const std::optional<int> browser = DialogBrowserToShow();
+    const PageDialog* dialog = browser ? page_dialogs_.Pending(*browser) : nullptr;
+    if (page_dialog_card_ != nullptr &&
+        (dialog == nullptr || page_dialog_card_->serial() != dialog->serial)) {
+        page_dialog_card_.reset();
+    }
+    if (dialog != nullptr && page_dialog_card_ == nullptr && window_ != nullptr) {
+        page_dialog_card_ = std::make_unique<PageDialogOverlay>(
+            *this, window_, ResolvedTokens(ResolvedChromeTheme()), *browser, *dialog);
+    }
+}
+
+void BrowserWindow::OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok,
+                                         std::string input, bool stop) {
+    // Posted: answering removes the card whose button or field is still running.
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::AnswerPageDialog,
+                                                            CefRefPtr<BrowserWindow>(this), browser,
+                                                            serial, ok, std::move(input), stop)));
+}
+
+void BrowserWindow::AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input,
+                                     bool stop) {
+    CEF_REQUIRE_UI_THREAD();
+    static_cast<void>(page_dialogs_.Answer(browser, serial, ok, input, stop));
+    RefreshPageDialog();
+}
+
+bool BrowserWindow::DismissShownPageDialog() {
+    const std::optional<int> browser = DialogBrowserToShow();
+    if (!browser) {
+        return false;
+    }
+    AnswerPageDialog(*browser, page_dialogs_.Pending(*browser)->serial, false, {}, false);
+    return true;
+}
+
+void BrowserWindow::ShowCertificateError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                         const std::string& url, int error) {
+    {
+        const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+        // A page still unused means the last load did not take it: loading again could loop.
+        if (cert_pages_.erase(browser->GetIdentifier()) > 0) {
+            return;
+        }
+        cert_pages_[browser->GetIdentifier()] = {url, CertificateErrorPage(url, error)};
+    }
+    // The same address again, answered by GetResourceHandler without going to the network. So
+    // the address stays, Back works, and Reload tries the site anew.
+    frame->LoadURL(url);
+}
+
+bool BrowserWindow::HasCertificatePage(int browser, const std::string& url) {
+    const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+    const auto found = cert_pages_.find(browser);
+    return found != cert_pages_.end() && found->second.first == url;
+}
+
+CefRefPtr<CefResourceHandler> BrowserWindow::GetResourceHandler(CefRefPtr<CefBrowser> browser,
+                                                                CefRefPtr<CefFrame>,
+                                                                CefRefPtr<CefRequest> request) {
+    if (browser == nullptr || request->GetResourceType() != RT_MAIN_FRAME) {
+        return nullptr;
+    }
+    std::string page;
+    {
+        const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+        const auto found = cert_pages_.find(browser->GetIdentifier());
+        if (found == cert_pages_.end() || found->second.first != request->GetURL().ToString()) {
+            return nullptr;
+        }
+        page = std::move(found->second.second);
+        cert_pages_.erase(found);
+    }
+    // The reader copies nothing, so it needs a source that owns the bytes.
+    const CefRefPtr<OwnedPage> owned = new OwnedPage(std::move(page));
+    CefRefPtr<CefStreamReader> stream = CefStreamReader::CreateForHandler(new CefByteReadHandler(
+        reinterpret_cast<const unsigned char*>(owned->text().data()), owned->text().size(), owned));
+    return new CefStreamResourceHandler(kCertificatePageStatus, "Certificate error", "text/html",
+                                        CefResponse::HeaderMap(), stream);
+}
+
+}  // namespace island
