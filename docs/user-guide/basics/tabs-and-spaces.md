@@ -132,8 +132,14 @@ each local report. This can include private information on signed-in pages.
   saved reports. Each project can have 16 automations. If the Reports list
   reaches 100 items, make room before resuming the automation.
 
-## Quitting while a download is running
+## Closing without losing work
 
 If you quit Island, close its window or restart it for an update while a file is still downloading,
-Island asks first. **Cancel** (or Escape) keeps everything open. **Quit**, or pressing Cmd+Q again,
-stops the download.
+or while a page has unsaved changes, Island asks first. It also asks before closing a tab with
+unsaved changes, and before deleting a space or signing it out would stop a download or lose such
+changes. **Cancel** (or Escape) keeps everything open. The other button goes on, and so does
+pressing Cmd+Q again when quitting, or the Close tab keys again when closing a tab.
+
+Island does not ask for the page in Peek, when the agent closes a tab, when you move a tab to
+another space or remove an open favorite, or when a page does not answer within a second. A page
+in a frame from another site is not asked either.

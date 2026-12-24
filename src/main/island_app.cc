@@ -183,6 +183,12 @@ void IslandApp::RunEscapeShortcut() {
     }
 }
 
+bool IslandApp::CloseCardAsking() const {
+    CEF_REQUIRE_UI_THREAD();
+
+    return browser_window_ != nullptr && browser_window_->close_card_asking();
+}
+
 bool IslandApp::EscapeLeavesPageFullscreen() const {
     CEF_REQUIRE_UI_THREAD();
 

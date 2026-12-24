@@ -46,9 +46,84 @@ void BrowserWindow::RequestDeleteSpace(std::size_t index) {
     command_palette_->Show({}, {}, {}, DeleteSpacePaletteCommands(title), {});
 }
 
+std::vector<TabId> BrowserWindow::TabsLostBySigningOut(SpaceId id) {
+    std::vector<TabId> tabs = TabsOf(id);
+    // Signing out also closes global favorites that run in the space's context.
+    for (const Space& space : spaces_) {
+        const auto context = space.id() == id ? space.existing_request_context() : nullptr;
+        if (context == nullptr) {
+            continue;
+        }
+        for (const auto& [favorite, tab] : virtual_tabs_) {
+            if (!favorite.scope && tab.browser() != nullptr &&
+                context->IsSame(tab.browser()->GetHost()->GetRequestContext())) {
+                tabs.push_back(tab.id());
+            }
+        }
+    }
+    return tabs;
+}
+
+bool BrowserWindow::SignOutSpace(SpaceId id) {
+    // False only when signing out was tried and failed.
+    const auto reset = [this, id] {
+        for (std::size_t index = 0; index < spaces_.size(); ++index) {
+            if (spaces_[index].id() == id) {
+                if (!ResetSpaceWebData(index)) {
+                    return false;
+                }
+                StopDownloads(id.value);
+                return true;
+            }
+        }
+        return true;
+    };
+    if (!MayClose({.kind = CloseKind::kSignOut,
+                   .target = id.value,
+                   .tabs = TabsLostBySigningOut(id),
+                   .space = id.value,
+                   .proceed = [reset] { static_cast<void>(reset()); }})) {
+        return true;
+    }
+    return reset();
+}
+
+std::uint64_t BrowserWindow::DownloadSpace(CefRefPtr<CefBrowser> browser) {
+    // The space whose site data the page uses: a global favorite or Peek keeps the context it
+    // was opened in, whatever space is on screen now.
+    if (browser != nullptr) {
+        const auto context = browser->GetHost()->GetRequestContext();
+        for (const Space& space : spaces_) {
+            const auto own = space.existing_request_context();
+            if (own != nullptr && own->IsSame(context)) {
+                return space.id().value;
+            }
+        }
+    }
+    if (const Tab* tab = FindTabByBrowser(browser)) {
+        if (const auto location = TabLocation(tab->id())) {
+            return spaces_[location->first].id().value;
+        }
+        for (const auto& [favorite, virtual_tab] : virtual_tabs_) {
+            if (virtual_tab.id() == tab->id() && favorite.scope) {
+                return *favorite.scope;
+            }
+        }
+    }
+    return active_space().id().value;
+}
+
 void BrowserWindow::CompleteDeleteSpace(SpaceId id) {
+    if (!MayClose({.kind = CloseKind::kDeleteSpace,
+                   .target = id.value,
+                   .tabs = TabsOf(id),
+                   .space = id.value,
+                   .proceed = [this, id] { CompleteDeleteSpace(id); }})) {
+        return;
+    }
     for (std::size_t index = 0; index < spaces_.size(); ++index) {
         if (spaces_[index].id() == id) {
+            StopDownloads(id.value);
             Space removed = RemoveSpaceAtIndex(index);
             AttachActiveTabObservers();
             CloseSpaceBrowsers(removed);
@@ -73,8 +148,8 @@ void BrowserWindow::ReplaceLastTabWithStartTab(std::size_t index) {
     } else {
         UpdateChromeCollections();
     }
-    if (removed && removed->browser() != nullptr) {
-        removed->browser()->GetHost()->CloseBrowser(true);
+    if (removed) {
+        RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
     }
 }
 
@@ -118,13 +193,10 @@ bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
     if (active) {
         DetachActiveTabObservers();
     }
-    std::vector<CefRefPtr<CefBrowser>> closing;
+    std::vector<std::pair<CefRefPtr<CefBrowser>, CefRefPtr<CefBrowserView>>> closing;
     const auto detach_browser = [this, &closing](Tab& tab) {
         tab.SetStartupUrl(EffectiveUrl(tab));
-        if (const auto browser = tab.browser()) {
-            sleep_closing_browser_ids_.insert(browser->GetIdentifier());
-            closing.push_back(browser);
-        }
+        closing.emplace_back(tab.browser(), tab.browser_view());
         tab.SetBrowser(nullptr);
         tab.SetBrowserView(nullptr);
     };
@@ -146,8 +218,9 @@ bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
     } else {
         UpdateChromeCollections();
     }
-    for (const auto& browser : closing) {
-        browser->GetHost()->CloseBrowser(true);
+    // A download must not keep the profile that is being cleared in use.
+    for (const auto& [browser, view] : closing) {
+        RetirePage(browser, view, /*keep_downloads=*/false);
     }
     ScheduleLocalPagesRender();
     return true;

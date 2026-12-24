@@ -104,10 +104,15 @@ class PeekOverlay::Client final : public CefClient,
                                   public CefDisplayHandler,
                                   public CefKeyboardHandler,
                                   public CefRequestHandler,
+                                  public CefFocusHandler,
                                   public CefBrowserViewDelegate {
   public:
     explicit Client(PeekOverlay* overlay)
-        : overlay_(overlay), requests_(overlay->host_->PeekRequestHandler()) {}
+        : overlay_(overlay),
+          requests_(overlay->host_->PeekRequestHandler()),
+          downloads_(overlay->host_->PeekDownloadHandler()),
+          dialogs_(overlay->host_->PeekJSDialogHandler()),
+          loads_(overlay->host_->PeekLoadHandler()) {}
 
     void Detach() { overlay_ = nullptr; }
 
@@ -115,6 +120,17 @@ class PeekOverlay::Client final : public CefClient,
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+    CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+
+    // A page the card let go of has no window, and CEF crashes if its navigation takes focus.
+    bool OnSetFocus(CefRefPtr<CefBrowser>, FocusSource) override { return overlay_ == nullptr; }
+
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
+                                   int error_code, const CefString& error_string) override {
+        if (requests_ != nullptr) {
+            requests_->OnRenderProcessTerminated(browser, status, error_code, error_string);
+        }
+    }
 
     // Runs on the IO thread, so it reads only what was fixed at construction. Only resource
     // requests are passed on: the window's other request callbacks are about its tabs.
@@ -128,9 +144,10 @@ class PeekOverlay::Client final : public CefClient,
                                           request_initiator, disable_default_handling);
     }
 
-    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override {
-        return overlay_ != nullptr ? overlay_->host_->PeekDownloadHandler() : nullptr;
-    }
+    // Kept after Detach: a download started in the card goes on and reports after it closed.
+    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return downloads_; }
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return dialogs_; }
+    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return loads_; }
 
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                        const CefString& target_url, const CefString&, cef_window_open_disposition_t,
@@ -138,7 +155,8 @@ class PeekOverlay::Client final : public CefClient,
                        CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
         CEF_REQUIRE_UI_THREAD();
         const std::string url = target_url.ToString();
-        if (browser != nullptr && IsHttpUrl(url)) {
+        // A kept page of a closed card opens nothing.
+        if (overlay_ != nullptr && browser != nullptr && IsHttpUrl(url)) {
             browser->GetMainFrame()->LoadURL(url);
         }
         return true;
@@ -191,6 +209,9 @@ class PeekOverlay::Client final : public CefClient,
   private:
     PeekOverlay* overlay_;
     const CefRefPtr<CefRequestHandler> requests_;
+    const CefRefPtr<CefDownloadHandler> downloads_;
+    const CefRefPtr<CefJSDialogHandler> dialogs_;
+    const CefRefPtr<CefLoadHandler> loads_;
 
     IMPLEMENT_REFCOUNTING(Client);
 };
@@ -312,18 +333,20 @@ void PeekOverlay::TearDownViews() {
     if (client_ != nullptr) {
         client_->Detach();
     }
-    if (overlay_lifetime_.Hide() == OverlayStep::kDestroy) {
-        // Order matters: hide the card, close its browser, then release the overlay (which
-        // destroys it on the next UI task, because we may be inside the card's own handler).
-        if (overlay_.has_overlay() && overlay_.get()->IsValid()) {
-            overlay_.get()->SetVisible(false);
+    const bool destroy = overlay_lifetime_.Hide() == OverlayStep::kDestroy;
+    // Order matters: hide the card, take its page out, then release the overlay (which destroys
+    // it on the next UI task, because we may be inside the card's own handler).
+    if (destroy && overlay_.has_overlay() && overlay_.get()->IsValid()) {
+        overlay_.get()->SetVisible(false);
+    }
+    if (browser_view_ != nullptr) {
+        if (content_ != nullptr) {
+            content_->RemoveChildView(browser_view_);
         }
-        if (browser_ != nullptr) {
-            browser_->GetHost()->CloseBrowser(true);
-        }
+        host_->RetirePeekPage(browser_, browser_view_);
+    }
+    if (destroy) {
         overlay_.Release();
-    } else if (browser_ != nullptr) {
-        browser_->GetHost()->CloseBrowser(true);
     }
     browser_ = nullptr;
     browser_view_ = nullptr;
