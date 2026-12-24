@@ -4,13 +4,22 @@ namespace island {
 
 namespace {
 
-constexpr std::string_view kScript = R"JS((function () {
-  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
-  var event = document.createEvent('BeforeUnloadEvent');
-  event.initEvent('beforeunload', false, true);
-  window.dispatchEvent(event);
-  return Boolean(event.defaultPrevented || event.returnValue);
-})())JS";
+// Frames of other origins throw and are skipped; their same-origin children are still reached.
+constexpr std::string_view kScript = R"JS((function ask(view) {
+  try {
+    var activation = view.navigator.userActivation;
+    if (!activation || activation.hasBeenActive) {
+      var event = view.document.createEvent('BeforeUnloadEvent');
+      event.initEvent('beforeunload', false, true);
+      view.dispatchEvent(event);
+      if (event.defaultPrevented || event.returnValue) return true;
+    }
+  } catch (e) {}
+  for (var i = 0; i < view.frames.length; i++) {
+    if (ask(view.frames[i])) return true;
+  }
+  return false;
+})(window))JS";
 
 }  // namespace
 

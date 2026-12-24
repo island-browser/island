@@ -33,7 +33,8 @@ struct CloseCardText {
 };
 
 [[nodiscard]] CloseCardText MakeCloseCardText(CloseKind kind, std::size_t downloads,
-                                              std::size_t unsaved_pages);
+                                              std::size_t unsaved_pages,
+                                              std::string_view close_tab_keys = {});
 
 // What closing would lose, at the top of the window under the toolbar. Like the other Island
 // cards it cannot be activated, so keys cannot confirm it, and it exists only while shown.

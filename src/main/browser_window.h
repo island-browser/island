@@ -200,6 +200,7 @@ class BrowserWindow : public CefClient,
     bool ResetSpaceWebData(std::size_t space_index);
     // Signs a space out after asking about work that would be lost. False when it failed.
     bool SignOutSpace(SpaceId id);
+    [[nodiscard]] std::vector<TabId> TabsLostBySigningOut(SpaceId id);
     [[nodiscard]] std::uint64_t DownloadSpace(CefRefPtr<CefBrowser> browser);
     [[nodiscard]] bool SetSpaceIcon(std::size_t space_index, std::string icon_id);
     // Moves the space at |from_index| to |to_index|; the active space follows.
@@ -759,6 +760,8 @@ class BrowserWindow : public CefClient,
         std::function<bool(TabId, std::function<void(bool)> answer)> probe) {
         unsaved_probe_for_test_ = std::move(probe);
     }
+    // True while `tab`'s page is being asked about unsaved changes.
+    [[nodiscard]] bool BeingAskedToClose(TabId tab) const;
     [[nodiscard]] const CloseCardText& close_card_text() const noexcept { return close_card_text_; }
     // A press on the card. Answers in a posted task: answering hides the card that owns it.
     void OnCloseCardAnswered(bool close) override;
@@ -1149,7 +1152,8 @@ class BrowserWindow : public CefClient,
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
                      const CefString& request_method) override;
-    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
+    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
+                           CefRefPtr<CefDownloadItem> download_item,
                            CefRefPtr<CefDownloadItemCallback> callback) override;
     bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
                           const CefString& suggested_name,
@@ -1213,10 +1217,10 @@ class BrowserWindow : public CefClient,
         kKeymapAcceleratorBase = 100,
     };
 
-    explicit BrowserWindow(
-        std::string initial_url, bool persist_session = true,
-        std::filesystem::path session_path = SessionStore::DefaultSessionFilePath(),
-        bool enable_ui_tasks = true);
+    explicit BrowserWindow(std::string initial_url, bool persist_session = true,
+                           std::filesystem::path session_path =
+                               SessionStore::DefaultSessionFilePath(),
+                           bool enable_ui_tasks = true);
     // Out of line so the agent host's definition is only needed in the .cc.
     ~BrowserWindow() override;
 
@@ -2008,11 +2012,14 @@ class BrowserWindow : public CefClient,
     };
     std::map<int, Probing> probing_;
     int last_probe_ = 0;
-    // Its message ids start high: the agent's bridge observes the same pages.
-    DevToolsBridge unsaved_bridge_{1 << 30};
+    DevToolsBridge unsaved_bridge_;
     std::function<bool(TabId, std::function<void(bool)>)> unsaved_probe_for_test_;
     CloseCardText close_card_text_;
     [[nodiscard]] std::size_t DownloadsAtStake(const CloseQuestion& question);
+    // Gives up the downloads started in `space`.
+    void StopDownloads(std::uint64_t space);
+    // To cancel a download, by browser and download id.
+    std::map<std::pair<int, std::uint32_t>, CefRefPtr<CefDownloadItemCallback>> download_callbacks_;
     // The tabs of `space`, or of the whole window.
     [[nodiscard]] std::vector<TabId> TabsOf(std::optional<SpaceId> space) const;
     void SendUnsavedProbe(int probe, TabId id);

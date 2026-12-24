@@ -74,4 +74,6 @@ until Island quits. A card that cannot be shown does not hold up the close.
 Unsaved changes: CEF can only say by closing a browser, which cannot be taken back for the tabs
 that agreed when another refuses, so `unsaved_probe.*` dispatches `beforeunload` in each page
 through DevTools and reads whether a handler objected (none counts on a page never touched). A
-page that does not answer within 1 s does not hold up the close. Peek's page is not asked.
+page that does not answer within 1 s does not hold up the close. Frames of another origin and
+handlers that require a trusted event are not asked. Peek's page, a tab the agent closes, a tab
+moved to another space and a removed favorite close without asking.

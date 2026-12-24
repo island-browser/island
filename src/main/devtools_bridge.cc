@@ -26,6 +26,10 @@ agent::DevToolsReply ErrorReply(std::string message) {
     return reply;
 }
 
+// One counter for every bridge (UI thread only). CEF keeps a single growing id sequence per
+// browser and renumbers a call whose id is behind it, which would orphan its result.
+int g_next_message_id = 1;
+
 }  // namespace
 
 struct DevToolsBridge::State {
@@ -37,7 +41,6 @@ struct DevToolsBridge::State {
     };
 
     std::map<int, BrowserEntry> browsers;
-    int next_message_id = 1;
     bool shut_down = false;
 
     // Removes and returns the pending callback, if it is still pending.
@@ -105,9 +108,7 @@ void ExpirePending(std::weak_ptr<DevToolsBridge::State> weak_state, int browser_
 
 }  // namespace
 
-DevToolsBridge::DevToolsBridge(int first_message_id) : state_(std::make_shared<State>()) {
-    state_->next_message_id = first_message_id;
-}
+DevToolsBridge::DevToolsBridge() : state_(std::make_shared<State>()) {}
 
 DevToolsBridge::~DevToolsBridge() { Shutdown(); }
 
@@ -138,7 +139,7 @@ void DevToolsBridge::Call(CefRefPtr<CefBrowser> browser, std::string_view method
         entry.registration =
             browser->GetHost()->AddDevToolsMessageObserver(new State::Observer(state_));
     }
-    const int message_id = state_->next_message_id++;
+    const int message_id = g_next_message_id++;
     entry.pending.emplace(message_id, std::move(done));
     const int sent =
         browser->GetHost()->ExecuteDevToolsMethod(message_id, std::string(method), dictionary);

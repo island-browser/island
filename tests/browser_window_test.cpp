@@ -3,6 +3,7 @@
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
 #include "browser_window.h"
+#include "window_agent_host.h"
 
 #include <gtest/gtest.h>
 
@@ -38,7 +39,6 @@
 #include "tab.h"
 #include "tab_id.h"
 #include "web_data.h"
-#include "window_agent_host.h"
 #include "zoom_policy.h"
 
 // Headless BrowserWindow coverage for the Phase 3 window logic that needs no
@@ -566,8 +566,7 @@ TEST(BrowserWindowTest, GivenInternalPagesWhenAddressEditingBeginsThenNoDataUrlI
     EXPECT_EQ(window->address_bar_snapshot().edit_text, "island://local-page");
 }
 
-TEST(BrowserChromeGeometryTest,
-     GivenAContentColumnWhenOffsettingAChildThenItIsInWindowCoordinates) {
+TEST(BrowserChromeGeometryTest, GivenAContentColumnWhenOffsettingAChildThenItIsInWindowCoordinates) {
     EXPECT_EQ(BrowserChrome::OffsetByColumn({.x = 248, .y = 0, .width = 1192, .height = 900},
                                             {.x = 0, .y = 52, .width = 1192, .height = 848}),
               (DipRect{.x = 248, .y = 52, .width = 1192, .height = 848}));
@@ -736,6 +735,43 @@ TEST(BrowserWindowTest, GivenAPageThatDoesNotAnswerThenQuittingGoesOn) {
     EXPECT_FALSE(test.window->close_card_asking());
 }
 
+TEST(BrowserWindowTest, GivenATabBeingAskedWhenQuittingThenOnlyQuittingIsAsked) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->CloseTab(1);
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.Answer(true);
+    EXPECT_EQ(test.window->close_card_text().confirm, "Quit");
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->CloseTab(1);  // while asked about quitting, a tab waits
+    EXPECT_TRUE(test.asked.empty());
+    EXPECT_EQ(test.window->close_card_text().confirm, "Quit");
+}
+
+TEST(BrowserWindowTest, GivenATabThatIsGoneBeforeItAnswersThenNoOtherTabCloses) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 2);
+    test.window->CloseTab(1);
+    ASSERT_TRUE(test.window->CloseActiveSpaceTabIndex(1));
+    const std::vector<TabId> left = ActiveSpaceTabIds(*test.window);
+    test.Answer(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window), left);
+}
+
+TEST(BrowserWindowTest, GivenATabBeingAskedAboutThenTheAgentCannotCloseIt) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    WindowAgentHost host(*test.window);
+    test.window->CloseTab(1);
+    EXPECT_FALSE(host.CloseTab(1).ok);
+    test.Answer(true);
+    ASSERT_TRUE(test.window->close_card_asking());
+    EXPECT_FALSE(host.CloseTab(0).ok);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+}
+
 TEST(BrowserWindowTest, GivenADownloadInASpaceThenDeletingTheSpaceAsksFirst) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     window->SetCloseCardShownForTest(true);
@@ -752,6 +788,8 @@ TEST(BrowserWindowTest, GivenADownloadInASpaceThenDeletingTheSpaceAsksFirst) {
 
     window->AnswerCloseCard(true);
     EXPECT_EQ(window->space_count(), 1U);
+    EXPECT_EQ(window->download_guard().Running(), 0U);
+    EXPECT_TRUE(window->MayStopDownloads(false, [] {}));  // nothing left to ask about
 }
 
 TEST(BrowserWindowTest, GivenADownloadInAnotherSpaceThenDeletingASpaceDoesNotAsk) {
@@ -871,8 +909,8 @@ TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceWithStartTab) {
 TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceFavorites) {
     const auto window = MakeWindow();
     const SpaceId id = window->active_space_id();
-    ASSERT_TRUE(
-        window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example", "https://example.test/").ok());
+    ASSERT_TRUE(window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example",
+                                         "https://example.test/").ok());
     window->ExecuteCommand(BrowserCommand::kCloseTab);
     EXPECT_EQ(window->active_space_id(), id);
     EXPECT_EQ(window->bookmarks().state().space_favorite_ids.at(id.value).size(), 1U);
@@ -1722,8 +1760,7 @@ TEST(BrowserWindowTest, GivenNoOrdinaryTabWhenAFavoriteActivatesThenItsObserverS
     EXPECT_EQ(observer.snapshots().back().url, "https://mail.test/inbox");
 }
 
-TEST(BrowserWindowTest,
-     GivenADisplayedFavoriteWhenSettingsOpensThenTheSettingsTabReplacesItAndTheAddressLeavesIt) {
+TEST(BrowserWindowTest, GivenADisplayedFavoriteWhenSettingsOpensThenTheSettingsTabReplacesItAndTheAddressLeavesIt) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://hidden.test/"));
     const BookmarkResult mail =
@@ -1947,8 +1984,7 @@ TEST(BrowserWindowTest, GivenAShownFavoriteWhenItsIconArrivesThenTheSidebarProje
     EXPECT_NE(snapshot.global_favorites[0].favicon.get(), nullptr);
 }
 
-TEST(BrowserWindowTest,
-     GivenAFavoriteWhenActivatedThenTheAddressFieldShowsItsUrlThroughAFailedLoad) {
+TEST(BrowserWindowTest, GivenAFavoriteWhenActivatedThenTheAddressFieldShowsItsUrlThroughAFailedLoad) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://example.net/"));
     ASSERT_TRUE(window->SelectActiveSpaceTabIndex(0));
@@ -2756,8 +2792,8 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsN
     const SpaceMenuColorChoice& red = kSpaceMenuColorChoices[3];
     ASSERT_EQ(red.name, "Red");
 
-    window->RunSpaceMenuCommand(
-        SpaceMenuCommand{.action = SpaceMenuAction::kSetColor, .hex = std::string(red.hex)});
+    window->RunSpaceMenuCommand(SpaceMenuCommand{.action = SpaceMenuAction::kSetColor,
+                                                 .hex = std::string(red.hex)});
 
     const Space* space = window->FindSpace(window->active_space_id());
     ASSERT_NE(space, nullptr);
@@ -2781,8 +2817,7 @@ TEST(BrowserWindowTest, NewTabAndPeekRouteWhileLinkAndAgentTabsStayInTheirSpace)
 
     ASSERT_TRUE(window->OpenNewTab("https://example.test/routed"));
     EXPECT_EQ(window->active_space_id(), target);
-    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(),
-              "https://example.test/routed");
+    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(), "https://example.test/routed");
     EXPECT_EQ(window->FindSpace(source)->tab_count(), source_count);
     ASSERT_TRUE(window->SelectSpaceIndex(0));
     window->OnPeekOpenAsTab("https://example.test/peek");

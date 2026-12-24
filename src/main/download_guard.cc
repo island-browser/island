@@ -21,6 +21,22 @@ void DownloadGuard::Update(int browser_id, std::uint32_t id, bool in_progress,
     downloads_[{browser_id, id}].total_bytes = total_bytes;
 }
 
+std::vector<std::pair<int, std::uint32_t>> DownloadGuard::Stop(std::uint64_t space) {
+    std::vector<std::pair<int, std::uint32_t>> stopped;
+    for (auto& [key, download] : downloads_) {
+        if (download.space == space) {
+            download.stopped = true;
+            stopped.push_back(key);
+        }
+    }
+    return stopped;
+}
+
+bool DownloadGuard::Stopped(int browser_id, std::uint32_t id) const {
+    const auto found = downloads_.find({browser_id, id});
+    return found != downloads_.end() && found->second.stopped;
+}
+
 void DownloadGuard::BrowserClosed(int browser_id) {
     for (auto& [key, download] : downloads_) {
         if (key.first == browser_id) {
@@ -32,7 +48,7 @@ void DownloadGuard::BrowserClosed(int browser_id) {
 std::size_t DownloadGuard::Running(std::optional<std::uint64_t> space) const {
     std::size_t running = 0;
     for (const auto& [key, download] : downloads_) {
-        if (space && download.space != *space) {
+        if (download.stopped || (space && download.space != *space)) {
             continue;
         }
         bool complete = false;

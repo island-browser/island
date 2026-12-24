@@ -542,7 +542,7 @@ centred 64 DIP from the top of the window, above the panes, on the palette panel
 one line, then `Cancel` and the confirming button (`Close`, `Quit`, `Restart`, `Delete` or
 `Sign out`) on the query-well surface. It never takes the keyboard: a click or asking again
 (Cmd+Q to quit, Cmd+W for a tab) confirms, either one within 500 ms of the card appearing is
-ignored, held keys count once, and Escape cancels. The card goes when nothing is left to lose.
+ignored, a held key counts once on macOS, and Escape cancels. The card goes when nothing is left to lose.
 It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
 is up.
 

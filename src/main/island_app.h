@@ -22,8 +22,7 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     IslandApp(StartupOptions startup_options, std::optional<int> remote_debugging_port,
               std::optional<std::string> dev_display = std::nullopt);
 
-    // Appends kBrowserProcessSwitches and applies PlanRemoteDebuggingSwitches to the browser
-    // process's command line.
+    // Appends kBrowserProcessSwitches and applies PlanRemoteDebuggingSwitches to the browser process's command line.
     void OnBeforeCommandLineProcessing(const CefString& process_type,
                                        CefRefPtr<CefCommandLine> command_line) override;
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override;
@@ -92,8 +91,7 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     // Developer capture only: a sample conversation with tool rows, a Markdown reply and a queued
     // message (`agent_fixture:thread`).
     void ShowThreadFixture();
-    // Developer capture only: a finished sample question about an article
-    // (`agent_fixture:article`).
+    // Developer capture only: a finished sample question about an article (`agent_fixture:article`).
     void ShowArticleFixture();
     // Developer capture only: a collection report with its Export menu open
     // (`report_fixture:collection`).

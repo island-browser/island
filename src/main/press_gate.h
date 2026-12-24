@@ -29,10 +29,13 @@ class PressGate {
     return repeat && command && (character == U'q' || character == U'Q');
 }
 
-// The same for Cmd+W while the card asks about closing a tab.
-[[nodiscard]] constexpr bool IsHeldCloseTab(bool repeat, bool command,
+// A repeat of anything that can be a shortcut: a key with a modifier, or a function key. "Close
+// tab" can be given other keys, so while the card is up none of these may count again.
+[[nodiscard]] constexpr bool IsHeldShortcut(bool repeat, bool modifier,
                                             char32_t character) noexcept {
-    return repeat && command && (character == U'w' || character == U'W');
+    constexpr char32_t kF1 = 0xF704;  // AppKit's characters for F1 to F35
+    constexpr char32_t kF35 = 0xF726;
+    return repeat && (modifier || (character >= kF1 && character <= kF35));
 }
 
 }  // namespace island

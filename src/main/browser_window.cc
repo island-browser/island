@@ -55,10 +55,10 @@
 #endif
 #include "native_handle.h"
 #include "page_card.h"
-#include "remote_debugging.h"
 #include "runtime_style.h"
 #include "search_provider.h"
 #include "session_store.h"
+#include "remote_debugging.h"
 #include "space_menu.h"
 #include "start_tiles.h"
 #include "startup_options.h"
@@ -376,12 +376,10 @@ bool BrowserWindow::IsSessionInternalTabUrl(std::string_view url) const {
     if (!settings_page_url_.empty() && IsSettingsPageUrl(url)) {
         return true;
     }
-    if ((!plan_page_url_.empty() || (persist_session_ && ui_tasks_enabled_for_test_)) &&
-        IsPlanPageUrl(url)) {
+    if ((!plan_page_url_.empty() || (persist_session_ && ui_tasks_enabled_for_test_)) && IsPlanPageUrl(url)) {
         return true;
     }
-    return (!report_page_url_.empty() || (persist_session_ && ui_tasks_enabled_for_test_)) &&
-           ReportIdForUrl(url).has_value();
+    return (!report_page_url_.empty() || (persist_session_ && ui_tasks_enabled_for_test_)) && ReportIdForUrl(url).has_value();
 }
 
 bool BrowserWindow::RestoreSessionState(const SessionState& state) {
@@ -1972,9 +1970,10 @@ std::string BrowserWindow::SettingsStateJson() const {
                                .Set("engines", std::move(engines)))
             .Set("history",
                  Value::MakeObject().Set("remember", Value::Bool(prefs_.remember_history)))
-            .Set("tabs", Value::MakeObject()
-                             .Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes))
-                             .Set("site_routes", SiteRoutingJson()))
+            .Set("tabs",
+                 Value::MakeObject()
+                     .Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes))
+                     .Set("site_routes", SiteRoutingJson()))
             .Set("reader", Value::MakeObject()
                                .Set("size", Value::Int(reader.size))
                                .Set("width", Value::String(reader.width))
@@ -6484,9 +6483,9 @@ void BrowserWindow::AttachActiveTabBrowserView() {
 
 CefRefPtr<CefRequestContext> BrowserWindow::ReadyActiveSpaceContext() {
     return active_space().ReadyRequestContext([window = CefRefPtr<BrowserWindow>(this)](
-                                                  CefRefPtr<CefRequestContext> context) {
-        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::OnSpaceContextReady,
-                                                                window, std::move(context))));
+                                               CefRefPtr<CefRequestContext> context) {
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                                &BrowserWindow::OnSpaceContextReady, window, std::move(context))));
     });
 }
 
@@ -6525,7 +6524,8 @@ bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
     // Only valid for tabs of the active space: the view carries the space's
     // request context and the tab's validated startup URL, matching kNewTab.
     CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
-        this, CefString(StartupUrlForTab(tab)), CefBrowserSettings(), nullptr, context, this);
+        this, CefString(StartupUrlForTab(tab)), CefBrowserSettings(), nullptr,
+        context, this);
     if (!browser_view) {
         return false;
     }
@@ -7683,8 +7683,7 @@ void BrowserWindow::ShowCommandPalette() {
                            .question = report.question,
                            .kind = report.kind});
     }
-    std::vector<PaletteCommandEntry> commands =
-        PaletteCommands(CurrentBookmarkCommandState(), CurrentRoutingCommandState());
+    std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState(), CurrentRoutingCommandState());
     for (PaletteCommandEntry& command : commands) {
         const std::optional<KeyAction> action = KeyActionFromId(command.shortcut_action_id);
         const std::optional<KeyBinding> binding =

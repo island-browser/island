@@ -28,12 +28,21 @@ bool EndsIsland(CloseKind kind) { return kind == CloseKind::kQuit || kind == Clo
 
 void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
                                       CefRefPtr<CefDownloadItem> download_item,
-                                      CefRefPtr<CefDownloadItemCallback>) {
+                                      CefRefPtr<CefDownloadItemCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
     if (download_item != nullptr && download_item->IsValid() && browser != nullptr) {
         download_browsers_[browser->GetIdentifier()] = browser;
-        downloads_.Update(browser->GetIdentifier(), download_item->GetId(),
-                          download_item->IsInProgress(), download_item->GetTotalBytes());
+        const std::pair<int, std::uint32_t> key{browser->GetIdentifier(), download_item->GetId()};
+        downloads_.Update(key.first, key.second, download_item->IsInProgress(),
+                          download_item->GetTotalBytes());
+        if (callback != nullptr && download_item->IsInProgress()) {
+            download_callbacks_[key] = callback;
+            if (downloads_.Stopped(key.first, key.second)) {
+                callback->Cancel();  // given up before CEF offered a way to
+            }
+        } else {
+            download_callbacks_.erase(key);
+        }
         RefreshCloseQuestion();
     }
 }
@@ -49,6 +58,21 @@ std::size_t BrowserWindow::DownloadsAtStake(const CloseQuestion& question) {
         }
     }
     return downloads_.Running(question.space);
+}
+
+void BrowserWindow::StopDownloads(std::uint64_t space) {
+    for (const auto& key : downloads_.Stop(space)) {
+        if (const auto found = download_callbacks_.find(key); found != download_callbacks_.end()) {
+            found->second->Cancel();
+        }
+    }
+}
+
+bool BrowserWindow::BeingAskedToClose(TabId tab) const {
+    return std::ranges::any_of(probing_, [tab](const auto& entry) {
+        return std::ranges::find(entry.second.question.tabs, tab) !=
+               entry.second.question.tabs.end();
+    });
 }
 
 std::vector<TabId> BrowserWindow::TabsOf(std::optional<SpaceId> space) const {
@@ -78,6 +102,10 @@ bool BrowserWindow::MayClose(CloseQuestion question) {
     CEF_REQUIRE_UI_THREAD();
     if (close_agreed_) {
         return true;
+    }
+    // While the card asks about leaving Island, other closing waits for the answer.
+    if (question_ && EndsIsland(question_->kind) && !EndsIsland(question.kind)) {
+        return false;
     }
     if (question_ && Same(*question_, question)) {
         if (DownloadsAtStake(question) == 0 && unsaved_pages_ == 0) {
@@ -157,8 +185,17 @@ void BrowserWindow::OnUnsavedAnswer(int probe, bool unsaved) {
         return;  // too late: the wait is over
     }
     found->second.unsaved += unsaved ? 1 : 0;
-    if (--found->second.waiting == 0) {
+    if (--found->second.waiting != 0 || closing_) {
+        return;
+    }
+    // Going on closes browsers, which must not happen while CEF is still delivering this page's
+    // answer. Tests have no task runner and no CEF to re-enter.
+    if (unsaved_probe_for_test_) {
         FinishUnsavedProbe(probe);
+    } else {
+        CefPostTask(TID_UI,
+                    CefCreateClosureTask(base::BindOnce(&BrowserWindow::FinishUnsavedProbe,
+                                                        CefRefPtr<BrowserWindow>(this), probe)));
     }
 }
 
@@ -220,7 +257,15 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
-    close_card_text_ = MakeCloseCardText(question_->kind, downloads, unsaved_pages_);
+    const std::optional<KeyBinding> close_tab = keymap_.Binding(KeyAction::kCloseTab);
+#if defined(__APPLE__)
+    constexpr bool kMac = true;
+#else
+    constexpr bool kMac = false;
+#endif
+    close_card_text_ =
+        MakeCloseCardText(question_->kind, downloads, unsaved_pages_,
+                          close_tab ? FormatKeyGlyphs(*close_tab, kMac) : std::string());
     if (close_card_shown_for_test_.has_value()) {
         return *close_card_shown_for_test_;
     }
@@ -256,9 +301,8 @@ void BrowserWindow::EndCloseQuestion() {
 
 void BrowserWindow::OnCloseCardAnswered(bool close) {
     close_answer_pending_ = true;
-    CefPostTask(TID_UI,
-                CefCreateClosureTask(base::BindOnce(&BrowserWindow::AnswerCloseCard,
-                                                    CefRefPtr<BrowserWindow>(this), close)));
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::AnswerCloseCard,
+                                                            CefRefPtr<BrowserWindow>(this), close)));
 }
 
 void BrowserWindow::AnswerCloseCard(bool close) {

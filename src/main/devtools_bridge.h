@@ -20,8 +20,7 @@ namespace island {
 
 class DevToolsBridge {
   public:
-    // Two bridges on one browser need distinct id ranges: each sees the other's results.
-    explicit DevToolsBridge(int first_message_id = 1);
+    DevToolsBridge();
     ~DevToolsBridge();
 
     DevToolsBridge(const DevToolsBridge&) = delete;

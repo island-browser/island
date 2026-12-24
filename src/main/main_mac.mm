@@ -66,8 +66,12 @@
         const bool command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
         const unichar character = [event.characters characterAtIndex:0];
         if (island::IsHeldQuit(event.isARepeat, command, character) ||
-            (island::IsHeldCloseTab(event.isARepeat, command, character) && escape_app_ != nullptr &&
-             escape_app_->CloseCardAsking())) {
+            (island::IsHeldShortcut(
+                 event.isARepeat,
+                 (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl |
+                                         NSEventModifierFlagOption)) != 0,
+                 character) &&
+             escape_app_ != nullptr && escape_app_->CloseCardAsking())) {
             return;
         }
     }

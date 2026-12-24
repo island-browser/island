@@ -24,7 +24,8 @@ constexpr int kButtonWidthDip = 76;
 
 }  // namespace
 
-CloseCardText MakeCloseCardText(CloseKind kind, std::size_t downloads, std::size_t unsaved_pages) {
+CloseCardText MakeCloseCardText(CloseKind kind, std::size_t downloads, std::size_t unsaved_pages,
+                                std::string_view close_tab_keys) {
     struct Words {
         const char* doing;
         const char* confirm;
@@ -53,13 +54,14 @@ CloseCardText MakeCloseCardText(CloseKind kind, std::size_t downloads, std::size
         text.detail = doing + " loses both.";
         text.confirm_name = "Discard changes, stop downloads and continue";
     }
-    if (kind == CloseKind::kQuit || kind == CloseKind::kTab) {
+    if (kind == CloseKind::kQuit) {
 #if defined(__APPLE__)
-        text.detail += kind == CloseKind::kQuit ? " Press \u2318Q again to quit."
-                                                : " Press \u2318W again to close.";
+        text.detail += " Press \u2318Q again to quit.";
 #else
-        text.detail += kind == CloseKind::kQuit ? " Close again to quit." : " Close again.";
+        text.detail += " Close again to quit.";
 #endif
+    } else if (kind == CloseKind::kTab && !close_tab_keys.empty()) {
+        text.detail += " Press " + std::string(close_tab_keys) + " again to close.";
     }
     return text;
 }
@@ -110,7 +112,7 @@ class CloseCardOverlay::ButtonDelegate final : public CefButtonDelegate {
 };
 
 CloseCardOverlay::CloseCardOverlay(CloseCardHost& host, CefRefPtr<CefWindow> window,
-                                   ChromeTokens tokens)
+                                             ChromeTokens tokens)
     : host_(&host), window_(std::move(window)), tokens_(tokens) {
     CEF_REQUIRE_UI_THREAD();
     BuildViews();

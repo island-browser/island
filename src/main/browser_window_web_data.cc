@@ -1,17 +1,20 @@
-#include <cstdio>
-#include <memory>
-#include <set>
-#include <string>
-#include <utility>
+#include "include/views/cef_window.h"
 
 #include "browser_window.h"
+
+#include <cstdio>
+#include <memory>
+#include <utility>
+
 #include "cef_address_parser.h"
 #include "command_palette_view.h"
-#include "data_paths.h"
 #include "include/cef_browser.h"
-#include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
 #include "space_menu.h"
+#include <set>
+#include <string>
+
+#include "data_paths.h"
 #include "web_data.h"
 
 namespace island {
@@ -43,19 +46,41 @@ void BrowserWindow::RequestDeleteSpace(std::size_t index) {
     command_palette_->Show({}, {}, {}, DeleteSpacePaletteCommands(title), {});
 }
 
+std::vector<TabId> BrowserWindow::TabsLostBySigningOut(SpaceId id) {
+    std::vector<TabId> tabs = TabsOf(id);
+    // Signing out also closes global favorites that run in the space's context.
+    for (const Space& space : spaces_) {
+        const auto context = space.id() == id ? space.existing_request_context() : nullptr;
+        if (context == nullptr) {
+            continue;
+        }
+        for (const auto& [favorite, tab] : virtual_tabs_) {
+            if (!favorite.scope && tab.browser() != nullptr &&
+                context->IsSame(tab.browser()->GetHost()->GetRequestContext())) {
+                tabs.push_back(tab.id());
+            }
+        }
+    }
+    return tabs;
+}
+
 bool BrowserWindow::SignOutSpace(SpaceId id) {
     // False only when signing out was tried and failed.
     const auto reset = [this, id] {
         for (std::size_t index = 0; index < spaces_.size(); ++index) {
             if (spaces_[index].id() == id) {
-                return ResetSpaceWebData(index);
+                if (!ResetSpaceWebData(index)) {
+                    return false;
+                }
+                StopDownloads(id.value);
+                return true;
             }
         }
         return true;
     };
     if (!MayClose({.kind = CloseKind::kSignOut,
                    .target = id.value,
-                   .tabs = TabsOf(id),
+                   .tabs = TabsLostBySigningOut(id),
                    .space = id.value,
                    .proceed = [reset] { static_cast<void>(reset()); }})) {
         return true;
@@ -64,6 +89,17 @@ bool BrowserWindow::SignOutSpace(SpaceId id) {
 }
 
 std::uint64_t BrowserWindow::DownloadSpace(CefRefPtr<CefBrowser> browser) {
+    // The space whose site data the page uses: a global favorite or Peek keeps the context it
+    // was opened in, whatever space is on screen now.
+    if (browser != nullptr) {
+        const auto context = browser->GetHost()->GetRequestContext();
+        for (const Space& space : spaces_) {
+            const auto own = space.existing_request_context();
+            if (own != nullptr && own->IsSame(context)) {
+                return space.id().value;
+            }
+        }
+    }
     if (const Tab* tab = FindTabByBrowser(browser)) {
         if (const auto location = TabLocation(tab->id())) {
             return spaces_[location->first].id().value;
@@ -74,7 +110,7 @@ std::uint64_t BrowserWindow::DownloadSpace(CefRefPtr<CefBrowser> browser) {
             }
         }
     }
-    return active_space().id().value;  // Peek and global favorites use the space on screen
+    return active_space().id().value;
 }
 
 void BrowserWindow::CompleteDeleteSpace(SpaceId id) {
@@ -87,6 +123,7 @@ void BrowserWindow::CompleteDeleteSpace(SpaceId id) {
     }
     for (std::size_t index = 0; index < spaces_.size(); ++index) {
         if (spaces_[index].id() == id) {
+            StopDownloads(id.value);
             Space removed = RemoveSpaceAtIndex(index);
             AttachActiveTabObservers();
             CloseSpaceBrowsers(removed);
@@ -170,8 +207,8 @@ bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
         detach_browser(tab);
     }
     for (auto& [favorite, tab] : virtual_tabs_) {
-        if (favorite.scope == FavoriteScope{space.id().value} || in_space_context(tab.browser()) ||
-            (active && !favorite.scope && !tab.browser())) {
+        if (favorite.scope == FavoriteScope{space.id().value} ||
+            in_space_context(tab.browser()) || (active && !favorite.scope && !tab.browser())) {
             detach_browser(tab);
         }
     }

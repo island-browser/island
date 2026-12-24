@@ -82,7 +82,7 @@ void IslandApp::OnBeforeCommandLineProcessing(const CefString& process_type,
             command_line->AppendSwitch(std::string(name));
         } else {
             command_line->AppendSwitchWithValue(std::string(name.substr(0, separator)),
-                                                std::string(name.substr(separator + 1)));
+                                               std::string(name.substr(separator + 1)));
         }
     }
     ApplyRemoteDebuggingPlan(PlanRemoteDebuggingSwitches(remote_debugging_port_), *command_line);

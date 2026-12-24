@@ -70,9 +70,11 @@ TEST(CloseCardTextTest, NamesWhatIsLostAndTheAction) {
     EXPECT_EQ(restart.title, "3 downloads are still running");
     EXPECT_EQ(restart.detail, "Restarting stops them.");
 
+    EXPECT_TRUE(MakeCloseCardText(CloseKind::kTab, 0, 1, "F4")
+                    .detail.ends_with("Press F4 again to close."));
     const CloseCardText tab = MakeCloseCardText(CloseKind::kTab, 0, 1);
     EXPECT_EQ(tab.title, "A page has unsaved changes");
-    EXPECT_TRUE(tab.detail.starts_with("Closing loses them. "));
+    EXPECT_EQ(tab.detail, "Closing loses them.");
     EXPECT_EQ(tab.confirm, "Close");
 
     EXPECT_EQ(MakeCloseCardText(CloseKind::kDeleteSpace, 2, 1).title,
@@ -104,10 +106,22 @@ TEST(UnsavedProbeTest, ReadsOnlyAPlainYes) {
     EXPECT_FALSE(SaysUnsaved(json::Value::MakeObject()));
 }
 
-TEST(HeldCloseTabTest, IsOnlyARepeatOfCommandW) {
-    EXPECT_TRUE(IsHeldCloseTab(true, true, U'w'));
-    EXPECT_FALSE(IsHeldCloseTab(false, true, U'w'));
-    EXPECT_FALSE(IsHeldCloseTab(true, true, U'q'));
+TEST(HeldShortcutTest, IsARepeatWithAModifierOrOfAFunctionKey) {
+    EXPECT_TRUE(IsHeldShortcut(true, true, U'w'));
+    EXPECT_TRUE(IsHeldShortcut(true, false, 0xF707));  // F4
+    EXPECT_FALSE(IsHeldShortcut(false, true, U'w'));
+    EXPECT_FALSE(IsHeldShortcut(true, false, U'w'));
+}
+
+TEST(DownloadGuardTest, ForgetsTheDownloadsGivenUpInASpace) {
+    DownloadGuard guard;
+    guard.Start(7, 1, "/nowhere/a.bin", 1);
+    guard.Start(8, 2, "/nowhere/b.bin", 2);
+    EXPECT_EQ(guard.Stop(1).size(), 1U);
+    guard.Update(7, 1, true, 4);  // a late report does not bring it back
+    EXPECT_TRUE(guard.Stopped(7, 1));
+    EXPECT_FALSE(guard.Stopped(8, 2));
+    EXPECT_EQ(guard.Running(), 1U);
 }
 
 TEST(PressGateTest, AnIgnoredPressStartsTheDelayAgain) {
