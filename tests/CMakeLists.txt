@@ -49,6 +49,7 @@ add_executable(island_tests
     find_bar_model_test.cpp
     page_fullscreen_test.cpp
     site_permissions_test.cpp
+    permission_prompts_test.cpp
     agent_context_test.cpp
     keymap_test.cpp
     lifecycle_config_test.cpp
@@ -139,6 +140,9 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/page_fullscreen.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_fullscreen.cc"
     "${CMAKE_SOURCE_DIR}/src/main/site_permissions.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/permission_prompts.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/permission_card_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_permissions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cheatsheet_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/reader_mode.cc"
@@ -215,11 +219,13 @@ if(APPLE)
                     "${CMAKE_SOURCE_DIR}/src/main/macos/clipboard_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/keymap_menu_mac.mm"
+                    "${CMAKE_SOURCE_DIR}/src/main/macos/media_access_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                     keymap_menu_mac_test.mm)
-    target_link_libraries(island_tests PRIVATE "-framework QuartzCore")
-    set_source_files_properties("${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
+    target_link_libraries(island_tests PRIVATE "-framework QuartzCore" "-framework AVFoundation")
+    set_source_files_properties("${CMAKE_SOURCE_DIR}/src/main/macos/media_access_mac.mm"
+                                "${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
                                 "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
                                 "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                                 PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

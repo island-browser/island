@@ -22,6 +22,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Island's own cards for the messages a page shows (alert, confirm, prompt and leaving the page),
   headed with the site that asks, with a way to stop a page that keeps asking.
 - A site with an invalid certificate shows a page that says why. There is no way past it.
+- Sites can ask for the camera and microphone. A card names the site, and Allow or Block is
+  remembered for that site in that space; Not now saves nothing. Before this, every request was
+  refused without a word. Settings lists the saved answers and removes them.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the

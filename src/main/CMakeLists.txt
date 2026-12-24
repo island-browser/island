@@ -59,6 +59,9 @@ add_library(island_browser_core STATIC
     page_fullscreen.cc
     browser_window_fullscreen.cc
     site_permissions.cc
+    permission_prompts.cc
+    permission_card_overlay.cc
+    browser_window_permissions.cc
     cheatsheet_overlay.cc
     find_bar_overlay.cc
     reader_mode.cc
@@ -117,13 +120,15 @@ if(APPLE)
                                                macos/fullscreen_hint_mac.mm
                                                macos/font_registry_mac.mm
                                                macos/keymap_menu_mac.mm
+                                               macos/media_access_mac.mm
                                                macos/mouse_down_mac.mm
                                                macos/page_card_mac.mm)
+    set_source_files_properties(macos/media_access_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/mouse_down_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/page_card_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/fullscreen_hint_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(island_browser_core PRIVATE "-framework CoreFoundation" "-framework CoreText"
-                          "-framework Cocoa" "-framework QuartzCore")
+                          "-framework Cocoa" "-framework QuartzCore" "-framework AVFoundation")
 
     set(CEF_TARGET island_browser)
     set(CEF_HELPER_TARGET island_browser_Helper)

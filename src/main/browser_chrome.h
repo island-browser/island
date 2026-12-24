@@ -192,7 +192,11 @@ enum class ChromeViewId : int {
     kTabsNewTabRow = 1094,
     kCollapsedRailNewTab = 1095,
     kWorkspaceHeader = 1096,
-    // 1097 to 1100 are the camera card's.
+    // The camera and microphone card.
+    kPermissionCard = 1097,
+    kPermissionCardNotNow = 1098,
+    kPermissionCardBlock = 1099,
+    kPermissionCardAllow = 1100,
     kCloseCard = 1101,
     kCloseCardCancel = 1102,
     kCloseCardConfirm = 1103,

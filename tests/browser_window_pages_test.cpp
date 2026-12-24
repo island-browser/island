@@ -2528,6 +2528,18 @@ TEST(BrowserWindowPagesTest, AResearchPageIsTheAgentsTargetWhenThePersonIsInAnot
     EXPECT_EQ(window->active_space_index(), 2U);
 }
 
+TEST(BrowserWindowPagesTest, AResearchPageOpenedInAnotherSpaceAsksAgain) {
+    const ScopedAgentCommand command("true");
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    window->SetAgentSendForTest([](std::string) { return true; });
+    ASSERT_EQ(window->StartResearch("Research topic").code, BrowserWindow::ResearchStart::kStarted);
+    ASSERT_TRUE(window->CreateSpace("Person's space"));
+    ASSERT_TRUE(window->OpenAgentTab("https://reviews.test/laptop"));
+
+    EXPECT_TRUE(SpaceAt(*window, 1).tabs().back().asks_again());
+}
+
 TEST(BrowserWindowPagesTest, AddressFocusRepaintsOnlyItsColorsNotTheWholeWindow) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     // Native is the default look: focusing and blurring the address field changes three

@@ -261,6 +261,8 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
+    // Only one question at a time: the camera card goes unanswered.
+    DropPermissionPrompt();
     const std::optional<KeyBinding> close_tab = keymap_.Binding(KeyAction::kCloseTab);
 #if defined(__APPLE__)
     constexpr bool kMac = true;

@@ -181,6 +181,8 @@ bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
         return false;
     }
 
+    ForgetSpacePermissions(space.web_data_key());
+
     const bool active = index == active_space_index_;
     const auto old_context = space.existing_request_context();
     const auto in_space_context = [&old_context](CefRefPtr<CefBrowser> browser) {
@@ -275,6 +277,7 @@ void BrowserWindow::AssignWebData(Space& space) {
 }
 
 void BrowserWindow::TombstoneWebData(const Space& space) {
+    ForgetSpacePermissions(space.web_data_key());
     if (!space.web_data_path().empty() &&
         !WriteWebDataTombstone(web_data_root_, space.web_data_key())) {
         std::fprintf(stderr, "Island could not mark space storage %s for deletion.\n",

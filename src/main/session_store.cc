@@ -59,6 +59,10 @@ void WriteTabState(json::Writer& w, const TabState& tab) {
         w.Key("opened_by_agent");
         w.BoolValue(true);
     }
+    if (tab.confirm_saved_access) {
+        w.Key("confirm_saved_access");
+        w.BoolValue(true);
+    }
     w.EndObject();
 }
 
@@ -138,6 +142,10 @@ void WriteFavoriteTabState(json::Writer& w, const FavoriteTabState& favorite) {
     w.StringValue(favorite.reset_url);
     w.Key("last_url");
     w.StringValue(favorite.last_url);
+    if (favorite.confirm_saved_access) {
+        w.Key("confirm_saved_access");
+        w.BoolValue(true);
+    }
     w.EndObject();
 }
 
@@ -294,6 +302,12 @@ LoadResult ParseSessionState(const json::Value& root) {
                 }
                 tab_state.opened_by_agent = opened->bool_val;
             }
+            if (const json::Value* confirm = tab_val.FindMember("confirm_saved_access")) {
+                if (confirm->type != json::Type::kBool) {
+                    return {SessionState::Default(), SessionError::kSchemaError};
+                }
+                tab_state.confirm_saved_access = confirm->bool_val;
+            }
             space_state.tabs.push_back(std::move(tab_state));
         }
 
@@ -349,6 +363,12 @@ LoadResult ParseSessionState(const json::Value& root) {
                     return {SessionState::Default(), SessionError::kSchemaError};
                 }
                 favorite.space_id = SpaceId{static_cast<std::uint64_t>(space->int_val)};
+            }
+            if (const json::Value* confirm = favorite_val.FindMember("confirm_saved_access")) {
+                if (confirm->type != json::Type::kBool) {
+                    return {SessionState::Default(), SessionError::kSchemaError};
+                }
+                favorite.confirm_saved_access = confirm->bool_val;
             }
             state.favorite_tabs.push_back(std::move(favorite));
         }

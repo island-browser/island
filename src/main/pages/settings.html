@@ -211,6 +211,12 @@ input.family { width: 180px; font-family: var(--font); font-size: 13px; }
 .row-block > .allow-sites:only-child { margin-top: 0; }
 .allow-site { display: flex; align-items: center; gap: 8px; font: 12px var(--mono); }
 .allow-site span { flex: 1; overflow-wrap: anywhere; }
+/* Saved camera and microphone answers: a line between rows, and the page font on Remove. */
+#site-permissions { margin-top: 0; gap: 0; }
+#site-permissions .note { margin: 0; }
+#site-permissions .allow-site { padding: 8px 0; font: inherit; }
+#site-permissions .allow-site + .allow-site { border-top: 1px solid var(--border); }
+#site-permissions .allow-site span { font: 12px var(--mono); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; padding: 8px 0; font-size: 13px; }
 dt { color: var(--text-2); font: 11px/1.8 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
 dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all; }
@@ -466,7 +472,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       <section id="privacy">
         <header class="pane-head"><div class="titles">
           <h2 class="pane-title">Privacy &amp; blocking</h2>
-          <p class="pane-lead">Block advertising and tracking requests with EasyList and EasyPrivacy.</p>
+          <p class="pane-lead">Site data, camera and microphone answers, and ad and tracker blocking.</p>
         </div></header>
         <div class="stack">
           <div class="group">
@@ -481,6 +487,11 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
               </div>
             </div>
             <p class="status error" id="web-data-status" role="status" hidden></p>
+          </div>
+          <div class="group">
+            <h3 class="group-title">Camera and microphone</h3>
+            <p class="group-note">Sites you allowed or blocked. Removing one means the site asks again; a call already running keeps its access until you reload or close the page.</p>
+            <div class="card"><div class="row row-block"><div class="allow-sites" id="site-permissions"></div></div></div>
           </div>
           <div class="group">
             <h3 class="group-title">Blocking</h3>
@@ -1265,6 +1276,31 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     });
   }
 
+  function renderSitePermissions() {
+    var list = $("site-permissions");
+    var saved = state.settings.site_permissions || [];
+    var signature = JSON.stringify(saved);
+    if (list.dataset.signature === signature) return;
+    list.dataset.signature = signature;
+    list.textContent = "";
+    if (!saved.length) {
+      list.appendChild(el("p", "note", "No saved answers."));
+    }
+    saved.forEach(function (entry) {
+      var kind = entry.kind === "camera" ? "Camera" : "Microphone";
+      var answer = entry.allow ? "allowed" : "blocked";
+      var row = el("div", "allow-site");
+      row.appendChild(el("span", "", entry.origin + " \u00b7 " + kind + " " + answer + " \u00b7 " + entry.space));
+      var remove = el("button", "btn quiet", "Remove");
+      remove.setAttribute("aria-label", "Remove " + kind.toLowerCase() + " answer for " + entry.origin + " in " + entry.space);
+      remove.addEventListener("click", function () {
+        post({ type: "remove_site_permission", space_id: entry.space_id, origin: entry.origin, kind: entry.kind });
+      });
+      row.appendChild(remove);
+      list.appendChild(row);
+    });
+  }
+
   function renderTabSleep(tabs) {
     var box = $("tab-sleep");
     var choices = [[0, "Never"], [15, "15 min"], [30, "30 min"], [60, "60 min"]];
@@ -1412,6 +1448,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     renderBackup();
     renderPrivacy();
     renderSiteRoutes();
+    renderSitePermissions();
     renderUpdate();
     var about = $("about-list");
     about.textContent = "";
