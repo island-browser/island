@@ -13,6 +13,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Changed
+
+- Certificate checks are strict in every space.
+
 ### Added
 
 - Expand the agent conversation across the window from the panel header, and return to the side
@@ -22,8 +26,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   window: background picture, positioned icons, a volume icon and a "Drag Island to Applications" hint, built without a Finder
   session. The artwork is "Paper Relief"; `scripts/brand_icons.py install-concept` swaps it. A build
   made with Xcode 26 also carries a layered Liquid Glass icon.
-  On Windows the released `island_browser.exe` itself has no icon, so Explorer and the taskbar
-  button show none; the installer, shortcuts and uninstall entry have it.
+  On Windows `island_browser.exe` carries it too.
 - On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
   site, and Escape brings them back.
 
@@ -40,6 +43,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A bookmark, history entry or address picked in the command palette, or opened from the Bookmarks page, now opens when the address field is not being edited (#208).
 - In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
   buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first
