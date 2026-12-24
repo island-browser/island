@@ -10,21 +10,17 @@ namespace {
 
 constexpr std::size_t kLineCharacters = 56;
 constexpr std::size_t kMaxLines = 8;
-constexpr std::size_t kHostCharacters = 36;
 constexpr std::size_t kRealmCharacters = 40;
 
 bool IsSiteQuestion(PageDialogKind kind) {
     return kind == PageDialogKind::kPassword || kind == PageDialogKind::kOpenLink;
 }
 
-// Always named, so a page cannot pass its words off as Island's. A long name keeps its end,
-// which says whose it is.
+// Always named, so a page cannot pass its words off as Island's: the host, with its port when
+// that is not the usual one. It heads the card, which shortens a long name from the left.
 std::string SiteName(const std::string& origin) {
-    std::string name = WebUrlHost(origin).value_or("This page");
-    if (name.size() > kHostCharacters) {
-        name = "\xE2\x80\xA6" + name.substr(name.size() - kHostCharacters);
-    }
-    return name;
+    const std::size_t mark = origin.find("//");
+    return mark == std::string::npos ? "This page" : origin.substr(mark + 2);
 }
 
 // Bytes of the UTF-8 character that starts at `at`.
@@ -173,6 +169,16 @@ std::vector<std::string> WrapDialogText(std::string_view message, std::size_t wi
     return lines;
 }
 
+std::string FitTitle(const std::string& title,
+                     const std::function<bool(const std::string&)>& fits) {
+    std::string shown = title;
+    for (std::size_t at = 0; at < title.size() && !fits(shown);) {
+        at += CharacterBytes(title, at);
+        shown = "\xE2\x80\xA6" + title.substr(at);
+    }
+    return shown;
+}
+
 PageDialogText MakePageDialogText(const PageDialog& dialog) {
     PageDialogText text;
     if (dialog.kind == PageDialogKind::kLeave || dialog.kind == PageDialogKind::kReload) {
@@ -184,13 +190,8 @@ PageDialogText MakePageDialogText(const PageDialog& dialog) {
         return text;
     }
     if (dialog.kind == PageDialogKind::kPassword) {
-        text.title = "Sign in";
-        if (dialog.proxy) {
-            const std::string proxy = dialog.origin.substr(dialog.origin.find("//") + 2);
-            text.lines = {"The proxy asks for a password:", CardLine(proxy, kLineCharacters)};
-        } else {
-            text.lines = {SiteName(dialog.origin) + " asks for a password."};
-        }
+        text.title = SiteName(dialog.origin) +
+                     (dialog.proxy ? " (proxy) asks for a password" : " asks for a password");
         if (!dialog.message.empty()) {
             text.lines.push_back("It calls this area \xE2\x80\x9C" +
                                  CardLine(dialog.message, kRealmCharacters) + "\xE2\x80\x9D.");
@@ -208,14 +209,15 @@ PageDialogText MakePageDialogText(const PageDialog& dialog) {
         return text;
     }
     if (dialog.kind == PageDialogKind::kOpenLink) {
-        text.title = "Open in another app?";
+        text.title = SiteName(dialog.origin) + " wants to open an app";
         text.lines = WrapDialogText(dialog.message, kLineCharacters, 2);
-        text.lines.insert(text.lines.begin(), "Asked by " + SiteName(dialog.origin));
         text.confirm = "Open";
         text.cancel = "Cancel";
         return text;
     }
-    text.title = SiteName(dialog.origin) + " says";
+    // Always named, so a page cannot pass its words off as Island's.
+    const std::optional<std::string> host = WebUrlHost(dialog.origin);
+    text.title = host.value_or("This page") + " says";
     text.lines = WrapDialogText(dialog.message, kLineCharacters, kMaxLines);
     text.confirm = "OK";
     if (dialog.kind != PageDialogKind::kAlert) {

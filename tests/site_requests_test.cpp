@@ -65,30 +65,47 @@ TEST(SiteRequestsTest, SiteTextCannotReorderOrBreakALine) {
     EXPECT_EQ(CardLine("\u0436\u0436\u0436", 2), "\u0436\u0436\u2026");
 }
 
-TEST(SiteRequestsTest, TheCardsNameTheSiteOnItsOwnLineAndKeepItsEnd) {
-    PageDialog password = Password("Staff", "http://login.a-very-long-subdomain-name.example.org");
-    EXPECT_NE(Joined(password).find("example.org asks for a password."), std::string::npos);
-    EXPECT_EQ(Joined(password).find("login."), std::string::npos);
+TEST(SiteRequestsTest, TheCardsAreHeadedByTheSite) {
+    PageDialog password = Password("Staff", "http://login.example.org:8080");
+    EXPECT_EQ(MakePageDialogText(password).title, "login.example.org:8080 asks for a password");
     EXPECT_NE(Joined(password).find("sent without encryption"), std::string::npos);
     EXPECT_EQ(Joined(password).find("Wrong"), std::string::npos);
     password.proxy = true;
     password.retry = true;
     password.origin = "proxy://proxy.example:3128";
-    EXPECT_NE(Joined(password).find("proxy.example:3128"), std::string::npos);
+    EXPECT_EQ(MakePageDialogText(password).title, "proxy.example:3128 (proxy) asks for a password");
     EXPECT_NE(Joined(password).find("may receive it without encryption"), std::string::npos);
     EXPECT_NE(Joined(password).find("Wrong name or password."), std::string::npos);
-    EXPECT_NE(Joined(Link()).find("|Asked by example.com|tel:1"), std::string::npos);
+    EXPECT_EQ(Joined(Link()), "example.com wants to open an app|tel:1");
+}
+
+TEST(SiteRequestsTest, OnlyThePersonsOwnGestureLetsARefusedPageAskAgain) {
+    // history.back() and a script's own navigation arrive with no gesture.
+    EXPECT_FALSE(IsPersonsGesture(false, false));
+    EXPECT_FALSE(IsPersonsGesture(true, true));
+    EXPECT_TRUE(IsPersonsGesture(true, false));
+}
+
+TEST(SiteRequestsTest, AnEndedRequestStopsWaiting) {
+    std::string log;
+    const auto record = [&log](bool ok, const std::string&) { log += ok ? "yes;" : "no;"; };
+    CefRefPtr<SiteReply> reply = new SiteReply("a", record);
+    reply->Add("b", record);
+    EXPECT_FALSE(reply->End("c"));
+    EXPECT_FALSE(reply->End("a"));
+    EXPECT_TRUE(reply->End("b"));
+    EXPECT_EQ(log, "no;no;");
 }
 
 TEST(SiteRequestsTest, ADroppedReplyAnswersNo) {
     std::string log;
     const auto record = [&log](bool ok, const std::string&) { log += ok ? "yes;" : "no;"; };
     {
-        CefRefPtr<SiteReply> reply = new SiteReply(record);
-        reply->Add(record);
+        CefRefPtr<SiteReply> reply = new SiteReply("a", record);
+        reply->Add("b", record);
     }
     EXPECT_EQ(log, "no;no;");
-    CefRefPtr<SiteReply> answered = new SiteReply(record);
+    CefRefPtr<SiteReply> answered = new SiteReply("a", record);
     answered->Continue(true, CefString());
     answered = nullptr;
     EXPECT_EQ(log, "no;no;yes;");
@@ -97,9 +114,9 @@ TEST(SiteRequestsTest, ADroppedReplyAnswersNo) {
 class SiteQuestionsTest : public testing::Test {
   protected:
     bool Ask(int browser, PageDialog dialog) {
-        return dialogs_.Ask(browser, std::move(dialog), new SiteReply([this](bool ok, const auto&) {
-                                log_ += ok ? "yes;" : "no;";
-                            }));
+        return dialogs_.Ask(
+            browser, std::move(dialog),
+            new SiteReply("u", [this](bool ok, const auto&) { log_ += ok ? "yes;" : "no;"; }));
     }
     void Answer(bool ok) {
         ASSERT_TRUE(dialogs_.Answer(1, dialogs_.Pending(1)->serial, ok, "", false));

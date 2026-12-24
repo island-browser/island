@@ -110,9 +110,19 @@ std::string CardLine(std::string_view text, std::size_t limit) {
 }
 
 void SiteReply::Finish(bool ok, const std::string& input) {
-    for (const Done& done : std::exchange(waiting_, {})) {
-        done(ok, input);
+    for (const Waiting& waiting : std::exchange(waiting_, {})) {
+        waiting.done(ok, input);
     }
+}
+
+bool SiteReply::End(const std::string& url) {
+    const auto found = std::ranges::find(waiting_, url, &Waiting::url);
+    if (found != waiting_.end()) {
+        const Done done = std::move(found->done);
+        waiting_.erase(found);
+        done(false, {});
+    }
+    return waiting_.empty();
 }
 
 }  // namespace island

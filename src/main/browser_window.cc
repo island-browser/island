@@ -745,6 +745,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             EndFullAgent();
             Tab* tab = ShownTab();
             if (tab != nullptr && tab->browser() != nullptr) {
+                page_dialogs_.Allow(tab->browser()->GetIdentifier());
                 tab->browser()->ReloadIgnoreCache();
             }
             return;
@@ -4749,6 +4750,7 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
         return;
     }
 
+    page_dialogs_.Allow(tab->browser()->GetIdentifier());
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
@@ -4870,16 +4872,9 @@ CefRefPtr<CefLoadHandler> BrowserWindow::GetLoadHandler() { return this; }
 CefRefPtr<CefRequestHandler> BrowserWindow::GetRequestHandler() { return this; }
 
 CefRefPtr<CefResourceRequestHandler> BrowserWindow::GetResourceRequestHandler(
-    CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool, bool,
-    const CefString&, bool&) {
-    if (browser != nullptr && request != nullptr &&
-        HasCertificatePage(browser->GetIdentifier(), request->GetURL().ToString())) {
-        return this;
-    }
-    if (browser == nullptr || request == nullptr || content_blocker_ == nullptr ||
-        ShouldBypassContentBlocker(request->GetURL().ToString(), request->GetResourceType())) {
-        return nullptr;
-    }
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool, bool, const CefString&,
+    bool&) {
+    // Every request: OnResourceLoadComplete takes a password card away with its request.
     return this;
 }
 
@@ -5238,8 +5233,9 @@ void BrowserWindow::OnPeekOpenAsTab(std::string url) {
 
 void BrowserWindow::OnPeekClosed() {
     CEF_REQUIRE_UI_THREAD();
-    if (peek_question_) {
-        page_dialogs_.Forget(*std::exchange(peek_question_, std::nullopt));
+    if (peek_page_) {
+        navigating_origin_.erase(*peek_page_);
+        page_dialogs_.Forget(*std::exchange(peek_page_, std::nullopt));
         RefreshPageDialog();
     }
     if (!closing_) {
@@ -5401,6 +5397,14 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     }
 
     owner->navigation_state().OnLoadEnd(http_status_code);
+    // The tab reached another page, so a certificate page it never took is stale.
+    if (http_status_code >= 200 && http_status_code != kCertificatePageStatus) {
+        const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+        const auto unused = cert_pages_.find(browser->GetIdentifier());
+        if (unused != cert_pages_.end() && unused->second.first != frame->GetURL().ToString()) {
+            cert_pages_.erase(unused);
+        }
+    }
     // The certificate page stands at the site's address but is not a visit to it.
     if (history_ != nullptr && prefs_.remember_history &&
         http_status_code != kCertificatePageStatus) {
@@ -7662,6 +7666,7 @@ void BrowserWindow::SubmitSearchQuery(std::string_view query, SearchProviderId p
         return;
     }
 
+    page_dialogs_.Allow(browser->GetIdentifier());
     CefRefPtr<CefFrame> main_frame = browser->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(decision.url);
@@ -8679,6 +8684,7 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     if (!url.has_value() || tab == nullptr || tab->browser() == nullptr) {
         return;
     }
+    page_dialogs_.Allow(tab->browser()->GetIdentifier());
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);

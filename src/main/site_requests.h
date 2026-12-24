@@ -26,6 +26,12 @@ namespace island {
 // name. Empty for anything else.
 [[nodiscard]] std::string WebOrigin(std::string_view url);
 
+// Whether a navigation is the person's own, and so lets a page they said no to ask again. A
+// script's history.back() or location change has no gesture; an agent's click has one.
+[[nodiscard]] constexpr bool IsPersonsGesture(bool user_gesture, bool agent_acted_recently) {
+    return user_gesture && !agent_acted_recently;
+}
+
 // Site-supplied text on one line of a card: no line breaks or direction overrides, cut to |limit|
 // characters.
 [[nodiscard]] std::string CardLine(std::string_view text, std::size_t limit);
@@ -36,11 +42,13 @@ class SiteReply final : public CefJSDialogCallback {
   public:
     using Done = std::function<void(bool ok, const std::string& input)>;
 
-    explicit SiteReply(Done done) { Add(std::move(done)); }
+    SiteReply(std::string url, Done done) { Add(std::move(url), std::move(done)); }
     ~SiteReply() override { Finish(false, {}); }
 
     // Another request that asks the same and gets the same answer.
-    void Add(Done done) { waiting_.push_back(std::move(done)); }
+    void Add(std::string url, Done done) { waiting_.push_back({std::move(url), std::move(done)}); }
+    // The request for |url| ended before an answer. True when nothing waits for one any more.
+    [[nodiscard]] bool End(const std::string& url);
     void Continue(bool success, const CefString& input) override {
         Finish(success, input.ToString());
     }
@@ -48,7 +56,11 @@ class SiteReply final : public CefJSDialogCallback {
   private:
     void Finish(bool ok, const std::string& input);
 
-    std::vector<Done> waiting_;
+    struct Waiting {
+        std::string url;
+        Done done;
+    };
+    std::vector<Waiting> waiting_;
 
     IMPLEMENT_REFCOUNTING(SiteReply);
 };

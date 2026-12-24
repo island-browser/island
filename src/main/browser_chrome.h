@@ -196,12 +196,6 @@ enum class ChromeViewId : int {
     kCloseCard = 1101,
     kCloseCardCancel = 1102,
     kCloseCardConfirm = 1103,
-    // The password and open-another-app card (site_card_overlay.h).
-    kSiteCard = 1104,
-    kSiteCardUsername = 1105,
-    kSiteCardPassword = 1106,
-    kSiteCardCancel = 1107,
-    kSiteCardConfirm = 1108,
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.

@@ -1146,6 +1146,9 @@ class BrowserWindow : public CefClient,
                                                      CefRefPtr<CefFrame> frame,
                                                      CefRefPtr<CefRequest> request) override;
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override;
+    void OnResourceLoadComplete(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                CefRefPtr<CefRequest> request, CefRefPtr<CefResponse> response,
+                                URLRequestStatus status, int64_t received_bytes) override;
 
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           const CefString& target_url,
@@ -2039,16 +2042,19 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool HasCertificatePage(int browser, const std::string& url);
     PageDialogs page_dialogs_;
     // browser_window_site_requests.cc
-    void AskForPassword(CefRefPtr<CefBrowser> browser, PageDialog dialog,
+    void AskForPassword(CefRefPtr<CefBrowser> browser, PageDialog dialog, std::string url,
                         CefRefPtr<CefAuthCallback> callback);
+    void EndPasswordRequest(int browser, std::string url);
+    [[nodiscard]] bool AgentActedRecently(CefRefPtr<CefBrowser> browser);
+    [[nodiscard]] std::vector<const Tab*> TabsOnScreen() const;
     void AskToOpenLinkLater(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                             const std::string& url);
     void AskToOpenLink(CefRefPtr<CefBrowser> browser, std::string site, std::string url);
     [[nodiscard]] bool MayAskFor(CefRefPtr<CefBrowser> browser) const;
     void AskSite(CefRefPtr<CefBrowser> browser, PageDialog dialog, CefRefPtr<SiteReply> reply);
     std::map<int, std::string> navigating_origin_;
-    // The Peek page that has a question, to forget it when the card closes.
-    std::optional<int> peek_question_;
+    // The Peek card's page, to forget it when the card closes.
+    std::optional<int> peek_page_;
     std::unique_ptr<PageDialogOverlay> page_dialog_card_;
     // By browser: the address and page to serve once. Read on the IO thread.
     std::mutex cert_pages_mutex_;

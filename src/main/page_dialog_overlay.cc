@@ -131,8 +131,24 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
         line->SetBackgroundColor(surface.argb);
         line->SetTextColor(CEF_BUTTON_STATE_DISABLED, color.argb);
         panel->AddChildView(line);
+        return line;
     };
-    add_line(text.title, "Geist, Medium 13px", tokens_.text);
+    // The title is measured in its own font.
+    const CefRefPtr<CefLabelButton> title =
+        add_line(text.title, "Geist, Medium 13px", tokens_.text);
+    const int window_width = window_ != nullptr ? window_->GetBounds().width : 0;
+    const int room =
+        std::min(kContentWidthDip, std::max(0, window_width - 2 * kInsetDip)) - 2 * kInsetDip;
+    if (window_ != nullptr) {
+        title->SetMaximumSize(CefSize(0, 0));
+        const std::string fitted = FitTitle(text.title, [&](const std::string& words) {
+            title->SetText(words);
+            return title->GetPreferredSize().width <= room;
+        });
+        title->SetText(fitted);
+        title->SetAccessibleName(text.title);
+        title->SetMaximumSize(CefSize(0, kLineHeightDip));
+    }
     for (const std::string& line : text.lines) {
         add_line(line, "Geist, 13px", tokens_.text_secondary);
     }

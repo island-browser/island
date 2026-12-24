@@ -2,6 +2,7 @@
 #define ISLAND_MAIN_PAGE_DIALOG_H_
 
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -84,6 +85,10 @@ struct PageDialogText {
 };
 
 [[nodiscard]] PageDialogText MakePageDialogText(const PageDialog& dialog);
+
+// Shortens `title` from the left until `fits`.
+[[nodiscard]] std::string FitTitle(const std::string& title,
+                                   const std::function<bool(const std::string&)>& fits);
 
 // Breaks `message` into at most `max_lines` lines of at most `width` characters, at spaces where
 // it can, and ends the last one with an ellipsis when something was left out.

@@ -1,6 +1,8 @@
 // HTTP password prompts and links that open another app. Their cards and queue are the page
 // dialogs' (browser_window_dialogs.cc); their rules are in site_requests.h.
 
+#include <algorithm>
+#include <chrono>
 #include <string>
 #include <utility>
 
@@ -13,6 +15,12 @@
 #include "open_external.h"
 
 namespace island {
+namespace {
+
+// How long a click the agent made still counts as a user gesture in Chromium.
+constexpr std::chrono::seconds kAgentGestureLifetime{5};
+
+}  // namespace
 
 bool BrowserWindow::GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
                                        bool is_proxy, const CefString& host, int port,
@@ -28,9 +36,9 @@ bool BrowserWindow::GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefS
     dialog.message = realm.ToString();
     dialog.origin = is_proxy ? "proxy://" + host.ToString() + ":" + std::to_string(port)
                              : WebOrigin(origin_url.ToString());
-    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::AskForPassword,
-                                                            CefRefPtr<BrowserWindow>(this), browser,
-                                                            std::move(dialog), callback)));
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            &BrowserWindow::AskForPassword, CefRefPtr<BrowserWindow>(this), browser,
+                            std::move(dialog), origin_url.ToString(), callback)));
     return true;
 }
 
@@ -41,21 +49,23 @@ bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
         return false;
     }
     const int id = browser->GetIdentifier();
-    const auto transition = static_cast<unsigned>(request->GetTransitionType());
-    const bool asked_for =
-        (transition & TT_SOURCE_MASK) == TT_EXPLICIT || (transition & TT_FORWARD_BACK_FLAG) != 0;
-    if (user_gesture || asked_for) {
-        page_dialogs_.Allow(id);  // the person moved: the page may ask again
+    // Back, Forward, Reload and the address field say so themselves (ExecuteCommand and the
+    // address paths); history and address changes a script makes look the same from here.
+    const bool person = IsPersonsGesture(user_gesture, AgentActedRecently(browser));
+    if (person) {
+        page_dialogs_.Allow(id);
     }
     const std::string url = request->GetURL().ToString();
     if (IsAppLinkScheme(url)) {
-        // Only a click or a typed address opens another app; a script alone asks nothing.
-        if (user_gesture || asked_for) {
+        if (person) {  // only a click opens another app; a script alone asks nothing
             AskToOpenLinkLater(browser, frame, url);
         }
         return true;
     }
     if (frame->IsMain()) {
+        if (peek_ != nullptr && peek_->browser() != nullptr && peek_->browser()->IsSame(browser)) {
+            peek_page_ = id;
+        }
         // Where the page is going: it asks for a password before it is there.
         navigating_origin_[id] = WebOrigin(url);
         page_dialogs_.DropSiteQuestion(id);
@@ -65,7 +75,7 @@ bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
 }
 
 void BrowserWindow::AskForPassword(CefRefPtr<CefBrowser> browser, PageDialog dialog,
-                                   CefRefPtr<CefAuthCallback> callback) {
+                                   std::string url, CefRefPtr<CefAuthCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
     const auto reply = [callback](bool ok, const std::string& input) {
         const std::size_t end = input.find('\n');
@@ -83,7 +93,12 @@ void BrowserWindow::AskForPassword(CefRefPtr<CefBrowser> browser, PageDialog dia
         own = (going != navigating_origin_.end() && going->second == dialog.origin) ||
               (frame != nullptr && WebOrigin(frame->GetURL().ToString()) == dialog.origin);
     }
-    if (!own || !MayAskFor(browser)) {
+    // Nobody is waiting at a tab the agent opened behind the one on screen.
+    const Tab* tab = FindTabByBrowser(browser);
+    const std::vector<const Tab*> visible = TabsOnScreen();
+    const bool unattended = tab != nullptr && tab->opened_by_agent() &&
+                            std::ranges::find(visible, tab) == visible.end();
+    if (!own || unattended || !MayAskFor(browser)) {
         reply(false, {});
         return;
     }
@@ -91,10 +106,10 @@ void BrowserWindow::AskForPassword(CefRefPtr<CefBrowser> browser, PageDialog dia
     const PageDialog* open = page_dialogs_.Pending(id);
     if (open != nullptr && open->kind == PageDialogKind::kPassword &&
         open->origin == dialog.origin && open->message == dialog.message) {
-        static_cast<SiteReply*>(page_dialogs_.PendingCallback(id))->Add(reply);
+        static_cast<SiteReply*>(page_dialogs_.PendingCallback(id))->Add(url, reply);
         return;
     }
-    AskSite(browser, std::move(dialog), new SiteReply(reply));
+    AskSite(browser, std::move(dialog), new SiteReply(std::move(url), reply));
 }
 
 void BrowserWindow::AskToOpenLinkLater(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -121,11 +136,43 @@ void BrowserWindow::AskToOpenLink(CefRefPtr<CefBrowser> browser, std::string sit
     dialog.origin = std::move(site);
     dialog.message = *link;
     AskSite(browser, std::move(dialog),
-            new SiteReply([target = *link](bool ok, const std::string&) {
+            new SiteReply(std::string(), [target = *link](bool ok, const std::string&) {
                 if (ok) {
                     OpenInOtherApp(target);
                 }
             }));
+}
+
+void BrowserWindow::OnResourceLoadComplete(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
+                                           CefRefPtr<CefRequest> request, CefRefPtr<CefResponse>,
+                                           URLRequestStatus status, int64_t) {
+    // On the IO thread. A request the page gave up on takes its password card with it.
+    if (browser == nullptr || request == nullptr || status == UR_SUCCESS) {
+        return;
+    }
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            &BrowserWindow::EndPasswordRequest, CefRefPtr<BrowserWindow>(this),
+                            browser->GetIdentifier(), request->GetURL().ToString())));
+}
+
+void BrowserWindow::EndPasswordRequest(int browser, std::string url) {
+    CEF_REQUIRE_UI_THREAD();
+    const PageDialog* open = page_dialogs_.Pending(browser);
+    if (open != nullptr && open->kind == PageDialogKind::kPassword &&
+        static_cast<SiteReply*>(page_dialogs_.PendingCallback(browser))->End(url)) {
+        page_dialogs_.DropSiteQuestion(browser);
+        RefreshPageDialog();
+    }
+}
+
+bool BrowserWindow::AgentActedRecently(CefRefPtr<CefBrowser> browser) {
+    const Tab* tab = FindTabByBrowser(browser);
+    if (tab == nullptr) {
+        return false;
+    }
+    const auto call = agent_page_calls_.find(tab->id().value);
+    return call != agent_page_calls_.end() &&
+           ConfirmationNow() - call->second < kAgentGestureLifetime;
 }
 
 bool BrowserWindow::MayAskFor(CefRefPtr<CefBrowser> browser) const {
@@ -146,7 +193,7 @@ void BrowserWindow::AskSite(CefRefPtr<CefBrowser> browser, PageDialog dialog,
         return;  // dropping the reply says no
     }
     if (FindTabByBrowser(browser) == nullptr) {
-        peek_question_ = id;
+        peek_page_ = id;
     }
     RefreshPageDialog();
 }

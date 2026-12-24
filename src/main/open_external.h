@@ -5,8 +5,8 @@
 
 namespace island {
 
-// Hands |url| to the program the system uses for it. Call only for a link that passed
-// IsExternalAppLink and that the person just agreed to open.
+// Hands |url| to the program the system uses for it. Call only for a link that came from
+// AppLinkToOpen and that the person just agreed to open.
 void OpenInOtherApp(const std::string& url);
 
 }  // namespace island

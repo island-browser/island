@@ -548,10 +548,11 @@ is up.
 
 ### Password and open-another-app cards
 
-Two more page dialog cards, in the same place and queue. A password card: `Sign in`, the asking site
-on its own line, the area's name, a warning when the password is sent without encryption, fields
-for the name and the password, `Cancel` and `Sign in`. It takes the keyboard unless the person is
-typing in a field of Island's own. A link card: `Open in another app?`, `Asked by <site>`, the
+Two more page dialog cards, in the same place and queue. Each is headed by the asking site, which
+the card shortens from the left when it is long. A password card: `<site> asks for a password`, the
+area's name, a warning when the password is sent without encryption, fields for the name and the
+password, `Cancel` and `Sign in`. It takes the keyboard unless the person is typing in a field of
+Island's own, and goes when its request ends. A link card: `<site> wants to open an app`, the
 address, `Cancel` and `Open`; it never takes the keyboard. After `Cancel` the page asks nothing more
 until the person moves in the tab.
 

@@ -86,6 +86,18 @@ void BrowserWindow::OnResetDialogState(CefRefPtr<CefBrowser> browser) {
     RefreshPageDialog();
 }
 
+std::vector<const Tab*> BrowserWindow::TabsOnScreen() const {
+    std::vector<const Tab*> visible{ShownTab()};
+    // The other half of a split is on screen too.
+    if (!displayed_tabs_.favorite().has_value() && !spaces_.empty() &&
+        active_space().split().has_value()) {
+        const auto& split = *active_space().split();
+        visible.push_back(FindTabById(split.first));
+        visible.push_back(FindTabById(split.second));
+    }
+    return visible;
+}
+
 std::optional<int> BrowserWindow::DialogBrowserToShow() const {
     if (closing_ || question_.has_value() || internal_page_.has_value()) {
         return std::nullopt;
@@ -95,14 +107,7 @@ std::optional<int> BrowserWindow::DialogBrowserToShow() const {
         page_dialogs_.Pending(peek_->browser()->GetIdentifier()) != nullptr) {
         return peek_->browser()->GetIdentifier();
     }
-    std::vector<const Tab*> visible{ShownTab()};
-    // The other half of a split is on screen too.
-    if (!displayed_tabs_.favorite().has_value() && !spaces_.empty() &&
-        active_space().split().has_value()) {
-        const auto& split = *active_space().split();
-        visible.push_back(FindTabById(split.first));
-        visible.push_back(FindTabById(split.second));
-    }
+    const std::vector<const Tab*> visible = TabsOnScreen();
     for (const Tab* tab : visible) {
         if (tab != nullptr && tab->browser() != nullptr &&
             page_dialogs_.Pending(tab->browser()->GetIdentifier()) != nullptr) {
@@ -161,8 +166,11 @@ void BrowserWindow::ShowCertificateError(CefRefPtr<CefBrowser> browser, CefRefPt
                                          const std::string& url, int error) {
     {
         const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
-        // A page still unused means the last load did not take it: loading again could loop.
-        if (cert_pages_.erase(browser->GetIdentifier()) > 0) {
+        // A page for this address still unused means the last load did not take it: loading
+        // again could loop.
+        const auto unused = cert_pages_.find(browser->GetIdentifier());
+        if (unused != cert_pages_.end() && unused->second.first == url) {
+            cert_pages_.erase(unused);
             return;
         }
         cert_pages_[browser->GetIdentifier()] = {url, CertificateErrorPage(url, error)};
