@@ -17,9 +17,11 @@ inline constexpr std::array<std::string_view, 9> kAppIconIds{
 // |id| when it is one of kAppIconIds, "auto" otherwise.
 [[nodiscard]] std::string NormalizeAppIcon(std::string_view id);
 
-// The PNG of |id| under |directory|. "auto" is drawn with the default art, Paper Relief.
+// The PNG of |id| under |directory|, 1024 px for the Dock or 256 px for a window and taskbar.
+// "auto" is drawn with the default art, Paper Relief.
 [[nodiscard]] std::filesystem::path AppIconFile(const std::filesystem::path& directory,
-                                                std::string_view id, bool dark);
+                                                std::string_view id, bool dark,
+                                                bool window_sized = false);
 
 }  // namespace island
 

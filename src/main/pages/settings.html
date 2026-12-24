@@ -1368,9 +1368,14 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
   // @@ISLAND_APP_ICON_PREVIEWS@@
   var APP_ICON_NAMES = [["auto", "Automatic"], ["bold", "Bold"], ["shore", "Shore"], ["archi", "Archi"],
     ["summit", "Summit"], ["graphite", "Graphite"], ["paper", "Paper"], ["glass", "Glass"], ["ink", "Ink"]];
-  function renderAppIcons(chosen, mac) {
+  var appIconsShown = "";
+  function renderAppIcons(chosen, mac, systemDark) {
     var box = $("app-icons");
-    var mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "-dark" : "-light";
+    // Rebuilt only on a change, so a click is never lost to a settings update.
+    var shown = chosen + mac + systemDark;
+    if (shown === appIconsShown) return;
+    appIconsShown = shown;
+    var mode = systemDark ? "-dark" : "-light";
     var previews = typeof APP_ICON_PREVIEWS === "undefined" ? {} : APP_ICON_PREVIEWS;
     $("app-icon-note").textContent = mac
       ? "Shown in the Dock while Island is running. Finder and a closed app keep the default icon."
@@ -1395,7 +1400,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
   }
   function renderAppearance(a) {
     if (!a) return;
-    renderAppIcons(a.app_icon || "auto", !!a.frameless);
+    renderAppIcons(a.app_icon || "auto", !!a.frameless, !!a.system_dark);
     var customLook = $("look").querySelector('option[value="custom"]');
     customLook.hidden = a.look !== "custom";
     $("look").value = a.look;

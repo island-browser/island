@@ -221,6 +221,13 @@ if(APPLE)
 else()
     target_sources(island_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/main/bookmark_import_stub.cc"
                     "${CMAKE_SOURCE_DIR}/src/main/clipboard_stub.cc")
+    if(WIN32)
+        target_sources(island_tests PRIVATE
+                       "${CMAKE_SOURCE_DIR}/src/main/windows/system_appearance_win.cc")
+    else()
+        target_sources(island_tests PRIVATE
+                       "${CMAKE_SOURCE_DIR}/src/main/linux/system_appearance_linux.cc")
+    endif()
 endif()
 if(NOT APPLE)
     target_link_libraries(island_tests PRIVATE libcef_lib)
