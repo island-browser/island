@@ -105,7 +105,8 @@ TEST(Tokenizer, NormalizeTokenIsLengthBounded) {
 TEST(TokenizerTest, FoldsLatinGreekCyrillicAndArmenianKeepingTheByteLength) {
     EXPECT_EQ(FoldCase("ÀÉÎ ŁÓDŹ Ÿ"), "àéî łódź ÿ");
     EXPECT_EQ(FoldCase("ΑΒΓ Ά Ώ ς"), "αβγ ά ώ σ");
-    EXPECT_EQ(FoldCase("АБЯ Ё Є Ґ Ӂ"), "абя ё є ґ ӂ");
+    EXPECT_EQ(FoldCase("АБЯ Ё Є Ґ Ӂ"), "абя е є ґ ӂ");
+    EXPECT_EQ(FoldCase("ёлка"), "елка");
     EXPECT_EQ(FoldCase("ԱԲ Ạ"), "աբ ạ");
     // No letter of another length, sign or broken byte is touched.
     EXPECT_EQ(FoldCase("İ × ß 中 \xD0 \xFF"), "İ × ß 中 \xD0 \xFF");

@@ -16,8 +16,9 @@ inline constexpr std::size_t kMaxTokenLength = 128;
 
 // Lowercases the UTF-8 character at text[position] into `out` and returns how many bytes it takes,
 // which lowercasing never changes. Covers Latin, Greek, Cyrillic and Armenian letters, one letter
-// to one letter, with no locale. Other characters and malformed bytes are copied as they are.
-// `position` must be inside `text`. Allocates nothing.
+// to one letter, with no locale. The Russian yo also folds to ye, so the two match each other.
+// Other characters and malformed bytes are copied as they are. `position` must be inside `text`.
+// Allocates nothing.
 std::size_t FoldCharacter(std::string_view text, std::size_t position,
                           std::array<char, 3>& out) noexcept;
 

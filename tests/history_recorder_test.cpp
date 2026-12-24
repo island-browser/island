@@ -232,7 +232,7 @@ TEST(HistoryRecorderTest, HistorySavedBeforeFullCaseFoldingIsKeptAndReindexed) {
 
     HistoryRecorder recorder(TestOptions(path));
     EXPECT_EQ(recorder.EntryCountForTest(), 2U);
-    for (const char* query : {"привет", "мир", "ёлка", "ЁЛКА", "αθηνα"}) {
+    for (const char* query : {"привет", "мир", "ёлка", "ЁЛКА", "елка", "αθηνα"}) {
         const std::vector<HistoryResult> results = recorder.QueryForTest(query, 300);
         ASSERT_EQ(results.size(), 1U) << query;
         // Above the score of a prefix-only match: the index itself found the word.
@@ -244,11 +244,14 @@ TEST(HistoryRecorderTest, SearchIgnoresCaseInCyrillicAndGreekAsAWordIsTyped) {
     HistoryRecorder recorder(TestOptions(HistoryPath("folding")));
     ASSERT_TRUE(recorder.RecordNavigation("https://a.test/", "Ёжик Ὀδός ΣΟΦΟΣ", 100));
 
-    for (const char* query : {"ёж", "ЁЖИК", "σοφοσ", "σοφος", "ΣΟΦ"}) {
+    for (const char* query : {"ёж", "ЁЖИК", "ежик", "σοφοσ", "σοφος", "ΣΟΦ"}) {
         EXPECT_EQ(recorder.QueryForTest(query, 200).size(), 1U) << query;
     }
-    // Ё and Е stay different letters.
-    EXPECT_TRUE(recorder.QueryForTest("ежик", 200).empty());
+    // And the other way round: a title written without the dots is found with them.
+    ASSERT_TRUE(recorder.RecordNavigation("https://b.test/", "Зеленый Мед", 101));
+    for (const char* query : {"зелёный", "МЁД"}) {
+        EXPECT_EQ(recorder.QueryForTest(query, 200).size(), 1U) << query;
+    }
 }
 
 }  // namespace

@@ -12,6 +12,10 @@ constexpr std::uint32_t FoldCodePoint(std::uint32_t c) {
     const auto within = [c](std::uint32_t first, std::uint32_t last) {
         return c >= first && c <= last;
     };
+    // Russian is mostly typed without the dots of U+0451, so it and its capital match U+0435.
+    if (c == 0x0401 || c == 0x0451) {
+        return 0x0435;
+    }
     // Blocks where capitals and small letters alternate, the capital on the even or odd number.
     if (within(0x0100, 0x012F) || within(0x0132, 0x0137) || within(0x014A, 0x0177) ||
         within(0x0460, 0x0481) || within(0x048A, 0x04BF) || within(0x04D0, 0x052F) ||
@@ -26,7 +30,7 @@ constexpr std::uint32_t FoldCodePoint(std::uint32_t c) {
         return c + 32;
     }
     if (within(0x0400, 0x040F)) {
-        return c + 80;  // the letters outside the basic range, U+0451 among them
+        return c + 80;  // the letters outside the basic range
     }
     if (within(0x0531, 0x0556)) {
         return c + 48;

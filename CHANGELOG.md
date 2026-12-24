@@ -43,7 +43,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
-- History search ignores case in Cyrillic, Greek, Armenian and accented Latin letters, not only in A to Z.
+- History search ignores case in Cyrillic, Greek, Armenian and accented Latin letters, not only in A to Z, and
+  treats "ё" and "е" as the same letter.
 - Searching a large history is several times faster.
 - A bookmark, history entry or address picked in the command palette, or opened from the Bookmarks page, now opens when the address field is not being edited (#208).
 - In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
