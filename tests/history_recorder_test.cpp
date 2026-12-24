@@ -436,5 +436,31 @@ TEST(HistoryRecorderTest, ClearingRemovesEveryFileKeptBesideTheHistory) {
     EXPECT_TRUE(std::filesystem::is_empty(path.parent_path()));
 }
 
+TEST(HistoryRecorderTest, AFullHistoryIsRewrittenOnlyNowAndThen) {
+    const std::filesystem::path path = HistoryPath("full");
+    int rewrites = 0;
+    {
+        auto options = TestOptions(path);
+        options.max_entries = 100;
+        options.on_rebuild_step = [&rewrites](std::string_view step) {
+            rewrites += step == "replaced" ? 1 : 0;
+        };
+        HistoryRecorder recorder(options);
+        for (int visit = 0; visit < 112; ++visit) {
+            ASSERT_TRUE(recorder.RecordNavigation("https://test.test/" + std::to_string(visit),
+                                                  "Page", 100 + visit));
+        }
+        recorder.WaitForIdleForTest();
+        EXPECT_EQ(rewrites, 4);
+        EXPECT_EQ(recorder.EntryCountForTest(), 100U);
+        EXPECT_EQ(recorder.QueryForTest("test", 1000, 500).size(), 100U);
+    }
+    auto options = TestOptions(path);
+    options.max_entries = 100;
+    HistoryRecorder reopened(options);
+    EXPECT_EQ(reopened.EntryCountForTest(), 100U);
+    EXPECT_EQ(reopened.QueryForTest("test", 1000, 500).size(), 100U);
+}
+
 }  // namespace
 }  // namespace island
