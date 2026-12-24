@@ -16,6 +16,8 @@
 #include <vector>
 
 #include "close_card_overlay.h"
+#include "notice_overlay.h"
+#include "pdf_save.h"
 #include "download_guard.h"
 #include "active_tab_provider.h"
 #include "address_indicators.h"
@@ -1648,6 +1650,14 @@ class BrowserWindow : public CefClient,
     // browser_window_print.cc
     void PrintShownPage();
     void SaveShownPageAsPdf();
+    [[nodiscard]] CefRefPtr<CefBrowser> FrontPageBrowser();
+    [[nodiscard]] LoadedPage LoadedPageOf(CefRefPtr<CefBrowser> browser);
+    void FinishPdfPathChoice(CefRefPtr<CefBrowser> page, const LoadedPage& asked,
+                             const CefString& path);
+    void ShowNotice(const std::string& title, const std::string& detail);
+    // Documents started per browser, to tell a reload from the page that was there.
+    std::map<int, std::uint64_t> load_counts_;
+    std::unique_ptr<NoticeOverlay> notice_;
     void RememberClosedTab(const Tab& tab);
     // True while a welcome flow, palette, rename overlay, Settings or All-tabs
     // page, or address editing owns the keyboard.

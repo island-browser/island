@@ -5339,6 +5339,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         return;
     }
 
+    ++load_counts_[browser->GetIdentifier()];
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
     // The old page's sound ends with it, and so does any question about it.
@@ -5569,6 +5570,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     }
     if (close_card_ != nullptr) {
         close_card_->UpdateBounds();
+    }
+    if (notice_ != nullptr) {
+        notice_->UpdateBounds();
     }
     PublishChromeSnapshot();
 }
@@ -7259,6 +7263,7 @@ void BrowserWindow::DetachChromeAndObservers() {
         space_rename_overlay_->Detach();
         space_rename_overlay_.reset();
     }
+    notice_.reset();
     if (close_card_ != nullptr) {
         close_card_->Detach();
         close_card_.reset();

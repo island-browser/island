@@ -39,4 +39,4 @@ Click **Aa** in the find bar to match upper and lower case. Press Esc or the clo
 ## Print or save as PDF
 
 * To print the page on screen, press ⌘P (Ctrl+P). The system's print dialog opens. On Linux, Island offers to save a PDF instead.
-* To save it as a PDF, choose **Save as PDF…** in the command palette, or in the menu on macOS, and pick where the file goes.
+* To save it as a PDF, choose **Save as PDF…** in the command palette, or in the menu on macOS, and pick where the file goes. PDFs use US Letter paper unless the page sets its own size. If the file cannot be saved, or the page changes while you are choosing, Island says so.

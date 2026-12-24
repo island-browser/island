@@ -1,14 +1,15 @@
 // Printing the page on screen and saving it as a PDF.
 
-#include <cstdio>
 #include <filesystem>
 #include <string>
 
 #include "browser_window.h"
 #include "download_path.h"
+#include "include/base/cef_callback.h"
 #include "include/cef_browser.h"
 #include "include/cef_dialog_handler.h"
 #include "include/views/cef_window.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
 namespace island {
@@ -16,62 +17,116 @@ namespace {
 
 class PdfFinished final : public CefPdfPrintCallback {
   public:
-    PdfFinished() = default;
-    void OnPdfPrintFinished(const CefString& path, bool ok) override {
-        if (!ok) {
-            std::fprintf(stderr, "island: could not write the PDF %s\n", path.ToString().c_str());
-        }
-    }
+    explicit PdfFinished(std::function<void(bool)> done) : done_(std::move(done)) {}
+    void OnPdfPrintFinished(const CefString&, bool ok) override { done_(ok); }
 
   private:
+    std::function<void(bool)> done_;
     IMPLEMENT_REFCOUNTING(PdfFinished);
 };
 
 class PdfPathChosen final : public CefRunFileDialogCallback {
   public:
-    explicit PdfPathChosen(CefRefPtr<CefBrowser> page) : page_(page) {}
+    explicit PdfPathChosen(std::function<void(const CefString&)> chosen)
+        : chosen_(std::move(chosen)) {}
 
     void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
         CEF_REQUIRE_UI_THREAD();
-        // Empty when the person cancelled; the page may have gone while the dialog was open.
-        if (!paths.empty() && page_->IsValid()) {
-            page_->GetHost()->PrintToPDF(paths.front(), CefPdfPrintSettings(), new PdfFinished());
-        }
+        chosen_(paths.empty() ? CefString() : paths.front());
     }
 
   private:
-    CefRefPtr<CefBrowser> page_;
+    std::function<void(const CefString&)> chosen_;
     IMPLEMENT_REFCOUNTING(PdfPathChosen);
 };
 
 }  // namespace
 
+CefRefPtr<CefBrowser> BrowserWindow::FrontPageBrowser() {
+    // Peek floats over the tab, so it is the page in front.
+    if (peek_open()) {
+        return peek_->browser();
+    }
+    const Tab* tab = ShownTab();
+    return tab != nullptr ? tab->browser() : nullptr;
+}
+
+LoadedPage BrowserWindow::LoadedPageOf(CefRefPtr<CefBrowser> browser) {
+    return {.url = browser->GetMainFrame()->GetURL().ToString(),
+            .load = load_counts_[browser->GetIdentifier()]};
+}
+
 void BrowserWindow::PrintShownPage() {
     CEF_REQUIRE_UI_THREAD();
 #if defined(__linux__)
-    // Chromium prints on Linux only through a print handler Island does not have yet.
+    // Island sets no print handler, and whether CEF prints without one on Linux is untried.
     SaveShownPageAsPdf();
 #else
-    const Tab* tab = ShownTab();
-    if (tab != nullptr && tab->browser() != nullptr) {
-        tab->browser()->GetHost()->Print();
+    if (const CefRefPtr<CefBrowser> page = FrontPageBrowser()) {
+        page->GetHost()->Print();
     }
 #endif
 }
 
 void BrowserWindow::SaveShownPageAsPdf() {
     CEF_REQUIRE_UI_THREAD();
-    const Tab* tab = ShownTab();
-    if (tab == nullptr || tab->browser() == nullptr) {
+    const CefRefPtr<CefBrowser> page = FrontPageBrowser();
+    if (page == nullptr) {
         return;
     }
-    const std::filesystem::path suggested =
-        DefaultDownloadsDirectory() / PathFromUtf8(PdfFileName(tab->DisplayTitle()));
-    // u8string() keeps the name UTF-8 where the narrow string would not.
-    const std::u8string utf8 = suggested.u8string();
-    tab->browser()->GetHost()->RunFileDialog(FILE_DIALOG_SAVE, "Save as PDF",
-                                             std::string(utf8.begin(), utf8.end()), {".pdf"},
-                                             new PdfPathChosen(tab->browser()));
+    const Tab* tab = peek_open() ? nullptr : ShownTab();
+    const std::string name = PdfFileName(
+        tab != nullptr ? tab->DisplayTitle()
+                       : WebUrlHost(page->GetMainFrame()->GetURL().ToString()).value_or(""));
+    // Only a name: CEF keeps no folder of a suggested path, the dialog picks it.
+    page->GetHost()->RunFileDialog(
+        FILE_DIALOG_SAVE, "Save as PDF", name, {".pdf"},
+        new PdfPathChosen([window = CefRefPtr<BrowserWindow>(this), page,
+                           asked = LoadedPageOf(page)](const CefString& path) {
+            window->FinishPdfPathChoice(page, asked, path);
+        }));
+}
+
+void BrowserWindow::FinishPdfPathChoice(CefRefPtr<CefBrowser> page, const LoadedPage& asked,
+                                        const CefString& path) {
+    if (closing_) {
+        return;
+    }
+    const bool alive = page->IsValid();
+    switch (DecidePdfSave(!path.empty(), alive, asked, alive ? LoadedPageOf(page) : LoadedPage())) {
+        case PdfChoice::kCancelled:
+            return;
+        case PdfChoice::kPageGone:
+            ShowNotice("The PDF was not saved", "The page was closed.");
+            return;
+        case PdfChoice::kPageChanged:
+            ShowNotice("The PDF was not saved", "The page changed while you were choosing.");
+            return;
+        case PdfChoice::kWrite:
+            break;
+    }
+    CefPdfPrintSettings settings;
+    settings.prefer_css_page_size = 1;
+    const std::u8string file = PathFromUtf8(path.ToString()).filename().u8string();
+    page->GetHost()->PrintToPDF(
+        path, settings,
+        new PdfFinished([window = CefRefPtr<BrowserWindow>(this),
+                         name = std::string(file.begin(), file.end())](bool ok) {
+            if (!ok) {
+                window->ShowNotice("The PDF was not saved", "Island could not write " + name + ".");
+            }
+        }));
+}
+
+void BrowserWindow::ShowNotice(const std::string& title, const std::string& detail) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || window_ == nullptr) {
+        return;
+    }
+    notice_.reset();
+    notice_ = std::make_unique<NoticeOverlay>(
+        window_, ResolvedTokens(ResolvedChromeTheme()), title, detail,
+        [window = CefRefPtr<BrowserWindow>(this)] { window->notice_.reset(); });
 }
 
 }  // namespace island

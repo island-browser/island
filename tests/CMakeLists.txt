@@ -17,6 +17,7 @@ include(GoogleTest)
 
 add_executable(island_tests
     download_guard_test.cpp
+    pdf_save_test.cpp
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
@@ -104,6 +105,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_workflows.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_print.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/notice_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_routing.cc"
