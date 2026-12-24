@@ -257,6 +257,8 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
+    // A page's own card waits while this one asks, and returns once it is answered.
+    RefreshPageDialog();
     const std::optional<KeyBinding> close_tab = keymap_.Binding(KeyAction::kCloseTab);
 #if defined(__APPLE__)
     constexpr bool kMac = true;
@@ -297,6 +299,7 @@ void BrowserWindow::EndCloseQuestion() {
     if (close_card_ != nullptr) {
         close_card_->Hide();
     }
+    RefreshPageDialog();
 }
 
 void BrowserWindow::OnCloseCardAnswered(bool close) {
@@ -333,11 +336,12 @@ void BrowserWindow::AskThenCloseTab(TabId id) {
     }
 }
 
-bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool,
+bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&,
+                                         bool is_reload,
                                          CefRefPtr<CefJSDialogCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
     if (!closing_) {
-        return false;  // navigating away: CEF's own dialog asks
+        return AskToLeavePage(browser, is_reload, callback);  // navigating away or reloading
     }
     // The person has answered on the close card; a second dialog would stop halfway.
     callback->Continue(true, CefString());

@@ -331,6 +331,15 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
+    // Escape could reach the card of the other split pane and answer for the person.
+    if (method == "Input.dispatchKeyEvent" && params.StringOr("key", "") == "Escape" &&
+        window_->PageQuestionShown()) {
+        agent::DevToolsReply reply;
+        reply.ok = false;
+        reply.error = "A page is asking the person something. Try again later.";
+        done(std::move(reply));
+        return;
+    }
     // While Island asks about closing, only the person answers.
     if (method.starts_with("Input.") && window_->close_card_asking()) {
         agent::DevToolsReply reply;
