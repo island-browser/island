@@ -1,5 +1,7 @@
-#include <shellapi.h>
+// windows.h must come first: shellapi.h uses its types.
 #include <windows.h>
+//
+#include <shellapi.h>
 
 #include "open_external.h"
 
