@@ -301,6 +301,7 @@ void BrowserWindow::EndCloseQuestion() {
     if (close_card_ != nullptr) {
         close_card_->Hide();
     }
+    RefreshPageDialog();
 }
 
 void BrowserWindow::OnCloseCardAnswered(bool close) {
