@@ -154,6 +154,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/sha256.cc"
     "${CMAKE_SOURCE_DIR}/src/main/sidebar_state.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/certificate_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space_routing.cc"
     "${CMAKE_SOURCE_DIR}/src/main/project_runs.cc"
     "${CMAKE_SOURCE_DIR}/src/main/project_workflow.cc"
@@ -242,6 +243,8 @@ if(APPLE)
     add_executable(island_cef_tests MACOSX_BUNDLE
         cef_address_parser_test.cpp
         web_color_scheme_cef_test.cpp
+        certificate_policy_cef_test.cpp
+        "${CMAKE_SOURCE_DIR}/src/main/certificate_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/web_color_scheme.cc"
         "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
@@ -250,6 +253,8 @@ else()
     add_executable(island_cef_tests
         cef_address_parser_test.cpp
         web_color_scheme_cef_test.cpp
+        certificate_policy_cef_test.cpp
+        "${CMAKE_SOURCE_DIR}/src/main/certificate_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/web_color_scheme.cc"
         "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"

@@ -237,5 +237,17 @@ TEST(HistoryRecorderTest, AForgottenPageIsGoneAfterARestart) {
     EXPECT_TRUE(reopened.QueryForTest("secret", 400).empty());
 }
 
+TEST(HistoryRecorderTest, AQueryWordMatchesOnlyFromTheStartOfAWord) {
+    HistoryRecorder recorder(TestOptions(HistoryPath("word-start")));
+    ASSERT_TRUE(recorder.RecordNavigation("https://docs.test/a/Quokka-facts", "Привет мир", 100));
+
+    for (const char* query : {"quok", "QUOK", "fact", "При", "doc quok"}) {
+        EXPECT_EQ(recorder.QueryForTest(query, 200).size(), 1U) << query;
+    }
+    for (const char* query : {"uokka", "ocs", "вет", "quok zebra"}) {
+        EXPECT_TRUE(recorder.QueryForTest(query, 200).empty()) << query;
+    }
+}
+
 }  // namespace
 }  // namespace island

@@ -26,6 +26,15 @@ function(island_add_windows_browser_target)
         SET_LIBRARY_TARGET_PROPERTIES(${CEF_TARGET})
         COPY_SINGLE_FILE(${CEF_TARGET} "${CEF_BINARY_DIR}/bootstrap.exe"
             "${CEF_TARGET_OUT_DIR}/${CEF_TARGET}.exe")
+        # CEF's bootstrap.exe carries no icon, so Island's is written into the copy.
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_custom_command(TARGET ${CEF_TARGET} POST_BUILD
+            COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../scripts/stamp_exe_icon.py"
+                "${CEF_TARGET_OUT_DIR}/${CEF_TARGET}.exe" "${_island_windows_source_dir}/island.ico"
+            COMMENT "Writing the Island icon into island_browser.exe"
+            VERBATIM
+        )
 
         if(CMAKE_GENERATOR MATCHES "Visual Studio")
             set_target_properties(${CEF_TARGET} PROPERTIES

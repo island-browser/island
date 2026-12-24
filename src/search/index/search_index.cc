@@ -105,10 +105,15 @@ void CollectRange(std::span<const std::uint64_t> postings, std::uint64_t lo, std
     }
 }
 
-FieldFrequencies CountTokens(const std::vector<std::string>& tokens) {
+// Only the query's terms are counted: the ranker asks for no others, and a map of every word
+// of every candidate was most of a query's time.
+FieldFrequencies CountTokens(const std::vector<std::string>& tokens,
+                             const std::unordered_set<std::string>& terms) {
     FieldFrequencies frequencies;
     for (const std::string& token : tokens) {
-        ++frequencies[token];
+        if (terms.contains(token)) {
+            ++frequencies[token];
+        }
     }
     return frequencies;
 }
@@ -296,7 +301,8 @@ std::optional<StoredDocument> SearchIndex::LoadDocument(DocId id) const {
     return document;
 }
 
-std::optional<DocumentStat> SearchIndex::BuildStat(DocId id, std::uint64_t query_now_ms) const {
+std::optional<DocumentStat> SearchIndex::BuildStat(
+    DocId id, std::uint64_t query_now_ms, const std::unordered_set<std::string>& terms) const {
     const std::optional<StoredDocument> document = LoadDocument(id);
     if (!document.has_value()) {
         return std::nullopt;
@@ -313,8 +319,8 @@ std::optional<DocumentStat> SearchIndex::BuildStat(DocId id, std::uint64_t query
 
     DocumentStat stat;
     stat.doc_id = id;
-    stat.title_tf = CountTokens(title_tokens);
-    stat.url_tf = CountTokens(url_tokens);
+    stat.title_tf = CountTokens(title_tokens, terms);
+    stat.url_tf = CountTokens(url_tokens, terms);
     stat.title_length = title_tokens.size();
     stat.url_length = url_tokens.size();
     stat.age_seconds = query_now_ms > document->visited_at_ms
@@ -362,7 +368,7 @@ SearchResult SearchIndex::Query(const struct Query& query, std::uint64_t query_n
     std::vector<DocumentStat> corpus;
     corpus.reserve(candidates.size());
     for (const DocId id : candidates) {
-        if (std::optional<DocumentStat> stat = BuildStat(id, query_now_ms)) {
+        if (std::optional<DocumentStat> stat = BuildStat(id, query_now_ms, distinct)) {
             corpus.push_back(std::move(*stat));
         }
     }

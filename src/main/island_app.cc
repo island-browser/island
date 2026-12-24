@@ -8,6 +8,7 @@
 
 #include "backup.h"
 #include "browser_window.h"
+#include "certificate_policy.h"
 #include "data_paths.h"
 #include "dev_capture.h"
 #include "include/base/cef_bind.h"
@@ -93,6 +94,7 @@ CefRefPtr<CefBrowserProcessHandler> IslandApp::GetBrowserProcessHandler() { retu
 void IslandApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
 
+    ApplyCertificatePolicy(CefRequestContext::GetGlobalContext());
     if (browser_window_ == nullptr) {
         std::optional<CefRect> background_bounds;
         if (dev_display_.has_value()) {
