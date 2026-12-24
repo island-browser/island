@@ -136,6 +136,8 @@ void BrowserWindow::RefreshPageDialog() {
             *this, window_, ResolvedTokens(ResolvedChromeTheme()), *browser, *dialog,
             MayPromptTakeKeyboard(*browser));
     }
+    // The notice waits for the question.
+    RefreshNotice();
 }
 
 // For a prompt and a password card. Island's own fields and pages keep the keyboard, so does
