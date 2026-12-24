@@ -1,6 +1,7 @@
 #include "history_recorder.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <future>
@@ -11,6 +12,7 @@
 #include <utility>
 
 #include "search/index/search_index.h"
+#include "search/tokenizer.h"
 #include "search/types.h"
 
 namespace island {
@@ -233,10 +235,10 @@ std::vector<std::string> QueryWords(std::string_view text) {
             word.clear();
         }
     };
-    for (const char ch : text) {
+    for (const char ch : search::FoldCase(text)) {
         const auto byte = static_cast<unsigned char>(ch);
         if (std::isalnum(byte) != 0) {
-            word.push_back(static_cast<char>(std::tolower(byte)));
+            word.push_back(ch);
         } else if (byte >= 0x80) {
             word.push_back(ch);
         } else {
@@ -252,17 +254,29 @@ bool IsWordByte(char ch) {
     return byte >= 0x80 || std::isalnum(byte) != 0;
 }
 
+// Whether `text` from `position` on, case folded, begins with the folded `prefix`.
+bool StartsWithFolded(std::string_view text, std::size_t position, std::string_view prefix) {
+    std::array<char, 3> character{};
+    for (std::size_t matched = 0; matched < prefix.size();) {
+        if (position >= text.size()) {
+            return false;
+        }
+        const std::size_t length = search::FoldCharacter(text, position, character);
+        const std::size_t compared = std::min(length, prefix.size() - matched);
+        if (prefix.compare(matched, compared, character.data(), compared) != 0) {
+            return false;
+        }
+        matched += compared;
+        position += length;
+    }
+    return true;
+}
+
 // Whether a word of `text`, as QueryWords splits it, starts with `prefix` (a word QueryWords
 // returned). Allocates nothing: a query asks this of every page in the history.
 bool HasWordStartingWith(std::string_view text, std::string_view prefix) {
-    const auto matches = [](char in_text, char in_word) {
-        const auto byte = static_cast<unsigned char>(in_text);
-        return (byte < 0x80 ? static_cast<char>(std::tolower(byte)) : in_text) == in_word;
-    };
     for (std::size_t start = 0; start + prefix.size() <= text.size(); ++start) {
-        if ((start == 0 || !IsWordByte(text[start - 1])) &&
-            std::equal(prefix.begin(), prefix.end(), text.begin() + start,
-                       [&](char in_word, char in_text) { return matches(in_text, in_word); })) {
+        if ((start == 0 || !IsWordByte(text[start - 1])) && StartsWithFolded(text, start, prefix)) {
             return true;
         }
     }

@@ -317,6 +317,7 @@ add_executable(island_search_tests
     "${CMAKE_SOURCE_DIR}/bench/search/benchmark_corpus.cc"
 )
 target_compile_features(island_search_tests PRIVATE cxx_std_20)
+target_compile_options(island_search_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 # benchmark_corpus_test.cpp includes search/benchmark_corpus.h, which lives
 # under bench/search/, so expose the bench/ root for that include form.
 target_include_directories(island_search_tests PRIVATE "${CMAKE_SOURCE_DIR}/bench")
