@@ -120,13 +120,28 @@ void BrowserWindow::FinishPdfPathChoice(CefRefPtr<CefBrowser> page, const Loaded
 
 void BrowserWindow::ShowNotice(const std::string& title, const std::string& detail) {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || window_ == nullptr) {
+    if (closing_) {
         return;
     }
     notice_.reset();
-    notice_ = std::make_unique<NoticeOverlay>(
-        window_, ResolvedTokens(ResolvedChromeTheme()), title, detail,
-        [window = CefRefPtr<BrowserWindow>(this)] { window->notice_.reset(); });
+    notice_text_ = {title, detail};
+    RefreshNotice();
+}
+
+void BrowserWindow::RefreshNotice() {
+    if (closing_ || close_card_asking() || !notice_text_) {
+        notice_.reset();
+    } else if (notice_ == nullptr && window_ != nullptr) {
+        notice_ = std::make_unique<NoticeOverlay>(
+            window_, ResolvedTokens(ResolvedChromeTheme()), notice_text_->first,
+            notice_text_->second,
+            [window = CefRefPtr<BrowserWindow>(this)] { window->DismissNotice(); });
+    }
+}
+
+void BrowserWindow::DismissNotice() {
+    notice_text_.reset();
+    notice_.reset();
 }
 
 }  // namespace island

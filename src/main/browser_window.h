@@ -1657,7 +1657,12 @@ class BrowserWindow : public CefClient,
     void ShowNotice(const std::string& title, const std::string& detail);
     // Documents started per browser, to tell a reload from the page that was there.
     std::map<int, std::uint64_t> load_counts_;
+    // The failure to tell the person about, and its card. The card waits while the close card
+    // asks: both sit in the same place.
+    std::optional<std::pair<std::string, std::string>> notice_text_;
     std::unique_ptr<NoticeOverlay> notice_;
+    void RefreshNotice();
+    void DismissNotice();
     void RememberClosedTab(const Tab& tab);
     // True while a welcome flow, palette, rename overlay, Settings or All-tabs
     // page, or address editing owns the keyboard.

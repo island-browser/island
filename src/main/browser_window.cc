@@ -751,6 +751,10 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
                 AnswerCloseCard(false);
                 return;
             }
+            if (notice_ != nullptr) {
+                DismissNotice();
+                return;
+            }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
             // The palettes do not block this command, only the Escape route (see below).
             switch (ResolveStopLoading(cheatsheet_open(), peek_open() && !OverlayShown(),
@@ -3305,7 +3309,7 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
-    if (close_card_asking()) {
+    if (close_card_asking() || notice_ != nullptr) {
         return true;
     }
     if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
@@ -5292,6 +5296,9 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     if (agent_host_ != nullptr) {
         agent_host_->OnBrowserClosed(browser);
     }
+    if (browser != nullptr) {
+        load_counts_.erase(browser->GetIdentifier());
+    }
 
     if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {
         // A tab put to sleep: its model entry already dropped the browser and the window stays
@@ -7226,6 +7233,8 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (close_card_ != nullptr) {
         close_card_->ApplyTheme(tokens);
     }
+    notice_.reset();
+    RefreshNotice();
     if (find_overlay_ != nullptr) {
         find_overlay_->ApplyTheme(tokens);
     }
@@ -7263,7 +7272,7 @@ void BrowserWindow::DetachChromeAndObservers() {
         space_rename_overlay_->Detach();
         space_rename_overlay_.reset();
     }
-    notice_.reset();
+    DismissNotice();
     if (close_card_ != nullptr) {
         close_card_->Detach();
         close_card_.reset();
