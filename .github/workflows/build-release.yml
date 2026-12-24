@@ -40,6 +40,7 @@ on:
       - scripts/package_resources.py
       - scripts/release_assets.py
       - scripts/installers.py
+      - scripts/stamp_exe_icon.py
       - .github/workflows/build-release.yml
       - .github/workflows/package.yml
   workflow_dispatch:
