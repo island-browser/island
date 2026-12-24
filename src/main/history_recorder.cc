@@ -247,17 +247,34 @@ std::vector<std::string> QueryWords(std::string_view text) {
     return words;
 }
 
+bool IsWordByte(char ch) {
+    const auto byte = static_cast<unsigned char>(ch);
+    return byte >= 0x80 || std::isalnum(byte) != 0;
+}
+
+// Whether a word of `text`, as QueryWords splits it, starts with `prefix` (a word QueryWords
+// returned). Allocates nothing: a query asks this of every page in the history.
+bool HasWordStartingWith(std::string_view text, std::string_view prefix) {
+    const auto matches = [](char in_text, char in_word) {
+        const auto byte = static_cast<unsigned char>(in_text);
+        return (byte < 0x80 ? static_cast<char>(std::tolower(byte)) : in_text) == in_word;
+    };
+    for (std::size_t start = 0; start + prefix.size() <= text.size(); ++start) {
+        if ((start == 0 || !IsWordByte(text[start - 1])) &&
+            std::equal(prefix.begin(), prefix.end(), text.begin() + start,
+                       [&](char in_word, char in_text) { return matches(in_text, in_word); })) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Palette queries are typed character by character, so every query word also matches as a
 // prefix of a title or URL word ("quok" finds "Quokka"). SearchIndex only matches whole terms.
 bool MatchesAsPrefixes(const std::vector<std::string>& query_words,
                        const HistoryRecorder::Visit& visit) {
-    std::vector<std::string> words = QueryWords(visit.title);
-    for (std::string& word : QueryWords(visit.url)) {
-        words.push_back(std::move(word));
-    }
-    return std::all_of(query_words.begin(), query_words.end(), [&](const std::string& query_word) {
-        return std::any_of(words.begin(), words.end(),
-                           [&](const std::string& word) { return word.starts_with(query_word); });
+    return std::all_of(query_words.begin(), query_words.end(), [&](const std::string& word) {
+        return HasWordStartingWith(visit.title, word) || HasWordStartingWith(visit.url, word);
     });
 }
 
@@ -279,64 +296,66 @@ std::vector<HistoryResult> QueryHistory(HistoryRecorder::WorkerState& state, std
     search_query.max_results = std::max<std::size_t>(state.physical_documents, max_results);
     const search::SearchResult raw = state.index->Query(search_query, query_now_ms);
 
-    std::unordered_map<std::string, std::size_t> visit_counts;
-    std::unordered_map<std::string, HistoryRecorder::Visit> latest_visits;
+    // One entry per address. It points into state.visits, so nothing is copied for the pages
+    // that do not make the list.
+    struct Page {
+        const HistoryRecorder::Visit* latest = nullptr;
+        std::size_t visit_count = 0;
+        double score = 0.0;
+        bool matched = false;
+    };
+    std::unordered_map<std::string_view, Page> pages;
+    pages.reserve(state.visits.size());
     for (const HistoryRecorder::Visit& visit : state.visits) {
-        ++visit_counts[visit.url];
-        latest_visits[visit.url] = visit;
+        Page& page = pages[visit.url];
+        page.latest = &visit;
+        ++page.visit_count;
     }
-
-    std::unordered_map<std::string, HistoryResult> deduplicated;
     for (const search::SearchHit& hit : raw.hits) {
-        const auto latest = latest_visits.find(hit.url);
-        if (latest == latest_visits.end()) {
-            continue;
-        }
-        HistoryResult& result = deduplicated[hit.url];
-        if (result.url.empty() || latest->second.visited_at_ms >= result.visited_at_ms) {
-            result.url = hit.url;
-            result.title = latest->second.title;
-            result.visited_at_ms = latest->second.visited_at_ms;
-            result.visit_count = visit_counts[hit.url];
-            result.score = std::max(result.score, hit.score);
+        const auto page = pages.find(hit.url);
+        if (page != pages.end()) {
+            page->second.matched = true;
+            page->second.score = std::max(page->second.score, hit.score);
         }
     }
 
     // Prefix-only matches rank below every whole-term hit; recency and visits order them.
     constexpr double kPrefixOnlyScore = 1e-6;
-    for (const auto& [url, visit] : latest_visits) {
-        if (deduplicated.contains(url) || !MatchesAsPrefixes(query_words, visit)) {
-            continue;
+    std::vector<const Page*> matched;
+    for (auto& [url, page] : pages) {
+        if (!page.matched) {
+            if (!MatchesAsPrefixes(query_words, *page.latest)) {
+                continue;
+            }
+            page.score = kPrefixOnlyScore;
         }
-        HistoryResult& result = deduplicated[url];
-        result.url = url;
-        result.title = visit.title;
-        result.visited_at_ms = visit.visited_at_ms;
-        result.visit_count = visit_counts[url];
-        result.score = kPrefixOnlyScore;
-    }
-
-    std::vector<HistoryResult> results;
-    results.reserve(deduplicated.size());
-    for (auto& [url, result] : deduplicated) {
         // SearchIndex supplies BM25 + recency. Repeated visits are an explicit
         // local intent signal, so apply a small logarithmic multiplier without
         // allowing raw frequency to swamp relevance.
-        result.score *= 1.0 + 0.10 * std::log1p(static_cast<double>(result.visit_count));
-        results.push_back(std::move(result));
+        page.score *= 1.0 + 0.10 * std::log1p(static_cast<double>(page.visit_count));
+        matched.push_back(&page);
     }
-    std::sort(results.begin(), results.end(),
-              [](const HistoryResult& lhs, const HistoryResult& rhs) {
-                  if (lhs.score != rhs.score) {
-                      return lhs.score > rhs.score;
-                  }
-                  if (lhs.visited_at_ms != rhs.visited_at_ms) {
-                      return lhs.visited_at_ms > rhs.visited_at_ms;
-                  }
-                  return lhs.url < rhs.url;
-              });
-    if (results.size() > max_results) {
-        results.resize(max_results);
+    const std::size_t count = std::min(max_results, matched.size());
+    std::partial_sort(matched.begin(), matched.begin() + static_cast<std::ptrdiff_t>(count),
+                      matched.end(), [](const Page* lhs, const Page* rhs) {
+                          if (lhs->score != rhs->score) {
+                              return lhs->score > rhs->score;
+                          }
+                          if (lhs->latest->visited_at_ms != rhs->latest->visited_at_ms) {
+                              return lhs->latest->visited_at_ms > rhs->latest->visited_at_ms;
+                          }
+                          return lhs->latest->url < rhs->latest->url;
+                      });
+
+    std::vector<HistoryResult> results;
+    results.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        const Page& page = *matched[index];
+        results.push_back({.url = page.latest->url,
+                           .title = page.latest->title,
+                           .visited_at_ms = page.latest->visited_at_ms,
+                           .visit_count = page.visit_count,
+                           .score = page.score});
     }
     return results;
 }
