@@ -55,6 +55,7 @@ add_executable(island_tests
     lifecycle_config_test.cpp
     navigation_state_test.cpp
     overlay_lifetime_test.cpp
+    person_download_test.cpp
     peek_state_test.cpp
     peek_layout_test.cpp
     link_open_policy_test.cpp

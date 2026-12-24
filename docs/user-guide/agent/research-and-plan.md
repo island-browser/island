@@ -63,6 +63,7 @@ Island refuses:
 * links whose whole label is a word such as **Delete**, **Buy** or **Subscribe**, and links marked as downloads;
 * addresses that look like signing out, deleting or unsubscribing, such as `/logout` or `?action=delete`;
 * changes to bookmarks and favorites, spaces, pinned tabs and the window layout;
+* downloads from the tabs the research opened. A link you click yourself there usually downloads, but a link marked as a download or a file saved by a script is cancelled too. To get one, open its address in your own tab, or send the agent another message and download it again;
 * acting on your tabs.
 
 A refused action shows as failed in the agent panel, with one line saying what was refused. Content behind a button, such as **Show more**, stays unread, and cookie banners are left open.
@@ -70,7 +71,6 @@ A refused action shows as failed in the agent panel, with one line saying what w
 What this does not cover:
 
 * **The agent program's own tools.** A terminal or its own web access is outside Island. With a terminal it can also reach Island as an outside client, which these rules do not bind.
-* **Addresses that lead to a file.** Opening one can still save it to your Downloads folder.
 * **Sites that change something on a plain visit.** An unusual address or a redirect can get through.
 * **What an address carries.** Opening an address can send text the agent has read to another site.
 
