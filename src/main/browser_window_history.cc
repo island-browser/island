@@ -38,10 +38,10 @@ void BrowserWindow::OpenHistoryPage() {
     history_entries_.clear();
     history_has_more_ = false;
     ++history_openings_;
-    ToggleInternalPage(LocalPageKind::kHistory);
     // The page asks for itself only when its document first loads; a kept page must be given
-    // the list again.
+    // the list again. Asked before it is shown, so its first state says "loading", not "empty".
     RequestHistoryList();
+    ToggleInternalPage(LocalPageKind::kHistory);
 }
 
 std::string BrowserWindow::HistoryStateJson() const {
