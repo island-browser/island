@@ -7278,6 +7278,7 @@ void BrowserWindow::DetachChromeAndObservers() {
     probing_.clear();
     unsaved_bridge_.Shutdown();
     download_browsers_.clear();
+    download_callbacks_.clear();
     if (peek_ != nullptr) {
         peek_->Detach();
         peek_.reset();
