@@ -37,7 +37,11 @@ void BrowserWindow::OpenHistoryPage() {
     history_limit_ = kHistoryPageStep;
     history_entries_.clear();
     history_has_more_ = false;
+    ++history_openings_;
     ToggleInternalPage(LocalPageKind::kHistory);
+    // The page asks for itself only when its document first loads; a kept page must be given
+    // the list again.
+    RequestHistoryList();
 }
 
 std::string BrowserWindow::HistoryStateJson() const {
@@ -54,6 +58,7 @@ std::string BrowserWindow::HistoryStateJson() const {
     Value result = Value::MakeObject()
                        .Set("theme", ThemeJson())
                        .Set("query", Value::String(history_query_))
+                       .Set("opened", Value::Int(static_cast<std::int64_t>(history_openings_)))
                        .Set("entries", std::move(entries))
                        .Set("has_more", Value::Bool(history_has_more_))
                        .Set("loading", Value::Bool(history_loading_))
@@ -139,8 +144,6 @@ void BrowserWindow::HandleHistoryMessage(const json::Value& message) {
             static_cast<void>(OpenNewTab(address_text));
             return;
         }
-        // A resting address model submits nothing.
-        address_bar_model_.Focus();
         SubmitPaletteUrl(address_text, address);
     }
 }

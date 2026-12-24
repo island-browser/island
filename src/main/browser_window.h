@@ -504,6 +504,7 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::size_t ChromeRelayoutCountForDev() const noexcept;
     // Test seams: the plan page URL, the agent send path (research and plan turns go through
     // it instead of the agent session), and the plan shown without an agent turn.
+    [[nodiscard]] std::uint64_t HistoryRequestForTest() const noexcept { return history_request_; }
     void SetPlanPageUrlForTest(std::string url) { plan_page_url_ = std::move(url); }
     // Makes a tab the agent's most recent page, as if the agent had opened it.
     void TargetAgentPageForTest(std::size_t space, std::size_t tab) {
@@ -1906,6 +1907,8 @@ class BrowserWindow : public CefClient,
     std::string history_query_;
     std::size_t history_limit_ = 0;
     std::uint64_t history_request_ = 0;
+    // Tells the kept page that it was opened anew.
+    std::uint64_t history_openings_ = 0;
     std::vector<HistoryResult> history_entries_;
     bool history_has_more_ = false;
     bool history_loading_ = false;

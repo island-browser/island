@@ -3998,5 +3998,21 @@ TEST(BrowserWindowPagesTest, HistoryForgetsOnlyAnAddressThePageWasGiven) {
     EXPECT_NE(window->address_bar_snapshot().display_text, before);
 }
 
+TEST(BrowserWindowPagesTest, OpeningHistoryAgainAsksForTheListAgain) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->OpenHistoryPage();
+    window->ToggleInternalPageForSwapTest(LocalPageKind::kHistory);  // shown
+    window->ToggleInternalPageForSwapTest(LocalPageKind::kHistory);  // hidden again
+    const std::uint64_t before = window->HistoryRequestForTest();
+    const std::optional<Value> first = json::Parse(window->HistoryStateJson());
+
+    window->OpenHistoryPage();
+
+    EXPECT_GT(window->HistoryRequestForTest(), before);
+    const std::optional<Value> second = json::Parse(window->HistoryStateJson());
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    EXPECT_GT(second->FindMember("opened")->int_val, first->FindMember("opened")->int_val);
+}
+
 }  // namespace
 }  // namespace island

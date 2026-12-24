@@ -6,7 +6,7 @@
 <title>History</title>
 <!--
   Native state for islandRender(state):
-  {theme: ThemeJson, query, entries:[{title,url,host,visited_at}] newest first, has_more,
+  {theme: ThemeJson, query, opened, entries:[{title,url,host,visited_at}] newest first, has_more,
   loading, remember, message:{kind:"ok"|"error",text}|null}. visited_at is in milliseconds.
 
   Page-to-native message table. Native validates every field before acting:
@@ -89,6 +89,7 @@ h1 { flex: none; margin: 0 8px 0 0; font: 700 26px/1.1 var(--display); letter-sp
 (function () {
   var PREFIX = "\u0001island:";
   var state = { query: "", entries: [], has_more: false, loading: true, remember: true };
+  var opened = null;
   var $ = function (id) { return document.getElementById(id); };
   function post(message) { console.log(PREFIX + JSON.stringify(message)); }
   function text(value) { return value === undefined || value === null ? "" : String(value); }
@@ -160,7 +161,15 @@ h1 { flex: none; margin: 0 8px 0 0; font: 700 26px/1.1 var(--display); letter-sp
     if (theme.font) { root.style.setProperty("--font", theme.font); root.style.setProperty("--display", theme.font); }
     root.setAttribute("data-theme", theme.dark ? "dark" : "light");
   }
-  window.islandRender = function (next) { if (next.theme) applyTheme(next.theme); state = next; render(); };
+  window.islandRender = function (next) {
+    if (next.theme) applyTheme(next.theme);
+    state = next;
+    // The document is kept between openings, so a new one resets what the person left in it.
+    if (next.opened !== opened) {
+      opened = next.opened; $("query").value = text(next.query); $("confirm-backdrop").hidden = true; window.scrollTo(0, 0);
+    }
+    render();
+  };
   window.islandFocus = function () { $("query").focus(); };
   post({ type: "ready" });
 })();
