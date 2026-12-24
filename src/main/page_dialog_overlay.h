@@ -25,8 +25,9 @@ class PageDialogHost {
                                       bool stop) = 0;
 };
 
-// One page question, under the toolbar. Only a prompt can take the keyboard: an alert or confirm
-// is not answered by typing, so a page cannot time one to catch a key.
+// One page question, under the toolbar. Only a prompt or a password can take the keyboard: the
+// others are not answered by typing, so a page cannot time one to catch a key. Neither takes it
+// while the person is typing in a field of Island's own.
 class PageDialogOverlay final {
   public:
     PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> window, ChromeTokens tokens,
@@ -41,6 +42,8 @@ class PageDialogOverlay final {
     void Detach();
 
     [[nodiscard]] std::uint64_t serial() const noexcept { return serial_; }
+    // One of the card's fields has the keyboard.
+    [[nodiscard]] bool has_keyboard() const;
 
     static constexpr int kContentWidthDip = 420;
     static constexpr int kTopDip = 64;
@@ -61,6 +64,8 @@ class PageDialogOverlay final {
     OverlayCard card_;
     CefRefPtr<CefPanel> overlay_root_;
     CefRefPtr<CefTextfield> field_;
+    // The second field of a password card; field_ is then the name.
+    CefRefPtr<CefTextfield> secret_;
     OverlaySlot overlay_;
     CefRefPtr<SurfaceDelegate> surface_delegate_;
     CefRefPtr<ButtonDelegate> button_delegate_;

@@ -36,8 +36,6 @@
 #include "chrome_snapshot.h"
 #include "clipboard.h"
 #include "close_card_overlay.h"
-#include "page_dialog.h"
-#include "page_dialog_overlay.h"
 #include "close_question.h"
 #include "collect_prompt.h"
 #include "command_palette.h"
@@ -61,6 +59,8 @@
 #include "link_open_policy.h"
 #include "local_page.h"
 #include "navigation_state.h"
+#include "page_dialog.h"
+#include "page_dialog_overlay.h"
 #include "page_fullscreen.h"
 #include "peek_overlay.h"
 #include "plan_edits.h"
@@ -76,6 +76,7 @@
 #include "session_store.h"
 #include "settings_focus.h"
 #include "sidebar_state.h"
+#include "site_requests.h"
 #include "space.h"
 #include "space_menu.h"
 #include "space_rename_overlay.h"
@@ -254,6 +255,8 @@ class BrowserWindow : public CefClient,
     // Shorter than the HTTP handler budget, so an external caller always gets the card's own
     // timeout message rather than a 504.
     static constexpr std::chrono::seconds kConfirmationTimeout{120};
+    // How long Chromium lets a click, the agent's too, authorize what follows it.
+    static constexpr std::chrono::seconds kUserActivationLifetime{5};
     [[nodiscard]] bool HasPendingConfirmation() const { return !pending_confirmations_.empty(); }
     // Moves the confirmation clock forward and fires the timeouts that came due.
     void AdvanceConfirmationClockForTest(std::chrono::seconds elapsed);
@@ -1077,6 +1080,10 @@ class BrowserWindow : public CefClient,
 
     void OnPeekOpenAsTab(std::string url) override;
     void OnPeekClosed() override;
+    void OnPeekAppLink(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                       const std::string& url) override {
+        AskToOpenLinkLater(browser, frame, url);
+    }
     void OnFindQueryChanged(std::string text) override;
     void OnFindStep(bool forward) override;
     void OnFindMatchCaseChanged(bool match_case) override;
@@ -1108,8 +1115,8 @@ class BrowserWindow : public CefClient,
     // browser_window_dialogs.cc
     bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
                     JSDialogType dialog_type, const CefString& message_text,
-                    const CefString& default_prompt_text,
-                    CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message) override;
+                    const CefString& default_prompt_text, CefRefPtr<CefJSDialogCallback> callback,
+                    bool& suppress_message) override;
     void OnResetDialogState(CefRefPtr<CefBrowser> browser) override;
     void OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok, std::string input,
                               bool stop) override;
@@ -1123,6 +1130,12 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override;
     CefRefPtr<CefLoadHandler> GetLoadHandler() override;
     CefRefPtr<CefRequestHandler> GetRequestHandler() override;
+    bool GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                            bool is_proxy, const CefString& host, int port, const CefString& realm,
+                            const CefString& scheme, CefRefPtr<CefAuthCallback> callback) override;
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool user_gesture,
+                        bool is_redirect) override;
 
     CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
         CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
@@ -1135,6 +1148,9 @@ class BrowserWindow : public CefClient,
                                                      CefRefPtr<CefFrame> frame,
                                                      CefRefPtr<CefRequest> request) override;
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override;
+    void OnResourceLoadComplete(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                CefRefPtr<CefRequest> request, CefRefPtr<CefResponse> response,
+                                URLRequestStatus status, int64_t received_bytes) override;
 
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           const CefString& target_url,
@@ -2022,13 +2038,26 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::optional<int> DialogBrowserToShow() const;
     [[nodiscard]] bool MayPromptTakeKeyboard(int browser);
     void RefreshPageDialog();
-    void AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input,
-                          bool stop);
+    void AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input, bool stop);
     [[nodiscard]] bool DismissShownPageDialog();
     void ShowCertificateError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                               const std::string& url, int error);
     [[nodiscard]] bool HasCertificatePage(int browser, const std::string& url);
     PageDialogs page_dialogs_;
+    // browser_window_site_requests.cc
+    void AskForPassword(CefRefPtr<CefBrowser> browser, PageDialog dialog, std::string url,
+                        CefRefPtr<CefAuthCallback> callback);
+    void EndPasswordRequest(int browser, std::string url);
+    [[nodiscard]] bool AgentActedRecently(CefRefPtr<CefBrowser> browser);
+    [[nodiscard]] std::vector<const Tab*> TabsOnScreen() const;
+    void AskToOpenLinkLater(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                            const std::string& url);
+    void AskToOpenLink(CefRefPtr<CefBrowser> browser, std::string site, std::string url);
+    [[nodiscard]] bool MayAskFor(CefRefPtr<CefBrowser> browser) const;
+    void AskSite(CefRefPtr<CefBrowser> browser, PageDialog dialog, CefRefPtr<SiteReply> reply);
+    std::map<int, std::string> navigating_origin_;
+    // The Peek card's page, to forget it when the card closes.
+    std::optional<int> peek_page_;
     std::unique_ptr<PageDialogOverlay> page_dialog_card_;
     // By browser: the address and page to serve once. Read on the IO thread.
     std::mutex cert_pages_mutex_;

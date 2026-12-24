@@ -26,8 +26,10 @@ constexpr int kRowGapDip = 8;
 constexpr int kButtonWidthDip = 76;
 constexpr int kEnterKey = 0x0D;
 constexpr int kEscapeKey = 0x1B;
+constexpr int kTabKey = 0x09;
 
 enum ButtonId { kOk = 1, kCancel, kStop };
+enum FieldId { kName = 4, kSecret };
 
 }  // namespace
 
@@ -63,9 +65,15 @@ class PageDialogOverlay::FieldDelegate final : public CefTextfieldDelegate {
     explicit FieldDelegate(PageDialogOverlay* overlay) : overlay_(overlay) {}
     void Detach() { overlay_ = nullptr; }
 
-    bool OnKeyEvent(CefRefPtr<CefTextfield>, const CefKeyEvent& event) override {
+    bool OnKeyEvent(CefRefPtr<CefTextfield> field, const CefKeyEvent& event) override {
         CEF_REQUIRE_UI_THREAD();
         const int key = event.windows_key_code;
+        // Two fields: Tab goes to the other one and never leaves the card.
+        if (overlay_ != nullptr && event.type == KEYEVENT_RAWKEYDOWN && key == kTabKey &&
+            overlay_->secret_ != nullptr) {
+            (field->GetID() == kName ? overlay_->secret_ : overlay_->field_)->RequestFocus();
+            return true;
+        }
         if (overlay_ == nullptr || event.type != KEYEVENT_RAWKEYDOWN ||
             (key != kEnterKey && key != kEscapeKey)) {
             return false;
@@ -90,9 +98,14 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     CEF_REQUIRE_UI_THREAD();
     const PageDialogText text = MakePageDialogText(dialog);
     const bool prompt = dialog.kind == PageDialogKind::kPrompt;
+    const bool password = dialog.kind == PageDialogKind::kPassword;
+    const bool typed = prompt || password;
+    // What had the keyboard, to give it back when the card may not take it.
+    const CefRefPtr<CefView> focused = window_ != nullptr ? window_->GetFocusedView() : nullptr;
     const int lines = 1 + static_cast<int>(text.lines.size());
     height_ = 2 * kInsetDip + lines * kLineHeightDip + kRowGapDip + kRowHeightDip +
-              (prompt ? kRowGapDip + kRowHeightDip : 0);
+              (prompt ? kRowGapDip + kRowHeightDip : 0) +
+              (password ? 2 * (kRowGapDip + kRowHeightDip) : 0);
 
     const ArgbColor surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_);
     const ArgbColor well = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kQueryWell, tokens_);
@@ -147,6 +160,22 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
         field_->SetText(dialog.default_prompt);
         panel->AddChildView(field_);
     }
+    if (password) {
+        field_delegate_ = new FieldDelegate(this);
+        const auto add_field = [&](FieldId id, const char* name, bool hidden) {
+            CefRefPtr<CefTextfield> field = CefTextfield::CreateTextfield(field_delegate_);
+            field->SetID(id);
+            field->SetAccessibleName(name);
+            field->SetPlaceholderText(name);
+            field->SetPasswordInput(hidden);
+            field->SetFontList("Geist, 13px");
+            field->SetBackgroundColor(well.argb);
+            panel->AddChildView(field);
+            return field;
+        };
+        field_ = add_field(kName, "Name", false);
+        secret_ = add_field(kSecret, "Password", true);
+    }
 
     CefRefPtr<CefPanel> actions = CefPanel::CreatePanel(
         new SurfaceDelegate(CefSize(kContentWidthDip - 2 * kInsetDip, kRowGapDip + kRowHeightDip)));
@@ -186,7 +215,7 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
         return;
     }
     overlay_.Adopt(window_->AddOverlayView(overlay_root_, CEF_DOCKING_MODE_CUSTOM,
-                                           /*can_activate=*/prompt));
+                                           /*can_activate=*/typed));
     if (!overlay_.has_overlay()) {
         return;
     }
@@ -196,6 +225,8 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     if (field_ != nullptr && take_keyboard) {
         field_->RequestFocus();
         field_->SelectAll(/*reversed=*/false);
+    } else if (typed && !take_keyboard && focused != nullptr) {
+        focused->RequestFocus();  // showing the card may have moved it
     }
 }
 
@@ -206,9 +237,18 @@ void PageDialogOverlay::Answer(bool ok, bool stop) {
     if (host_ == nullptr || !gate_.Press(std::chrono::steady_clock::now())) {
         return;
     }
-    host_->OnPageDialogAnswered(
-        browser_, serial_, ok,
-        field_ != nullptr && ok ? field_->GetText().ToString() : std::string(), stop);
+    std::string input;
+    if (field_ != nullptr && ok) {
+        input = field_->GetText().ToString();
+        if (secret_ != nullptr) {
+            input += '\n' + secret_->GetText().ToString();
+        }
+    }
+    host_->OnPageDialogAnswered(browser_, serial_, ok, std::move(input), stop);
+}
+
+bool PageDialogOverlay::has_keyboard() const {
+    return (field_ != nullptr && field_->HasFocus()) || (secret_ != nullptr && secret_->HasFocus());
 }
 
 void PageDialogOverlay::UpdateBounds() {

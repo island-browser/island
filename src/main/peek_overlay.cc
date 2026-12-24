@@ -19,6 +19,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "peek_layout.h"
 #include "runtime_style.h"
+#include "site_requests.h"
 
 namespace island {
 namespace {
@@ -128,18 +129,37 @@ class PeekOverlay::Client final : public CefClient,
                                           request_initiator, disable_default_handling);
     }
 
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool user_gesture,
+                        bool is_redirect) override {
+        return requests_ != nullptr &&
+               requests_->OnBeforeBrowse(browser, frame, request, user_gesture, is_redirect);
+    }
+
+    bool GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                            bool is_proxy, const CefString& host, int port, const CefString& realm,
+                            const CefString& scheme, CefRefPtr<CefAuthCallback> callback) override {
+        return requests_ != nullptr &&
+               requests_->GetAuthCredentials(browser, origin_url, is_proxy, host, port, realm,
+                                             scheme, callback);
+    }
+
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override {
         return overlay_ != nullptr ? overlay_->host_->PeekDownloadHandler() : nullptr;
     }
 
-    bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
+    bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int,
                        const CefString& target_url, const CefString&, cef_window_open_disposition_t,
-                       bool, const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
-                       CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
+                       bool user_gesture, const CefPopupFeatures&, CefWindowInfo&,
+                       CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&,
+                       bool*) override {
         CEF_REQUIRE_UI_THREAD();
         const std::string url = target_url.ToString();
         if (browser != nullptr && IsHttpUrl(url)) {
             browser->GetMainFrame()->LoadURL(url);
+        } else if (overlay_ != nullptr && browser != nullptr && user_gesture &&
+                   IsAppLinkScheme(url)) {
+            overlay_->host_->OnPeekAppLink(browser, frame, url);
         }
         return true;
     }

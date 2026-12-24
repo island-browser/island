@@ -40,6 +40,7 @@ This file holds the rules and the traps that apply to any change here. How one p
 | `address_policy.{h,cc}` | Validates an already-parsed absolute http/https address (allowed schemes, hosts, ports) |
 | `cef_address_parser.{h,cc}` | CEF-dependent URL parsing behind the policy seam |
 | `design_tokens.{h,cc}` | `ArgbColor`, the token palette shared with `tests/design/`, the Arc `canvas/selected/hover/well/plate` surfaces, `AppearanceSettings` and `ChromeTokens::Customized` (tint, density, radius, inset, shadow, side, font) |
+| `site_requests.{h,cc}`, `browser_window_site_requests.cc`, `open_external.h` | HTTP password prompts and `mailto:`/`tel:` links: the rules, the CEF callbacks and the per-platform launcher. The cards are the page dialogs' |
 | `app_resources.{h,cc}` | Runtime resource-directory resolution (fonts, icons) |
 | `font_registry.h` | Font registration seam, implemented per platform |
 | `app_runtime.{h,cc}` | Runtime seam shared by the app and tests |

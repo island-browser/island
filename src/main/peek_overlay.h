@@ -34,6 +34,9 @@ class PeekOverlayHost {
     virtual void OnPeekOpenAsTab(std::string url) = 0;
     // The card closed (button, Escape, or a replacement); focus returns to the page.
     virtual void OnPeekClosed() = 0;
+    // A new-window link in the card that opens another app.
+    virtual void OnPeekAppLink(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                               const std::string& url) = 0;
     // Saves what the card's page downloads. Alloy style cancels a download nobody handles.
     [[nodiscard]] virtual CefRefPtr<CefDownloadHandler> PeekDownloadHandler() = 0;
     // Decides what the card's page may load, so blocking works there as in a tab.

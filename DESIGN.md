@@ -546,6 +546,16 @@ ignored, a held key counts once on macOS, and Escape cancels. The card goes when
 It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
 is up.
 
+### Password and open-another-app cards
+
+Two more page dialog cards, in the same place and queue. Each is headed by the asking site, which
+the card shortens from the left when it is long. A password card: `<site> asks for a password`, the
+area's name, a warning when the password is sent without encryption, fields for the name and the
+password, `Cancel` and `Sign in`. Like a prompt, it takes the keyboard only from the page that asks or
+when nothing has it, and it goes when its request ends. A link card: `<site> wants to open an app`, the
+address, `Cancel` and `Open`; it never takes the keyboard. After `Cancel` the page asks nothing more
+until the person moves in the tab.
+
 ### Full-screen page and hint
 
 - A page in full screen is the whole window: no sidebar, toolbar, agent panel, gutter, corners,

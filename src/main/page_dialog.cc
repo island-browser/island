@@ -3,12 +3,25 @@
 #include <utility>
 
 #include "history_recorder.h"
+#include "site_requests.h"
 
 namespace island {
 namespace {
 
 constexpr std::size_t kLineCharacters = 56;
 constexpr std::size_t kMaxLines = 8;
+constexpr std::size_t kRealmCharacters = 40;
+
+bool IsSiteQuestion(PageDialogKind kind) {
+    return kind == PageDialogKind::kPassword || kind == PageDialogKind::kOpenLink;
+}
+
+// Always named, so a page cannot pass its words off as Island's: the host, with its port when
+// that is not the usual one. It heads the card, which shortens a long name from the left.
+std::string SiteName(const std::string& origin) {
+    const std::size_t mark = origin.find("//");
+    return mark == std::string::npos ? "This page" : origin.substr(mark + 2);
+}
 
 // Bytes of the UTF-8 character that starts at `at`.
 std::size_t CharacterBytes(std::string_view text, std::size_t at) {
@@ -34,13 +47,24 @@ bool PageDialogs::Ask(int browser, PageDialog dialog, CefRefPtr<CefJSDialogCallb
     if (counted && silenced_.contains(source)) {
         return false;
     }
+    if (IsSiteQuestion(dialog.kind)) {
+        // One at a time, and none from a page the person has just refused.
+        if (pending_.contains(browser) || refused_.contains(browser)) {
+            return false;
+        }
+        dialog.retry = dialog.kind == PageDialogKind::kPassword &&
+                       answered_.contains({source, dialog.message});
+    }
     dialog.can_stop = counted && ++count_[source] > 1;
     dialog.serial = ++serial_;
     // A frame of another process can ask while one question is still open. Refusing the older one
     // here would come back through Reset while the new one is being set up.
     if (const auto open = pending_.find(browser); open != pending_.end() && displaced != nullptr) {
         *displaced = std::move(open->second.callback);
-        ignore_reset_.insert(browser);
+        // Refusing a JavaScript dialog brings a reset; Island's own questions bring none.
+        if (!IsSiteQuestion(open->second.dialog.kind)) {
+            ignore_reset_.insert(browser);
+        }
     }
     pending_[browser] = Asked{std::move(dialog), std::move(callback)};
     return true;
@@ -62,8 +86,32 @@ bool PageDialogs::Answer(int browser, std::uint64_t serial, bool ok, const std::
     if (stop) {
         silenced_.insert({browser, Origin(asked.dialog.origin)});
     }
+    if (IsSiteQuestion(asked.dialog.kind)) {
+        if (!ok) {
+            refused_.insert(browser);
+        } else if (asked.dialog.kind == PageDialogKind::kPassword) {
+            answered_.insert({{browser, Origin(asked.dialog.origin)}, asked.dialog.message});
+        }
+    }
     asked.callback->Continue(ok, input);
     return true;
+}
+
+CefJSDialogCallback* PageDialogs::PendingCallback(int browser) const {
+    const auto found = pending_.find(browser);
+    return found == pending_.end() ? nullptr : found->second.callback.get();
+}
+
+void PageDialogs::DropSiteQuestion(int browser) {
+    const auto found = pending_.find(browser);
+    if (found != pending_.end() && IsSiteQuestion(found->second.dialog.kind)) {
+        pending_.erase(found);
+    }
+}
+
+void PageDialogs::Allow(int browser) {
+    refused_.erase(browser);
+    std::erase_if(answered_, [browser](const auto& entry) { return entry.first.first == browser; });
 }
 
 void PageDialogs::Reset(int browser) {
@@ -87,6 +135,7 @@ void PageDialogs::AnswerAllForClosing() {
 void PageDialogs::Forget(int browser) {
     pending_.erase(browser);
     ignore_reset_.erase(browser);
+    Allow(browser);
     std::erase_if(count_, [browser](const auto& entry) { return entry.first.first == browser; });
     std::erase_if(silenced_, [browser](const Source& source) { return source.first == browser; });
 }
@@ -137,6 +186,32 @@ PageDialogText MakePageDialogText(const PageDialog& dialog) {
         text.title = reload ? "Reload this page?" : "Leave this page?";
         text.lines = {"Changes you made may not be saved."};
         text.confirm = reload ? "Reload" : "Leave";
+        text.cancel = "Cancel";
+        return text;
+    }
+    if (dialog.kind == PageDialogKind::kPassword) {
+        text.title = SiteName(dialog.origin) +
+                     (dialog.proxy ? " (proxy) asks for a password" : " asks for a password");
+        if (!dialog.message.empty()) {
+            text.lines.push_back("It calls this area \xE2\x80\x9C" +
+                                 CardLine(dialog.message, kRealmCharacters) + "\xE2\x80\x9D.");
+        }
+        if (dialog.retry) {
+            text.lines.push_back("Wrong name or password.");
+        }
+        if (dialog.proxy) {
+            text.lines.push_back("The proxy may receive it without encryption.");
+        } else if (dialog.origin.starts_with("http://")) {
+            text.lines.push_back("The password is sent without encryption.");
+        }
+        text.confirm = "Sign in";
+        text.cancel = "Cancel";
+        return text;
+    }
+    if (dialog.kind == PageDialogKind::kOpenLink) {
+        text.title = SiteName(dialog.origin) + " wants to open an app";
+        text.lines = WrapDialogText(dialog.message, kLineCharacters, 2);
+        text.confirm = "Open";
         text.cancel = "Cancel";
         return text;
     }

@@ -6,6 +6,7 @@
 #include "browser_window.h"
 #include "cert_error_page.h"
 #include "include/base/cef_callback.h"
+#include "include/views/cef_browser_view.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_byte_read_handler.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -86,10 +87,7 @@ void BrowserWindow::OnResetDialogState(CefRefPtr<CefBrowser> browser) {
     RefreshPageDialog();
 }
 
-std::optional<int> BrowserWindow::DialogBrowserToShow() const {
-    if (closing_ || question_.has_value() || internal_page_.has_value()) {
-        return std::nullopt;
-    }
+std::vector<const Tab*> BrowserWindow::TabsOnScreen() const {
     std::vector<const Tab*> visible{ShownTab()};
     // The other half of a split is on screen too.
     if (!displayed_tabs_.favorite().has_value() && !spaces_.empty() &&
@@ -98,6 +96,19 @@ std::optional<int> BrowserWindow::DialogBrowserToShow() const {
         visible.push_back(FindTabById(split.first));
         visible.push_back(FindTabById(split.second));
     }
+    return visible;
+}
+
+std::optional<int> BrowserWindow::DialogBrowserToShow() const {
+    if (closing_ || question_.has_value() || internal_page_.has_value()) {
+        return std::nullopt;
+    }
+    // Peek floats above the page.
+    if (peek_ != nullptr && peek_->browser() != nullptr &&
+        page_dialogs_.Pending(peek_->browser()->GetIdentifier()) != nullptr) {
+        return peek_->browser()->GetIdentifier();
+    }
+    const std::vector<const Tab*> visible = TabsOnScreen();
     for (const Tab* tab : visible) {
         if (tab != nullptr && tab->browser() != nullptr &&
             page_dialogs_.Pending(tab->browser()->GetIdentifier()) != nullptr) {
@@ -121,7 +132,8 @@ void BrowserWindow::RefreshPageDialog() {
     }
 }
 
-// Island's own fields and pages keep the keyboard, so does the other half of a split.
+// For a prompt and a password card. Island's own fields and pages keep the keyboard, so does
+// the other half of a split.
 bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
     const CefRefPtr<CefView> focused = window_->GetFocusedView();
     bool asking_page_focused = false;
@@ -129,6 +141,12 @@ bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
     const Tab* tab = page != nullptr ? FindTabByBrowser(page) : nullptr;
     if (focused != nullptr && tab != nullptr && tab->browser_view() != nullptr) {
         asking_page_focused = focused->IsSame(tab->browser_view());
+    }
+    // The Peek card's page is no tab.
+    if (focused != nullptr && peek_ != nullptr && peek_->browser() != nullptr &&
+        peek_->browser()->GetIdentifier() == browser) {
+        const CefRefPtr<CefBrowserView> view = CefBrowserView::GetForBrowser(peek_->browser());
+        asking_page_focused = view != nullptr && focused->IsSame(view);
     }
     return MayTakeKeyboard(focused != nullptr, asking_page_focused);
 }
@@ -144,8 +162,16 @@ void BrowserWindow::OnPageDialogAnswered(int browser, std::uint64_t serial, bool
 void BrowserWindow::AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input,
                                      bool stop) {
     CEF_REQUIRE_UI_THREAD();
+    // A password card held the keyboard, so it goes back to the page. The others never had it,
+    // and the person may be typing in the address field.
+    const PageDialog* asked = page_dialogs_.Pending(browser);
+    const bool had_keyboard = asked != nullptr && asked->kind == PageDialogKind::kPassword &&
+                              page_dialog_card_ != nullptr && page_dialog_card_->has_keyboard();
     static_cast<void>(page_dialogs_.Answer(browser, serial, ok, input, stop));
     RefreshPageDialog();
+    if (had_keyboard && !closing_) {
+        FocusAttachedContent();
+    }
 }
 
 bool BrowserWindow::DismissShownPageDialog() {
