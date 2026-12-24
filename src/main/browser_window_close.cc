@@ -257,6 +257,8 @@ void BrowserWindow::BringForwardForCloseCard() {
 }
 
 bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
+    // The question takes the notice's place until it is answered.
+    notice_.reset();
     // The question is about the browser, not the page: it needs the window back.
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
@@ -304,6 +306,7 @@ void BrowserWindow::EndCloseQuestion() {
         close_card_->Hide();
     }
     RefreshPageDialog();
+    RefreshNotice();
 }
 
 void BrowserWindow::OnCloseCardAnswered(bool close) {
