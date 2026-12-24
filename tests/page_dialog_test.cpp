@@ -106,6 +106,12 @@ TEST(PageDialogTextTest, NamesTheSiteThatSpeaks) {
     EXPECT_EQ(MakePageDialogText(dialog).cancel, "Cancel");
 }
 
+TEST(PromptKeyboardTest, IsTakenOnlyFromTheAskingPageOrFromNothing) {
+    EXPECT_TRUE(MayTakeKeyboard(false, false));
+    EXPECT_TRUE(MayTakeKeyboard(true, true));
+    EXPECT_FALSE(MayTakeKeyboard(true, false));
+}
+
 TEST(FitTitleTest, DropsTheStartUntilItFits) {
     const auto fits = [](const std::string& words) { return words.size() <= 10; };
     EXPECT_EQ(FitTitle("a.example", fits), "a.example");

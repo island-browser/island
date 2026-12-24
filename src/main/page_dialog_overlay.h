@@ -30,7 +30,7 @@ class PageDialogHost {
 class PageDialogOverlay final {
   public:
     PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> window, ChromeTokens tokens,
-                      int browser, const PageDialog& dialog);
+                      int browser, const PageDialog& dialog, bool take_keyboard);
     ~PageDialogOverlay();
 
     PageDialogOverlay(const PageDialogOverlay&) = delete;
