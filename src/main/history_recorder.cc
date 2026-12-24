@@ -22,6 +22,7 @@ namespace {
 
 constexpr std::string_view kVisitTag = "island-history-visit";
 constexpr std::string_view kTitleTag = "island-history-title";
+constexpr std::size_t kExtraDocumentsShare = 50;
 
 bool StartsWithAsciiCaseInsensitive(std::string_view text, std::string_view prefix) {
     if (text.size() < prefix.size()) {
@@ -674,10 +675,17 @@ bool HistoryRecorder::RecordNavigation(std::string url, std::string title,
         ++state.physical_documents;
         ++state.ingests_since_flush;
         state.dirty = true;
+        bool rebuild = false;
         if (state.visits.size() > options_.max_entries) {
             state.visits.erase(
                 state.visits.begin(),
                 state.visits.end() - static_cast<std::ptrdiff_t>(options_.max_entries));
+            // Queries answer from `visits`, so the dropped ones are gone at once. The file is
+            // written anew only when a fiftieth of the limit has piled up in it.
+            rebuild = state.physical_documents >
+                      options_.max_entries + options_.max_entries / kExtraDocumentsShare;
+        }
+        if (rebuild) {
             static_cast<void>(RebuildIndex(options_, state));
         } else if (state.ingests_since_flush >= options_.flush_every_ingests) {
             static_cast<void>(FlushIfDirty(options_, state));
