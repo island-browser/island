@@ -37,7 +37,15 @@ bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const Ce
     CEF_REQUIRE_UI_THREAD();
     if (!closing_ &&
         (browser == nullptr || !retired_browser_ids_.contains(browser->GetIdentifier()))) {
-        return browser != nullptr && AskToLeavePage(browser, is_reload, callback);
+        if (browser == nullptr) {
+            return false;
+        }
+        if (AskToLeavePage(browser, is_reload, callback)) {
+            return true;
+        }
+        // CEF asks, as for Peek: recorded like its other dialogs, for the page's retirement.
+        dialog_browser_ids_.insert(browser->GetIdentifier());
+        return false;
     }
     callback->Continue(true, CefString());
     return true;
