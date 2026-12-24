@@ -9,7 +9,6 @@ namespace {
 
 constexpr std::size_t kLineCharacters = 56;
 constexpr std::size_t kMaxLines = 8;
-constexpr std::size_t kHostCharacters = 36;
 
 // Bytes of the UTF-8 character that starts at `at`.
 std::size_t CharacterBytes(std::string_view text, std::size_t at) {
@@ -121,6 +120,16 @@ std::vector<std::string> WrapDialogText(std::string_view message, std::size_t wi
     return lines;
 }
 
+std::string FitTitle(const std::string& title,
+                     const std::function<bool(const std::string&)>& fits) {
+    std::string shown = title;
+    for (std::size_t at = 0; at < title.size() && !fits(shown);) {
+        at += CharacterBytes(title, at);
+        shown = "\xE2\x80\xA6" + title.substr(at);
+    }
+    return shown;
+}
+
 PageDialogText MakePageDialogText(const PageDialog& dialog) {
     PageDialogText text;
     if (dialog.kind == PageDialogKind::kLeave || dialog.kind == PageDialogKind::kReload) {
@@ -133,12 +142,7 @@ PageDialogText MakePageDialogText(const PageDialog& dialog) {
     }
     // Always named, so a page cannot pass its words off as Island's.
     const std::optional<std::string> host = WebUrlHost(dialog.origin);
-    // A long name keeps its end, which says whose it is.
-    std::string name = host.value_or("This page");
-    if (name.size() > kHostCharacters) {
-        name = "\xE2\x80\xA6" + name.substr(name.size() - kHostCharacters);
-    }
-    text.title = name + " says";
+    text.title = host.value_or("This page") + " says";
     text.lines = WrapDialogText(dialog.message, kLineCharacters, kMaxLines);
     text.confirm = "OK";
     if (dialog.kind != PageDialogKind::kAlert) {

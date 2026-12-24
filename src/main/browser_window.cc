@@ -5395,6 +5395,14 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     }
 
     owner->navigation_state().OnLoadEnd(http_status_code);
+    // The tab reached another page, so a certificate page it never took is stale.
+    if (http_status_code >= 200 && http_status_code != kCertificatePageStatus) {
+        const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+        const auto unused = cert_pages_.find(browser->GetIdentifier());
+        if (unused != cert_pages_.end() && unused->second.first != frame->GetURL().ToString()) {
+            cert_pages_.erase(unused);
+        }
+    }
     // The certificate page stands at the site's address but is not a visit to it.
     if (history_ != nullptr && prefs_.remember_history &&
         http_status_code != kCertificatePageStatus) {

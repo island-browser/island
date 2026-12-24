@@ -154,8 +154,11 @@ void BrowserWindow::ShowCertificateError(CefRefPtr<CefBrowser> browser, CefRefPt
                                          const std::string& url, int error) {
     {
         const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
-        // A page still unused means the last load did not take it: loading again could loop.
-        if (cert_pages_.erase(browser->GetIdentifier()) > 0) {
+        // A page for this address still unused means the last load did not take it: loading
+        // again could loop.
+        const auto unused = cert_pages_.find(browser->GetIdentifier());
+        if (unused != cert_pages_.end() && unused->second.first == url) {
+            cert_pages_.erase(unused);
             return;
         }
         cert_pages_[browser->GetIdentifier()] = {url, CertificateErrorPage(url, error)};

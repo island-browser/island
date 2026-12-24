@@ -100,11 +100,18 @@ TEST(PageDialogTextTest, NamesTheSiteThatSpeaks) {
     EXPECT_TRUE(MakePageDialogText(dialog).cancel.empty());
     dialog.origin = "https://" + std::string(60, 'a') + ".evil.example/";
     EXPECT_TRUE(MakePageDialogText(dialog).title.ends_with(".evil.example says"));
-    EXPECT_TRUE(MakePageDialogText(dialog).title.starts_with("\xE2\x80\xA6"));
     dialog.origin.clear();
     dialog.kind = PageDialogKind::kConfirm;
     EXPECT_EQ(MakePageDialogText(dialog).title, "This page says");
     EXPECT_EQ(MakePageDialogText(dialog).cancel, "Cancel");
+}
+
+TEST(FitTitleTest, DropsTheStartUntilItFits) {
+    const auto fits = [](const std::string& words) { return words.size() <= 10; };
+    EXPECT_EQ(FitTitle("a.example", fits), "a.example");
+    EXPECT_EQ(FitTitle("www.example.x", fits),
+              "\xE2\x80\xA6"
+              "ample.x");
 }
 
 TEST(WrapDialogTextTest, WrapsAtSpacesAndCutsWithAnEllipsis) {
