@@ -139,14 +139,14 @@ jobs:
   build:
     name: Package
     needs: resolve
-    # Nightly builds share one group, so a newer push cancels an older build.
-    # A build that creates v<VERSION> gets its own group and is never cancelled
-    # by later pushes.
+    # Nightly builds share one group. The running one is finished, and of the pushes that
+    # arrive meanwhile only the newest waits its turn. A build that creates v<VERSION> gets its
+    # own group.
     concurrency:
       group: >-
         build-release-${{ github.ref }}-${{ needs.resolve.outputs.version_release == 'true'
         && needs.resolve.outputs.sha || 'nightly' }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     permissions:
       contents: read
     uses: ./.github/workflows/package.yml
@@ -157,7 +157,12 @@ jobs:
   publish-version:
     name: Publish the v<VERSION> release
     needs: [resolve, build]
-    if: github.ref == 'refs/heads/main' && needs.resolve.outputs.version_release == 'true'
+    # "complete", not the build's result: a runner that never came fails the run even when the
+    # second attempt built the target.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && needs.resolve.outputs.version_release == 'true'
+      && needs.build.outputs.complete == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -247,7 +252,9 @@ jobs:
   publish-nightly:
     name: Publish the nightly prerelease
     needs: [resolve, build]
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && needs.build.outputs.complete == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
