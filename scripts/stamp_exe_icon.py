@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import struct
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -19,6 +21,9 @@ RT_GROUP_ICON = 14
 GROUP_ID = 1
 LANGUAGE = 0x0409
 LOAD_LIBRARY_AS_DATAFILE = 0x2
+# A virus scanner can hold a new exe for a moment, which fails the update.
+ATTEMPTS = 5
+PAUSE_SECONDS = 1.0
 
 
 class IconResources(NamedTuple):
@@ -44,6 +49,18 @@ def icon_resources(ico: bytes) -> IconResources:
         group += struct.pack("<BBBBHHIH", width, height, colours, zero, planes, bits, size,
                              index + 1)
     return IconResources(images, group)
+
+
+def retrying(action: Callable[[], None], sleep: Callable[[float], None] = time.sleep) -> None:
+    """Run `action` again after a pause while it fails with an OSError, a few times."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            action()
+            return
+        except OSError:
+            if attempt == ATTEMPTS:
+                raise
+            sleep(PAUSE_SECONDS)
 
 
 def stamp(exe: Path, resources: IconResources) -> None:
@@ -91,7 +108,8 @@ def main(arguments: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     exe, ico = Path(arguments[0]), Path(arguments[1])
-    stamp(exe, icon_resources(ico.read_bytes()))
+    resources = icon_resources(ico.read_bytes())
+    retrying(lambda: stamp(exe, resources))
     return 0
 
 
