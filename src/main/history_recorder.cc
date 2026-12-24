@@ -96,6 +96,8 @@ struct HistoryRecorder::WorkerState {
     // A rebuild failed, so the index maps a saved file it cannot flush over. The next flush
     // rebuilds instead.
     bool rebuild_owed = false;
+    // A clear could not remove the saved file, so it is not read again, only replaced.
+    bool discard_saved = false;
 };
 
 namespace {
@@ -145,9 +147,19 @@ std::vector<HistoryRecorder::Visit> ReadLogicalVisits(search::SearchIndex& index
     return visits;
 }
 
+std::filesystem::path Sibling(const std::filesystem::path& path, const char* suffix) {
+    std::filesystem::path sibling = path;
+    sibling += suffix;
+    return sibling;
+}
+
+// Where the new index is written before it takes the place of the saved one.
+constexpr const char* kRebuildSuffix = ".rebuild";
+
 bool OpenEmptyIndex(const HistoryRecorder::Options& options, HistoryRecorder::WorkerState& state) {
     search::SearchIndex::Options index_options;
-    index_options.segment_path = options.segment_path;
+    index_options.segment_path =
+        state.discard_saved ? Sibling(options.segment_path, kRebuildSuffix) : options.segment_path;
     auto opened = search::SearchIndex::Open(std::move(index_options));
     if (!opened.has_value()) {
         return false;
@@ -157,14 +169,6 @@ bool OpenEmptyIndex(const HistoryRecorder::Options& options, HistoryRecorder::Wo
     return true;
 }
 
-std::filesystem::path Sibling(const std::filesystem::path& path, const char* suffix) {
-    std::filesystem::path sibling = path;
-    sibling += suffix;
-    return sibling;
-}
-
-// Where the new index is written before it takes the place of the saved one.
-constexpr const char* kRebuildSuffix = ".rebuild";
 // What Island 0.11.2 and older renamed the saved history to while rebuilding it.
 constexpr const char* kBackupSuffix = ".rebuild-backup";
 
@@ -259,6 +263,7 @@ bool RebuildIndex(const HistoryRecorder::Options& options, HistoryRecorder::Work
             state.backup_merged = !RetireBackup(options);
         }
         state.rebuild_owed = false;
+        state.discard_saved = false;
         state.ingests_since_flush = 0;
         state.dirty = false;
         return OpenEmptyIndex(options, state) && !state.backup_merged;
@@ -295,6 +300,7 @@ bool RebuildIndex(const HistoryRecorder::Options& options, HistoryRecorder::Work
     state.ingests_since_flush = 0;
     state.dirty = false;
     state.rebuild_owed = false;
+    state.discard_saved = false;
     if (state.backup_merged) {
         state.backup_merged = !RetireBackup(options);
         reached("backup-removed");
@@ -612,9 +618,13 @@ bool ClearHistory(const HistoryRecorder::Options& options, HistoryRecorder::Work
         }
     }
     state.backup_merged = !RetireBackup(options);
-    state.rebuild_owed = false;
     cleared = !state.backup_merged && cleared;
-    return cleared && OpenEmptyIndex(options, state);
+    // Recording goes on whether or not everything could be removed. A saved file that stayed is
+    // replaced by what is visited from now on.
+    state.discard_saved = std::filesystem::exists(options.segment_path, error);
+    state.rebuild_owed = state.discard_saved;
+    const bool opened = OpenEmptyIndex(options, state);
+    return cleared && opened;
 }
 
 }  // namespace

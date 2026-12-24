@@ -436,5 +436,40 @@ TEST(HistoryRecorderTest, ClearingRemovesEveryFileKeptBesideTheHistory) {
     EXPECT_TRUE(std::filesystem::is_empty(path.parent_path()));
 }
 
+bool ClearAndWait(HistoryRecorder& recorder) {
+    std::promise<bool> cleared;
+    recorder.ClearAsync([&cleared](bool ok) { cleared.set_value(ok); });
+    return cleared.get_future().get();
+}
+
+TEST(HistoryRecorderTest, VisitsAreStillRecordedAfterAClearThatFailed) {
+    const std::filesystem::path path = HistoryPath("failed-clear");
+    SaveTwoVisits(path);
+    // A folder with something in it cannot be removed.
+    std::filesystem::create_directories(With(path, ".corrupt-1") / "occupied");
+    {
+        HistoryRecorder recorder(TestOptions(path));
+        EXPECT_FALSE(ClearAndWait(recorder));
+        ASSERT_TRUE(recorder.RecordNavigation("https://c.test/", "Gamma", 300));
+        recorder.WaitForIdleForTest();
+        EXPECT_EQ(recorder.EntryCountForTest(), 1U);
+    }
+    EXPECT_EQ(SavedUrls(path), (std::vector<std::string>{"https://c.test/"}));
+}
+
+TEST(HistoryRecorderTest, ASavedFileThatAClearCouldNotRemoveIsReplacedNotRead) {
+    const std::filesystem::path path = HistoryPath("stuck-file");
+    {
+        HistoryRecorder recorder(TestOptions(path));
+        recorder.WaitForIdleForTest();
+        std::filesystem::create_directories(path / "occupied");
+        EXPECT_FALSE(ClearAndWait(recorder));
+        ASSERT_TRUE(recorder.RecordNavigation("https://c.test/", "Gamma", 300));
+        EXPECT_EQ(recorder.QueryForTest("test", 1000, 50).size(), 1U);
+        std::filesystem::remove_all(path);
+    }
+    EXPECT_EQ(SavedUrls(path), (std::vector<std::string>{"https://c.test/"}));
+}
+
 }  // namespace
 }  // namespace island
