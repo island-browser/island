@@ -142,11 +142,22 @@ if(APPLE)
     set(ISLAND_GLASS_CAR "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/Assets.car")
     set(_island_actool_ok FALSE)
     set(ISLAND_ICON_NAME_ENTRY "")
-    execute_process(COMMAND xcrun --find actool OUTPUT_VARIABLE _island_actool
-        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE _island_actool_status)
+    # ISLAND_ACTOOL takes the icon compiler from another Xcode without changing the C++ compiler.
+    set(ISLAND_ACTOOL "" CACHE FILEPATH "actool of Xcode 26 or later, if not the selected Xcode's")
+    set(_island_actool_env "")
+    if(ISLAND_ACTOOL)
+        set(_island_actool "${ISLAND_ACTOOL}")
+        set(_island_actool_status 0)
+        # <Xcode>/Contents/Developer/usr/bin/actool: it needs its own Developer directory.
+        get_filename_component(_island_developer_dir "${ISLAND_ACTOOL}/../../.." ABSOLUTE)
+        set(_island_actool_env ${CMAKE_COMMAND} -E env "DEVELOPER_DIR=${_island_developer_dir}")
+    else()
+        execute_process(COMMAND xcrun --find actool OUTPUT_VARIABLE _island_actool
+            OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE _island_actool_status)
+    endif()
     if(_island_actool_status EQUAL 0 AND _island_actool)
-        execute_process(COMMAND "${_island_actool}" --version OUTPUT_VARIABLE _island_actool_version
-            ERROR_QUIET)
+        execute_process(COMMAND ${_island_actool_env} "${_island_actool}" --version
+            OUTPUT_VARIABLE _island_actool_version ERROR_QUIET)
         string(REGEX MATCH "<key>short-bundle-version</key>[ \t\r\n]*<string>([0-9]+)"
             _island_actool_match "${_island_actool_version}")
         if(_island_actool_match AND CMAKE_MATCH_1 GREATER_EQUAL 26)
@@ -160,7 +171,7 @@ if(APPLE)
             OUTPUT "${ISLAND_GLASS_CAR}" "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/Island.icns"
                 "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/partial.plist"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/glass-icon"
-            COMMAND "${_island_actool}" "${ISLAND_GLASS_ICON}"
+            COMMAND ${_island_actool_env} "${_island_actool}" "${ISLAND_GLASS_ICON}"
                 --compile "${CMAKE_CURRENT_BINARY_DIR}/glass-icon"
                 --platform macosx --minimum-deployment-target 26.0 --app-icon Island
                 --output-partial-info-plist "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/partial.plist"
@@ -171,6 +182,8 @@ if(APPLE)
         set_source_files_properties("${ISLAND_GLASS_CAR}" PROPERTIES
             GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
         set(ISLAND_APP_ICON ${ISLAND_APP_ICON} "${ISLAND_GLASS_CAR}")
+    elseif(ISLAND_ACTOOL)
+        message(FATAL_ERROR "ISLAND_ACTOOL is not an actool of Xcode 26 or later: ${ISLAND_ACTOOL}")
     else()
         message(WARNING "actool from Xcode 26 or later not found: building without the Liquid Glass "
                         "app icon (island.icns only)")
