@@ -6,7 +6,9 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <random>
@@ -17,6 +19,7 @@
 #include <utility>
 
 #include "agent_context.h"
+#include "app_icon.h"
 #include "app_resources.h"
 #include "browser_import.h"
 #include "cef_address_parser.h"
@@ -51,6 +54,7 @@
 #include "island_version.h"
 #include "link_open_policy.h"
 #if defined(__APPLE__)
+#include "macos/dock_icon_mac.h"
 #include "macos/keymap_menu_mac.h"
 #endif
 #include "native_handle.h"
@@ -1957,6 +1961,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("card_shadow", Value::Bool(look.card_shadow))
             .Set("full_bleed", Value::Bool(look.full_bleed))
             .Set("frameless", Value::Bool(FramelessWindowSupported()))
+            .Set("app_icon", Value::String(prefs_.app_icon))
             .Set("spaces", std::move(appearance_spaces));
     Value settings =
         Value::MakeObject()
@@ -2409,6 +2414,9 @@ void BrowserWindow::ApplyAppearanceForDev(std::string_view key, std::string_view
             .Set("look", Value::String(std::string(LookName(*look))));
         HandleSettingsMessage(message);
         return;
+    } else if (key == "app_icon") {
+        message.Set("type", Value::String("set_app_icon"))
+            .Set("icon", Value::String(std::string(value)));
     } else if (key == "space_color") {
         const std::size_t equals = value.find('=');
         if (equals == std::string_view::npos) {
@@ -2439,8 +2447,10 @@ void BrowserWindow::HandleAppearanceMessage(const json::Value& message) {
     const std::string_view type = message.StringOr("type", "");
     if (type == "reset_appearance") {
         prefs_.appearance = AppearanceSettings{};
+        prefs_.app_icon = NormalizeAppIcon({});
         SavePrefs();
         ApplyAppearance();
+        ApplyAppIcon();
         return;
     }
     if (type == "set_space_color") {
@@ -2508,6 +2518,10 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
             SavePrefs();
             ApplyAppearance();
         }
+    } else if (type == "set_app_icon") {
+        prefs_.app_icon = NormalizeAppIcon(message.StringOr("icon", ""));
+        SavePrefs();
+        ApplyAppIcon();
     } else if (type == "set_appearance" || type == "set_space_color" ||
                type == "reset_appearance") {
         HandleAppearanceMessage(message);
@@ -5452,6 +5466,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     }
     ApplyTheme(window_, theme, true);
     window_->Show();
+    ApplyAppIcon();
     if (!background_bounds_.has_value()) {
         window_->Activate();
 #if defined(OS_LINUX)
@@ -5585,7 +5600,36 @@ void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
         // With a forced preference this re-asserts the same theme; with
         // kSystem it re-classifies, so the chrome follows the OS.
         ApplyTheme(window, ResolvedChromeTheme(), false);
+        ApplyAppIcon();  // its light or dark art
     }
+}
+
+void BrowserWindow::ApplyAppIcon() {
+    CEF_REQUIRE_UI_THREAD();
+    // Untouched, the system already shows the bundle icon.
+    if (window_ == nullptr || (prefs_.app_icon == "auto" && !app_icon_replaced_)) {
+        return;
+    }
+    app_icon_replaced_ = true;
+    const std::filesystem::path directory = CurrentProcessAppIconDirectory();
+#if defined(__APPLE__)
+    if (prefs_.app_icon == "auto") {
+        SetDockIcon({}, {});
+    } else {
+        SetDockIcon(AppIconFile(directory, prefs_.app_icon, false),
+                    AppIconFile(directory, prefs_.app_icon, true));
+    }
+#else
+    std::ifstream file(
+        AppIconFile(directory, prefs_.app_icon, ResolvedChromeTheme() == ChromeTheme::kDark),
+        std::ios::binary);
+    const std::string png{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    const CefRefPtr<CefImage> image = CefImage::CreateImage();
+    if (!png.empty() && image->AddPNG(1.0F, png.data(), png.size())) {
+        window_->SetWindowIcon(image);
+        window_->SetWindowAppIcon(image);
+    }
+#endif
 }
 
 CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView>) {

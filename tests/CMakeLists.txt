@@ -56,6 +56,7 @@ add_executable(island_tests
     peek_layout_test.cpp
     link_open_policy_test.cpp
     prefs_store_test.cpp
+    app_icon_test.cpp
     reader_mode_test.cpp
     settings_focus_test.cpp
     collect_prompt_test.cpp
@@ -139,6 +140,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/peek_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/link_open_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/prefs_store.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/app_icon.cc"
     "${CMAKE_SOURCE_DIR}/src/main/collect_prompt.cc"
     "${CMAKE_SOURCE_DIR}/src/main/report_store.cc"
     "${CMAKE_SOURCE_DIR}/src/main/research_prompt.cc"
@@ -204,6 +206,7 @@ gtest_discover_tests(island_content_blocker_stub_tests)
 if(APPLE)
     target_sources(island_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/main/macos/bookmark_import_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/clipboard_mac.mm"
+                    "${CMAKE_SOURCE_DIR}/src/main/macos/dock_icon_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/keymap_menu_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
@@ -211,6 +214,7 @@ if(APPLE)
                     keymap_menu_mac_test.mm)
     target_link_libraries(island_tests PRIVATE "-framework QuartzCore")
     set_source_files_properties("${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
+                                "${CMAKE_SOURCE_DIR}/src/main/macos/dock_icon_mac.mm"
                                 "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
                                 "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                                 PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

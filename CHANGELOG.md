@@ -15,6 +15,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Settings > Appearance > App icon: choose one of eight variations of the Island icon, or Automatic. It shows in the Dock while Island runs (macOS) or on the window and taskbar (Windows, Linux); shortcuts and Finder keep the default icon.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the

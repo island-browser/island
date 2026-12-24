@@ -129,6 +129,18 @@ TEST(PrefsStoreTest, GivenTabSleepMinutesThenTheyRoundTripAndUnknownValuesFallBa
     EXPECT_EQ(PrefsStore::Load(path).error, PrefsError::kSchemaError);
 }
 
+TEST(PrefsStoreTest, GivenAChosenAppIconWhenSavedThenItRoundTripsAndUnknownIsAutomatic) {
+    PrefsState state;
+    state.app_icon = "ink";
+    const std::filesystem::path path = TempPath("app_icon.json");
+    ASSERT_EQ(PrefsStore::Save(path, state), PrefsError::kNone);
+    EXPECT_EQ(PrefsStore::Load(path).state.app_icon, "ink");
+
+    state.app_icon = "nonsense";
+    ASSERT_EQ(PrefsStore::Save(path, state), PrefsError::kNone);
+    EXPECT_EQ(PrefsStore::Load(path).state.app_icon, "auto");
+}
+
 TEST(PrefsStoreTest, GivenReaderAppearanceWhenSavedThenItRoundTrips) {
     PrefsState state;
     state.reader_size = 22;

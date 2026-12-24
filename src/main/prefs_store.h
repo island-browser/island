@@ -83,6 +83,9 @@ struct PrefsState {
     // Look preset plus customization (Settings > Appearance). Legacy files without a look load
     // as Arc; new saves always include the object and look identity.
     AppearanceSettings appearance;
+    // The chosen app icon (app_icon.h), saved as appearance.app_icon. Kept apart from the looks,
+    // which replace `appearance` as a whole.
+    std::string app_icon = "auto";
 
     std::optional<std::int64_t> last_backup_at;
 

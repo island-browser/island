@@ -43,6 +43,11 @@ body { background: var(--surface); color: var(--text); font: 13px/1.45 var(--fon
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
+#app-icons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.app-icon { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; padding: 8px 4px 6px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--text); font: 12px var(--font); cursor: pointer; }
+.app-icon:hover { background: color-mix(in srgb, var(--fill) 60%, transparent); }
+.app-icon[aria-pressed="true"] { background: var(--fill); }
 [hidden] { display: none !important; }
 [data-search-hidden] { display: none !important; }
 
@@ -391,6 +396,15 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
                 <div class="segmented" role="group" aria-label="Theme" id="theme">
                   <button data-value="light">Light</button><button data-value="dark">Dark</button><button data-value="system">Match system</button>
                 </div>
+              </div>
+            </div>
+          </div>
+          <div class="group">
+            <h3 class="group-title">App icon</h3>
+            <div class="card">
+              <div class="row row-block">
+                <div class="label">App icon<small id="app-icon-note"></small></div>
+                <div id="app-icons" role="group" aria-label="App icon"></div>
               </div>
             </div>
           </div>
@@ -1351,8 +1365,37 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       box.appendChild(row);
     });
   }
+  // @@ISLAND_APP_ICON_PREVIEWS@@
+  var APP_ICON_NAMES = [["auto", "Automatic"], ["bold", "Bold"], ["shore", "Shore"], ["archi", "Archi"],
+    ["summit", "Summit"], ["graphite", "Graphite"], ["paper", "Paper"], ["glass", "Glass"], ["ink", "Ink"]];
+  function renderAppIcons(chosen, mac) {
+    var box = $("app-icons");
+    var mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "-dark" : "-light";
+    var previews = typeof APP_ICON_PREVIEWS === "undefined" ? {} : APP_ICON_PREVIEWS;
+    $("app-icon-note").textContent = mac
+      ? "Shown in the Dock while Island is running. Finder and a closed app keep the default icon."
+      : "Shown on the window and the taskbar. Shortcuts keep the default icon.";
+    var focused = box.contains(document.activeElement) ? document.activeElement.getAttribute("data-icon") : null;
+    box.textContent = "";
+    APP_ICON_NAMES.forEach(function (entry) {
+      var tile = el("button", "app-icon", "");
+      tile.type = "button";
+      tile.setAttribute("data-icon", entry[0]);
+      tile.setAttribute("aria-pressed", entry[0] === chosen ? "true" : "false");
+      var art = document.createElement("img");
+      art.alt = "";
+      art.width = art.height = 48;
+      art.src = previews[(entry[0] === "auto" ? "paper" : entry[0]) + mode] || "";
+      tile.appendChild(art);
+      tile.appendChild(el("span", "", entry[1]));
+      tile.addEventListener("click", function () { post({ type: "set_app_icon", icon: entry[0] }); });
+      box.appendChild(tile);
+      if (entry[0] === focused) tile.focus();
+    });
+  }
   function renderAppearance(a) {
     if (!a) return;
+    renderAppIcons(a.app_icon || "auto", !!a.frameless);
     var customLook = $("look").querySelector('option[value="custom"]');
     customLook.hidden = a.look !== "custom";
     $("look").value = a.look;

@@ -34,6 +34,24 @@ def icns_types(path: Path) -> dict[str, int]:
 
 
 @final
+class AppIconChoiceTests(unittest.TestCase):
+    IDS = ("bold", "shore", "archi", "summit", "graphite", "paper", "glass", "ink")
+
+    def test_every_choice_has_its_art_and_previews(self) -> None:
+        previews = (BRAND / "app-icon-previews.js").read_text(encoding="utf-8")
+        header = (MAIN / "app_icon.h").read_text(encoding="utf-8")
+        page = (MAIN / "pages" / "settings.html").read_text(encoding="utf-8")
+        for variant in self.IDS:
+            self.assertIn(f'"{variant}"', header)
+            self.assertIn(f'["{variant}",', page)
+            for mode in ("light", "dark"):
+                name = f"{variant}-{mode}"
+                self.assertEqual(png_size(BRAND / "app-icons" / f"{name}.png"), (1024, 1024), name)
+                self.assertTrue((BRAND / "variants" / f"{name}.svg").is_file(), name)
+                self.assertIn(f'"{name}": "data:image/png;base64,', previews)
+
+
+@final
 class BrandSourceTests(unittest.TestCase):
     def test_icon_sources_follow_the_macos_grid(self) -> None:
         for name in ("app-icon.svg", "app-icon-dark.svg"):

@@ -9,6 +9,7 @@ add_library(island_browser_core STATIC
     agent_navigation.cc
     local_page.cc
     address_policy.cc
+    app_icon.cc
     app_resources.cc
     bookmark_import.cc
     bookmark_store.cc
@@ -107,11 +108,13 @@ if(APPLE)
 
     target_sources(island_browser_core PRIVATE macos/bookmark_import_mac.mm
                                                macos/clipboard_mac.mm
+                                               macos/dock_icon_mac.mm
                                                macos/fullscreen_hint_mac.mm
                                                macos/font_registry_mac.mm
                                                macos/keymap_menu_mac.mm
                                                macos/mouse_down_mac.mm
                                                macos/page_card_mac.mm)
+    set_source_files_properties(macos/dock_icon_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/mouse_down_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/page_card_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/fullscreen_hint_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
