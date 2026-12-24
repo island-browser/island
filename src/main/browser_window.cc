@@ -5310,6 +5310,7 @@ void BrowserWindow::OnPeekClosed() {
     CEF_REQUIRE_UI_THREAD();
     if (peek_page_) {
         navigating_origin_.erase(*peek_page_);
+        person_downloads_.Forget(*peek_page_);
         page_dialogs_.Forget(*std::exchange(peek_page_, std::nullopt));
         RefreshPageDialog();
     }
