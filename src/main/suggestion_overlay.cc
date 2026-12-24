@@ -144,12 +144,17 @@ void SuggestionOverlay::Show(const AddressSuggestionList& list, const DipRect& a
         // can_activate is false: the address field keeps the keyboard.
         overlay_.Adopt(window_->AddOverlayView(overlay_root_, CEF_DOCKING_MODE_CUSTOM,
                                                /*can_activate=*/false));
-        if (void* handle = NativeHandlePointer(window_->GetWindowHandle()); handle != nullptr) {
+        if (void* handle = NativeHandlePointer(window_->GetWindowHandle());
+            overlay_.has_overlay() && handle != nullptr) {
             mouse_monitor_ = std::make_unique<MouseDownMonitor>(
-                handle, [this](bool in_view, CefPoint point) { HandleMouseDown(in_view, point); });
+                handle, [this](bool in_view, CefPoint point, bool primary) {
+                    HandleMouseDown(in_view, point, primary);
+                });
         }
     }
     if (!overlay_.has_overlay()) {
+        // Nothing was created, so the next Show must try again.
+        static_cast<void>(overlay_lifetime_.Hide());
         return;
     }
     row_count_ = std::min(list.rows().size(), rows_.size());
@@ -173,8 +178,12 @@ void SuggestionOverlay::Show(const AddressSuggestionList& list, const DipRect& a
     card_.SetContentSize(bounds_.width, bounds_.height);
     overlay_.get()->SetBounds(OverlayCard::OverlayBoundsForContent(
         CefRect(bounds_.x, bounds_.y, bounds_.width, bounds_.height)));
-    overlay_.get()->SetVisible(true);
+    // Set first: a close that re-enters from SetVisible must not be overwritten.
     visible_ = true;
+    overlay_.get()->SetVisible(true);
+    if (!visible_) {
+        return;
+    }
     ApplyColors();
 }
 
@@ -249,7 +258,7 @@ void SuggestionOverlay::HandleButtonPressed(CefRefPtr<CefLabelButton> button) {
     }
 }
 
-void SuggestionOverlay::HandleMouseDown(bool in_view, CefPoint point) {
+void SuggestionOverlay::HandleMouseDown(bool in_view, CefPoint point, bool primary) {
     // Runs inside the event monitor, so the callbacks only post work. A row is opened on the
     // press: the field may lose focus, and close the list, before a release would arrive.
     if (detached_ || !visible_) {
@@ -258,7 +267,7 @@ void SuggestionOverlay::HandleMouseDown(bool in_view, CefPoint point) {
     if (in_view && SuggestionCardContains(bounds_, point.x, point.y)) {
         if (const std::optional<std::size_t> row =
                 SuggestionRowAt(bounds_, row_count_, point.x, point.y);
-            row && callbacks_.activate) {
+            primary && row && callbacks_.activate) {
             callbacks_.activate(*row);
         }
         return;

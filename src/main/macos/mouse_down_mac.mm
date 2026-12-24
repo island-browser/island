@@ -15,11 +15,12 @@ MouseDownMonitor::MouseDownMonitor(void* view, Handler handler) : handler_(std::
                                        // so a press on the sheet arrives with that child as its
                                        // window.
                                        NSWindow* eventWindow = event.window;
+                                       const bool primary = event.type == NSEventTypeLeftMouseDown;
                                        const BOOL ours =
                                            eventWindow == window ||
                                            [window.childWindows containsObject:eventWindow];
                                        if (!ours) {
-                                           handler_(/*in_view=*/false, CefPoint());
+                                           handler_(/*in_view=*/false, CefPoint(), primary);
                                            return event;
                                        }
                                        // Go through screen space, then into the root view's DIP
@@ -34,7 +35,8 @@ MouseDownMonitor::MouseDownMonitor(void* view, Handler handler) : handler_(std::
                                        }
                                        handler_(/*in_view=*/true,
                                                 CefPoint(static_cast<int>(point.x),
-                                                         static_cast<int>(point.y)));
+                                                         static_cast<int>(point.y)),
+                                                primary);
                                        return event;
                                      }];
     token_ = (__bridge_retained void*)token;

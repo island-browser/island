@@ -1033,6 +1033,17 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] const AddressSuggestionList& address_suggestions() const noexcept {
         return suggestions_;
     }
+    // Test seams for what headless tests cannot time: a history answer arriving late, and a row
+    // opening after the field has already lost focus.
+    [[nodiscard]] std::uint64_t SuggestionRequestForTest() const noexcept {
+        return suggestion_request_;
+    }
+    void ApplySuggestionHistoryForTest(std::uint64_t request, std::vector<HistoryResult> results) {
+        ApplySuggestionHistory(request, std::move(results));
+    }
+    void OpenAddressSuggestionForTest(const AddressSuggestion& suggestion) {
+        OpenAddressSuggestion(suggestion);
+    }
     void FocusBrowserView() override;
     void SetTabPinned(std::size_t index, bool pinned) override;
     // Bookmarks 0.9 sidebar collection (BrowserChromeHost). OpenMoreGlobalFavorites is a stub until
@@ -1618,7 +1629,8 @@ class BrowserWindow : public CefClient,
     // identity (TabId/SpaceId), never by the position it was listed at.
     void ActivatePaletteTab(TabId id);
     void ActivatePaletteSpace(SpaceId id);
-    void ApplySuggestionHistory(std::string query, std::vector<HistoryResult> results);
+    void ApplySuggestionHistory(std::uint64_t request, std::vector<HistoryResult> results);
+    void DropSuggestionRows();
     void RankSuggestions();
     void PresentSuggestions();
     void OpenAddressSuggestion(const AddressSuggestion& suggestion);
@@ -1799,6 +1811,8 @@ class BrowserWindow : public CefClient,
     AddressSuggestionList suggestions_;
     // The field text the rows and the history answer belong to.
     std::string suggestion_query_;
+    // Bumped whenever older history answers stop counting.
+    std::uint64_t suggestion_request_ = 0;
     std::vector<HistoryResult> suggestion_history_;
     std::unique_ptr<CommandPaletteView> command_palette_;
     std::unique_ptr<SpaceRenameOverlay> space_rename_overlay_;

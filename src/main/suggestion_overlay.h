@@ -55,7 +55,7 @@ class SuggestionOverlay final {
     void BuildViews();
     void ApplyColors();
     void HandleButtonPressed(CefRefPtr<CefLabelButton> button);
-    void HandleMouseDown(bool in_view, CefPoint point);
+    void HandleMouseDown(bool in_view, CefPoint point, bool primary);
 
     CefRefPtr<CefWindow> window_;
     ChromeTokens tokens_;

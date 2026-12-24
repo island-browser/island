@@ -5,8 +5,8 @@ While you type in the address field, Island lists up to six matching pages under
 ## What it finds
 
 - Open tabs of the active space, marked **Tab**
-- Favorites and bookmarks, marked **Favorite** or **Bookmark**
-- Pages from your on-device history
+- Favorites and bookmarks, marked **Favorite** or **Bookmark**. Another space's favorite is marked **Bookmark**
+- Pages from your on-device history. History is one list for all spaces
 
 Island looks only at what is already on your computer. What you type is not sent anywhere until you press Return or pick a row.
 

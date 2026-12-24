@@ -4435,6 +4435,8 @@ bool BrowserWindow::SelectSpaceIndex(std::size_t index) {
         ReturnToOrdinaryTab();
         return true;
     }
+    // The listed tabs and favorites belong to the space being left.
+    static_cast<void>(CloseAddressSuggestions());
     DetachActiveTabObservers();
     active_space_index_ = index;
     AttachActiveTabObservers();

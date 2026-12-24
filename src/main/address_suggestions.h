@@ -57,6 +57,7 @@ class AddressSuggestionList {
     // Replaces the rows. The highlight stays on the same address when it is still listed.
     void SetRows(std::vector<AddressSuggestion> rows);
     void Clear() noexcept;
+    void ClearHighlight() noexcept { highlighted_.reset(); }
     // Moves by `delta` through the rows and the "nothing highlighted" position between the last
     // and the first.
     void Move(int delta) noexcept;

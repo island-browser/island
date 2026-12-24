@@ -27,6 +27,9 @@ void BrowserWindow::OnAddressTextEdited(std::string_view text) {
         return;
     }
     suggestion_query_ = std::string(text);
+    // New text starts over: no row stays picked, and answers for the older text are dropped.
+    suggestions_.ClearHighlight();
+    const std::uint64_t request = ++suggestion_request_;
     if (suggestion_query_.empty()) {
         static_cast<void>(CloseAddressSuggestions());
         return;
@@ -42,18 +45,18 @@ void BrowserWindow::OnAddressTextEdited(std::string_view text) {
                                        std::chrono::system_clock::now().time_since_epoch())
                                        .count()),
         kSuggestionHistoryResults,
-        [window = CefRefPtr<BrowserWindow>(this),
-         requested = suggestion_query_](std::vector<HistoryResult> results) mutable {
-            CefPostTask(TID_UI, CefCreateClosureTask(
-                                    base::BindOnce(&BrowserWindow::ApplySuggestionHistory, window,
-                                                   std::move(requested), std::move(results))));
+        [window = CefRefPtr<BrowserWindow>(this), request](std::vector<HistoryResult> results) {
+            CefPostTask(TID_UI,
+                        CefCreateClosureTask(base::BindOnce(&BrowserWindow::ApplySuggestionHistory,
+                                                            window, request, std::move(results))));
         });
 }
 
-void BrowserWindow::ApplySuggestionHistory(std::string query, std::vector<HistoryResult> results) {
+void BrowserWindow::ApplySuggestionHistory(std::uint64_t request,
+                                           std::vector<HistoryResult> results) {
     CEF_REQUIRE_UI_THREAD();
     // A late answer for older text is dropped; so is one that arrives after the list closed.
-    if (closing_ || query != suggestion_query_) {
+    if (closing_ || request != suggestion_request_) {
         return;
     }
     suggestion_history_ = std::move(results);
@@ -75,10 +78,14 @@ void BrowserWindow::RankSuggestions() {
                               .tab = tab.id()});
     }
     for (PaletteBookmarkEntry& bookmark : PaletteBookmarkEntries()) {
-        candidates.push_back({.kind = bookmark.scope_label.empty() ? SuggestionKind::kBookmark
-                                                                   : SuggestionKind::kFavorite,
-                              .title = std::move(bookmark.title),
-                              .url = std::move(bookmark.url)});
+        // Favorites are per space: another space's favorite is an ordinary bookmark here.
+        const bool favorite =
+            bookmark.id != 0 && (IsFavorite(std::nullopt, bookmark.id) ||
+                                 IsFavorite(FavoriteScope{active_space().id().value}, bookmark.id));
+        candidates.push_back(
+            {.kind = favorite ? SuggestionKind::kFavorite : SuggestionKind::kBookmark,
+             .title = std::move(bookmark.title),
+             .url = std::move(bookmark.url)});
     }
     for (const HistoryResult& visit : suggestion_history_) {
         candidates.push_back(
@@ -141,14 +148,19 @@ bool BrowserWindow::AcceptAddressSuggestion() {
 bool BrowserWindow::CloseAddressSuggestions() {
     CEF_REQUIRE_UI_THREAD();
     const bool was_listed = !suggestions_.rows().empty();
-    // The query is kept: an answer still in flight for it must not reopen the list, and typing
-    // the next character makes a new one.
-    suggestions_.Clear();
-    suggestion_history_.clear();
+    // The query is kept, so the same text does not bring the list back.
+    DropSuggestionRows();
     if (suggestion_overlay_ != nullptr) {
         suggestion_overlay_->Hide();
     }
     return was_listed;
+}
+
+void BrowserWindow::DropSuggestionRows() {
+    CEF_REQUIRE_UI_THREAD();
+    ++suggestion_request_;  // an answer still in flight must not reopen the list
+    suggestions_.Clear();
+    suggestion_history_.clear();
 }
 
 void BrowserWindow::ActivateAddressSuggestion(std::size_t index) {
@@ -159,8 +171,7 @@ void BrowserWindow::ActivateAddressSuggestion(std::size_t index) {
     // The row is copied and the list emptied now: the press that picked it may also blur the
     // field, and a second report of the same click must find nothing.
     AddressSuggestion picked = suggestions_.rows()[index];
-    suggestions_.Clear();
-    suggestion_history_.clear();
+    DropSuggestionRows();
     if (!ui_tasks_enabled_for_test_) {
         // Headless tests have no CEF task queue.
         OpenAddressSuggestion(picked);
@@ -185,7 +196,13 @@ void BrowserWindow::OpenAddressSuggestion(const AddressSuggestion& suggestion) {
         CancelAddressEditing();
         ActivatePaletteTab(suggestion.tab);
     } else {
-        OpenHistory({.title = suggestion.title, .url = suggestion.url});
+        // This runs after the press, which may already have blurred the field, and a resting
+        // address model submits nothing.
+        address_bar_model_.Focus();
+        PaletteBookmarkEntry entry;
+        entry.title = suggestion.title;
+        entry.url = suggestion.url;
+        OpenBookmark(entry);
     }
     FocusBrowserView();
 }
