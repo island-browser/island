@@ -40,7 +40,7 @@ This file holds the rules and the traps that apply to any change here. How one p
 | `address_policy.{h,cc}` | Validates an already-parsed absolute http/https address (allowed schemes, hosts, ports) |
 | `cef_address_parser.{h,cc}` | CEF-dependent URL parsing behind the policy seam |
 | `design_tokens.{h,cc}` | `ArgbColor`, the token palette shared with `tests/design/`, the Arc `canvas/selected/hover/well/plate` surfaces, `AppearanceSettings` and `ChromeTokens::Customized` (tint, density, radius, inset, shadow, side, font) |
-| `app_icon.{h,cc}` | The chosen app icon (pref `appearance.app_icon`): ids and PNG names; `macos/dock_icon_mac.mm` sets the Dock icon, other platforms the window icon (`BrowserWindow::ApplyAppIcon`) |
+| `app_icon.{h,cc}` | The chosen app icon (pref `appearance.app_icon`): ids and PNG names; `macos/dock_icon_mac.mm` sets the Dock icon, other platforms the window icon (`BrowserWindow::ApplyAppIcon`). `macos/dock_tile_plugin.mm` is the Dock tile plug-in (`Contents/PlugIns`) that keeps the choice on the tile after quit |
 | `app_resources.{h,cc}` | Runtime resource-directory resolution (fonts, icons) |
 | `font_registry.h` | Font registration seam, implemented per platform |
 | `app_runtime.{h,cc}` | Runtime seam shared by the app and tests |

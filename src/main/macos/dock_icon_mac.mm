@@ -5,6 +5,11 @@
 namespace island {
 
 void SetDockIcon(const std::filesystem::path& light, const std::filesystem::path& dark) {
+    [NSDistributedNotificationCenter.defaultCenter
+        postNotificationName:@(kAppIconChangedNotification)
+                      object:nil
+                    userInfo:nil
+          deliverImmediately:YES];
     if (light.empty()) {
         NSApp.applicationIconImage = nil;
         return;
