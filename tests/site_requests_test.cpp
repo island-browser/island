@@ -110,6 +110,20 @@ TEST(SiteRequestsTest, OneOfTwoRequestsToAnAddressCanEndAndBothStillGetTheAnswer
     EXPECT_EQ(log, "yes;yes;");
 }
 
+TEST(SiteRequestsTest, ADroppedReplyAnswersNo) {
+    std::string log;
+    const auto record = [&log](bool ok, const std::string&) { log += ok ? "yes;" : "no;"; };
+    {
+        CefRefPtr<SiteReply> reply = new SiteReply("a", record);
+        reply->Add("b", record);
+    }
+    EXPECT_EQ(log, "no;no;");
+    CefRefPtr<SiteReply> answered = new SiteReply("a", record);
+    answered->Continue(true, CefString());
+    answered = nullptr;
+    EXPECT_EQ(log, "no;no;yes;");
+}
+
 class SiteQuestionsTest : public testing::Test {
   protected:
     bool Ask(int browser, PageDialog dialog) {
