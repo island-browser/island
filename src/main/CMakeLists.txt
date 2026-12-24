@@ -183,7 +183,8 @@ if(APPLE)
             GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
         set(ISLAND_APP_ICON ${ISLAND_APP_ICON} "${ISLAND_GLASS_CAR}")
     elseif(ISLAND_ACTOOL)
-        message(FATAL_ERROR "ISLAND_ACTOOL is not an actool of Xcode 26 or later: ${ISLAND_ACTOOL}")
+        message(WARNING "ISLAND_ACTOOL is not an actool of Xcode 26 or later: ${ISLAND_ACTOOL}; "
+                        "building without the Liquid Glass app icon (island.icns only)")
     else()
         message(WARNING "actool from Xcode 26 or later not found: building without the Liquid Glass "
                         "app icon (island.icns only)")
