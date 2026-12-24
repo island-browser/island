@@ -38,7 +38,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   installer, shortcuts and uninstall entry, Linux hicolor PNGs) and a designed macOS disk-image
   window: background picture, positioned icons, a volume icon and a "Drag Island to Applications" hint, built without a Finder
   session. The artwork is "Paper Relief"; `scripts/brand_icons.py install-concept` swaps it. A build
-  made with Xcode 26 also carries a layered Liquid Glass icon; the released app does not have it yet.
+  made with Xcode 26 also carries a layered Liquid Glass icon.
   On Windows `island_browser.exe` carries it too.
 - On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
   site, and Escape brings them back.
@@ -57,6 +57,13 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- New visits are recorded again after "Clear browsing history" fails.
+- A full history no longer rewrites its whole file on every visit.
+- Browsing history is no longer lost when Island is killed or the computer loses power while
+  starting. History left aside by such an interruption comes back at the next start (#217).
+- History search ignores case in Cyrillic, Greek, Armenian and accented Latin letters, not only in A to Z, and
+  treats "ё" and "е" as the same letter.
+- Searching a large history is several times faster.
 - A bookmark, history entry or address picked in the command palette, or opened from the Bookmarks page, now opens when the address field is not being edited (#208).
 - Closing a tab, closing a space or putting a tab to sleep now stops its page. Before, the page
   kept running unseen: its scripts, sound and memory stayed until you quit Island. A download that
