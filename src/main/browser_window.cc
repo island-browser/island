@@ -8621,7 +8621,9 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     // The exact address-submission path the rail's address control uses: the
     // palette already routed the query through the same ParseAndValidate seam,
     // so the model consumes one ValidatedAddress and there is no second URL
-    // parser anywhere in the palette.
+    // parser anywhere in the palette. The field is normally at rest here, and a resting model
+    // submits nothing, so it is focused first.
+    address_bar_model_.Focus();
     address_bar_model_.SetEditText(std::string(query));
     const std::optional<std::string> url = address_bar_model_.Submit(address);
     if (chrome_ != nullptr) {

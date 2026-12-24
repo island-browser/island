@@ -41,6 +41,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A bookmark, history entry or address picked in the command palette, or opened from the Bookmarks page, now opens when the address field is not being edited (#208).
 - In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
   buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first
