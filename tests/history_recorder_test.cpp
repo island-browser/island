@@ -5,6 +5,8 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -247,6 +249,20 @@ TEST(HistoryRecorderTest, AQueryWordMatchesOnlyFromTheStartOfAWord) {
     for (const char* query : {"uokka", "ocs", "вет", "quok zebra"}) {
         EXPECT_TRUE(recorder.QueryForTest(query, 200).empty()) << query;
     }
+}
+
+TEST(HistoryRecorderTest, ForgettingFailsWhileABackupIsStillOnDisk) {
+    const std::filesystem::path path = HistoryPath("forget-backup");
+    HistoryRecorder recorder(TestOptions(path));
+    ASSERT_TRUE(recorder.RecordNavigation("https://a.test/", "Alpha", 100));
+    recorder.WaitForIdleForTest();
+    std::filesystem::path backup = path;
+    backup += ".rebuild-backup";
+    std::ofstream(backup) << "may hold anything";
+
+    std::promise<bool> forgotten;
+    recorder.ForgetAsync("https://other.test/", [&forgotten](bool ok) { forgotten.set_value(ok); });
+    EXPECT_FALSE(forgotten.get_future().get());
 }
 
 }  // namespace
