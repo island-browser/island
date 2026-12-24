@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <fstream>
 #include <future>
 #include <optional>
 #include <string>
@@ -92,6 +93,9 @@ struct HistoryRecorder::WorkerState {
     // The visits of a backup an interrupted rebuild left are in `visits`, so it may go once
     // they are safely written.
     bool backup_merged = false;
+    // A rebuild failed, so the index maps a saved file it cannot flush over. The next flush
+    // rebuilds instead.
+    bool rebuild_owed = false;
 };
 
 namespace {
@@ -104,18 +108,6 @@ bool IngestVisit(search::SearchIndex& index, const HistoryRecorder::Visit& visit
     input.visited_at_ms = visit.visited_at_ms;
     input.partition_tag = std::string(tag);
     return index.Ingest(input).has_value();
-}
-
-bool FlushIfDirty(HistoryRecorder::WorkerState& state) {
-    if (!state.dirty || state.index == nullptr) {
-        return true;
-    }
-    if (!state.index->Flush().has_value()) {
-        return false;
-    }
-    state.dirty = false;
-    state.ingests_since_flush = 0;
-    return true;
 }
 
 std::vector<HistoryRecorder::Visit> ReadLogicalVisits(search::SearchIndex& index,
@@ -173,8 +165,46 @@ std::filesystem::path Sibling(const std::filesystem::path& path, const char* suf
 
 // Where the new index is written before it takes the place of the saved one.
 constexpr const char* kRebuildSuffix = ".rebuild";
-// What Island 0.8.1 and older renamed the saved history to while rebuilding it.
+// What Island 0.11.2 and older renamed the saved history to while rebuilding it.
 constexpr const char* kBackupSuffix = ".rebuild-backup";
+
+// Holds the identity of a backup whose visits are already in the saved file.
+constexpr const char* kMergedSuffix = ".rebuild-backup.merged";
+
+std::string FileIdentity(const std::filesystem::path& path) {
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    const auto written = std::filesystem::last_write_time(path, error);
+    return std::to_string(size) + ' ' +
+           std::to_string(static_cast<long long>(written.time_since_epoch().count()));
+}
+
+bool IsMergedBackup(const std::filesystem::path& backup, const std::filesystem::path& marker) {
+    std::ifstream file(marker);
+    std::string identity;
+    return std::getline(file, identity) && identity == FileIdentity(backup);
+}
+
+// Deletes a backup whose visits are no longer wanted from it. It is marked first, so that no
+// later start merges it again if it cannot be deleted now. False while it is still on disk.
+bool RetireBackup(const HistoryRecorder::Options& options) {
+    const std::filesystem::path backup = Sibling(options.segment_path, kBackupSuffix);
+    const std::filesystem::path marker = Sibling(options.segment_path, kMergedSuffix);
+    std::error_code error;
+    if (std::filesystem::exists(backup, error)) {
+        std::ofstream(marker, std::ios::trunc) << FileIdentity(backup) << '\n';
+        if (options.remove_backup) {
+            options.remove_backup(backup);
+        } else {
+            std::filesystem::remove(backup, error);
+        }
+        if (std::filesystem::exists(backup, error) || error) {
+            return false;
+        }
+    }
+    std::filesystem::remove(marker, error);
+    return true;
+}
 
 // Whether the file `index` flushed holds exactly `visits`.
 bool ReadsBack(const search::SearchIndex& index,
@@ -210,11 +240,12 @@ bool RebuildIndex(const HistoryRecorder::Options& options, HistoryRecorder::Work
         return false;
     }
     const std::filesystem::path side = Sibling(options.segment_path, kRebuildSuffix);
-    const std::filesystem::path backup = Sibling(options.segment_path, kBackupSuffix);
     const auto give_up = [&] {
         state.index.reset();
         std::filesystem::remove(side, error);
         static_cast<void>(OpenEmptyIndex(options, state));
+        state.rebuild_owed = true;
+        state.ingests_since_flush = 0;
         return false;
     };
 
@@ -225,11 +256,12 @@ bool RebuildIndex(const HistoryRecorder::Options& options, HistoryRecorder::Work
             return give_up();
         }
         if (state.backup_merged) {
-            std::filesystem::remove(backup, error);
+            state.backup_merged = !RetireBackup(options);
         }
+        state.rebuild_owed = false;
         state.ingests_since_flush = 0;
         state.dirty = false;
-        return OpenEmptyIndex(options, state);
+        return OpenEmptyIndex(options, state) && !state.backup_merged;
     }
 
     std::filesystem::remove(side, error);
@@ -262,11 +294,26 @@ bool RebuildIndex(const HistoryRecorder::Options& options, HistoryRecorder::Work
     state.physical_documents = state.visits.size();
     state.ingests_since_flush = 0;
     state.dirty = false;
+    state.rebuild_owed = false;
     if (state.backup_merged) {
-        std::filesystem::remove(backup, error);
-        state.backup_merged = false;
+        state.backup_merged = !RetireBackup(options);
         reached("backup-removed");
     }
+    return true;
+}
+
+bool FlushIfDirty(const HistoryRecorder::Options& options, HistoryRecorder::WorkerState& state) {
+    if (state.rebuild_owed) {
+        return RebuildIndex(options, state);
+    }
+    if (!state.dirty || state.index == nullptr) {
+        return true;
+    }
+    if (!state.index->Flush().has_value()) {
+        return false;
+    }
+    state.dirty = false;
+    state.ingests_since_flush = 0;
     return true;
 }
 
@@ -276,6 +323,10 @@ void MergeBackup(const HistoryRecorder::Options& options, HistoryRecorder::Worke
     const std::filesystem::path backup = Sibling(options.segment_path, kBackupSuffix);
     std::error_code error;
     if (!std::filesystem::exists(backup, error)) {
+        return;
+    }
+    if (IsMergedBackup(backup, Sibling(options.segment_path, kMergedSuffix))) {
+        state.backup_merged = !RetireBackup(options);
         return;
     }
     search::SearchIndex::Options index_options;
@@ -546,7 +597,10 @@ bool ClearHistory(const HistoryRecorder::Options& options, HistoryRecorder::Work
         while (entries != end) {
             const std::filesystem::directory_entry& entry = *entries;
             const std::string filename = entry.path().filename().string();
-            if (filename.starts_with(sibling_prefix)) {
+            // The backup and its marker go together, below.
+            if (filename.starts_with(sibling_prefix) &&
+                entry.path() != Sibling(options.segment_path, kBackupSuffix) &&
+                entry.path() != Sibling(options.segment_path, kMergedSuffix)) {
                 cleared = remove_artifact(entry.path()) && cleared;
             }
             error.clear();
@@ -557,7 +611,9 @@ bool ClearHistory(const HistoryRecorder::Options& options, HistoryRecorder::Work
             }
         }
     }
-    state.backup_merged = false;
+    state.backup_merged = !RetireBackup(options);
+    state.rebuild_owed = false;
+    cleared = !state.backup_merged && cleared;
     return cleared && OpenEmptyIndex(options, state);
 }
 
@@ -614,7 +670,7 @@ bool HistoryRecorder::RecordNavigation(std::string url, std::string title,
                 state.visits.end() - static_cast<std::ptrdiff_t>(options_.max_entries));
             static_cast<void>(RebuildIndex(options_, state));
         } else if (state.ingests_since_flush >= options_.flush_every_ingests) {
-            static_cast<void>(FlushIfDirty(state));
+            static_cast<void>(FlushIfDirty(options_, state));
         }
     });
 }
@@ -638,7 +694,7 @@ bool HistoryRecorder::UpdateTitle(std::string url, std::string title) {
                     if (state.physical_documents > options_.max_entries * 2) {
                         static_cast<void>(RebuildIndex(options_, state));
                     } else if (state.ingests_since_flush >= options_.flush_every_ingests) {
-                        static_cast<void>(FlushIfDirty(state));
+                        static_cast<void>(FlushIfDirty(options_, state));
                     }
                 }
                 return;
@@ -719,11 +775,11 @@ void HistoryRecorder::Run() {
         }
         const auto now = std::chrono::steady_clock::now();
         if (now >= next_flush) {
-            static_cast<void>(FlushIfDirty(state));
+            static_cast<void>(FlushIfDirty(options_, state));
             next_flush = now + options_.flush_interval;
         }
     }
-    static_cast<void>(FlushIfDirty(state));
+    static_cast<void>(FlushIfDirty(options_, state));
 }
 
 void HistoryRecorder::WaitForIdleForTest() {

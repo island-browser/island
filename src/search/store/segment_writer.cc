@@ -45,6 +45,18 @@ void AppendU32(std::uint32_t value, std::vector<std::uint8_t>& out) {
     }
 }
 
+#if !defined(_WIN32)
+// On macOS fsync stops at the drive's own cache; F_FULLFSYNC empties it too.
+bool FlushToDisk(int fd) {
+#if defined(__APPLE__)
+    if (::fcntl(fd, F_FULLFSYNC) == 0) {
+        return true;
+    }
+#endif
+    return ::fsync(fd) == 0;
+}
+#endif
+
 // Buffered sequential writer over the platform file API. Encoded pieces land
 // in a fixed 1 MiB user-space buffer, so writing per-record scratch vectors
 // never assembles a whole section -- let alone a whole segment image -- in
@@ -118,7 +130,7 @@ class FileOutputStream {
         handle_ = INVALID_HANDLE_VALUE;
         return flushed;
 #else
-        if (::fsync(fd_) != 0) {
+        if (!FlushToDisk(fd_)) {
             ::close(fd_);
             fd_ = -1;
             return false;
@@ -239,7 +251,7 @@ void SyncDirectoryAfterRename(const std::filesystem::path& segment_path) {
         segment_path.has_parent_path() ? segment_path.parent_path() : ".";
     const int dir_fd = ::open(parent.c_str(), O_RDONLY);
     if (dir_fd >= 0) {
-        ::fsync(dir_fd);
+        static_cast<void>(FlushToDisk(dir_fd));
         ::close(dir_fd);
     }
 #else

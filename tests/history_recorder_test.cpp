@@ -7,6 +7,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -326,6 +327,69 @@ TEST(HistoryRecorderTest, AFailedRebuildWriteKeepsTheSavedHistory) {
 
     EXPECT_EQ(SavedUrls(path), kBothUrls);
     std::filesystem::remove_all(With(path, ".rebuild.tmp"));
+    EXPECT_EQ(SavedUrls(path), kBothUrls);
+}
+
+TEST(HistoryRecorderTest, ARebuildThatFailedAtStartIsDoneAtTheNextFlush) {
+    const std::filesystem::path path = HistoryPath("owed");
+    SaveTwoVisits(path);
+    std::filesystem::create_directories(With(path, ".rebuild.tmp") / "occupied");
+    {
+        HistoryRecorder recorder(TestOptions(path));
+        recorder.WaitForIdleForTest();
+        std::filesystem::remove_all(With(path, ".rebuild.tmp"));
+        ASSERT_TRUE(recorder.RecordNavigation("https://c.test/", "Gamma", 300));
+        recorder.WaitForIdleForTest();
+    }
+    EXPECT_EQ(SavedUrls(path),
+              (std::vector<std::string>{"https://a.test/", "https://b.test/", "https://c.test/"}));
+}
+
+TEST(HistoryRecorderTest, AMergedBackupThatCannotBeDeletedNeverBringsAnEntryBack) {
+    const std::filesystem::path path = HistoryPath("stuck-backup");
+    SaveTwoVisits(path);
+    std::filesystem::rename(path, With(path, ".rebuild-backup"));
+    auto stuck = TestOptions(path);
+    stuck.remove_backup = [](const std::filesystem::path&) {};
+    {
+        HistoryRecorder recorder(stuck);
+        recorder.WaitForIdleForTest();
+        ASSERT_TRUE(std::filesystem::exists(With(path, ".rebuild-backup")));
+    }
+    // Stands for anything that drops entries after the merge, such as the entry limit.
+    std::filesystem::remove(path);
+    {
+        HistoryRecorder recorder(stuck);
+        EXPECT_EQ(recorder.EntryCountForTest(), 0U);
+    }
+    // Once it can be deleted, it is, with its marker.
+    EXPECT_TRUE(SavedUrls(path).empty());
+    EXPECT_FALSE(std::filesystem::exists(With(path, ".rebuild-backup")));
+    EXPECT_FALSE(std::filesystem::exists(With(path, ".rebuild-backup.merged")));
+}
+
+TEST(HistoryRecorderTest, ClearingFailsWhileABackupStaysAndItIsNotMergedLater) {
+    const std::filesystem::path path = HistoryPath("stuck-clear");
+    SaveTwoVisits(path);
+    std::filesystem::rename(path, With(path, ".rebuild-backup"));
+    auto stuck = TestOptions(path);
+    stuck.remove_backup = [](const std::filesystem::path&) {};
+    {
+        HistoryRecorder recorder(stuck);
+        std::promise<bool> cleared;
+        recorder.ClearAsync([&cleared](bool ok) { cleared.set_value(ok); });
+        EXPECT_FALSE(cleared.get_future().get());
+    }
+    EXPECT_TRUE(SavedUrls(path).empty());
+}
+
+// A marker left beside a later backup, say after a downgrade, must not hide that one.
+TEST(HistoryRecorderTest, AnOldMarkerDoesNotHideAnotherBackup) {
+    const std::filesystem::path path = HistoryPath("old-marker");
+    SaveTwoVisits(path);
+    std::filesystem::rename(path, With(path, ".rebuild-backup"));
+    std::ofstream(With(path, ".rebuild-backup.merged")) << "1 1\n";
+
     EXPECT_EQ(SavedUrls(path), kBothUrls);
 }
 

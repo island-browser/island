@@ -48,6 +48,8 @@ class HistoryRecorder final {
         // Test seam, called on the worker thread as a rebuild of the saved history gets to each
         // step: what is on disk then is what a kill at that moment would leave.
         std::function<void(std::string_view)> on_rebuild_step;
+        // Test seam that stands in for deleting a merged backup, to make that fail.
+        std::function<void(const std::filesystem::path&)> remove_backup;
     };
 
     using QueryCallback = std::function<void(std::vector<HistoryResult>)>;
