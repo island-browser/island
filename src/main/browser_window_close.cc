@@ -257,6 +257,8 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
+    // A page's own card waits while this one asks, and returns once it is answered.
+    RefreshPageDialog();
     const std::optional<KeyBinding> close_tab = keymap_.Binding(KeyAction::kCloseTab);
 #if defined(__APPLE__)
     constexpr bool kMac = true;
