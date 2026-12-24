@@ -25,7 +25,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   installer, shortcuts and uninstall entry, Linux hicolor PNGs) and a designed macOS disk-image
   window: background picture, positioned icons, a volume icon and a "Drag Island to Applications" hint, built without a Finder
   session. The artwork is "Paper Relief"; `scripts/brand_icons.py install-concept` swaps it. A build
-  made with Xcode 26 also carries a layered Liquid Glass icon; the released app does not have it yet.
+  made with Xcode 26 also carries a layered Liquid Glass icon.
   On Windows `island_browser.exe` carries it too.
 - On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
   site, and Escape brings them back.
