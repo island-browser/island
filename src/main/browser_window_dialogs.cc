@@ -134,16 +134,13 @@ void BrowserWindow::RefreshPageDialog() {
 
 // For a prompt and a password card. Island's own fields and pages keep the keyboard, so does
 // the other half of a split.
-bool BrowserWindow::MayPromptTakeKeyboard(int browser) const {
+bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
     const CefRefPtr<CefView> focused = window_->GetFocusedView();
     bool asking_page_focused = false;
-    for (const Space& space : spaces_) {
-        for (const Tab& tab : space.tabs()) {
-            if (focused != nullptr && tab.browser() != nullptr &&
-                tab.browser()->GetIdentifier() == browser && tab.browser_view() != nullptr) {
-                asking_page_focused = focused->IsSame(tab.browser_view());
-            }
-        }
+    const CefRefPtr<CefBrowser> page = CefBrowserHost::GetBrowserByIdentifier(browser);
+    const Tab* tab = page != nullptr ? FindTabByBrowser(page) : nullptr;
+    if (focused != nullptr && tab != nullptr && tab->browser_view() != nullptr) {
+        asking_page_focused = focused->IsSame(tab->browser_view());
     }
     // The Peek card's page is no tab.
     if (focused != nullptr && peek_ != nullptr && peek_->browser() != nullptr &&
