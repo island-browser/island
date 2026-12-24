@@ -3226,6 +3226,8 @@ void BrowserChrome::AttachSplitBrowserViews(CefRefPtr<CefBrowserView> first,
             browser_content_layout_->SetFlexForView(browser_view_, flex);
             browser_content_layout_->SetFlexForView(split_view_, 100 - flex);
         }
+        // New flex weights alone leave the cached layout in place.
+        browser_content_->InvalidateLayout();
         browser_content_->Layout();
         return;
     }
@@ -3276,6 +3278,7 @@ void BrowserChrome::SetSplitRatio(double ratio) {
     const int first_flex = SplitFlexForRatio(split_ratio_);
     browser_content_layout_->SetFlexForView(browser_view_, first_flex);
     browser_content_layout_->SetFlexForView(split_view_, 100 - first_flex);
+    browser_content_->InvalidateLayout();
     browser_content_->Layout();
 }
 
