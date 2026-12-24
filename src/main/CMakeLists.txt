@@ -4,6 +4,7 @@ find_package(SQLite3 QUIET)
 add_library(island_browser_core STATIC
     ${ISLAND_LOCAL_PAGE_SOURCES}
     address_bar_model.cc
+    address_suggestions.cc
     address_input.cc
     agent_context.cc
     agent_navigation.cc
@@ -24,12 +25,14 @@ add_library(island_browser_core STATIC
     browser_window_web_data.cc
     browser_window_arc_import.cc
     browser_window_routing.cc
+    browser_window_suggest.cc
     browser_window_research.cc
     cef_address_parser.cc
     cef_content_blocker.cc
     cef_update_fetcher.cc
     command_palette.cc
     command_palette_view.cc
+    suggestion_overlay.cc
     content_blocker.cc
     content_blocker_policy.cc
     design_tokens.cc
