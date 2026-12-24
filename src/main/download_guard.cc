@@ -5,8 +5,11 @@
 
 namespace island {
 
-void DownloadGuard::Start(int browser_id, std::uint32_t id, std::filesystem::path target) {
-    downloads_[{browser_id, id}].target = std::move(target);
+void DownloadGuard::Start(int browser_id, std::uint32_t id, std::filesystem::path target,
+                          std::uint64_t space) {
+    Download& download = downloads_[{browser_id, id}];
+    download.target = std::move(target);
+    download.space = space;
 }
 
 void DownloadGuard::Update(int browser_id, std::uint32_t id, bool in_progress,
@@ -26,9 +29,12 @@ void DownloadGuard::BrowserClosed(int browser_id) {
     }
 }
 
-std::size_t DownloadGuard::Running() const {
+std::size_t DownloadGuard::Running(std::optional<std::uint64_t> space) const {
     std::size_t running = 0;
     for (const auto& [key, download] : downloads_) {
+        if (space && download.space != *space) {
+            continue;
+        }
         bool complete = false;
         if (download.reports_stopped && !download.target.empty()) {
             std::error_code error;

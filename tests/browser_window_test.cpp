@@ -3,7 +3,6 @@
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
 #include "browser_window.h"
-#include "window_agent_host.h"
 
 #include <gtest/gtest.h>
 
@@ -39,6 +38,7 @@
 #include "tab.h"
 #include "tab_id.h"
 #include "web_data.h"
+#include "window_agent_host.h"
 #include "zoom_policy.h"
 
 // Headless BrowserWindow coverage for the Phase 3 window logic that needs no
@@ -566,7 +566,8 @@ TEST(BrowserWindowTest, GivenInternalPagesWhenAddressEditingBeginsThenNoDataUrlI
     EXPECT_EQ(window->address_bar_snapshot().edit_text, "island://local-page");
 }
 
-TEST(BrowserChromeGeometryTest, GivenAContentColumnWhenOffsettingAChildThenItIsInWindowCoordinates) {
+TEST(BrowserChromeGeometryTest,
+     GivenAContentColumnWhenOffsettingAChildThenItIsInWindowCoordinates) {
     EXPECT_EQ(BrowserChrome::OffsetByColumn({.x = 248, .y = 0, .width = 1192, .height = 900},
                                             {.x = 0, .y = 52, .width = 1192, .height = 848}),
               (DipRect{.x = 248, .y = 52, .width = 1192, .height = 848}));
@@ -646,6 +647,123 @@ TEST(BrowserWindowTest, GivenTheCloseCardThenAgentInputIsRefused) {
     host.DevToolsCall(std::nullopt, "Input.dispatchKeyEvent", json::Value::MakeObject(),
                       [&error](agent::DevToolsReply reply) { error = reply.error; });
     EXPECT_NE(error.find("about closing"), std::string::npos) << error;
+}
+
+// A window whose pages answer about unsaved changes when the test says so.
+struct UnsavedWindow {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    std::vector<std::pair<TabId, std::function<void(bool)>>> asked;
+
+    UnsavedWindow() {
+        window->SetCloseCardShownForTest(true);
+        window->SetUnsavedProbeForTest([this](TabId tab, std::function<void(bool)> answer) {
+            asked.emplace_back(tab, std::move(answer));
+            return true;
+        });
+    }
+    void Answer(bool unsaved) {
+        const auto pending = std::exchange(asked, {});
+        for (const auto& [tab, answer] : pending) {
+            answer(unsaved);
+        }
+    }
+};
+
+TEST(BrowserWindowTest, GivenATabWithNothingUnsavedThenItClosesOnceThePageAnswers) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.Answer(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenATabWithUnsavedChangesThenClosingItAsksFirst) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->CloseTab(1);
+    test.window->CloseTab(1);  // while the page has not answered: one question, not two
+    EXPECT_EQ(test.asked.size(), 1U);
+
+    test.Answer(true);
+    EXPECT_TRUE(test.window->close_card_asking());
+    EXPECT_EQ(test.window->close_card_text().confirm, "Close");
+    test.window->AnswerCloseCard(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->CloseTab(1);
+    test.Answer(true);
+    test.window->AnswerCloseCard(true);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+}
+
+TEST(BrowserWindowTest, GivenTheUnsavedCardForATabThenClosingItAgainAfterThePauseGoesOn) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    test.Answer(true);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);  // too soon
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->AdvanceConfirmationClockForTest(std::chrono::seconds(1));
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenAPageWithUnsavedChangesThenQuittingAsksFirst) {
+    UnsavedWindow test;
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.Answer(true);
+    EXPECT_TRUE(test.window->close_card_asking());
+    EXPECT_EQ(test.window->close_card_text().title, "A page has unsaved changes");
+    EXPECT_EQ(quit, 0);
+
+    test.window->AnswerCloseCard(true);
+    EXPECT_EQ(quit, 1);
+}
+
+TEST(BrowserWindowTest, GivenAPageThatDoesNotAnswerThenQuittingGoesOn) {
+    UnsavedWindow test;
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.window->FinishUnsavedProbe(1);
+    EXPECT_EQ(quit, 1);
+    test.Answer(true);  // too late
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenADownloadInASpaceThenDeletingTheSpaceAsksFirst) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetCloseCardShownForTest(true);
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    ASSERT_EQ(window->space_count(), 2U);
+    const SpaceId doomed = window->active_space_id();
+    window->download_guard().Start(7, 1, "/nowhere/a.bin", doomed.value);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
+    EXPECT_EQ(window->space_count(), 2U);
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_EQ(window->close_card_text().confirm, "Delete");
+
+    window->AnswerCloseCard(true);
+    EXPECT_EQ(window->space_count(), 1U);
+}
+
+TEST(BrowserWindowTest, GivenADownloadInAnotherSpaceThenDeletingASpaceDoesNotAsk) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetCloseCardShownForTest(true);
+    window->download_guard().Start(7, 1, "/nowhere/a.bin", window->active_space_id().value);
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
+    EXPECT_EQ(window->space_count(), 1U);
+    EXPECT_FALSE(window->close_card_asking());
 }
 
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
@@ -753,8 +871,8 @@ TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceWithStartTab) {
 TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceFavorites) {
     const auto window = MakeWindow();
     const SpaceId id = window->active_space_id();
-    ASSERT_TRUE(window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example",
-                                         "https://example.test/").ok());
+    ASSERT_TRUE(
+        window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example", "https://example.test/").ok());
     window->ExecuteCommand(BrowserCommand::kCloseTab);
     EXPECT_EQ(window->active_space_id(), id);
     EXPECT_EQ(window->bookmarks().state().space_favorite_ids.at(id.value).size(), 1U);
@@ -1604,7 +1722,8 @@ TEST(BrowserWindowTest, GivenNoOrdinaryTabWhenAFavoriteActivatesThenItsObserverS
     EXPECT_EQ(observer.snapshots().back().url, "https://mail.test/inbox");
 }
 
-TEST(BrowserWindowTest, GivenADisplayedFavoriteWhenSettingsOpensThenTheSettingsTabReplacesItAndTheAddressLeavesIt) {
+TEST(BrowserWindowTest,
+     GivenADisplayedFavoriteWhenSettingsOpensThenTheSettingsTabReplacesItAndTheAddressLeavesIt) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://hidden.test/"));
     const BookmarkResult mail =
@@ -1828,7 +1947,8 @@ TEST(BrowserWindowTest, GivenAShownFavoriteWhenItsIconArrivesThenTheSidebarProje
     EXPECT_NE(snapshot.global_favorites[0].favicon.get(), nullptr);
 }
 
-TEST(BrowserWindowTest, GivenAFavoriteWhenActivatedThenTheAddressFieldShowsItsUrlThroughAFailedLoad) {
+TEST(BrowserWindowTest,
+     GivenAFavoriteWhenActivatedThenTheAddressFieldShowsItsUrlThroughAFailedLoad) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://example.net/"));
     ASSERT_TRUE(window->SelectActiveSpaceTabIndex(0));
@@ -2636,8 +2756,8 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsN
     const SpaceMenuColorChoice& red = kSpaceMenuColorChoices[3];
     ASSERT_EQ(red.name, "Red");
 
-    window->RunSpaceMenuCommand(SpaceMenuCommand{.action = SpaceMenuAction::kSetColor,
-                                                 .hex = std::string(red.hex)});
+    window->RunSpaceMenuCommand(
+        SpaceMenuCommand{.action = SpaceMenuAction::kSetColor, .hex = std::string(red.hex)});
 
     const Space* space = window->FindSpace(window->active_space_id());
     ASSERT_NE(space, nullptr);
@@ -2661,7 +2781,8 @@ TEST(BrowserWindowTest, NewTabAndPeekRouteWhileLinkAndAgentTabsStayInTheirSpace)
 
     ASSERT_TRUE(window->OpenNewTab("https://example.test/routed"));
     EXPECT_EQ(window->active_space_id(), target);
-    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(), "https://example.test/routed");
+    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(),
+              "https://example.test/routed");
     EXPECT_EQ(window->FindSpace(source)->tab_count(), source_count);
     ASSERT_TRUE(window->SelectSpaceIndex(0));
     window->OnPeekOpenAsTab("https://example.test/peek");

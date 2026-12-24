@@ -62,10 +62,14 @@
 
 - (void)sendEvent:(NSEvent*)event {
     CefScopedSendingEvent sending_event;
-    if (event.type == NSEventTypeKeyDown && event.characters.length == 1 &&
-        island::IsHeldQuit(event.isARepeat, (event.modifierFlags & NSEventModifierFlagCommand) != 0,
-                           [event.characters characterAtIndex:0])) {
-        return;
+    if (event.type == NSEventTypeKeyDown && event.characters.length == 1) {
+        const bool command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
+        const unichar character = [event.characters characterAtIndex:0];
+        if (island::IsHeldQuit(event.isARepeat, command, character) ||
+            (island::IsHeldCloseTab(event.isARepeat, command, character) && escape_app_ != nullptr &&
+             escape_app_->CloseCardAsking())) {
+            return;
+        }
     }
     constexpr unsigned short kEscape = 53;
     constexpr NSEventModifierFlags kModifiers = NSEventModifierFlagCommand |

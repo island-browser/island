@@ -536,13 +536,15 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 
 ### Close card
 
-Asks before closing stops a running download. A 320 by 96 DIP card centred 64 DIP from the top of
-the window, above the panes, on the palette panel surface. A title, one line, then `Cancel` and the
-confirming button (`Quit` or `Restart`) on the query-well surface. It never takes the keyboard:
-a click or a second close request (Cmd+Q) confirms, either one within 500 ms of the card appearing
-is ignored, a held Cmd+Q counts once, and Escape cancels. The card goes when no download is left.
-It has no time limit. Showing it
-ends page full screen, and a page is refused full screen while it is up.
+Asks before closing loses work: a running download, or a page with unsaved changes (closing a tab,
+quitting, restarting for an update, deleting a space, signing a space out). A 320 by 96 DIP card
+centred 64 DIP from the top of the window, above the panes, on the palette panel surface. A title,
+one line, then `Cancel` and the confirming button (`Close`, `Quit`, `Restart`, `Delete` or
+`Sign out`) on the query-well surface. It never takes the keyboard: a click or asking again
+(Cmd+Q to quit, Cmd+W for a tab) confirms, either one within 500 ms of the card appearing is
+ignored, held keys count once, and Escape cancels. The card goes when nothing is left to lose.
+It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
+is up.
 
 ### Full-screen page and hint
 

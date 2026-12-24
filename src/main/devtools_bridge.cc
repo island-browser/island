@@ -105,7 +105,9 @@ void ExpirePending(std::weak_ptr<DevToolsBridge::State> weak_state, int browser_
 
 }  // namespace
 
-DevToolsBridge::DevToolsBridge() : state_(std::make_shared<State>()) {}
+DevToolsBridge::DevToolsBridge(int first_message_id) : state_(std::make_shared<State>()) {
+    state_->next_message_id = first_message_id;
+}
 
 DevToolsBridge::~DevToolsBridge() { Shutdown(); }
 

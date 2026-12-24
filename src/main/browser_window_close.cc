@@ -1,5 +1,7 @@
-// BrowserWindow's part of asking before closing stops a download.
+// BrowserWindow's part of asking before closing loses work: a running download or a page with
+// unsaved changes.
 
+#include <algorithm>
 #include <utility>
 
 #include "browser_window.h"
@@ -10,6 +12,19 @@
 #include "include/wrapper/cef_helpers.h"
 
 namespace island {
+
+namespace {
+
+// A page that does not answer in this time does not hold up the close.
+constexpr int kUnsavedProbeTimeoutMs = 1000;
+
+bool Same(const CloseQuestion& a, const CloseQuestion& b) {
+    return a.kind == b.kind && a.target == b.target;
+}
+
+bool EndsIsland(CloseKind kind) { return kind == CloseKind::kQuit || kind == CloseKind::kRestart; }
+
+}  // namespace
 
 void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
                                       CefRefPtr<CefDownloadItem> download_item,
@@ -23,39 +38,168 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
     }
 }
 
-bool BrowserWindow::MayStopDownloads(bool restart, std::function<void()> proceed) {
+std::size_t BrowserWindow::DownloadsAtStake(const CloseQuestion& question) {
+    // Closing one tab leaves its downloads running.
+    if (question.kind == CloseKind::kTab) {
+        return 0;
+    }
     for (const auto& [id, browser] : download_browsers_) {
         if (!browser->IsValid()) {
             downloads_.BrowserClosed(id);
         }
     }
-    const std::size_t running = downloads_.Running();
-    if (stop_downloads_agreed_ || running == 0) {
-        if (close_card_asking()) {
-            EndCloseQuestion();
+    return downloads_.Running(question.space);
+}
+
+std::vector<TabId> BrowserWindow::TabsOf(std::optional<SpaceId> space) const {
+    std::vector<TabId> tabs;
+    for (const Space& each : spaces_) {
+        if (!space || each.id() == *space) {
+            for (const Tab& tab : each.tabs()) {
+                tabs.push_back(tab.id());
+            }
         }
+    }
+    for (const auto& [favorite, tab] : virtual_tabs_) {
+        if (!space || favorite.scope == FavoriteScope{space->value}) {
+            tabs.push_back(tab.id());
+        }
+    }
+    return tabs;
+}
+
+bool BrowserWindow::MayStopDownloads(bool restart, std::function<void()> proceed) {
+    return MayClose({.kind = restart ? CloseKind::kRestart : CloseKind::kQuit,
+                     .tabs = TabsOf(std::nullopt),
+                     .proceed = std::move(proceed)});
+}
+
+bool BrowserWindow::MayClose(CloseQuestion question) {
+    CEF_REQUIRE_UI_THREAD();
+    if (close_agreed_) {
         return true;
     }
-    const bool first = !close_card_asking();
-    if (!first && !restart && close_gate_.Press(ConfirmationNow())) {
-        // Closing again is the keyboard's way to press Quit.
+    if (question_ && Same(*question_, question)) {
+        if (DownloadsAtStake(question) == 0 && unsaved_pages_ == 0) {
+            EndCloseQuestion();
+            return true;
+        }
+        // Closing again is the keyboard's way to press the confirming button.
+        if (question.kind != CloseKind::kRestart && close_gate_.Press(ConfirmationNow())) {
+            EndCloseQuestion();
+            return true;
+        }
+        BringForwardForCloseCard();
+        question_->proceed = std::move(question.proceed);
+        if (ShowCloseCard(DownloadsAtStake(*question_))) {
+            return false;
+        }
         EndCloseQuestion();
         return true;
     }
-    proceed_after_card_ = std::move(proceed);
-    close_card_restart_ = restart;
+    if (std::ranges::any_of(
+            probing_, [&](const auto& entry) { return Same(entry.second.question, question); })) {
+        return false;  // the pages have not answered yet
+    }
+    if (EndsIsland(question.kind)) {
+        probing_.clear();  // quitting overrides the tabs still being asked
+    }
+    const int probe = ++last_probe_;
+    probing_.emplace(probe, Probing{.question = std::move(question)});
+    // One extra while the pages are being asked, so that an immediate answer cannot finish it.
+    probing_.at(probe).waiting = 1;
+    // A copy: answers may arrive while this loop runs.
+    const std::vector<TabId> tabs = probing_.at(probe).question.tabs;
+    for (const TabId tab : tabs) {
+        SendUnsavedProbe(probe, tab);
+    }
+    const auto found = probing_.find(probe);
+    if (--found->second.waiting == 0) {
+        Probing done = std::move(found->second);
+        probing_.erase(found);
+        return !AskIfNeeded(std::move(done.question), done.unsaved);
+    }
+    if (!unsaved_probe_for_test_) {
+        CefPostDelayedTask(
+            TID_UI,
+            CefCreateClosureTask(base::BindOnce(&BrowserWindow::FinishUnsavedProbe,
+                                                CefRefPtr<BrowserWindow>(this), probe)),
+            kUnsavedProbeTimeoutMs);
+    }
+    return false;
+}
+
+void BrowserWindow::SendUnsavedProbe(int probe, TabId id) {
+    const auto answer = [this, probe](bool unsaved) { OnUnsavedAnswer(probe, unsaved); };
+    if (unsaved_probe_for_test_) {
+        ++probing_.at(probe).waiting;
+        if (!unsaved_probe_for_test_(id, answer)) {
+            --probing_.at(probe).waiting;
+        }
+        return;
+    }
+    const Tab* tab = FindTabById(id);
+    const CefRefPtr<CefBrowser> browser = tab != nullptr ? tab->browser() : nullptr;
+    if (browser == nullptr) {
+        return;  // a sleeping tab, or one that never loaded, has nothing unsaved
+    }
+    ++probing_.at(probe).waiting;
+    unsaved_bridge_.Call(
+        browser, "Runtime.evaluate", UnsavedProbeParams(),
+        [keep = CefRefPtr<BrowserWindow>(this), answer](agent::DevToolsReply reply) {
+            answer(reply.ok && SaysUnsaved(reply.result));
+        });
+}
+
+void BrowserWindow::OnUnsavedAnswer(int probe, bool unsaved) {
+    const auto found = probing_.find(probe);
+    if (found == probing_.end()) {
+        return;  // too late: the wait is over
+    }
+    found->second.unsaved += unsaved ? 1 : 0;
+    if (--found->second.waiting == 0) {
+        FinishUnsavedProbe(probe);
+    }
+}
+
+void BrowserWindow::FinishUnsavedProbe(int probe) {
+    CEF_REQUIRE_UI_THREAD();
+    const auto found = probing_.find(probe);
+    if (found == probing_.end() || closing_) {
+        return;
+    }
+    Probing done = std::move(found->second);
+    probing_.erase(found);
+    // A tab's question never replaces the one about quitting.
+    if (question_ && EndsIsland(question_->kind) && !EndsIsland(done.question.kind)) {
+        return;
+    }
+    const std::function<void()> proceed = done.question.proceed;
+    if (!AskIfNeeded(std::move(done.question), done.unsaved)) {
+        close_agreed_ = true;
+        proceed();
+        close_agreed_ = false;
+    }
+}
+
+bool BrowserWindow::AskIfNeeded(CloseQuestion question, std::size_t unsaved) {
+    EndCloseQuestion();
+    const std::size_t downloads = DownloadsAtStake(question);
+    if (downloads == 0 && unsaved == 0) {
+        return false;
+    }
+    question_ = std::move(question);
+    unsaved_pages_ = unsaved;
     BringForwardForCloseCard();
-    if (!ShowCloseCard(running)) {
+    if (!ShowCloseCard(downloads)) {
         // A question nobody can see must not keep Island open.
         EndCloseQuestion();
-        return true;
+        return false;
     }
     // The pause counts from the card being on screen: restoring a minimized window takes time,
     // and one Cmd+Q can arrive here twice.
-    if (first) {
-        close_gate_.Start(ConfirmationNow());
-    }
-    return false;
+    close_gate_.Start(ConfirmationNow());
+    return true;
 }
 
 void BrowserWindow::BringForwardForCloseCard() {
@@ -76,6 +220,7 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
+    close_card_text_ = MakeCloseCardText(question_->kind, downloads, unsaved_pages_);
     if (close_card_shown_for_test_.has_value()) {
         return *close_card_shown_for_test_;
     }
@@ -86,22 +231,23 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
         close_card_ = std::make_unique<CloseCardOverlay>(*this, window_,
                                                          ResolvedTokens(ResolvedChromeTheme()));
     }
-    return close_card_->Show(MakeCloseCardText(downloads, close_card_restart_));
+    return close_card_->Show(close_card_text_);
 }
 
 void BrowserWindow::RefreshCloseQuestion() {
-    if (!close_card_asking() || close_answer_pending_) {
+    if (!question_ || close_answer_pending_) {
         return;
     }
-    const std::size_t running = downloads_.Running();
-    // With nothing left to stop the card goes, and Island stays open: nobody said to quit.
-    if (running == 0 || !ShowCloseCard(running)) {
+    const std::size_t running = DownloadsAtStake(*question_);
+    // With nothing left to lose the card goes, and nothing closes: nobody said to.
+    if ((running == 0 && unsaved_pages_ == 0) || !ShowCloseCard(running)) {
         EndCloseQuestion();
     }
 }
 
 void BrowserWindow::EndCloseQuestion() {
-    proceed_after_card_ = nullptr;
+    question_.reset();
+    unsaved_pages_ = 0;
     close_answer_pending_ = false;
     if (close_card_ != nullptr) {
         close_card_->Hide();
@@ -110,20 +256,48 @@ void BrowserWindow::EndCloseQuestion() {
 
 void BrowserWindow::OnCloseCardAnswered(bool close) {
     close_answer_pending_ = true;
-    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::AnswerCloseCard,
-                                                            CefRefPtr<BrowserWindow>(this), close)));
+    CefPostTask(TID_UI,
+                CefCreateClosureTask(base::BindOnce(&BrowserWindow::AnswerCloseCard,
+                                                    CefRefPtr<BrowserWindow>(this), close)));
 }
 
 void BrowserWindow::AnswerCloseCard(bool close) {
     CEF_REQUIRE_UI_THREAD();
-    std::function<void()> proceed = std::exchange(proceed_after_card_, nullptr);
+    const std::function<void()> proceed = question_ ? question_->proceed : nullptr;
     EndCloseQuestion();
     if (close && proceed) {
         // The close starts inside proceed(), so the agreement covers it and nothing later.
-        stop_downloads_agreed_ = true;
+        close_agreed_ = true;
         proceed();
-        stop_downloads_agreed_ = false;
+        close_agreed_ = false;
     }
+}
+
+void BrowserWindow::AskThenCloseTab(TabId id) {
+    CloseQuestion question{.kind = CloseKind::kTab, .target = id.value, .tabs = {id}};
+    question.proceed = [this, id] {
+        if (const Tab* shown = ShownTab();
+            shown != nullptr && shown->id() == id && displayed_tabs_.favorite().has_value()) {
+            CloseFavoriteTab();
+        } else if (const auto location = TabLocation(id)) {
+            static_cast<void>(CloseTabAt(location->first, location->second));
+        }
+    };
+    const std::function<void()> close = question.proceed;
+    if (MayClose(std::move(question))) {
+        close();
+    }
+}
+
+bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool,
+                                         CefRefPtr<CefJSDialogCallback> callback) {
+    CEF_REQUIRE_UI_THREAD();
+    if (!closing_) {
+        return false;  // navigating away: CEF's own dialog asks
+    }
+    // The person has answered on the close card; a second dialog would stop halfway.
+    callback->Continue(true, CefString());
+    return true;
 }
 
 }  // namespace island

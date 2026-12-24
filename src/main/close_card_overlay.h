@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <string>
 
+#include "close_question.h"
 #include "design_tokens.h"
 #include "overlay_card.h"
 #include "overlay_lifetime.h"
@@ -28,11 +29,13 @@ struct CloseCardText {
     std::string title;
     std::string detail;
     std::string confirm;
+    std::string confirm_name;  // what a screen reader calls the button
 };
 
-[[nodiscard]] CloseCardText MakeCloseCardText(std::size_t downloads, bool restart);
+[[nodiscard]] CloseCardText MakeCloseCardText(CloseKind kind, std::size_t downloads,
+                                              std::size_t unsaved_pages);
 
-// "A download is still running", at the top of the window under the toolbar. Like the other Island
+// What closing would lose, at the top of the window under the toolbar. Like the other Island
 // cards it cannot be activated, so keys cannot confirm it, and it exists only while shown.
 class CloseCardOverlay final {
   public:

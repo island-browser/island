@@ -1,20 +1,17 @@
-#include "include/views/cef_window.h"
-
-#include "browser_window.h"
-
 #include <cstdio>
 #include <memory>
-#include <utility>
-
-#include "cef_address_parser.h"
-#include "command_palette_view.h"
-#include "include/cef_browser.h"
-#include "include/wrapper/cef_helpers.h"
-#include "space_menu.h"
 #include <set>
 #include <string>
+#include <utility>
 
+#include "browser_window.h"
+#include "cef_address_parser.h"
+#include "command_palette_view.h"
 #include "data_paths.h"
+#include "include/cef_browser.h"
+#include "include/views/cef_window.h"
+#include "include/wrapper/cef_helpers.h"
+#include "space_menu.h"
 #include "web_data.h"
 
 namespace island {
@@ -46,7 +43,48 @@ void BrowserWindow::RequestDeleteSpace(std::size_t index) {
     command_palette_->Show({}, {}, {}, DeleteSpacePaletteCommands(title), {});
 }
 
+bool BrowserWindow::SignOutSpace(SpaceId id) {
+    // False only when signing out was tried and failed.
+    const auto reset = [this, id] {
+        for (std::size_t index = 0; index < spaces_.size(); ++index) {
+            if (spaces_[index].id() == id) {
+                return ResetSpaceWebData(index);
+            }
+        }
+        return true;
+    };
+    if (!MayClose({.kind = CloseKind::kSignOut,
+                   .target = id.value,
+                   .tabs = TabsOf(id),
+                   .space = id.value,
+                   .proceed = [reset] { static_cast<void>(reset()); }})) {
+        return true;
+    }
+    return reset();
+}
+
+std::uint64_t BrowserWindow::DownloadSpace(CefRefPtr<CefBrowser> browser) {
+    if (const Tab* tab = FindTabByBrowser(browser)) {
+        if (const auto location = TabLocation(tab->id())) {
+            return spaces_[location->first].id().value;
+        }
+        for (const auto& [favorite, virtual_tab] : virtual_tabs_) {
+            if (virtual_tab.id() == tab->id() && favorite.scope) {
+                return *favorite.scope;
+            }
+        }
+    }
+    return active_space().id().value;  // Peek and global favorites use the space on screen
+}
+
 void BrowserWindow::CompleteDeleteSpace(SpaceId id) {
+    if (!MayClose({.kind = CloseKind::kDeleteSpace,
+                   .target = id.value,
+                   .tabs = TabsOf(id),
+                   .space = id.value,
+                   .proceed = [this, id] { CompleteDeleteSpace(id); }})) {
+        return;
+    }
     for (std::size_t index = 0; index < spaces_.size(); ++index) {
         if (spaces_[index].id() == id) {
             Space removed = RemoveSpaceAtIndex(index);
@@ -132,8 +170,8 @@ bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
         detach_browser(tab);
     }
     for (auto& [favorite, tab] : virtual_tabs_) {
-        if (favorite.scope == FavoriteScope{space.id().value} ||
-            in_space_context(tab.browser()) || (active && !favorite.scope && !tab.browser())) {
+        if (favorite.scope == FavoriteScope{space.id().value} || in_space_context(tab.browser()) ||
+            (active && !favorite.scope && !tab.browser())) {
             detach_browser(tab);
         }
     }

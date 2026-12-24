@@ -24,18 +24,43 @@ constexpr int kButtonWidthDip = 76;
 
 }  // namespace
 
-CloseCardText MakeCloseCardText(std::size_t downloads, bool restart) {
+CloseCardText MakeCloseCardText(CloseKind kind, std::size_t downloads, std::size_t unsaved_pages) {
+    struct Words {
+        const char* doing;
+        const char* confirm;
+    };
+    const Words words = kind == CloseKind::kTab           ? Words{"Closing", "Close"}
+                        : kind == CloseKind::kQuit        ? Words{"Quitting", "Quit"}
+                        : kind == CloseKind::kRestart     ? Words{"Restarting", "Restart"}
+                        : kind == CloseKind::kDeleteSpace ? Words{"Deleting", "Delete"}
+                                                          : Words{"Signing out", "Sign out"};
     CloseCardText text;
-    text.title = downloads == 1 ? "A download is still running"
-                                : std::to_string(downloads) + " downloads are still running";
-    const std::string stops = downloads == 1 ? " stops it." : " stops them.";
-    text.confirm = restart ? "Restart" : "Quit";
+    text.confirm = words.confirm;
+    const std::string doing = words.doing;
+    if (unsaved_pages == 0) {
+        text.title = downloads == 1 ? "A download is still running"
+                                    : std::to_string(downloads) + " downloads are still running";
+        text.detail = doing + (downloads == 1 ? " stops it." : " stops them.");
+        text.confirm_name = "Stop downloads and continue";
+    } else if (downloads == 0) {
+        text.title = unsaved_pages == 1
+                         ? "A page has unsaved changes"
+                         : std::to_string(unsaved_pages) + " pages have unsaved changes";
+        text.detail = doing + " loses them.";
+        text.confirm_name = "Discard changes and continue";
+    } else {
+        text.title = "Unsaved changes and downloads";
+        text.detail = doing + " loses both.";
+        text.confirm_name = "Discard changes, stop downloads and continue";
+    }
+    if (kind == CloseKind::kQuit || kind == CloseKind::kTab) {
 #if defined(__APPLE__)
-    constexpr const char* kAgain = " Press \u2318Q again to quit.";
+        text.detail += kind == CloseKind::kQuit ? " Press \u2318Q again to quit."
+                                                : " Press \u2318W again to close.";
 #else
-    constexpr const char* kAgain = " Close again to quit.";
+        text.detail += kind == CloseKind::kQuit ? " Close again to quit." : " Close again.";
 #endif
-    text.detail = restart ? "Restarting" + stops : "Quitting" + stops + kAgain;
+    }
     return text;
 }
 
@@ -85,7 +110,7 @@ class CloseCardOverlay::ButtonDelegate final : public CefButtonDelegate {
 };
 
 CloseCardOverlay::CloseCardOverlay(CloseCardHost& host, CefRefPtr<CefWindow> window,
-                                             ChromeTokens tokens)
+                                   ChromeTokens tokens)
     : host_(&host), window_(std::move(window)), tokens_(tokens) {
     CEF_REQUIRE_UI_THREAD();
     BuildViews();
@@ -144,7 +169,7 @@ void CloseCardOverlay::BuildViews() {
         actions_->AddChildView(button);
         return button;
     };
-    cancel_ = add_button(ChromeViewId::kCloseCardCancel, "Cancel", "Keep Island open");
+    cancel_ = add_button(ChromeViewId::kCloseCardCancel, "Cancel", "Keep it open");
     confirm_ = add_button(ChromeViewId::kCloseCardConfirm, "Quit", "Stop downloads and close");
     panel_->AddChildView(actions_);
 
@@ -162,6 +187,7 @@ bool CloseCardOverlay::Show(const CloseCardText& text) {
     detail_->SetText(text.detail);
     detail_->SetAccessibleName(text.detail);
     confirm_->SetText(text.confirm);
+    confirm_->SetAccessibleName(text.confirm_name);
     // Asking again while the card is up does not restart its delay.
     if (visible_ && overlay_.has_overlay()) {
         return true;

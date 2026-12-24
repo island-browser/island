@@ -29,6 +29,12 @@ class PressGate {
     return repeat && command && (character == U'q' || character == U'Q');
 }
 
+// The same for Cmd+W while the card asks about closing a tab.
+[[nodiscard]] constexpr bool IsHeldCloseTab(bool repeat, bool command,
+                                            char32_t character) noexcept {
+    return repeat && command && (character == U'w' || character == U'W');
+}
+
 }  // namespace island
 
 #endif  // ISLAND_MAIN_PRESS_GATE_H_

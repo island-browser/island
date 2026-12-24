@@ -82,7 +82,7 @@ void IslandApp::OnBeforeCommandLineProcessing(const CefString& process_type,
             command_line->AppendSwitch(std::string(name));
         } else {
             command_line->AppendSwitchWithValue(std::string(name.substr(0, separator)),
-                                               std::string(name.substr(separator + 1)));
+                                                std::string(name.substr(separator + 1)));
         }
     }
     ApplyRemoteDebuggingPlan(PlanRemoteDebuggingSwitches(remote_debugging_port_), *command_line);
@@ -179,6 +179,12 @@ void IslandApp::RunEscapeShortcut() {
     if (browser_window_ != nullptr) {
         browser_window_->RunEscapeShortcut();
     }
+}
+
+bool IslandApp::CloseCardAsking() const {
+    CEF_REQUIRE_UI_THREAD();
+
+    return browser_window_ != nullptr && browser_window_->close_card_asking();
 }
 
 bool IslandApp::EscapeLeavesPageFullscreen() const {
