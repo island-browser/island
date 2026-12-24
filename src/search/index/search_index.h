@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "search/cache/block_cache.h"
@@ -118,9 +119,10 @@ class SearchIndex {
     // never over the documents a particular query matched.
     [[nodiscard]] double CorpusAverageDocLength() const;
 
-    // Builds the ranker's view of one document, deriving per-field term
-    // frequencies by re-tokenizing the stored url and title.
-    [[nodiscard]] std::optional<DocumentStat> BuildStat(DocId id, std::uint64_t query_now_ms) const;
+    // Builds the ranker's view of one document, deriving per-field frequencies
+    // of the query's `terms` by re-tokenizing the stored url and title.
+    [[nodiscard]] std::optional<DocumentStat> BuildStat(
+        DocId id, std::uint64_t query_now_ms, const std::unordered_set<std::string>& terms) const;
 
     Options options_;
     MemTable memtable_;
