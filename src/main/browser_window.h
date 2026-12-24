@@ -255,6 +255,8 @@ class BrowserWindow : public CefClient,
     // Shorter than the HTTP handler budget, so an external caller always gets the card's own
     // timeout message rather than a 504.
     static constexpr std::chrono::seconds kConfirmationTimeout{120};
+    // How long Chromium lets a click, the agent's too, authorize what follows it.
+    static constexpr std::chrono::seconds kUserActivationLifetime{5};
     [[nodiscard]] bool HasPendingConfirmation() const { return !pending_confirmations_.empty(); }
     // Moves the confirmation clock forward and fires the timeouts that came due.
     void AdvanceConfirmationClockForTest(std::chrono::seconds elapsed);

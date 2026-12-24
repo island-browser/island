@@ -46,8 +46,10 @@ class SiteReply final : public CefJSDialogCallback {
     ~SiteReply() override { Finish(false, {}); }
 
     // Another request that asks the same and gets the same answer.
-    void Add(std::string url, Done done) { waiting_.push_back({std::move(url), std::move(done)}); }
-    // The request for |url| ended before an answer. True when nothing waits for one any more.
+    void Add(std::string url, Done done) {
+        waiting_.push_back({std::move(url), std::move(done)});
+    }
+    // A request for |url| ended before an answer. True when every waiting one has.
     [[nodiscard]] bool End(const std::string& url);
     void Continue(bool success, const CefString& input) override {
         Finish(success, input.ToString());
@@ -59,6 +61,7 @@ class SiteReply final : public CefJSDialogCallback {
     struct Waiting {
         std::string url;
         Done done;
+        bool ended = false;
     };
     std::vector<Waiting> waiting_;
 

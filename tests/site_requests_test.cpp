@@ -86,29 +86,28 @@ TEST(SiteRequestsTest, OnlyThePersonsOwnGestureLetsARefusedPageAskAgain) {
     EXPECT_TRUE(IsPersonsGesture(true, false));
 }
 
-TEST(SiteRequestsTest, AnEndedRequestStopsWaiting) {
+TEST(SiteRequestsTest, NoAnswerIsGivenUntilEveryRequestHasEnded) {
     std::string log;
     const auto record = [&log](bool ok, const std::string&) { log += ok ? "yes;" : "no;"; };
     CefRefPtr<SiteReply> reply = new SiteReply("a", record);
     reply->Add("b", record);
     EXPECT_FALSE(reply->End("c"));
     EXPECT_FALSE(reply->End("a"));
+    EXPECT_FALSE(reply->End("a"));
+    EXPECT_EQ(log, "");
     EXPECT_TRUE(reply->End("b"));
+    reply = nullptr;
     EXPECT_EQ(log, "no;no;");
 }
 
-TEST(SiteRequestsTest, ADroppedReplyAnswersNo) {
+TEST(SiteRequestsTest, OneOfTwoRequestsToAnAddressCanEndAndBothStillGetTheAnswer) {
     std::string log;
     const auto record = [&log](bool ok, const std::string&) { log += ok ? "yes;" : "no;"; };
-    {
-        CefRefPtr<SiteReply> reply = new SiteReply("a", record);
-        reply->Add("b", record);
-    }
-    EXPECT_EQ(log, "no;no;");
-    CefRefPtr<SiteReply> answered = new SiteReply("a", record);
-    answered->Continue(true, CefString());
-    answered = nullptr;
-    EXPECT_EQ(log, "no;no;yes;");
+    CefRefPtr<SiteReply> reply = new SiteReply("a", record);
+    reply->Add("a", record);
+    EXPECT_FALSE(reply->End("a"));
+    reply->Continue(true, CefString());
+    EXPECT_EQ(log, "yes;yes;");
 }
 
 class SiteQuestionsTest : public testing::Test {

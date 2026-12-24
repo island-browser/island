@@ -15,13 +15,6 @@
 #include "open_external.h"
 
 namespace island {
-namespace {
-
-// How long a click the agent made still counts as a user gesture in Chromium.
-constexpr std::chrono::seconds kAgentGestureLifetime{5};
-
-}  // namespace
-
 bool BrowserWindow::GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
                                        bool is_proxy, const CefString& host, int port,
                                        const CefString& realm, const CefString&,
@@ -172,7 +165,7 @@ bool BrowserWindow::AgentActedRecently(CefRefPtr<CefBrowser> browser) {
     }
     const auto call = agent_page_calls_.find(tab->id().value);
     return call != agent_page_calls_.end() &&
-           ConfirmationNow() - call->second < kAgentGestureLifetime;
+           ConfirmationNow() - call->second < kUserActivationLifetime;
 }
 
 bool BrowserWindow::MayAskFor(CefRefPtr<CefBrowser> browser) const {

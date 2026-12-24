@@ -116,13 +116,16 @@ void SiteReply::Finish(bool ok, const std::string& input) {
 }
 
 bool SiteReply::End(const std::string& url) {
-    const auto found = std::ranges::find(waiting_, url, &Waiting::url);
-    if (found != waiting_.end()) {
-        const Done done = std::move(found->done);
-        waiting_.erase(found);
-        done(false, {});
+    // Two requests to one address cannot be told apart, so one of them is marked and every
+    // callback is kept: an answer for an ended request does nothing. Any request to the address
+    // that fails counts, so a lone password card can go early; a reload asks again.
+    for (Waiting& waiting : waiting_) {
+        if (!waiting.ended && waiting.url == url) {
+            waiting.ended = true;
+            break;
+        }
     }
-    return waiting_.empty();
+    return std::ranges::all_of(waiting_, &Waiting::ended);
 }
 
 }  // namespace island
