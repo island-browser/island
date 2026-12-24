@@ -10,6 +10,10 @@ Open **Settings** with ⌘, (Ctrl+,), then choose **Appearance**. Every change a
 
 **Theme** follows the system, or is always **Light** or **Dark**. The options are **Match system**, **Light** and **Dark**.
 
+## App icon
+
+**App icon** is **Automatic** or one of eight variations of the Island icon, each with light and dark art that follows the system. On macOS the chosen icon shows in the Dock while Island is running; Finder and a closed app keep the default icon. On Windows and Linux it shows on the window and the taskbar; shortcuts keep the default icon.
+
 ## Color
 
 These controls apply to the Arc and Graphite looks. **Native has no space color**, so Island hides them there.

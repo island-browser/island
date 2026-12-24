@@ -1724,6 +1724,10 @@ class BrowserWindow : public CefClient,
     void ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, bool notify_views);
     // Sets every space's web color mode (prefers-color-scheme) from the theme preference.
     void ApplyWebColorScheme();
+    // Puts the chosen app icon on the Dock (macOS) or the window and taskbar.
+    void ApplyAppIcon();
+    bool app_icon_replaced_ = false;
+    bool system_dark_ = false;
     void PublishChromeSnapshot();
     void DetachChromeAndObservers();
     void ApplySidebarState();

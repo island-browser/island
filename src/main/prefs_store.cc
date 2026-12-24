@@ -12,6 +12,7 @@
 
 #include "action_gate.h"
 #include "agent_providers.h"
+#include "app_icon.h"
 #include "data_paths.h"
 #include "json_util.h"
 #include "tab_sleep_policy.h"
@@ -161,7 +162,9 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
             // Unknown names mean Custom. Keep the Arc-compatible base and load the stored knobs.
         }
         for (const auto& [key, value] : appearance->object_val) {
-            if (key == "sidebar_tint_percent" && value.IsInt()) {
+            if (key == "app_icon" && value.IsString()) {
+                state.app_icon = NormalizeAppIcon(value.string_val);
+            } else if (key == "sidebar_tint_percent" && value.IsInt()) {
                 a.sidebar_tint_percent = static_cast<int>(value.int_val);
             } else if (key == "card_radius" && value.IsInt()) {
                 a.card_radius_dip = static_cast<int>(value.int_val);
@@ -308,6 +311,8 @@ std::string SerializeToJson(const PrefsState& state) {
     w.BoolValue(a.card_shadow);
     w.Key("full_bleed");
     w.BoolValue(a.full_bleed);
+    w.Key("app_icon");
+    w.StringValue(state.app_icon);
     w.EndObject();
     if (!state.agent_trusted_sites.empty()) {
         w.Key("agent_trusted_sites");

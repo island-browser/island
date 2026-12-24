@@ -9,6 +9,7 @@ add_library(island_browser_core STATIC
     agent_navigation.cc
     local_page.cc
     address_policy.cc
+    app_icon.cc
     app_resources.cc
     bookmark_import.cc
     bookmark_store.cc
@@ -117,6 +118,7 @@ if(APPLE)
 
     target_sources(island_browser_core PRIVATE macos/bookmark_import_mac.mm
                                                macos/clipboard_mac.mm
+                                               macos/dock_icon_mac.mm
                                                macos/fullscreen_hint_mac.mm
                                                macos/font_registry_mac.mm
                                                macos/keymap_menu_mac.mm
@@ -124,6 +126,7 @@ if(APPLE)
                                                macos/mouse_down_mac.mm
                                                macos/page_card_mac.mm)
     set_source_files_properties(macos/media_access_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    set_source_files_properties(macos/dock_icon_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/mouse_down_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/page_card_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/fullscreen_hint_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -244,13 +247,15 @@ if(APPLE)
         )
     endforeach()
 elseif(WIN32)
-    target_sources(island_browser_core PRIVATE windows/font_registry_win.cc bookmark_import_stub.cc clipboard_stub.cc)
+    target_sources(island_browser_core PRIVATE windows/font_registry_win.cc windows/system_appearance_win.cc
+                   bookmark_import_stub.cc clipboard_stub.cc)
     target_link_libraries(island_browser_core PRIVATE gdi32)
     include("${CMAKE_SOURCE_DIR}/cmake/platform/windows.cmake")
     island_add_windows_browser_target()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Fontconfig REQUIRED)
-    target_sources(island_browser_core PRIVATE linux/font_registry_linux.cc bookmark_import_stub.cc clipboard_stub.cc)
+    target_sources(island_browser_core PRIVATE linux/font_registry_linux.cc linux/system_appearance_linux.cc
+                   bookmark_import_stub.cc clipboard_stub.cc)
     target_link_libraries(island_browser_core PRIVATE Fontconfig::Fontconfig)
     include("${CMAKE_SOURCE_DIR}/cmake/platform/linux.cmake")
     island_add_linux_browser(island_browser)

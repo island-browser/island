@@ -23,6 +23,8 @@ PAGE_FILES = sorted(PAGES.glob("*.html"))
 # Scripts the build inlines into pages (cmake/CMakeLists.txt, "@@ISLAND_MARKDOWN@@").
 SCRIPT_FILES = sorted(PAGES.glob("*.js"))
 PLACEHOLDER = "  // @@ISLAND_MARKDOWN@@"
+ICON_PREVIEWS = REPOSITORY / "resources/brand/app-icon-previews.js"
+ICON_PLACEHOLDER = "  // @@ISLAND_APP_ICON_PREVIEWS@@"
 
 FORBIDDEN_FRAGMENTS = (
     "<script src",
@@ -77,7 +79,8 @@ def page(name: str) -> str:
 
 def built_page(name: str) -> str:
     """The page as the build embeds it: the shared renderer replaces the placeholder."""
-    return page(name).replace(PLACEHOLDER, page("markdown.js").rstrip("\n"))
+    built = page(name).replace(PLACEHOLDER, page("markdown.js").rstrip("\n"))
+    return built.replace(ICON_PLACEHOLDER, ICON_PREVIEWS.read_text(encoding="utf-8").rstrip("\n"))
 
 
 def markdown_source() -> str:

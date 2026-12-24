@@ -25,6 +25,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Sites can ask for the camera and microphone. A card names the site, and Allow or Block is
   remembered for that site in that space; Not now saves nothing. Before this, every request was
   refused without a word. Settings lists the saved answers and removes them.
+- Settings > Appearance > App icon: choose one of eight variations of the Island icon, or Automatic. It shows in the Dock while Island runs (macOS) or on the window and taskbar (Windows, Linux); shortcuts and Finder keep the default icon.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the

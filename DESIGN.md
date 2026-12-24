@@ -546,6 +546,13 @@ ignored, a held key counts once on macOS, and Escape cancels. The card goes when
 It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
 is up.
 
+### App icon picker
+
+Settings > Appearance > App icon: a wrapping grid of nine tiles with a 6 DIP gap. A tile is 76 DIP
+wide with a 10 DIP radius: the icon at 48 DIP, its name below in 12 px. The chosen tile has the
+neutral `--fill` background, hover the same fill at 60%, focus the page's neutral 2 px ring. No
+accent color. The art is light or dark by the system appearance, not by Island's theme.
+
 ### Full-screen page and hint
 
 - A page in full screen is the whole window: no sidebar, toolbar, agent panel, gutter, corners,
