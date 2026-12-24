@@ -334,6 +334,11 @@ class BrowserWindow : public CefClient,
     // The data: URL of Island's own start page, which a tab with no startup
     // URL loads. Computed on first use (it needs CEF's base64 encoder).
     [[nodiscard]] const std::string& StartPageUrl() const;
+    // As if the person agreed to quit and the close now waits for a page's dialog.
+    void SetCloseWaitingForDialogForTest() {
+        close_waits_for_dialogs_ = true;
+        awaiting_blank_ids_.insert(1);
+    }
     void SetStartPageUrlForTest(std::string url) { start_page_url_ = std::move(url); }
     // Settings is an ordinary tab whose bridge accepts only this exact generated document.
     // It is deliberately excluded from session restore.

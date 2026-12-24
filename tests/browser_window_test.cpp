@@ -772,6 +772,13 @@ TEST(BrowserWindowTest, GivenATabBeingAskedAboutThenTheAgentCannotCloseIt) {
     EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
 }
 
+TEST(BrowserWindowTest, GivenACloseWaitingForADialogThenItIsNotAskedAboutAgain) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    window->SetCloseWaitingForDialogForTest();
+    EXPECT_FALSE(window->CanClose(nullptr));  // still waiting
+    EXPECT_FALSE(window->close_card_asking());
+}
+
 TEST(BrowserWindowTest, GivenADownloadInASpaceThenDeletingTheSpaceAsksFirst) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     window->SetCloseCardShownForTest(true);
