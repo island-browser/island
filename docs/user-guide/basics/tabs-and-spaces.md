@@ -137,3 +137,8 @@ each local report. This can include private information on signed-in pages.
 If you quit Island, close its window or restart it for an update while a file is still downloading,
 Island asks first. **Cancel** (or Escape) keeps everything open. **Quit**, or pressing Cmd+Q again,
 stops the download.
+
+## Passwords and links to other apps
+
+* A site protected by an HTTP password shows a card for the name and password. Island does not save them. A card for an `http://` site says that the password is sent without encryption.
+* A `mailto:` or `tel:` link asks first, every time, and then opens in the program your system uses for it. Other links to apps do not open.

@@ -544,6 +544,15 @@ is ignored, a held Cmd+Q counts once, and Escape cancels. The card goes when no 
 It has no time limit. Showing it
 ends page full screen, and a page is refused full screen while it is up.
 
+### Site card
+
+Asks for an HTTP password, or before a `mailto:` or `tel:` link opens another app. A card 340 DIP
+wide, centred 64 DIP from the top, on the palette panel surface with the card shadow: a title, two
+lines, then for a password two 28 DIP fields on the query-well surface, then `Cancel` and `Sign in`
+or `Open`. The password card takes the keyboard (Tab between the fields, Enter signs in, Escape
+cancels). The other card never does: a click confirms, Escape cancels. A confirming press within
+500 ms of the card appearing is ignored. Navigation, closing or hiding the tab cancels the question.
+
 ### Full-screen page and hint
 
 - A page in full screen is the whole window: no sidebar, toolbar, agent panel, gutter, corners,

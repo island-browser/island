@@ -15,8 +15,6 @@
 #include <utility>
 #include <vector>
 
-#include "close_card_overlay.h"
-#include "download_guard.h"
 #include "active_tab_provider.h"
 #include "address_indicators.h"
 #include "address_input.h"
@@ -36,10 +34,12 @@
 #include "cheatsheet_overlay.h"
 #include "chrome_snapshot.h"
 #include "clipboard.h"
+#include "close_card_overlay.h"
 #include "collect_prompt.h"
 #include "command_palette.h"
 #include "command_palette_view.h"
 #include "displayed_tab.h"
+#include "download_guard.h"
 #include "favorite_tabs.h"
 #include "find_bar_model.h"
 #include "find_bar_overlay.h"
@@ -70,6 +70,8 @@
 #include "session_store.h"
 #include "settings_focus.h"
 #include "sidebar_state.h"
+#include "site_card_overlay.h"
+#include "site_requests.h"
 #include "space.h"
 #include "space_menu.h"
 #include "space_rename_overlay.h"
@@ -151,6 +153,7 @@ class BrowserWindow : public CefClient,
                       public CefLoadHandler,
                       public CefRequestHandler,
                       public CefResourceRequestHandler,
+                      public SiteCardHost,
                       public CefContextMenuHandler,
                       public CefWindowDelegate,
                       public CefBrowserViewDelegate,
@@ -1082,6 +1085,21 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override;
     CefRefPtr<CefLoadHandler> GetLoadHandler() override;
     CefRefPtr<CefRequestHandler> GetRequestHandler() override;
+    bool GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                            bool is_proxy, const CefString& host, int port, const CefString& realm,
+                            const CefString& scheme, CefRefPtr<CefAuthCallback> callback) override;
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool user_gesture,
+                        bool is_redirect) override;
+    void OnProtocolExecution(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                             CefRefPtr<CefRequest> request, bool& allow_os_execution) override;
+    void OnSiteCardAnswered(const SiteAnswer& answer) override;
+    // Puts |request| on a card, or answers it "no" when another question is up.
+    void AskSite(const SiteRequest& request, PendingSiteRequest::Done done);
+    void SetSiteCardShownForTest(bool shown) { site_card_shown_for_test_ = shown; }
+    [[nodiscard]] const std::optional<SiteRequest>& site_request() const noexcept {
+        return pending_site_.request();
+    }
 
     CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
         CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
@@ -1972,6 +1990,21 @@ class BrowserWindow : public CefClient,
     // The pages that started downloads, to notice the ones that have since closed (Peek too).
     std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
     std::unique_ptr<CloseCardOverlay> close_card_;
+    void AskForPassword(CefRefPtr<CefBrowser> browser, const SiteRequest& request,
+                        const std::string& origin, PendingSiteRequest::Done done);
+    void AskToOpenLink(CefRefPtr<CefBrowser> browser, std::string url);
+    [[nodiscard]] bool IsBrowserOnScreen(CefRefPtr<CefBrowser> browser);
+    [[nodiscard]] bool ShowSiteCard(const SiteRequest& request);
+    void DropSiteRequest(int browser_id);
+    void DropSiteRequestIfHidden();
+    PendingSiteRequest pending_site_;
+    // The page that asked, to see whether it is still on screen.
+    CefRefPtr<CefBrowser> site_browser_;
+    void AskSiteFor(CefRefPtr<CefBrowser> browser, const SiteRequest& request,
+                    PendingSiteRequest::Done done);
+    std::unique_ptr<SiteCardOverlay> site_card_;
+    std::optional<bool> site_card_shown_for_test_;
+    std::map<int, std::string> navigating_origin_;
     // Set while the card waits for its answer.
     std::function<void()> proceed_after_card_;
     bool stop_downloads_agreed_ = false;

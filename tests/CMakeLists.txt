@@ -56,6 +56,7 @@ add_executable(island_tests
     peek_layout_test.cpp
     link_open_policy_test.cpp
     prefs_store_test.cpp
+    site_requests_test.cpp
     reader_mode_test.cpp
     settings_focus_test.cpp
     collect_prompt_test.cpp
@@ -122,6 +123,9 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/download_path.cc"
     "${CMAKE_SOURCE_DIR}/src/main/download_guard.cc"
     "${CMAKE_SOURCE_DIR}/src/main/close_card_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_site_requests.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/site_card_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/site_requests.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_close.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
     "${CMAKE_SOURCE_DIR}/src/main/history_recorder.cc"
@@ -207,6 +211,7 @@ if(APPLE)
                     "${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/keymap_menu_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
+                    "${CMAKE_SOURCE_DIR}/src/main/macos/open_external_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                     keymap_menu_mac_test.mm)
     target_link_libraries(island_tests PRIVATE "-framework QuartzCore")
@@ -217,6 +222,13 @@ if(APPLE)
 else()
     target_sources(island_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/main/bookmark_import_stub.cc"
                     "${CMAKE_SOURCE_DIR}/src/main/clipboard_stub.cc")
+    if(WIN32)
+        target_sources(island_tests PRIVATE
+                       "${CMAKE_SOURCE_DIR}/src/main/windows/open_external_win.cc")
+    else()
+        target_sources(island_tests PRIVATE
+                       "${CMAKE_SOURCE_DIR}/src/main/linux/open_external_linux.cc")
+    endif()
 endif()
 if(NOT APPLE)
     target_link_libraries(island_tests PRIVATE libcef_lib)

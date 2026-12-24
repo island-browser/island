@@ -746,6 +746,10 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         }
         case BrowserCommand::kStopLoading: {
+            if (pending_site_.request().has_value()) {
+                OnSiteCardAnswered({});
+                return;
+            }
             // Escape on the close card means "keep Island open".
             if (close_card_asking()) {
                 AnswerCloseCard(false);
@@ -3295,7 +3299,7 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
-    if (close_card_asking()) {
+    if (close_card_asking() || pending_site_.request().has_value()) {
         return true;
     }
     if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
@@ -4858,6 +4862,11 @@ CefRefPtr<CefRequestHandler> BrowserWindow::GetRequestHandler() { return this; }
 CefRefPtr<CefResourceRequestHandler> BrowserWindow::GetResourceRequestHandler(
     CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool, bool,
     const CefString&, bool&) {
+    // Links to other apps need this handler for OnProtocolExecution, blocker or not.
+    if (browser != nullptr && request != nullptr &&
+        IsExternalAppLink(request->GetURL().ToString())) {
+        return this;
+    }
     if (browser == nullptr || request == nullptr || content_blocker_ == nullptr ||
         ShouldBypassContentBlocker(request->GetURL().ToString(), request->GetResourceType())) {
         return nullptr;
@@ -5041,6 +5050,11 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
     // What the person asked for is decided by link_open_policy.h: Cmd/Ctrl+click and middle-click
     // peek (CEF reports both alike), Shift+click and plain or script-with-gesture new tabs open a
     // foreground tab.
+    // A new-window link to another app asks in place instead of leaving an empty tab.
+    if (user_gesture && IsExternalAppLink(target_url.ToString())) {
+        AskToOpenLink(browser, target_url.ToString());
+        return true;
+    }
     HandleLinkOpen(browser, target_url.ToString(),
                    DecideLinkOpen(LinkDispositionFrom(target_disposition), user_gesture));
     return true;
@@ -5215,6 +5229,7 @@ void BrowserWindow::OnPeekOpenAsTab(std::string url) {
 
 void BrowserWindow::OnPeekClosed() {
     CEF_REQUIRE_UI_THREAD();
+    DropSiteRequestIfHidden();
     if (!closing_) {
         // The card's neutral focus ring goes away with it: the window's ring is recomputed.
         OnOverlayFocusRingChanged();
@@ -5283,6 +5298,11 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         agent_host_->OnBrowserClosed(browser);
     }
 
+    if (browser != nullptr) {
+        DropSiteRequest(browser->GetIdentifier());
+        navigating_origin_.erase(browser->GetIdentifier());
+    }
+
     if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {
         // A tab put to sleep: its model entry already dropped the browser and the window stays
         // up, even if this close lands after shutdown began.
@@ -5324,6 +5344,9 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
                                 TransitionType) {
     CEF_REQUIRE_UI_THREAD();
 
+    if (browser != nullptr && frame->IsMain()) {
+        DropSiteRequest(browser->GetIdentifier());  // the page that asked is gone
+    }
     Tab* owner = FindTabByBrowser(browser);
     if (closing_ || owner == nullptr || !frame->IsMain()) {
         return;
@@ -5556,6 +5579,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     ApplySidebarState();
     if (peek_open()) {
         peek_->UpdateBounds(chrome_snapshot_.content_bounds);
+    }
+    if (site_card_ != nullptr) {
+        site_card_->UpdateBounds();
     }
     if (close_card_ != nullptr) {
         close_card_->UpdateBounds();
@@ -6122,6 +6148,7 @@ void BrowserWindow::RequestViewSwap() {
     uncreated_fallback_generation_.reset();
     ++view_swap_count_;
     AttachActiveTabBrowserView();
+    DropSiteRequestIfHidden();
     FocusAttachedContent();
 }
 
@@ -6331,6 +6358,7 @@ void BrowserWindow::RunPendingViewSwap(std::uint64_t generation) {
     uncreated_fallback_generation_.reset();
     ++view_swap_count_;
     AttachActiveTabBrowserView();
+    DropSiteRequestIfHidden();
     FocusAttachedContent();
 }
 
@@ -7203,6 +7231,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (cheatsheet_ != nullptr) {
         cheatsheet_->ApplyTheme(tokens);
     }
+    if (site_card_ != nullptr) {
+        site_card_->ApplyTheme(tokens);
+    }
     if (close_card_ != nullptr) {
         close_card_->ApplyTheme(tokens);
     }
@@ -7243,6 +7274,12 @@ void BrowserWindow::DetachChromeAndObservers() {
         space_rename_overlay_->Detach();
         space_rename_overlay_.reset();
     }
+    if (site_card_ != nullptr) {
+        site_card_->Detach();
+        site_card_.reset();
+    }
+    pending_site_.Answer({});
+    site_browser_ = nullptr;
     if (close_card_ != nullptr) {
         close_card_->Detach();
         close_card_.reset();

@@ -128,6 +128,21 @@ class PeekOverlay::Client final : public CefClient,
                                           request_initiator, disable_default_handling);
     }
 
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool user_gesture,
+                        bool is_redirect) override {
+        return requests_ != nullptr &&
+               requests_->OnBeforeBrowse(browser, frame, request, user_gesture, is_redirect);
+    }
+
+    bool GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                            bool is_proxy, const CefString& host, int port, const CefString& realm,
+                            const CefString& scheme, CefRefPtr<CefAuthCallback> callback) override {
+        return requests_ != nullptr &&
+               requests_->GetAuthCredentials(browser, origin_url, is_proxy, host, port, realm,
+                                             scheme, callback);
+    }
+
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override {
         return overlay_ != nullptr ? overlay_->host_->PeekDownloadHandler() : nullptr;
     }
