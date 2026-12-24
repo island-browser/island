@@ -171,6 +171,20 @@ jobs:
           mkdir -p ci-logs
           ctest --test-dir build -C Release --output-on-failure --no-tests=error \
             --output-junit junit.xml 2>&1 | tee ci-logs/test-${{ matrix.target }}.log
+      # macOS picks the look of windows and menus by the SDK an executable names. The second
+      # runner only has Xcode 26, so every build names the SDK of macos-15: the two Mac packages
+      # of a release then look alike. Moving to the new look is a decision of its own.
+      - name: Keep the usual macOS SDK in the executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          find build/src/main/island_browser.app/Contents -type f \
+              -not -path '*/Chromium Embedded Framework.framework/*' -print0 |
+          while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q 'Mach-O'; then
+              xcrun vtool -set-build-version macos 12.0 15.5 -replace -output "$f" "$f"
+            fi
+          done
       - name: Ad-hoc sign the app bundle
         shell: bash
         run: |
@@ -207,6 +221,33 @@ jobs:
             --version '${{ needs.prepare-candidate.outputs.version }}' --output-dir dist \
             --app build/src/main/island_browser.app 2>&1 | tee installer.log
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+      - name: Check the packaged app
+        shell: bash
+        run: |
+          set -euo pipefail
+          unpacked="$(mktemp -d)"
+          ditto -x -k dist/*.zip "$unpacked"
+          app="$(find "$unpacked" -maxdepth 2 -name 'island_browser.app' -type d)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          checked=0
+          while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q 'Mach-O'; then
+              built="$(xcrun vtool -show-build "$f" | awk '$1 == "minos" || $1 == "sdk" { printf "%s %s ", $1, $2 }')"
+              echo "${f#"$app"/}: $built"
+              if [ "$built" != 'minos 12.0 sdk 15.5 ' ]; then
+                echo "::error::${f#"$app"/} says '$built', expected minos 12.0 sdk 15.5."
+                exit 1
+              fi
+              checked=$((checked + 1))
+            fi
+          done < <(find "$app/Contents" -type f -not -path '*/Chromium Embedded Framework.framework/*' -print0)
+          test "$checked" -ge 7
+          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 12.0
+          if test -f "$app/Contents/Resources/Assets.car"; then
+            echo 'Assets.car is in the package.'
+          else
+            echo '::warning::The packaged app has no Assets.car.'
+          fi
       - name: Upload unsigned candidate
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
