@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>History</title>
+<!--
+  Native state for islandRender(state):
+  {theme: ThemeJson, query, opened, entries:[{title,url,host,visited_at}] newest first, has_more,
+  loading, remember, message:{kind:"ok"|"error",text}|null}. visited_at is in milliseconds.
+
+  Page-to-native message table. Native validates every field before acting:
+  search(query), more, open(url), open-new-tab(url), forget(url), clear.
+-->
+<style>
+:root {
+  --bg: var(--bg); --surface: var(--surface); --surface-2: var(--surface-2);
+  --fill: var(--fill); --text: var(--text); --text-2: var(--text-2); --text-3: var(--text-3);
+  --border: var(--border); --border-2: var(--border-2); --danger: var(--danger);
+  --segment-selected: var(--segment-selected); --font: var(--font); --display: var(--font);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--surface); color: var(--text); font: 13px/1.45 var(--font); }
+button, input, select { color: inherit; font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .48; }
+/* The neutral ring stays visible on selected plates in every look. */
+:focus-visible { border-radius: 7px; outline: none; box-shadow: 0 0 0 2px var(--text-2); }
+[hidden] { display: none !important; }
+.page { max-width: 900px; margin: 0; padding: 28px 40px 60px; }
+.head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+h1 { flex: none; margin: 0 8px 0 0; font: 700 26px/1.1 var(--display); letter-spacing: -.01em; }
+.search { display: flex; align-items: center; flex: 1 1 250px; height: 32px; min-width: 170px;
+  padding: 0 10px; border: 1px solid var(--border-2); border-radius: 7px; background: var(--surface-2); }
+.search:focus-within { box-shadow: 0 0 0 2px var(--text-2); }
+.search input { width: 100%; border: 0; outline: 0; box-shadow: none; background: transparent; }
+.search input::placeholder { color: var(--text-3); }
+.button { min-height: 30px; padding: 0 11px; border: 1px solid var(--border-2); border-radius: 7px;
+  background: var(--surface); color: var(--text); white-space: nowrap; }
+.button:hover, .visit:hover { background: var(--fill); }
+.button.quiet { border-color: transparent; background: transparent; }
+.button.danger { border-color: var(--danger); color: var(--danger); }
+.note { margin: 10px 0 0; padding: 5px 10px; border-radius: 7px; background: var(--fill); color: var(--text-2); }
+.note[data-kind="error"] { border: 1px solid var(--danger); color: var(--danger); }
+.day h2 { margin: 22px 0 6px; font: 600 13px/1.3 var(--font); color: var(--text-2); }
+.visits { margin: 0; padding: 0; list-style: none; }
+.visit { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  min-height: 34px; padding: 2px 7px; border-radius: 7px; }
+.time { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.link { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 4px 3px; border: 0;
+  border-radius: 5px; background: transparent; text-align: left; }
+.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.host { flex: none; max-width: 45%; overflow: hidden; color: var(--text-2); font-size: 12px;
+  text-overflow: ellipsis; white-space: nowrap; }
+.empty { margin: 30px 0; color: var(--text-2); text-align: center; }
+.more { display: block; margin: 16px auto 0; }
+.confirm-backdrop { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: var(--fill); }
+.confirm { width: min(390px, 100%); padding: 20px; border: 1px solid var(--border-2); border-radius: 10px; background: var(--surface); }
+.confirm h2 { margin: 0 0 8px; font: 650 18px/1.2 var(--display); }
+.confirm p { margin: 0 0 17px; color: var(--text-2); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 680px) { .page { padding: 20px 18px 44px; } .host { display: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head">
+    <h1>History</h1>
+    <label class="search"><input id="query" type="search" placeholder="Search history" aria-label="Search history by title or address" autocomplete="off" maxlength="200"></label>
+    <button class="button" id="clear">Clear all history</button>
+  </div>
+  <p class="note" id="off" hidden>Remember history is off, so new visits are not saved. Turn it on in Settings.</p>
+  <p class="note" id="message" role="status" aria-live="polite" hidden></p>
+  <div id="days"></div>
+  <p class="empty" id="empty" hidden></p>
+  <button class="button more" id="more" hidden>Show more</button>
+</main>
+<div class="confirm-backdrop" id="confirm-backdrop" hidden>
+  <section class="confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+    <h2 id="confirm-title">Clear all history?</h2>
+    <p id="confirm-copy">Every saved visit is deleted from this computer. This cannot be undone.</p>
+    <div class="confirm-actions"><button class="button quiet" id="confirm-cancel">Cancel</button><button class="button danger" id="confirm-clear">Clear history</button></div>
+  </section>
+</div>
+<script>
+"use strict";
+(function () {
+  var PREFIX = "\u0001island:";
+  var state = { query: "", entries: [], has_more: false, loading: true, remember: true };
+  var opened = null;
+  var $ = function (id) { return document.getElementById(id); };
+  function post(message) { console.log(PREFIX + JSON.stringify(message)); }
+  function text(value) { return value === undefined || value === null ? "" : String(value); }
+  function button(label, className) { var node = document.createElement("button"); node.type = "button"; node.textContent = label; node.className = className; return node; }
+  function span(className, value) { var node = document.createElement("span"); node.className = className; node.textContent = value; return node; }
+  function dayName(date) {
+    var today = new Date(); var yesterday = new Date(today.getTime()); yesterday.setDate(today.getDate() - 1);
+    if (date.toDateString() === today.toDateString()) return "Today";
+    if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+    return date.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  }
+  function renderVisit(entry, date) {
+    var item = document.createElement("li"); item.className = "visit";
+    item.appendChild(span("time", date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })));
+    var link = button("", "link"); link.title = text(entry.url);
+    link.appendChild(span("title", text(entry.title) || text(entry.url)));
+    link.appendChild(span("host", text(entry.host)));
+    link.addEventListener("click", function (event) { post({ type: event.metaKey || event.ctrlKey ? "open-new-tab" : "open", url: entry.url }); });
+    item.appendChild(link);
+    var forget = button("Forget", "button quiet");
+    forget.title = "Delete every saved visit to this page";
+    forget.setAttribute("aria-label", "Delete every saved visit to " + (text(entry.title) || text(entry.url)));
+    forget.addEventListener("click", function () { post({ type: "forget", url: entry.url }); });
+    item.appendChild(forget);
+    return item;
+  }
+  function render() {
+    var days = $("days"); days.textContent = "";
+    var currentDay = null; var list = null; var seen = {};
+    (state.entries || []).forEach(function (entry) {
+      var date = new Date(entry.visited_at); var key = date.toDateString();
+      if (key !== currentDay) {
+        currentDay = key; seen = {};
+        var section = document.createElement("section"); section.className = "day";
+        var heading = document.createElement("h2"); heading.textContent = dayName(date); section.appendChild(heading);
+        list = document.createElement("ul"); list.className = "visits"; section.appendChild(list); days.appendChild(section);
+      }
+      if (seen["u" + entry.url]) return;
+      seen["u" + entry.url] = true;
+      list.appendChild(renderVisit(entry, date));
+    });
+    var none = !(state.entries || []).length;
+    $("empty").hidden = !none || !!state.loading;
+    $("empty").textContent = state.query ? "No visits match this search." : "No history yet.";
+    $("more").hidden = !state.has_more;
+    $("off").hidden = state.remember !== false;
+    var message = $("message"); message.hidden = !state.message;
+    if (state.message) { message.textContent = text(state.message.text); message.dataset.kind = text(state.message.kind); }
+  }
+  function closeConfirm() { $("confirm-backdrop").hidden = true; $("clear").focus(); }
+  $("query").addEventListener("input", function () { post({ type: "search", query: $("query").value }); });
+  $("more").addEventListener("click", function () { post({ type: "more" }); });
+  $("clear").addEventListener("click", function () { $("confirm-backdrop").hidden = false; $("confirm-cancel").focus(); });
+  $("confirm-cancel").addEventListener("click", closeConfirm);
+  $("confirm-clear").addEventListener("click", function () { post({ type: "clear" }); closeConfirm(); });
+  document.addEventListener("keydown", function (event) {
+    if ($("confirm-backdrop").hidden) return;
+    if (event.key === "Escape") { event.preventDefault(); closeConfirm(); return; }
+    if (event.key === "Tab") {
+      var first = $("confirm-cancel"), last = $("confirm-clear");
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+  });
+  function applyTheme(theme) {
+    if (!theme) return; var root = document.documentElement;
+    [["bg","--bg"],["surface","--surface"],["surface_2","--surface-2"],["fill","--fill"],["text","--text"],["text_2","--text-2"],["text_3","--text-3"],["border","--border"],["border_2","--border-2"],["accent","--accent"],["selection","--selection"],["accent_soft","--accent-soft"],["accent_text","--accent-text"],["warn_bg","--warn-bg"],["warn_border","--warn-border"],["warn_text","--warn-text"],["success","--success"],["danger","--danger"],["segment_selected","--segment-selected"]].forEach(function (mapping) { if (theme[mapping[0]]) root.style.setProperty(mapping[1], theme[mapping[0]]); });
+    ["--branch-a", "--branch-b", "--branch-c", "--branch-d"].forEach(function (variable, index) { if (theme.branch && theme.branch[index]) root.style.setProperty(variable, theme.branch[index]); });
+    if (theme.font) { root.style.setProperty("--font", theme.font); root.style.setProperty("--display", theme.font); }
+    root.setAttribute("data-theme", theme.dark ? "dark" : "light");
+  }
+  window.islandRender = function (next) {
+    if (next.theme) applyTheme(next.theme);
+    state = next;
+    // The document is kept between openings, so a new one resets what the person left in it.
+    if (next.opened !== opened) {
+      opened = next.opened; $("query").value = text(next.query); $("confirm-backdrop").hidden = true; window.scrollTo(0, 0);
+    }
+    render();
+  };
+  window.islandFocus = function () { $("query").focus(); };
+  post({ type: "ready" });
+})();
+</script>
+</body>
+</html>

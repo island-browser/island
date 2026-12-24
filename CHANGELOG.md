@@ -30,6 +30,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Print saves a PDF.
 - Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
   from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
+- A History page: visits by day with search, forget one address, or clear everything (#111).
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the

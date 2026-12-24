@@ -156,6 +156,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/reader_mode.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_find_reader.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_history.cc"
     "${CMAKE_SOURCE_DIR}/src/main/navigation_state.cc"
     "${CMAKE_SOURCE_DIR}/src/main/peek_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/link_open_policy.cc"

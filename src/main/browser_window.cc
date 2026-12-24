@@ -1526,6 +1526,10 @@ bool BrowserWindow::RunAgentMenuCommand(int offset, const AgentContextChip& page
 }
 
 void BrowserWindow::RunPaletteCommand(std::string_view id) {
+    if (id == "open_history") {
+        OpenHistoryPage();
+        return;
+    }
     if (id == "print_page") {
         ExecuteCommand(BrowserCommand::kPrintPage);
     } else if (id == "save_pdf") {
@@ -1673,6 +1677,8 @@ void BrowserWindow::FlushLocalPagesRender() {
         overview_page_->Render(TabOverviewStateJson());
     } else if (internal_page_ == LocalPageKind::kBookmarks && bookmarks_page_ != nullptr) {
         bookmarks_page_->Render(BookmarksStateJson());
+    } else if (internal_page_ == LocalPageKind::kHistory && history_page_ != nullptr) {
+        history_page_->Render(HistoryStateJson());
     }
 }
 
@@ -1697,6 +1703,9 @@ void BrowserWindow::OnLocalPageMessage(LocalPageKind kind, const json::Value& me
             return;
         case LocalPageKind::kBookmarks:
             HandleBookmarksMessage(message);
+            return;
+        case LocalPageKind::kHistory:
+            HandleHistoryMessage(message);
             return;
         case LocalPageKind::kReport:
             // Report pages live in tabs and reach HandleReportPageMessage through
@@ -1756,6 +1765,8 @@ LocalPage* BrowserWindow::InternalPageFor(LocalPageKind kind) const {
             return overview_page_.get();
         case LocalPageKind::kBookmarks:
             return bookmarks_page_.get();
+        case LocalPageKind::kHistory:
+            return history_page_.get();
         case LocalPageKind::kAgent:
         case LocalPageKind::kStart:
         case LocalPageKind::kReport:
@@ -1847,6 +1858,8 @@ void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
         page = &overview_page_;
     } else if (kind == LocalPageKind::kBookmarks) {
         page = &bookmarks_page_;
+    } else if (kind == LocalPageKind::kHistory) {
+        page = &history_page_;
     } else {
         return;
     }
@@ -4370,7 +4383,8 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
 
 void BrowserWindow::CloseAgentPanelAndSession() {
     internal_page_.reset();
-    for (std::unique_ptr<LocalPage>* page : {&agent_panel_, &overview_page_, &bookmarks_page_}) {
+    for (std::unique_ptr<LocalPage>* page :
+         {&agent_panel_, &overview_page_, &bookmarks_page_, &history_page_}) {
         if (*page != nullptr) {
             (*page)->Close();
             page->reset();
@@ -6376,7 +6390,8 @@ bool BrowserWindow::AttachedViewIsLive(const AttachedView& attached) {
     }
     if (attached.local_page != nullptr) {
         return attached.local_page == overview_page_.get() ||
-               attached.local_page == bookmarks_page_.get();
+               attached.local_page == bookmarks_page_.get() ||
+               attached.local_page == history_page_.get();
     }
     // A closed tab or a tab whose view was replaced no longer owns this attachment.
     return TabForAttachedView(attached) != nullptr;
@@ -8027,6 +8042,8 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                         .title = "Save as PDF\xE2\x80\xA6",
                         .icon = PaletteRowIcon::kGlobe,
                         .shortcut_action_id = "save_pdf"});
+    commands.push_back(
+        {.id = "open_history", .title = "Open History", .icon = PaletteRowIcon::kHistory});
     commands.push_back({.id = "sleep_inactive_tabs",
                         .title = "Sleep inactive tabs now",
                         .icon = PaletteRowIcon::kMoon});

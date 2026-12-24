@@ -115,7 +115,7 @@ class EveryLocalPage(unittest.TestCase):
     def test_pages_exist(self) -> None:
         self.assertEqual(
             [path.name for path in PAGE_FILES],
-            ["agent.html", "bookmarks.html", "plan.html", "report.html", "settings.html",
+            ["agent.html", "bookmarks.html", "history.html", "plan.html", "report.html", "settings.html",
              "start.html", "tab_overview.html"],
         )
         self.assertEqual([path.name for path in SCRIPT_FILES], ["markdown.js"])
@@ -143,7 +143,7 @@ class EveryLocalPage(unittest.TestCase):
                 self.assertNotIn("@@ISLAND_MARKDOWN@@", built)
                 self.assertIn("function islandMarkdown(", built)
                 self.assertNotIn("function islandMarkdown(", page(name))
-        for name in ("bookmarks.html", "settings.html", "start.html"):
+        for name in ("bookmarks.html", "history.html", "settings.html", "start.html"):
             with self.subTest(page=name):
                 self.assertNotIn(PLACEHOLDER, page(name))
 
@@ -193,6 +193,27 @@ class EveryLocalPage(unittest.TestCase):
                 for variable in BRANCH_VARIABLES:
                     self.assertIn(f'"{variable}"', apply_theme)
         self.assertGreater(checked_pages, 0)
+
+
+class HistoryPage(unittest.TestCase):
+    def setUp(self) -> None:
+        self.html = page("history.html")
+
+    def test_posts_the_documented_messages(self) -> None:
+        for message in ('type: "search"', 'type: "more"', '"open-new-tab" : "open"',
+                        'type: "forget"', 'type: "clear"'):
+            with self.subTest(message=message):
+                self.assertIn(message, self.html)
+
+    def test_clearing_everything_asks_first(self) -> None:
+        self.assertIn('role="dialog"', self.html)
+        self.assertIn("This cannot be undone.", self.html)
+        self.assertEqual(self.html.count('post({ type: "clear" })'), 1)
+        self.assertIn('$("confirm-clear").addEventListener("click", function () { post({ type: "clear" })',
+                      self.html)
+
+    def test_text_reaches_the_dom_as_text_not_markup(self) -> None:
+        self.assertNotIn("innerHTML", self.html)
 
 
 class BookmarksPage(unittest.TestCase):
