@@ -25,6 +25,14 @@ class OwnedPage final : public CefBaseRefCounted {
     IMPLEMENT_REFCOUNTING(OwnedPage);
 };
 
+void Refuse(CefRefPtr<CefJSDialogCallback> callback) { callback->Continue(false, CefString()); }
+
+void RefuseLater(CefRefPtr<CefJSDialogCallback> callback) {
+    if (callback) {
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&Refuse, callback)));
+    }
+}
+
 }  // namespace
 
 bool BrowserWindow::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
@@ -32,7 +40,12 @@ bool BrowserWindow::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& o
                                const CefString& default_prompt_text,
                                CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message) {
     CEF_REQUIRE_UI_THREAD();
-    if (closing_ || FindTabByBrowser(browser) == nullptr) {
+    // A dialog of CEF's own on a page that is going away is not safe to destroy.
+    if (closing_) {
+        suppress_message = true;
+        return false;
+    }
+    if (FindTabByBrowser(browser) == nullptr) {
         return false;
     }
     PageDialog dialog;
@@ -42,10 +55,12 @@ bool BrowserWindow::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& o
     dialog.origin = origin_url.ToString();
     dialog.message = message_text.ToString();
     dialog.default_prompt = default_prompt_text.ToString();
-    if (!page_dialogs_.Ask(browser->GetIdentifier(), std::move(dialog), callback)) {
+    CefRefPtr<CefJSDialogCallback> displaced;
+    if (!page_dialogs_.Ask(browser->GetIdentifier(), std::move(dialog), callback, &displaced)) {
         suppress_message = true;
         return false;
     }
+    RefuseLater(displaced);
     RefreshPageDialog();
     return true;
 }
@@ -57,9 +72,10 @@ bool BrowserWindow::AskToLeavePage(CefRefPtr<CefBrowser> browser, bool is_reload
     }
     PageDialog dialog;
     dialog.kind = is_reload ? PageDialogKind::kReload : PageDialogKind::kLeave;
-    if (!page_dialogs_.Ask(browser->GetIdentifier(), std::move(dialog), callback)) {
-        return false;  // the page was silenced under this empty origin: let CEF ask
-    }
+    CefRefPtr<CefJSDialogCallback> displaced;
+    static_cast<void>(
+        page_dialogs_.Ask(browser->GetIdentifier(), std::move(dialog), callback, &displaced));
+    RefuseLater(displaced);
     RefreshPageDialog();
     return true;
 }
@@ -132,6 +148,10 @@ void BrowserWindow::ShowCertificateError(CefRefPtr<CefBrowser> browser, CefRefPt
                                          const std::string& url, int error) {
     {
         const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+        // A page still unused means the last load did not take it: loading again could loop.
+        if (cert_pages_.erase(browser->GetIdentifier()) > 0) {
+            return;
+        }
         cert_pages_[browser->GetIdentifier()] = {url, CertificateErrorPage(url, error)};
     }
     // The same address again, answered by GetResourceHandler without going to the network. So

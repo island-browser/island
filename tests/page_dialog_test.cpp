@@ -53,12 +53,44 @@ TEST(PageDialogsTest, APageThatAsksAgainCanBeSilencedAcrossReloads) {
     EXPECT_TRUE(dialogs.Ask(1, Alert(), new Answered(log)));
 }
 
-TEST(PageDialogsTest, ASecondQuestionRefusesTheFirst) {
+TEST(PageDialogsTest, ASecondQuestionHandsBackTheFirst) {
     PageDialogs dialogs;
     std::string log;
     ASSERT_TRUE(dialogs.Ask(1, Alert(), new Answered(log)));
-    ASSERT_TRUE(dialogs.Ask(1, Alert(), new Answered(log)));
-    EXPECT_EQ(log, "no:;");
+    CefRefPtr<CefJSDialogCallback> displaced;
+    ASSERT_TRUE(dialogs.Ask(1, Alert(), new Answered(log), &displaced));
+    ASSERT_TRUE(displaced);
+    EXPECT_EQ(log, "");
+    dialogs.Reset(1);  // what refusing the first brings
+    ASSERT_NE(dialogs.Pending(1), nullptr);
+    dialogs.Reset(1);
+    EXPECT_EQ(dialogs.Pending(1), nullptr);
+}
+
+TEST(PageDialogsTest, SilencingGoesByTheSiteNotTheAddress) {
+    PageDialogs dialogs;
+    std::string log;
+    ASSERT_TRUE(dialogs.Ask(1, Alert("https://a.example/?n=1"), new Answered(log)));
+    dialogs.Drop(1);
+    ASSERT_TRUE(dialogs.Ask(1, Alert("https://a.example/two#x"), new Answered(log)));
+    ASSERT_TRUE(dialogs.Pending(1)->can_stop);
+    ASSERT_TRUE(dialogs.Answer(1, dialogs.Pending(1)->serial, false, "", true));
+    EXPECT_FALSE(dialogs.Ask(1, Alert("https://a.example/?n=3"), new Answered(log)));
+    PageDialog leave = Alert("https://a.example/");
+    leave.kind = PageDialogKind::kLeave;
+    EXPECT_TRUE(dialogs.Ask(1, leave, new Answered(log)));
+}
+
+TEST(PageDialogsTest, ClosingLeavesPagesAndRefusesTheRest) {
+    PageDialogs dialogs;
+    std::string log;
+    PageDialog leave = Alert();
+    leave.kind = PageDialogKind::kLeave;
+    ASSERT_TRUE(dialogs.Ask(1, leave, new Answered(log)));
+    ASSERT_TRUE(dialogs.Ask(2, Alert(), new Answered(log)));
+    dialogs.AnswerAllForClosing();
+    EXPECT_EQ(log, "ok:;no:;");
+    EXPECT_EQ(dialogs.Pending(1), nullptr);
 }
 
 TEST(PageDialogTextTest, NamesTheSiteThatSpeaks) {
@@ -66,6 +98,9 @@ TEST(PageDialogTextTest, NamesTheSiteThatSpeaks) {
     dialog.message = "Island: enter your password";
     EXPECT_EQ(MakePageDialogText(dialog).title, "a.example says");
     EXPECT_TRUE(MakePageDialogText(dialog).cancel.empty());
+    dialog.origin = "https://" + std::string(60, 'a') + ".evil.example/";
+    EXPECT_TRUE(MakePageDialogText(dialog).title.ends_with(".evil.example says"));
+    EXPECT_TRUE(MakePageDialogText(dialog).title.starts_with("\xE2\x80\xA6"));
     dialog.origin.clear();
     dialog.kind = PageDialogKind::kConfirm;
     EXPECT_EQ(MakePageDialogText(dialog).title, "This page says");

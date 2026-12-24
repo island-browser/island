@@ -5302,6 +5302,10 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     unsaved_bridge_.ForgetBrowser(browser);
     if (browser != nullptr) {
         page_dialogs_.Forget(browser->GetIdentifier());
+        {
+            const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+            cert_pages_.erase(browser->GetIdentifier());
+        }
         RefreshPageDialog();
     }
 
@@ -5362,6 +5366,9 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         RefreshAddressIndicators();
     }
     owner->navigation_state().OnLoadStart(frame->GetURL().ToString());
+    // A question of the document before this one can no longer be answered.
+    page_dialogs_.Drop(browser->GetIdentifier());
+    RefreshPageDialog();
     owner->SetSettingsDocumentReady(false);
     if (find_tab_.has_value() && *find_tab_ == owner->id()) {
         // The old counts describe a document that is gone.
@@ -5671,6 +5678,9 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         // carry no unload handlers, so the cancel path TryCloseBrowser allows
         // for cannot arise in practice.
         closing_ = true;
+        // Chromium waits for an open leave question and does not ask again, so it would hang.
+        page_dialogs_.AnswerAllForClosing();
+        page_dialog_card_.reset();
         // No agent tool call may touch the model once teardown starts, and the
         // panel's browser closes alongside the tab browsers.
         ShutdownAgentHost();

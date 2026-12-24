@@ -146,7 +146,7 @@ in a frame from another site is not asked either.
 
 ## Messages from a page
 
-A page can show a message, ask a yes or no question, or ask you to type an answer. Island shows it in a card under the toolbar, headed with the site that is asking. The card belongs to its tab: you can switch tabs or close the tab while it is there. Press Esc to say no. If the same page keeps asking, choose **Stop this page’s dialogs**; that holds until you close the tab.
+A page can show a message, ask a yes or no question, or ask you to type an answer. Island shows it in a card under the toolbar, headed with the site that is asking. The card belongs to its tab: you can switch tabs or close the tab while it is there. Press Esc to say no. The buttons of an alert or a yes-or-no question are clicked with the mouse. The buttons of an alert or a yes-or-no question are clicked with the mouse. If the same page keeps asking, choose **Stop this page’s dialogs**; that holds until you close the tab.
 
 Island also asks before you leave or reload a page with unsaved changes.
 

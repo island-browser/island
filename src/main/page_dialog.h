@@ -29,16 +29,22 @@ struct PageDialog {
 };
 
 // The unanswered questions, one per browser. A page that keeps asking can be silenced: that holds
-// for its tab and origin until the tab closes, reloads included.
+// for its tab and the site's origin until the tab closes, reloads included.
 class PageDialogs {
   public:
-    // False when the page was silenced; the callback is then left to the caller.
-    [[nodiscard]] bool Ask(int browser, PageDialog dialog, CefRefPtr<CefJSDialogCallback> callback);
+    // False when the page was silenced; the callback is then left to the caller. A question
+    // already open in the browser is handed to `displaced`, to be refused in a later task.
+    [[nodiscard]] bool Ask(int browser, PageDialog dialog, CefRefPtr<CefJSDialogCallback> callback,
+                           CefRefPtr<CefJSDialogCallback>* displaced = nullptr);
     [[nodiscard]] const PageDialog* Pending(int browser) const;
     // Answers the page. `stop` silences it from now on. False when `serial` is no longer asked.
     bool Answer(int browser, std::uint64_t serial, bool ok, const std::string& input, bool stop);
-    // Chromium dropped the question (the page navigated): there is nothing to answer.
+    // CEF's reset. The one that refusing a displaced question brings is ignored.
     void Reset(int browser);
+    // The document that asked is gone: there is nothing to answer.
+    void Drop(int browser);
+    // The window is closing: yes to leaving, no to everything else.
+    void AnswerAllForClosing();
     // The tab's browser closed.
     void Forget(int browser);
 
@@ -52,6 +58,7 @@ class PageDialogs {
     std::map<int, Asked> pending_;
     std::map<Source, std::size_t> count_;
     std::set<Source> silenced_;
+    std::set<int> ignore_reset_;
     std::uint64_t serial_ = 0;
 };
 

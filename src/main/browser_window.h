@@ -1113,6 +1113,7 @@ class BrowserWindow : public CefClient,
     void OnResetDialogState(CefRefPtr<CefBrowser> browser) override;
     void OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok, std::string input,
                               bool stop) override;
+    [[nodiscard]] bool PageQuestionShown() const { return DialogBrowserToShow().has_value(); }
     bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString& message_text,
                               bool is_reload, CefRefPtr<CefJSDialogCallback> callback) override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).

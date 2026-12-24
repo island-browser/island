@@ -9,6 +9,7 @@ namespace {
 
 constexpr std::size_t kLineCharacters = 56;
 constexpr std::size_t kMaxLines = 8;
+constexpr std::size_t kHostCharacters = 36;
 
 // Bytes of the UTF-8 character that starts at `at`.
 std::size_t CharacterBytes(std::string_view text, std::size_t at) {
@@ -17,21 +18,30 @@ std::size_t CharacterBytes(std::string_view text, std::size_t at) {
     return end - at;
 }
 
+// scheme://host:port, without the path a page can change at will.
+std::string Origin(const std::string& url) {
+    const std::size_t scheme = url.find("://");
+    return scheme == std::string::npos ? url : url.substr(0, url.find_first_of("/?#", scheme + 3));
+}
+
 }  // namespace
 
-bool PageDialogs::Ask(int browser, PageDialog dialog, CefRefPtr<CefJSDialogCallback> callback) {
-    const Source source{browser, dialog.origin};
-    if (silenced_.contains(source)) {
-        return false;
-    }
+bool PageDialogs::Ask(int browser, PageDialog dialog, CefRefPtr<CefJSDialogCallback> callback,
+                      CefRefPtr<CefJSDialogCallback>* displaced) {
+    const Source source{browser, Origin(dialog.origin)};
     // Leaving a page is asked by the person's own navigation as often as by the page's.
     const bool counted =
         dialog.kind != PageDialogKind::kLeave && dialog.kind != PageDialogKind::kReload;
+    if (counted && silenced_.contains(source)) {
+        return false;
+    }
     dialog.can_stop = counted && ++count_[source] > 1;
     dialog.serial = ++serial_;
-    // A frame of another process can ask while one question is still open: refuse the older one.
-    if (const auto open = pending_.find(browser); open != pending_.end()) {
-        open->second.callback->Continue(false, CefString());
+    // A frame of another process can ask while one question is still open. Refusing the older one
+    // here would come back through Reset while the new one is being set up.
+    if (const auto open = pending_.find(browser); open != pending_.end() && displaced != nullptr) {
+        *displaced = std::move(open->second.callback);
+        ignore_reset_.insert(browser);
     }
     pending_[browser] = Asked{std::move(dialog), std::move(callback)};
     return true;
@@ -51,16 +61,33 @@ bool PageDialogs::Answer(int browser, std::uint64_t serial, bool ok, const std::
     Asked asked = std::move(found->second);
     pending_.erase(found);
     if (stop) {
-        silenced_.insert({browser, asked.dialog.origin});
+        silenced_.insert({browser, Origin(asked.dialog.origin)});
     }
     asked.callback->Continue(ok, input);
     return true;
 }
 
-void PageDialogs::Reset(int browser) { pending_.erase(browser); }
+void PageDialogs::Reset(int browser) {
+    if (ignore_reset_.erase(browser) == 0) {
+        pending_.erase(browser);
+    }
+}
+
+void PageDialogs::Drop(int browser) { pending_.erase(browser); }
+
+void PageDialogs::AnswerAllForClosing() {
+    // Taken first: each answer comes back through Reset.
+    const std::map<int, Asked> open = std::exchange(pending_, {});
+    for (const auto& [browser, asked] : open) {
+        const PageDialogKind kind = asked.dialog.kind;
+        asked.callback->Continue(kind == PageDialogKind::kLeave || kind == PageDialogKind::kReload,
+                                 CefString());
+    }
+}
 
 void PageDialogs::Forget(int browser) {
     pending_.erase(browser);
+    ignore_reset_.erase(browser);
     std::erase_if(count_, [browser](const auto& entry) { return entry.first.first == browser; });
     std::erase_if(silenced_, [browser](const Source& source) { return source.first == browser; });
 }
@@ -106,7 +133,12 @@ PageDialogText MakePageDialogText(const PageDialog& dialog) {
     }
     // Always named, so a page cannot pass its words off as Island's.
     const std::optional<std::string> host = WebUrlHost(dialog.origin);
-    text.title = (host ? *host : std::string("This page")) + " says";
+    // A long name keeps its end, which says whose it is.
+    std::string name = host.value_or("This page");
+    if (name.size() > kHostCharacters) {
+        name = "\xE2\x80\xA6" + name.substr(name.size() - kHostCharacters);
+    }
+    text.title = name + " says";
     text.lines = WrapDialogText(dialog.message, kLineCharacters, kMaxLines);
     text.confirm = "OK";
     if (dialog.kind != PageDialogKind::kAlert) {
