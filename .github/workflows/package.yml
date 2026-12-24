@@ -142,7 +142,10 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-logs
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+          # The icon needs actool from Xcode 26; the compiler stays the runner's default.
+          # A missing icon tool must not stop a release: then CMake warns and ships island.icns.
+          actool="$(ls -d /Applications/Xcode_26*.app/Contents/Developer/usr/bin/actool | sort -V | tail -n 1)" || actool=""
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DISLAND_ACTOOL="$actool" \
             -DCMAKE_OSX_ARCHITECTURES='${{ matrix.architecture }}' 2>&1 | tee ci-logs/configure-${{ matrix.target }}.log
       - name: Build Release target
         shell: bash
@@ -150,6 +153,17 @@ jobs:
           set -o pipefail
           mkdir -p ci-logs
           cmake --build build --config Release --parallel 2 2>&1 | tee ci-logs/build-${{ matrix.target }}.log
+      - name: Verify the Liquid Glass icon is in the bundle
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          car=build/src/main/island_browser.app/Contents/Resources/Assets.car
+          if ! { test -f "$car" \
+              && xcrun assetutil --info "$car" > ci-logs/assets-${{ matrix.target }}.json \
+              && grep -q '"Name" : "Island"' ci-logs/assets-${{ matrix.target }}.json; }; then
+            echo '::warning::The bundle has no Liquid Glass app icon.'
+          fi
       - name: Run native tests
         shell: bash
         run: |

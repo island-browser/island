@@ -85,6 +85,12 @@ class SearchIndex {
     // MemTable is retained across Flush and still holds every document.
     [[nodiscard]] Expected<void, SearchError> Flush();
 
+    // Renames the segment file over `segment_path`, replacing what is there in one step, and
+    // flushes there from now on. Call it only after a successful Flush of this MemTable. On
+    // failure nothing has moved.
+    [[nodiscard]] Expected<void, SearchError> MoveSegment(
+        const std::filesystem::path& segment_path);
+
     [[nodiscard]] bool has_segment() const noexcept { return segment_ != nullptr; }
 
     // Why the segment is absent, when it is absent because Open rejected one.

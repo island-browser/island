@@ -160,6 +160,12 @@ class LiquidGlassIconTests(unittest.TestCase):
         self.assertIn("message(WARNING", cmake)
         self.assertNotIn("message(FATAL_ERROR \"actool", cmake)
 
+    def test_macos_workflows_build_and_check_the_glass_icon(self) -> None:
+        for name in ("ci.yml", "package.yml"):
+            workflow = (REPOSITORY / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            self.assertIn('-DISLAND_ACTOOL="$actool"', workflow, name)
+            self.assertIn("assetutil --info", workflow, name)
+
     def test_glass_command_is_reproducible(self) -> None:
         sys.path.insert(0, str(REPOSITORY / "scripts"))
         try:
