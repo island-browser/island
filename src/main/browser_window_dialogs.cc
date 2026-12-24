@@ -6,6 +6,7 @@
 #include "browser_window.h"
 #include "cert_error_page.h"
 #include "include/base/cef_callback.h"
+#include "include/views/cef_browser_view.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_byte_read_handler.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -126,8 +127,31 @@ void BrowserWindow::RefreshPageDialog() {
     }
     if (dialog != nullptr && page_dialog_card_ == nullptr && window_ != nullptr) {
         page_dialog_card_ = std::make_unique<PageDialogOverlay>(
-            *this, window_, ResolvedTokens(ResolvedChromeTheme()), *browser, *dialog);
+            *this, window_, ResolvedTokens(ResolvedChromeTheme()), *browser, *dialog,
+            MayPromptTakeKeyboard(*browser));
     }
+}
+
+// For a prompt and a password card. Island's own fields and pages keep the keyboard, so does
+// the other half of a split.
+bool BrowserWindow::MayPromptTakeKeyboard(int browser) const {
+    const CefRefPtr<CefView> focused = window_->GetFocusedView();
+    bool asking_page_focused = false;
+    for (const Space& space : spaces_) {
+        for (const Tab& tab : space.tabs()) {
+            if (focused != nullptr && tab.browser() != nullptr &&
+                tab.browser()->GetIdentifier() == browser && tab.browser_view() != nullptr) {
+                asking_page_focused = focused->IsSame(tab.browser_view());
+            }
+        }
+    }
+    // The Peek card's page is no tab.
+    if (focused != nullptr && peek_ != nullptr && peek_->browser() != nullptr &&
+        peek_->browser()->GetIdentifier() == browser) {
+        const CefRefPtr<CefBrowserView> view = CefBrowserView::GetForBrowser(peek_->browser());
+        asking_page_focused = view != nullptr && focused->IsSame(view);
+    }
+    return MayTakeKeyboard(focused != nullptr, asking_page_focused);
 }
 
 void BrowserWindow::OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok,

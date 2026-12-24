@@ -88,7 +88,8 @@ class PageDialogOverlay::FieldDelegate final : public CefTextfieldDelegate {
 };
 
 PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> window,
-                                     ChromeTokens tokens, int browser, const PageDialog& dialog)
+                                     ChromeTokens tokens, int browser, const PageDialog& dialog,
+                                     bool take_keyboard)
     : host_(&host),
       window_(std::move(window)),
       tokens_(tokens),
@@ -99,9 +100,8 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     const bool prompt = dialog.kind == PageDialogKind::kPrompt;
     const bool password = dialog.kind == PageDialogKind::kPassword;
     const bool typed = prompt || password;
-    // Keys on their way to the address field or a palette must not land in a page's card.
+    // What had the keyboard, to give it back when the card may not take it.
     const CefRefPtr<CefView> focused = window_ != nullptr ? window_->GetFocusedView() : nullptr;
-    const bool may_focus = focused == nullptr || focused->AsTextfield() == nullptr;
     const int lines = 1 + static_cast<int>(text.lines.size());
     height_ = 2 * kInsetDip + lines * kLineHeightDip + kRowGapDip + kRowHeightDip +
               (prompt ? kRowGapDip + kRowHeightDip : 0) +
@@ -222,10 +222,10 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     gate_.Start(std::chrono::steady_clock::now());
     UpdateBounds();
     overlay_.get()->SetVisible(true);
-    if (field_ != nullptr && may_focus) {
+    if (field_ != nullptr && take_keyboard) {
         field_->RequestFocus();
         field_->SelectAll(/*reversed=*/false);
-    } else if (typed && !may_focus) {
+    } else if (typed && !take_keyboard && focused != nullptr) {
         focused->RequestFocus();  // showing the card may have moved it
     }
 }

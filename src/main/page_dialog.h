@@ -86,6 +86,13 @@ struct PageDialogText {
 
 [[nodiscard]] PageDialogText MakePageDialogText(const PageDialog& dialog);
 
+// Whether the field of a prompt or password card may take the keyboard: only from the page that asks, or when nothing
+// has it.
+[[nodiscard]] constexpr bool MayTakeKeyboard(bool something_focused,
+                                             bool asking_page_focused) noexcept {
+    return !something_focused || asking_page_focused;
+}
+
 // Shortens `title` from the left until `fits`.
 [[nodiscard]] std::string FitTitle(const std::string& title,
                                    const std::function<bool(const std::string&)>& fits);

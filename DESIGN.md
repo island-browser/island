@@ -551,8 +551,8 @@ is up.
 Two more page dialog cards, in the same place and queue. Each is headed by the asking site, which
 the card shortens from the left when it is long. A password card: `<site> asks for a password`, the
 area's name, a warning when the password is sent without encryption, fields for the name and the
-password, `Cancel` and `Sign in`. It takes the keyboard unless the person is typing in a field of
-Island's own, and goes when its request ends. A link card: `<site> wants to open an app`, the
+password, `Cancel` and `Sign in`. Like a prompt, it takes the keyboard only from the page that asks or
+when nothing has it, and it goes when its request ends. A link card: `<site> wants to open an app`, the
 address, `Cancel` and `Open`; it never takes the keyboard. After `Cancel` the page asks nothing more
 until the person moves in the tab.
 
