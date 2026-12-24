@@ -13,6 +13,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Changed
+
+- Certificate checks are strict in every space.
+
 ### Added
 
 - Expand the agent conversation across the window from the panel header, and return to the side

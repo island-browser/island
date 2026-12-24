@@ -18,6 +18,7 @@ add_library(island_browser_core STATIC
     app_runtime.cc
     browser_chrome.cc
     browser_window.cc
+    certificate_policy.cc
     browser_window_session.cc
     browser_window_workflows.cc
     browser_window_backup.cc
