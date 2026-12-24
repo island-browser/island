@@ -553,6 +553,16 @@ wide with a 10 DIP radius: the icon at 48 DIP, its name below in 12 px. The chos
 neutral `--fill` background, hover the same fill at 60%, focus the page's neutral 2 px ring. No
 accent color. The art is light or dark by the system appearance, not by Island's theme.
 
+### Password and open-another-app cards
+
+Two more page dialog cards, in the same place and queue. Each is headed by the asking site, which
+the card shortens from the left when it is long. A password card: `<site> asks for a password`, the
+area's name, a warning when the password is sent without encryption, fields for the name and the
+password, `Cancel` and `Sign in`. Like a prompt, it takes the keyboard only from the page that asks or
+when nothing has it, and it goes when its request ends. A link card: `<site> wants to open an app`, the
+address, `Cancel` and `Open`; it never takes the keyboard. After `Cancel` the page asks nothing more
+until the person moves in the tab.
+
 ### Full-screen page and hint
 
 - A page in full screen is the whole window: no sidebar, toolbar, agent panel, gutter, corners,

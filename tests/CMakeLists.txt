@@ -63,6 +63,7 @@ add_executable(island_tests
     link_open_policy_test.cpp
     prefs_store_test.cpp
     app_icon_test.cpp
+    site_requests_test.cpp
     reader_mode_test.cpp
     settings_focus_test.cpp
     collect_prompt_test.cpp
@@ -139,6 +140,8 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/cert_error_page.cc"
     "${CMAKE_SOURCE_DIR}/src/main/page_dialog.cc"
     "${CMAKE_SOURCE_DIR}/src/main/page_dialog_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_site_requests.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/site_requests.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_close.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_retire.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
@@ -233,6 +236,7 @@ if(APPLE)
                     "${CMAKE_SOURCE_DIR}/src/main/macos/keymap_menu_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/media_access_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
+                    "${CMAKE_SOURCE_DIR}/src/main/macos/open_external_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                     keymap_menu_mac_test.mm)
     target_link_libraries(island_tests PRIVATE "-framework QuartzCore" "-framework AVFoundation")
@@ -247,10 +251,12 @@ else()
                     "${CMAKE_SOURCE_DIR}/src/main/clipboard_stub.cc")
     if(WIN32)
         target_sources(island_tests PRIVATE
-                       "${CMAKE_SOURCE_DIR}/src/main/windows/system_appearance_win.cc")
+                       "${CMAKE_SOURCE_DIR}/src/main/windows/system_appearance_win.cc"
+                       "${CMAKE_SOURCE_DIR}/src/main/windows/open_external_win.cc")
     else()
         target_sources(island_tests PRIVATE
-                       "${CMAKE_SOURCE_DIR}/src/main/linux/system_appearance_linux.cc")
+                       "${CMAKE_SOURCE_DIR}/src/main/linux/system_appearance_linux.cc"
+                       "${CMAKE_SOURCE_DIR}/src/main/linux/open_external_linux.cc")
     endif()
 endif()
 if(NOT APPLE)

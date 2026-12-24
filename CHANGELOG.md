@@ -31,6 +31,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
   from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
 - A History page: visits by day with search, forget one address, or clear everything (#111).
+- A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the

@@ -16,7 +16,8 @@
 namespace island {
 
 // The questions a page can put to the person: alert, confirm, prompt, and leaving the page.
-enum class PageDialogKind { kAlert, kConfirm, kPrompt, kLeave, kReload };
+// The last two are Island's own questions about a page (site_requests.h).
+enum class PageDialogKind { kAlert, kConfirm, kPrompt, kLeave, kReload, kPassword, kOpenLink };
 
 struct PageDialog {
     PageDialogKind kind = PageDialogKind::kAlert;
@@ -27,6 +28,9 @@ struct PageDialog {
     bool can_stop = false;
     // Tells one question from the next.
     std::uint64_t serial = 0;
+    // A password for a proxy, and one asked again after an answer.
+    bool proxy = false;
+    bool retry = false;
 };
 
 // The unanswered questions, one per browser. A page that keeps asking can be silenced: that holds
@@ -38,6 +42,11 @@ class PageDialogs {
     [[nodiscard]] bool Ask(int browser, PageDialog dialog, CefRefPtr<CefJSDialogCallback> callback,
                            CefRefPtr<CefJSDialogCallback>* displaced = nullptr);
     [[nodiscard]] const PageDialog* Pending(int browser) const;
+    [[nodiscard]] CefJSDialogCallback* PendingCallback(int browser) const;
+    // Drops a password or link question: its page is leaving.
+    void DropSiteQuestion(int browser);
+    // The person moved on in this tab, so a page they said no to may ask again.
+    void Allow(int browser);
     // Answers the page. `stop` silences it from now on. False when `serial` is no longer asked.
     bool Answer(int browser, std::uint64_t serial, bool ok, const std::string& input, bool stop);
     // CEF's reset. The one that refusing a displaced question brings is ignored.
@@ -60,6 +69,10 @@ class PageDialogs {
     std::map<Source, std::size_t> count_;
     std::set<Source> silenced_;
     std::set<int> ignore_reset_;
+    // Said no to a password or link question, until Allow().
+    std::set<int> refused_;
+    // Password questions already answered, by browser, origin and realm.
+    std::set<std::pair<Source, std::string>> answered_;
     std::uint64_t serial_ = 0;
 };
 
@@ -73,8 +86,8 @@ struct PageDialogText {
 
 [[nodiscard]] PageDialogText MakePageDialogText(const PageDialog& dialog);
 
-// Whether a prompt's field may take the keyboard: only from the page that asks, or when nothing
-// has it.
+// Whether the field of a prompt or password card may take the keyboard: only from the page that
+// asks, or when nothing has it.
 [[nodiscard]] constexpr bool MayTakeKeyboard(bool something_focused,
                                              bool asking_page_focused) noexcept {
     return !something_focused || asking_page_focused;

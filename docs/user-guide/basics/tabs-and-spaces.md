@@ -151,3 +151,10 @@ A page can show a message, ask a yes or no question, or ask you to type an answe
 Island also asks before you leave or reload a page with unsaved changes.
 
 If a site's certificate is not valid, Island does not open the site and shows **Connection is not private** with the reason. There is no way to continue past it.
+
+## Passwords and links to other apps
+
+* A site protected by an HTTP password shows a card for the name and password. Island does not save them. A card for an `http://` site says that the password is sent without encryption.
+* A `mailto:` or `tel:` link asks first, every time, and then opens in the program your system uses for it. Other links to apps do not open.
+* A name and password you enter stay in memory until you quit Island, so other tabs of the same space are not asked again.
+* After **Cancel**, the page cannot ask again until you reload it or go somewhere in it.
