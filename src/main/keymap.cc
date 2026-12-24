@@ -53,6 +53,8 @@ constexpr std::array<KeyActionInfo, kKeyActionCount> kActions = {{
     // Mod+Shift+R is Reload ignoring cache, so Reader mode takes Mod+Alt+R.
     {KeyAction::kReaderMode, "reader_mode", "Reader mode", "Mod+Alt+R"},
     {KeyAction::kShowCheatsheet, "cheatsheet", "Show shortcut cheatsheet", "Mod+/"},
+    {KeyAction::kPrintPage, "print_page", "Print", "Mod+P"},
+    {KeyAction::kSaveAsPdf, "save_pdf", "Save as PDF", ""},
 }};
 
 struct NamedKey {

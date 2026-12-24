@@ -28,6 +28,12 @@ namespace island {
 [[nodiscard]] std::filesystem::path ResolveDownloadPath(const std::filesystem::path& downloads_dir,
                                                         std::string_view suggested_name);
 
+// A path from a UTF-8 name, on every platform.
+[[nodiscard]] std::filesystem::path PathFromUtf8(const std::string& utf8);
+
+// The file name to suggest for a page saved as PDF, from its title.
+[[nodiscard]] std::string PdfFileName(std::string_view title);
+
 }  // namespace island
 
 #endif  // ISLAND_MAIN_DOWNLOAD_PATH_H_

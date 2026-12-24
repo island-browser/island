@@ -1645,6 +1645,9 @@ class BrowserWindow : public CefClient,
     // The URL a tab would reopen at: its committed page, else its startup URL.
     // Web URLs only; anything else reopens at the startup page.
     [[nodiscard]] std::string WebUrlOf(const Tab& tab) const;
+    // browser_window_print.cc
+    void PrintShownPage();
+    void SaveShownPageAsPdf();
     void RememberClosedTab(const Tab& tab);
     // True while a welcome flow, palette, rename overlay, Settings or All-tabs
     // page, or address editing owns the keyboard.

@@ -103,6 +103,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_session.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_workflows.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_print.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_routing.cc"

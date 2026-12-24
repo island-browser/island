@@ -804,6 +804,12 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kShowCheatsheet:
             ToggleCheatsheet();
             return;
+        case BrowserCommand::kPrintPage:
+            PrintShownPage();
+            return;
+        case BrowserCommand::kSaveAsPdf:
+            SaveShownPageAsPdf();
+            return;
         case BrowserCommand::kCopyTabUrl: {
             const Tab* tab = ShownTab();
             const std::string url = tab != nullptr ? WebUrlOf(*tab) : std::string();
@@ -1496,7 +1502,11 @@ bool BrowserWindow::RunAgentMenuCommand(int offset, const AgentContextChip& page
 }
 
 void BrowserWindow::RunPaletteCommand(std::string_view id) {
-    if (id == "open_bookmarks" || id == "import_bookmarks") {
+    if (id == "print_page") {
+        ExecuteCommand(BrowserCommand::kPrintPage);
+    } else if (id == "save_pdf") {
+        ExecuteCommand(BrowserCommand::kSaveAsPdf);
+    } else if (id == "open_bookmarks" || id == "import_bookmarks") {
         // The Bookmarks page holds the import menu; the palette does not open it for the person.
         OpenBookmarksPage();
     } else if (id == "add_bookmark") {
@@ -5869,6 +5879,12 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
         case KeyAction::kShowCheatsheet:
             ExecuteCommand(BrowserCommand::kShowCheatsheet);
             return;
+        case KeyAction::kPrintPage:
+            ExecuteCommand(BrowserCommand::kPrintPage);
+            return;
+        case KeyAction::kSaveAsPdf:
+            ExecuteCommand(BrowserCommand::kSaveAsPdf);
+            return;
         case KeyAction::kNextTabAlternate:
             ExecuteCommand(BrowserCommand::kNextTab);
             return;
@@ -7769,6 +7785,14 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                                 .icon = PaletteRowIcon::kGlobe});
         }
     }
+    commands.push_back({.id = "print_page",
+                        .title = "Print\xE2\x80\xA6",
+                        .icon = PaletteRowIcon::kGlobe,
+                        .shortcut_action_id = "print_page"});
+    commands.push_back({.id = "save_pdf",
+                        .title = "Save as PDF\xE2\x80\xA6",
+                        .icon = PaletteRowIcon::kGlobe,
+                        .shortcut_action_id = "save_pdf"});
     commands.push_back({.id = "sleep_inactive_tabs",
                         .title = "Sleep inactive tabs now",
                         .icon = PaletteRowIcon::kMoon});

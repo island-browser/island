@@ -35,3 +35,8 @@ Click **Aa** in the find bar to match upper and lower case. Press Esc or the clo
 * ⌘= (Ctrl+=) makes the page larger.
 * ⌘- (Ctrl+-) makes it smaller.
 * ⌘0 (Ctrl+0) returns it to 100%.
+
+## Print or save as PDF
+
+* To print the page on screen, press ⌘P (Ctrl+P). The system's print dialog opens. On Linux, Island offers to save a PDF instead.
+* To save it as a PDF, choose **Save as PDF…** in the command palette, or in the menu on macOS, and pick where the file goes.

@@ -861,6 +861,10 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
                                                  island::KeyAction::kFindPrevious, keymap)];
     [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Reader View",
                                                  island::KeyAction::kReaderMode, keymap)];
+    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Print…",
+                                                 island::KeyAction::kPrintPage, keymap)];
+    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Save as PDF…",
+                                                 island::KeyAction::kSaveAsPdf, keymap)];
     [browser_menu addItem:[NSMenuItem separatorItem]];
     [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Reopen Closed Tab",
                                                  island::KeyAction::kReopenClosedTab, keymap)];
