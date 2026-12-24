@@ -45,6 +45,11 @@ class HistoryRecorder final {
         std::size_t max_entries = 50'000;
         std::size_t flush_every_ingests = 50;
         std::chrono::milliseconds flush_interval = std::chrono::seconds(60);
+        // Test seam, called on the worker thread as a rebuild of the saved history gets to each
+        // step: what is on disk then is what a kill at that moment would leave.
+        std::function<void(std::string_view)> on_rebuild_step;
+        // Test seam that stands in for deleting a merged backup, to make that fail.
+        std::function<void(const std::filesystem::path&)> remove_backup;
     };
 
     using QueryCallback = std::function<void(std::vector<HistoryResult>)>;

@@ -43,6 +43,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Browsing history is no longer lost when Island is killed or the computer loses power while
+  starting. History left aside by such an interruption comes back at the next start (#217).
 - History search ignores case in Cyrillic, Greek, Armenian and accented Latin letters, not only in A to Z, and
   treats "ё" and "е" as the same letter.
 - Searching a large history is several times faster.
