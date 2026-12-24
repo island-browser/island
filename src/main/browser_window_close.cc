@@ -265,6 +265,8 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     }
     // Only one question at a time: the camera card goes unanswered.
     DropPermissionPrompt();
+    // And so does a page card.
+    RefreshPageDialog();
     const std::optional<KeyBinding> close_tab = keymap_.Binding(KeyAction::kCloseTab);
 #if defined(__APPLE__)
     constexpr bool kMac = true;
