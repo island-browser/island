@@ -136,6 +136,9 @@ void BrowserWindow::RefreshPageDialog() {
             *this, window_, ResolvedTokens(ResolvedChromeTheme()), *browser, *dialog,
             MayPromptTakeKeyboard(*browser));
     }
+    if (dialog != nullptr) {
+        static_cast<void>(CloseAddressSuggestions());
+    }
     // The notice waits for the question.
     RefreshNotice();
 }

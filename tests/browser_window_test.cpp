@@ -3432,6 +3432,24 @@ TEST(BrowserWindowTest, AddressSuggestionsFollowTypingAndEndWithTheEdit) {
     EXPECT_TRUE(window->address_suggestions().rows().empty());
 }
 
+TEST(BrowserWindowTest, AddressSuggestionsStayAwayWhileACameraCardWaits) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    static_cast<void>(window->AddFavoriteByUrl(std::nullopt, "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+
+    RequestCamera(*window, *window->shown_tab_id(), new FakeMediaCallback());
+    ASSERT_TRUE(window->permissions().pending().has_value());
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+    window->OnAddressTextEdited("mail");
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+
+    window->AnswerPermission(window->permissions().pending()->number, false);
+    window->OnAddressTextEdited("mail.");
+    EXPECT_EQ(window->address_suggestions().rows().size(), 1U);
+}
+
 TEST(BrowserWindowTest, AcceptingASuggestedTabSwitchesToItWithoutListingTheShownOne) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://first.test/"));

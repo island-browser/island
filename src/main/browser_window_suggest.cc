@@ -97,6 +97,11 @@ void BrowserWindow::RankSuggestions() {
 
 void BrowserWindow::PresentSuggestions() {
     CEF_REQUIRE_UI_THREAD();
+    // The list would lie over a card, and its click watch goes by position only.
+    if (PageQuestionShown() || (permissions_ != nullptr && permissions_->pending())) {
+        static_cast<void>(CloseAddressSuggestions());
+        return;
+    }
     if (window_ == nullptr || chrome_ == nullptr) {
         return;
     }

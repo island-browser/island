@@ -258,6 +258,8 @@ void BrowserWindow::ShowPermissionCard() {
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
+    // Closed first: the card starts its pause when nothing lies over it.
+    static_cast<void>(CloseAddressSuggestions());
     if (window_ == nullptr || chrome_ == nullptr) {
         return;
     }
