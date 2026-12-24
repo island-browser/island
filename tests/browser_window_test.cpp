@@ -1971,9 +1971,9 @@ TEST(BrowserWindowTest, GivenBookmarkPaletteCommandsThenTheyIncludeLibraryAction
     EXPECT_FALSE(FindCommand(commands, "show_global_favorites").has_value());
     // Every bookmark command is in the Bookmarks group, not the general Commands group.
     for (const PaletteCommandEntry& command : commands) {
-        if (command.id == "sleep_inactive_tabs" || command.id == "agent_tasks" ||
-            command.id == "summarize_page" || command.id == "ask_about_page" ||
-            command.id == "collect_from_tabs" ||
+        if (command.id == "open_history" || command.id == "sleep_inactive_tabs" ||
+            command.id == "agent_tasks" || command.id == "summarize_page" ||
+            command.id == "ask_about_page" || command.id == "collect_from_tabs" ||
             command.id == std::string(kChangeSpaceIconCommandId)) {
             EXPECT_FALSE(command.bookmark_group) << command.id;
         } else {

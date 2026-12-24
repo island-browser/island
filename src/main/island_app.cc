@@ -504,6 +504,13 @@ void IslandApp::OpenBookmarksPage() {
     }
 }
 
+void IslandApp::OpenHistoryPage() {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->OpenHistoryPage();
+    }
+}
+
 void IslandApp::OpenSettingsSection(const std::string& section) {
     CEF_REQUIRE_UI_THREAD();
 
