@@ -29,6 +29,8 @@ namespace {
 
 constexpr int kReturnKeyCode = 0x0D;
 constexpr int kEscapeKeyCode = 0x1B;
+constexpr int kArrowUpKeyCode = 0x26;
+constexpr int kArrowDownKeyCode = 0x28;
 
 // Flex weights run on a 0..100 budget: the first pane gets the ratio's share,
 // clamped so neither pane can fully collapse while the split is attached.
@@ -1941,6 +1943,17 @@ ChromeGeometrySnapshot BrowserChrome::view_bounds_snapshot() const {
         .browser_content_bounds = ToDipRect(browser_content_->GetBounds()),
         .browser_view_bounds = ToDipRect(browser_view_->GetBounds()),
     };
+}
+
+DipRect BrowserChrome::AddressBoundsInWindow() const {
+    CEF_REQUIRE_UI_THREAD();
+    if (address_row_ == nullptr) {
+        return {};
+    }
+    CefPoint origin(0, 0);
+    address_row_->ConvertPointToWindow(origin);
+    const CefSize size = address_row_->GetSize();
+    return {.x = origin.x, .y = origin.y, .width = size.width, .height = size.height};
 }
 
 DipRect BrowserChrome::PageBoundsInWindow() const {
@@ -4027,19 +4040,34 @@ bool BrowserChrome::HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield,
     if (detached_ || event.type != KEYEVENT_RAWKEYDOWN) {
         return false;
     }
+    if (event.windows_key_code == kArrowUpKeyCode || event.windows_key_code == kArrowDownKeyCode) {
+        return host_->MoveAddressSuggestion(event.windows_key_code == kArrowUpKeyCode ? -1 : 1);
+    }
     if (event.windows_key_code == kReturnKeyCode) {
+        if (host_->AcceptAddressSuggestion()) {
+            return true;
+        }
         const std::string draft = textfield->GetText().ToString();
         host_->SubmitAddressDraft(draft);
         return true;
     }
     if (event.windows_key_code == kEscapeKeyCode) {
+        // The first Escape closes the list, the next one gives up the edit.
+        if (host_->CloseAddressSuggestions()) {
+            return true;
+        }
         host_->CancelAddressEditing();
         return true;
     }
     return false;
 }
 
-void BrowserChrome::HandleAddressUserAction(CefRefPtr<CefTextfield>) { CEF_REQUIRE_UI_THREAD(); }
+void BrowserChrome::HandleAddressUserAction(CefRefPtr<CefTextfield> textfield) {
+    CEF_REQUIRE_UI_THREAD();
+    if (!detached_ && address_editing_) {
+        host_->OnAddressTextEdited(textfield->GetText().ToString());
+    }
+}
 
 void BrowserChrome::HandleAddressFocus() {
     CEF_REQUIRE_UI_THREAD();

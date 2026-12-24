@@ -20,8 +20,9 @@ namespace island {
 class MouseDownMonitor final {
   public:
     // `in_view` is false when the press landed in another window. `point` is in the view's DIP
-    // space (top-left origin) and only meaningful when `in_view` is true.
-    using Handler = std::function<void(bool in_view, CefPoint point)>;
+    // space (top-left origin) and only meaningful when `in_view` is true. `primary` is true for
+    // the left button.
+    using Handler = std::function<void(bool in_view, CefPoint point, bool primary)>;
 
     // `view` is the window's native root view (CefWindow::GetWindowHandle).
 #if defined(__APPLE__)
