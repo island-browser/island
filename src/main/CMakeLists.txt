@@ -210,6 +210,9 @@ if(APPLE)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist"
     )
     add_dependencies(island_browser IslandDockTile)
+    # A change to the plug-in alone relinks the app, so the copy below runs again.
+    set_property(TARGET island_browser APPEND PROPERTY LINK_DEPENDS
+        "$<TARGET_FILE:IslandDockTile>" "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist")
     add_custom_command(
         TARGET island_browser
         POST_BUILD
