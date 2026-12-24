@@ -297,6 +297,7 @@ void BrowserWindow::EndCloseQuestion() {
     if (close_card_ != nullptr) {
         close_card_->Hide();
     }
+    RefreshPageDialog();
 }
 
 void BrowserWindow::OnCloseCardAnswered(bool close) {
@@ -333,11 +334,12 @@ void BrowserWindow::AskThenCloseTab(TabId id) {
     }
 }
 
-bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool,
+bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&,
+                                         bool is_reload,
                                          CefRefPtr<CefJSDialogCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
     if (!closing_) {
-        return false;  // navigating away: CEF's own dialog asks
+        return AskToLeavePage(browser, is_reload, callback);  // navigating away or reloading
     }
     // The person has answered on the close card; a second dialog would stop halfway.
     callback->Continue(true, CefString());

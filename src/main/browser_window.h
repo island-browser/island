@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -35,6 +36,8 @@
 #include "chrome_snapshot.h"
 #include "clipboard.h"
 #include "close_card_overlay.h"
+#include "page_dialog.h"
+#include "page_dialog_overlay.h"
 #include "close_question.h"
 #include "collect_prompt.h"
 #include "command_palette.h"
@@ -148,6 +151,7 @@ class BrowserWindow : public CefClient,
                       public CefDisplayHandler,
                       public CefDownloadHandler,
                       public CloseCardHost,
+                      public PageDialogHost,
                       public CefAudioHandler,
                       public CefFindHandler,
                       public CefJSDialogHandler,
@@ -1101,6 +1105,14 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefRequestHandler> PeekRequestHandler() override { return this; }
     CefRefPtr<CefFindHandler> GetFindHandler() override;
     CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+    // browser_window_dialogs.cc
+    bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                    JSDialogType dialog_type, const CefString& message_text,
+                    const CefString& default_prompt_text,
+                    CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message) override;
+    void OnResetDialogState(CefRefPtr<CefBrowser> browser) override;
+    void OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok, std::string input,
+                              bool stop) override;
     bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString& message_text,
                               bool is_reload, CefRefPtr<CefJSDialogCallback> callback) override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
@@ -1118,6 +1130,9 @@ class BrowserWindow : public CefClient,
     ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                      CefRefPtr<CefRequest> request,
                                      CefRefPtr<CefCallback> callback) override;
+    CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser> browser,
+                                                     CefRefPtr<CefFrame> frame,
+                                                     CefRefPtr<CefRequest> request) override;
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override;
 
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -2000,6 +2015,22 @@ class BrowserWindow : public CefClient,
     // The pages that started downloads, to notice the ones that have since closed (Peek too).
     std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
     std::unique_ptr<CloseCardOverlay> close_card_;
+    // browser_window_dialogs.cc
+    [[nodiscard]] bool AskToLeavePage(CefRefPtr<CefBrowser> browser, bool is_reload,
+                                      CefRefPtr<CefJSDialogCallback> callback);
+    [[nodiscard]] std::optional<int> DialogBrowserToShow() const;
+    void RefreshPageDialog();
+    void AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input,
+                          bool stop);
+    [[nodiscard]] bool DismissShownPageDialog();
+    void ShowCertificateError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                              const std::string& url, int error);
+    [[nodiscard]] bool HasCertificatePage(int browser, const std::string& url);
+    PageDialogs page_dialogs_;
+    std::unique_ptr<PageDialogOverlay> page_dialog_card_;
+    // By browser: the address and page to serve once. Read on the IO thread.
+    std::mutex cert_pages_mutex_;
+    std::map<int, std::pair<std::string, std::string>> cert_pages_;
     // Set while the card waits for its answer.
     std::optional<CloseQuestion> question_;
     std::size_t unsaved_pages_ = 0;

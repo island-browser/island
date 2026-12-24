@@ -1,4 +1,5 @@
 #include "browser_window.h"
+#include "cert_error_page.h"
 
 #include <algorithm>
 #include <array>
@@ -751,6 +752,10 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             // Escape on the close card means "keep Island open".
             if (close_card_asking()) {
                 AnswerCloseCard(false);
+                return;
+            }
+            // Escape says no to the page's own question, as Cancel does.
+            if (DismissShownPageDialog()) {
                 return;
             }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
@@ -3300,7 +3305,7 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
-    if (close_card_asking()) {
+    if (close_card_asking() || DialogBrowserToShow().has_value()) {
         return true;
     }
     if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
@@ -4866,6 +4871,10 @@ CefRefPtr<CefRequestHandler> BrowserWindow::GetRequestHandler() { return this; }
 CefRefPtr<CefResourceRequestHandler> BrowserWindow::GetResourceRequestHandler(
     CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool, bool,
     const CefString&, bool&) {
+    if (browser != nullptr && request != nullptr &&
+        HasCertificatePage(browser->GetIdentifier(), request->GetURL().ToString())) {
+        return this;
+    }
     if (browser == nullptr || request == nullptr || content_blocker_ == nullptr ||
         ShouldBypassContentBlocker(request->GetURL().ToString(), request->GetResourceType())) {
         return nullptr;
@@ -5291,6 +5300,10 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         agent_host_->OnBrowserClosed(browser);
     }
     unsaved_bridge_.ForgetBrowser(browser);
+    if (browser != nullptr) {
+        page_dialogs_.Forget(browser->GetIdentifier());
+        RefreshPageDialog();
+    }
 
     if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {
         // A tab put to sleep: its model entry already dropped the browser and the window stays
@@ -5367,7 +5380,9 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     }
 
     owner->navigation_state().OnLoadEnd(http_status_code);
-    if (history_ != nullptr && prefs_.remember_history) {
+    // The certificate page stands at the site's address but is not a visit to it.
+    if (history_ != nullptr && prefs_.remember_history &&
+        http_status_code != kCertificatePageStatus) {
         const NavigationSnapshot& navigation = owner->navigation_state().snapshot();
         // Island has no private-mode model yet. Keep the explicit parameter so
         // a future private tab cannot accidentally inherit history capture.
@@ -5391,7 +5406,8 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
 }
 
 void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                                ErrorCode error_code, const CefString&, const CefString&) {
+                                ErrorCode error_code, const CefString&,
+                                const CefString& failed_url) {
     CEF_REQUIRE_UI_THREAD();
 
     Tab* owner = FindTabByBrowser(browser);
@@ -5400,6 +5416,9 @@ void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     }
 
     owner->navigation_state().OnLoadError(static_cast<int>(error_code));
+    if (IsCertificateError(static_cast<int>(error_code))) {
+        ShowCertificateError(browser, frame, failed_url.ToString(), static_cast<int>(error_code));
+    }
 }
 
 void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
@@ -5568,6 +5587,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     }
     if (close_card_ != nullptr) {
         close_card_->UpdateBounds();
+    }
+    if (page_dialog_card_ != nullptr) {
+        page_dialog_card_->UpdateBounds();
     }
     PublishChromeSnapshot();
 }
@@ -6101,6 +6123,7 @@ void BrowserWindow::AttachActiveTabObservers() {
     RefreshAddressIndicators();
     if (tab == nullptr) {
         UpdateChromeCollections();
+        RefreshPageDialog();
         return;
     }
     // SetObserver pushes the tab's current snapshot through OnNavigationChanged,
@@ -6132,6 +6155,7 @@ void BrowserWindow::RequestViewSwap() {
     ++view_swap_count_;
     AttachActiveTabBrowserView();
     FocusAttachedContent();
+    RefreshPageDialog();
 }
 
 void BrowserWindow::FocusAttachedContent() {
@@ -6341,6 +6365,7 @@ void BrowserWindow::RunPendingViewSwap(std::uint64_t generation) {
     ++view_swap_count_;
     AttachActiveTabBrowserView();
     FocusAttachedContent();
+    RefreshPageDialog();
 }
 
 void BrowserWindow::SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch) {
@@ -7215,6 +7240,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (close_card_ != nullptr) {
         close_card_->ApplyTheme(tokens);
     }
+    // The page's card takes its colors when built.
+    page_dialog_card_.reset();
+    RefreshPageDialog();
     if (find_overlay_ != nullptr) {
         find_overlay_->ApplyTheme(tokens);
     }
@@ -7256,6 +7284,7 @@ void BrowserWindow::DetachChromeAndObservers() {
         close_card_->Detach();
         close_card_.reset();
     }
+    page_dialog_card_.reset();
     question_.reset();
     probing_.clear();
     unsaved_bridge_.Shutdown();

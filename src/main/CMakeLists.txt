@@ -40,6 +40,10 @@ add_library(island_browser_core STATIC
     download_guard.cc
     unsaved_probe.cc
     close_card_overlay.cc
+    browser_window_dialogs.cc
+    cert_error_page.cc
+    page_dialog.cc
+    page_dialog_overlay.cc
     browser_window_close.cc
     icon_catalog.cc
     history_recorder.cc
