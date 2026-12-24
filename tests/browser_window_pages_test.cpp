@@ -3973,5 +3973,46 @@ TEST(BrowserWindowPagesTest, ExportMessageWritesTheChosenFormat) {
     RemoveIfPresent(target);
 }
 
+TEST(BrowserWindowPagesTest, HistoryForgetsOnlyAnAddressThePageWasGiven) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetAddressValidatorForTest(
+        [](std::string_view text) { return ValidatedAddress{.url = std::string(text)}; });
+    EXPECT_EQ(LocalPage::DisplayUrl(LocalPageKind::kHistory), "island://history");
+    window->ApplyHistoryList(0, {{.url = "https://a.test/x", .title = "A", .visited_at_ms = 7}},
+                             true);
+    const std::optional<Value> state = json::Parse(window->HistoryStateJson());
+    ASSERT_TRUE(state.has_value());
+    EXPECT_EQ(state->FindMember("entries")->array_val.size(), 1U);
+    EXPECT_TRUE(state->FindMember("has_more")->bool_val);
+    // An address the page never received is ignored, and so is opening it.
+    const std::string before = window->address_bar_snapshot().display_text;
+    window->OnLocalPageMessage(LocalPageKind::kHistory,
+                               Value::MakeObject()
+                                   .Set("type", Value::String("open"))
+                                   .Set("url", Value::String("https://other.test/")));
+    EXPECT_EQ(window->address_bar_snapshot().display_text, before);
+    window->OnLocalPageMessage(LocalPageKind::kHistory,
+                               Value::MakeObject()
+                                   .Set("type", Value::String("open"))
+                                   .Set("url", Value::String("https://a.test/x")));
+    EXPECT_NE(window->address_bar_snapshot().display_text, before);
+}
+
+TEST(BrowserWindowPagesTest, OpeningHistoryAgainAsksForTheListAgain) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->OpenHistoryPage();
+    window->ToggleInternalPageForSwapTest(LocalPageKind::kHistory);  // shown
+    window->ToggleInternalPageForSwapTest(LocalPageKind::kHistory);  // hidden again
+    const std::uint64_t before = window->HistoryRequestForTest();
+    const std::optional<Value> first = json::Parse(window->HistoryStateJson());
+
+    window->OpenHistoryPage();
+
+    EXPECT_GT(window->HistoryRequestForTest(), before);
+    const std::optional<Value> second = json::Parse(window->HistoryStateJson());
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    EXPECT_GT(second->FindMember("opened")->int_val, first->FindMember("opened")->int_val);
+}
+
 }  // namespace
 }  // namespace island

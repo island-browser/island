@@ -57,6 +57,7 @@ add_library(island_browser_core STATIC
     find_bar_overlay.cc
     reader_mode.cc
     browser_window_find_reader.cc
+    browser_window_history.cc
     navigation_state.cc
     prefs_store.cc
     collect_prompt.cc

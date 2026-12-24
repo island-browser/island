@@ -504,6 +504,7 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::size_t ChromeRelayoutCountForDev() const noexcept;
     // Test seams: the plan page URL, the agent send path (research and plan turns go through
     // it instead of the agent session), and the plan shown without an agent turn.
+    [[nodiscard]] std::uint64_t HistoryRequestForTest() const noexcept { return history_request_; }
     void SetPlanPageUrlForTest(std::string url) { plan_page_url_ = std::move(url); }
     // Makes a tab the agent's most recent page, as if the agent had opened it.
     void TargetAgentPageForTest(std::size_t space, std::size_t tab) {
@@ -688,6 +689,12 @@ class BrowserWindow : public CefClient,
     void OpenSettings() override;
     // Shows the managed bookmark library. Repeated requests keep its one local page focused.
     void OpenBookmarksPage();
+    // The History page (browser_window_history.cc).
+    void OpenHistoryPage();
+    [[nodiscard]] std::string HistoryStateJson() const;
+    void HandleHistoryMessage(const json::Value& message);
+    void ApplyHistoryList(std::uint64_t request, std::vector<HistoryResult> visits, bool more);
+    [[nodiscard]] HistoryRecorder* HistoryForTest() const noexcept { return history_.get(); }
     // Opens Settings on one section (the Settings page names: appearance, shortcuts, ...).
     void OpenSettingsSection(std::string section);
     void OpenBlockerSettings() override;
@@ -1874,6 +1881,8 @@ class BrowserWindow : public CefClient,
     std::optional<std::string> bookmark_notice_;
     // Transient page feedback (such as an unsupported saved URL or import outcome). It never
     // replaces the durable mutation status above, because that status may carry Retry.
+    void RequestHistoryList();
+    void FinishHistoryDeletion(bool ok, std::string done);
     struct BookmarksPageStatus {
         std::string kind;
         std::string message;
@@ -1893,6 +1902,18 @@ class BrowserWindow : public CefClient,
     ProjectRuns project_runs_;
     std::string overview_project_;
     std::string focus_task_;
+    std::unique_ptr<LocalPage> history_page_;
+    // What the History page shows. `history_request_` drops answers for an older search.
+    std::string history_query_;
+    std::size_t history_limit_ = 0;
+    std::uint64_t history_request_ = 0;
+    // Tells the kept page that it was opened anew.
+    std::uint64_t history_openings_ = 0;
+    std::vector<HistoryResult> history_entries_;
+    bool history_has_more_ = false;
+    bool history_loading_ = false;
+    std::string history_message_;
+    bool history_message_is_error_ = false;
     std::unique_ptr<LocalPage> bookmarks_page_;
     std::optional<LocalPageKind> internal_page_;
     // Set while an overview action mutates tabs, so the re-attach that

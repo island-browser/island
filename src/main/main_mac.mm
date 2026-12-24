@@ -113,6 +113,7 @@
 - (void)togglePinTab:(id)sender;
 - (void)openSettings:(id)sender;
 - (void)openBookmarks:(id)sender;
+- (void)openHistory:(id)sender;
 - (void)openTabOverview:(id)sender;
 - (void)showCheatsheet:(id)sender;
 - (void)newTab:(id)sender;
@@ -284,6 +285,12 @@
 - (void)openBookmarks:(id)sender {
     if (app_ != nullptr) {
         app_->OpenBookmarksPage();
+    }
+}
+
+- (void)openHistory:(id)sender {
+    if (app_ != nullptr) {
+        app_->OpenHistoryPage();
     }
 }
 
@@ -848,6 +855,9 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     NSMenuItem* tab_overview_menu_item =
         AddBrowserMenuItem(browser_menu, menu_actions, @"All Tabs", @selector(openTabOverview:),
                            @"a", NSEventModifierFlagCommand | NSEventModifierFlagShift, 0);
+    NSMenuItem* history_menu_item = AddBrowserMenuItem(browser_menu, menu_actions, @"History",
+                                                       @selector(openHistory:), @"", 0, 0);
+    [history_menu_item release];
     [browser_menu addItem:[NSMenuItem separatorItem]];
     // Phase 4 shortcuts: closed-tab reopen, reload and stop, zoom, spaces, and
     // the alternate tab keys. Each follows the keymap via ApplyKeyBinding.
