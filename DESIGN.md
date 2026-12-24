@@ -536,22 +536,24 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 
 ### Close card
 
-Asks before closing stops a running download. A 320 by 96 DIP card centred 64 DIP from the top of
-the window, above the panes, on the palette panel surface. A title, one line, then `Cancel` and the
-confirming button (`Quit` or `Restart`) on the query-well surface. It never takes the keyboard:
-a click or a second close request (Cmd+Q) confirms, either one within 500 ms of the card appearing
-is ignored, a held Cmd+Q counts once, and Escape cancels. The card goes when no download is left.
-It has no time limit. Showing it
-ends page full screen, and a page is refused full screen while it is up.
+Asks before closing loses work: a running download, or a page with unsaved changes (closing a tab,
+quitting, restarting for an update, deleting a space, signing a space out). A 320 by 96 DIP card
+centred 64 DIP from the top of the window, above the panes, on the palette panel surface. A title,
+one line, then `Cancel` and the confirming button (`Close`, `Quit`, `Restart`, `Delete` or
+`Sign out`) on the query-well surface. It never takes the keyboard: a click or asking again
+(Cmd+Q to quit, Cmd+W for a tab) confirms, either one within 500 ms of the card appearing is
+ignored, a held key counts once on macOS, and Escape cancels. The card goes when nothing is left to lose.
+It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
+is up.
 
-### Site card
+### Password and open-another-app cards
 
-Asks for an HTTP password, or before a `mailto:` or `tel:` link opens another app. A card 340 DIP
-wide, centred 64 DIP from the top, on the palette panel surface with the card shadow: a title, two
-lines, then for a password two 28 DIP fields on the query-well surface, then `Cancel` and `Sign in`
-or `Open`. The password card takes the keyboard (Tab between the fields, Enter signs in, Escape
-cancels). The other card never does: a click confirms, Escape cancels. A confirming press within
-500 ms of the card appearing is ignored. Navigation, closing or hiding the tab cancels the question.
+Two more page dialog cards, in the same place and queue. A password card: `Sign in`, the asking site
+on its own line, the area's name, a warning when the password is sent without encryption, fields
+for the name and the password, `Cancel` and `Sign in`. It takes the keyboard unless the person is
+typing in a field of Island's own. A link card: `Open in another app?`, `Asked by <site>`, the
+address, `Cancel` and `Open`; it never takes the keyboard. After `Cancel` the page asks nothing more
+until the person moves in the tab.
 
 ### Full-screen page and hint
 

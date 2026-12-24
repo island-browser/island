@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -35,9 +36,11 @@
 #include "chrome_snapshot.h"
 #include "clipboard.h"
 #include "close_card_overlay.h"
+#include "close_question.h"
 #include "collect_prompt.h"
 #include "command_palette.h"
 #include "command_palette_view.h"
+#include "devtools_bridge.h"
 #include "displayed_tab.h"
 #include "download_guard.h"
 #include "favorite_tabs.h"
@@ -45,6 +48,7 @@
 #include "find_bar_overlay.h"
 #include "history_recorder.h"
 #include "include/cef_client.h"
+#include "include/cef_jsdialog_handler.h"
 #include "include/cef_keyboard_handler.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
@@ -55,6 +59,8 @@
 #include "link_open_policy.h"
 #include "local_page.h"
 #include "navigation_state.h"
+#include "page_dialog.h"
+#include "page_dialog_overlay.h"
 #include "page_fullscreen.h"
 #include "peek_overlay.h"
 #include "plan_edits.h"
@@ -70,7 +76,6 @@
 #include "session_store.h"
 #include "settings_focus.h"
 #include "sidebar_state.h"
-#include "site_card_overlay.h"
 #include "site_requests.h"
 #include "space.h"
 #include "space_menu.h"
@@ -78,6 +83,7 @@
 #include "start_tiles.h"
 #include "tab.h"
 #include "tab_sleep_policy.h"
+#include "unsaved_probe.h"
 #include "updater.h"
 #include "welcome_flow.h"
 
@@ -146,14 +152,15 @@ class BrowserWindow : public CefClient,
                       public CefDisplayHandler,
                       public CefDownloadHandler,
                       public CloseCardHost,
+                      public PageDialogHost,
                       public CefAudioHandler,
                       public CefFindHandler,
+                      public CefJSDialogHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler,
                       public CefRequestHandler,
                       public CefResourceRequestHandler,
-                      public SiteCardHost,
                       public CefContextMenuHandler,
                       public CefWindowDelegate,
                       public CefBrowserViewDelegate,
@@ -196,6 +203,10 @@ class BrowserWindow : public CefClient,
     // Renames the space at |space_index|; an empty name is rejected.
     [[nodiscard]] bool RenameSpace(std::size_t space_index, std::string name);
     bool ResetSpaceWebData(std::size_t space_index);
+    // Signs a space out after asking about work that would be lost. False when it failed.
+    bool SignOutSpace(SpaceId id);
+    [[nodiscard]] std::vector<TabId> TabsLostBySigningOut(SpaceId id);
+    [[nodiscard]] std::uint64_t DownloadSpace(CefRefPtr<CefBrowser> browser);
     [[nodiscard]] bool SetSpaceIcon(std::size_t space_index, std::string icon_id);
     // Moves the space at |from_index| to |to_index|; the active space follows.
     [[nodiscard]] bool MoveSpace(std::size_t from_index, std::size_t to_index);
@@ -738,9 +749,25 @@ class BrowserWindow : public CefClient,
     // variant also needs no overlay (palettes, Settings, address editing).
     [[nodiscard]] bool CanStopLoading() const;
     [[nodiscard]] bool CanStopLoadingWithEscape() const;
-    // False, with the card shown, while closing would stop a download the person has not agreed
-    // to lose. `proceed` runs when they agree.
+    // False, with the card shown or the pages still being asked, while closing would lose work
+    // the person has not agreed to lose. `question.proceed` then runs when nothing is at stake or
+    // they agree.
+    [[nodiscard]] bool MayClose(CloseQuestion question);
+    // MayClose for quitting or restarting.
     [[nodiscard]] bool MayStopDownloads(bool restart, std::function<void()> proceed);
+    // The person closes a tab: ask first when its page has unsaved changes.
+    void AskThenCloseTab(TabId id);
+    void OnUnsavedAnswer(int probe, bool unsaved);
+    // Ends the wait for a probe's silent pages.
+    void FinishUnsavedProbe(int probe);
+    // Tests have no pages: keeps `answer` and returns true to stand for a live page.
+    void SetUnsavedProbeForTest(
+        std::function<bool(TabId, std::function<void(bool)> answer)> probe) {
+        unsaved_probe_for_test_ = std::move(probe);
+    }
+    // True while `tab`'s page is being asked about unsaved changes.
+    [[nodiscard]] bool BeingAskedToClose(TabId tab) const;
+    [[nodiscard]] const CloseCardText& close_card_text() const noexcept { return close_card_text_; }
     // A press on the card. Answers in a posted task: answering hides the card that owns it.
     void OnCloseCardAnswered(bool close) override;
     void AnswerCloseCard(bool close);
@@ -748,7 +775,7 @@ class BrowserWindow : public CefClient,
     void SetCloseCardShownForTest(bool shown) { close_card_shown_for_test_ = shown; }
     void RefreshCloseQuestionForTest() { RefreshCloseQuestion(); }
     [[nodiscard]] int CloseCardFrontedForTest() const noexcept { return close_card_fronted_; }
-    [[nodiscard]] bool close_card_asking() const noexcept { return proceed_after_card_ != nullptr; }
+    [[nodiscard]] bool close_card_asking() const noexcept { return question_.has_value(); }
     [[nodiscard]] DownloadGuard& download_guard() noexcept { return downloads_; }
     // Closed-tab stack depth, for tests.
     [[nodiscard]] std::size_t closed_tab_count() const noexcept { return closed_tab_urls_.size(); }
@@ -1051,6 +1078,10 @@ class BrowserWindow : public CefClient,
 
     void OnPeekOpenAsTab(std::string url) override;
     void OnPeekClosed() override;
+    void OnPeekAppLink(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                       const std::string& url) override {
+        AskToOpenLinkLater(browser, frame, url);
+    }
     void OnFindQueryChanged(std::string text) override;
     void OnFindStep(bool forward) override;
     void OnFindMatchCaseChanged(bool match_case) override;
@@ -1078,6 +1109,18 @@ class BrowserWindow : public CefClient,
     void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
     CefRefPtr<CefRequestHandler> PeekRequestHandler() override { return this; }
     CefRefPtr<CefFindHandler> GetFindHandler() override;
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+    // browser_window_dialogs.cc
+    bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                    JSDialogType dialog_type, const CefString& message_text,
+                    const CefString& default_prompt_text, CefRefPtr<CefJSDialogCallback> callback,
+                    bool& suppress_message) override;
+    void OnResetDialogState(CefRefPtr<CefBrowser> browser) override;
+    void OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok, std::string input,
+                              bool stop) override;
+    [[nodiscard]] bool PageQuestionShown() const { return DialogBrowserToShow().has_value(); }
+    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString& message_text,
+                              bool is_reload, CefRefPtr<CefJSDialogCallback> callback) override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
     void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
                       const CefRect& selection_rect, int active_match_ordinal,
@@ -1091,15 +1134,6 @@ class BrowserWindow : public CefClient,
     bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                         CefRefPtr<CefRequest> request, bool user_gesture,
                         bool is_redirect) override;
-    void OnProtocolExecution(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                             CefRefPtr<CefRequest> request, bool& allow_os_execution) override;
-    void OnSiteCardAnswered(const SiteAnswer& answer) override;
-    // Puts |request| on a card, or answers it "no" when another question is up.
-    void AskSite(const SiteRequest& request, PendingSiteRequest::Done done);
-    void SetSiteCardShownForTest(bool shown) { site_card_shown_for_test_ = shown; }
-    [[nodiscard]] const std::optional<SiteRequest>& site_request() const noexcept {
-        return pending_site_.request();
-    }
 
     CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
         CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
@@ -1108,6 +1142,9 @@ class BrowserWindow : public CefClient,
     ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                      CefRefPtr<CefRequest> request,
                                      CefRefPtr<CefCallback> callback) override;
+    CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser> browser,
+                                                     CefRefPtr<CefFrame> frame,
+                                                     CefRefPtr<CefRequest> request) override;
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override;
 
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -1990,27 +2027,59 @@ class BrowserWindow : public CefClient,
     // The pages that started downloads, to notice the ones that have since closed (Peek too).
     std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
     std::unique_ptr<CloseCardOverlay> close_card_;
-    void AskForPassword(CefRefPtr<CefBrowser> browser, const SiteRequest& request,
-                        const std::string& origin, PendingSiteRequest::Done done);
-    void AskToOpenLink(CefRefPtr<CefBrowser> browser, std::string url);
-    [[nodiscard]] bool IsBrowserOnScreen(CefRefPtr<CefBrowser> browser);
-    [[nodiscard]] bool ShowSiteCard(const SiteRequest& request);
-    void DropSiteRequest(int browser_id);
-    void DropSiteRequestIfHidden();
-    PendingSiteRequest pending_site_;
-    // The page that asked, to see whether it is still on screen.
-    CefRefPtr<CefBrowser> site_browser_;
-    void AskSiteFor(CefRefPtr<CefBrowser> browser, const SiteRequest& request,
-                    PendingSiteRequest::Done done);
-    std::unique_ptr<SiteCardOverlay> site_card_;
-    std::optional<bool> site_card_shown_for_test_;
+    // browser_window_dialogs.cc
+    [[nodiscard]] bool AskToLeavePage(CefRefPtr<CefBrowser> browser, bool is_reload,
+                                      CefRefPtr<CefJSDialogCallback> callback);
+    [[nodiscard]] std::optional<int> DialogBrowserToShow() const;
+    void RefreshPageDialog();
+    void AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input, bool stop);
+    [[nodiscard]] bool DismissShownPageDialog();
+    void ShowCertificateError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                              const std::string& url, int error);
+    [[nodiscard]] bool HasCertificatePage(int browser, const std::string& url);
+    PageDialogs page_dialogs_;
+    // browser_window_site_requests.cc
+    void AskForPassword(CefRefPtr<CefBrowser> browser, PageDialog dialog,
+                        CefRefPtr<CefAuthCallback> callback);
+    void AskToOpenLinkLater(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                            const std::string& url);
+    void AskToOpenLink(CefRefPtr<CefBrowser> browser, std::string site, std::string url);
+    [[nodiscard]] bool MayAskFor(CefRefPtr<CefBrowser> browser) const;
+    void AskSite(CefRefPtr<CefBrowser> browser, PageDialog dialog, CefRefPtr<SiteReply> reply);
     std::map<int, std::string> navigating_origin_;
+    // The Peek page that has a question, to forget it when the card closes.
+    std::optional<int> peek_question_;
+    std::unique_ptr<PageDialogOverlay> page_dialog_card_;
+    // By browser: the address and page to serve once. Read on the IO thread.
+    std::mutex cert_pages_mutex_;
+    std::map<int, std::pair<std::string, std::string>> cert_pages_;
     // Set while the card waits for its answer.
-    std::function<void()> proceed_after_card_;
-    bool stop_downloads_agreed_ = false;
+    std::optional<CloseQuestion> question_;
+    std::size_t unsaved_pages_ = 0;
+    bool close_agreed_ = false;
+    // Close requests whose pages have not all answered.
+    struct Probing {
+        CloseQuestion question;
+        std::size_t waiting = 0;
+        std::size_t unsaved = 0;
+    };
+    std::map<int, Probing> probing_;
+    int last_probe_ = 0;
+    DevToolsBridge unsaved_bridge_;
+    std::function<bool(TabId, std::function<void(bool)>)> unsaved_probe_for_test_;
+    CloseCardText close_card_text_;
+    [[nodiscard]] std::size_t DownloadsAtStake(const CloseQuestion& question);
+    // Gives up the downloads started in `space`.
+    void StopDownloads(std::uint64_t space);
+    // To cancel a download, by browser and download id.
+    std::map<std::pair<int, std::uint32_t>, CefRefPtr<CefDownloadItemCallback>> download_callbacks_;
+    // The tabs of `space`, or of the whole window.
+    [[nodiscard]] std::vector<TabId> TabsOf(std::optional<SpaceId> space) const;
+    void SendUnsavedProbe(int probe, TabId id);
+    // True with the card shown.
+    [[nodiscard]] bool AskIfNeeded(CloseQuestion question, std::size_t unsaved);
     // Delays the second close request that confirms, as the card's own buttons are delayed.
     PressGate close_gate_;
-    bool close_card_restart_ = false;
     bool close_answer_pending_ = false;
     std::optional<bool> close_card_shown_for_test_;
     int close_card_fronted_ = 0;

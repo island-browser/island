@@ -38,9 +38,13 @@ add_library(island_browser_core STATIC
     devtools_bridge.cc
     download_path.cc
     download_guard.cc
+    unsaved_probe.cc
     close_card_overlay.cc
+    browser_window_dialogs.cc
+    cert_error_page.cc
+    page_dialog.cc
+    page_dialog_overlay.cc
     browser_window_site_requests.cc
-    site_card_overlay.cc
     site_requests.cc
     browser_window_close.cc
     icon_catalog.cc

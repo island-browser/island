@@ -1,81 +1,56 @@
 #ifndef ISLAND_MAIN_SITE_REQUESTS_H_
 #define ISLAND_MAIN_SITE_REQUESTS_H_
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-// What a site may ask the person for: an HTTP password, or opening a link in another app. CEF-free;
-// browser_window_site_requests.cc connects it to the page and the card.
+#include "include/cef_jsdialog_handler.h"
+
 namespace island {
 
-// True for the links Island hands to another program, after asking: mailto: and tel:. A link with
-// a space, a quote, a backslash or a control character is refused, so it reaches the system as the
-// one address it looks like.
-[[nodiscard]] bool IsExternalAppLink(std::string_view url);
+// HTTP passwords and links that open another app share the page dialog cards (page_dialog.h).
+// These are their rules.
 
-// "scheme://host:port" of an http(s) address, lower case and with the default port left out; empty
-// for anything else.
+// Island hands only mail and telephone links to the system.
+[[nodiscard]] bool IsAppLinkScheme(std::string_view url);
+
+// The link to hand over, or nothing when it is too long or has a character a program's command
+// line could read as something else. A mailto link keeps only to, cc, bcc, subject and body.
+[[nodiscard]] std::optional<std::string> AppLinkToOpen(std::string_view url);
+
+// scheme://host[:port] of an http or https address, lowercase, without a default port or user
+// name. Empty for anything else.
 [[nodiscard]] std::string WebOrigin(std::string_view url);
 
-// |text| on one line, without control or bidirectional override characters, cut to |limit| bytes
-// on a UTF-8 boundary. For text a site chose.
+// Site-supplied text on one line of a card: no line breaks or direction overrides, cut to |limit|
+// characters.
 [[nodiscard]] std::string CardLine(std::string_view text, std::size_t limit);
 
-struct SiteRequest {
-    enum class Kind { kPassword, kExternalLink };
-    Kind kind = Kind::kPassword;
-    int browser_id = 0;
-    // kPassword.
-    bool proxy = false;
-    bool encrypted = false;
-    std::string host;
-    int port = 0;
-    std::string realm;
-    // kExternalLink.
-    std::string url;
-    std::string site;  // origin of the page that asks
-
-    // The same question, so one answer serves both.
-    [[nodiscard]] bool SameQuestion(const SiteRequest& other) const;
-};
-
-struct SiteCardText {
-    std::string title;
-    std::string detail;
-    std::string warning;  // empty: no third line
-    std::string confirm;
-};
-
-[[nodiscard]] SiteCardText MakeSiteCardText(const SiteRequest& request);
-
-struct SiteAnswer {
-    bool confirmed = false;
-    std::string username;
-    std::string password;
-};
-
-// The one question on screen and everyone waiting for its answer.
-class PendingSiteRequest {
+// Lets a card's queue answer something that is not a JavaScript dialog. Dropping it without an
+// answer says no.
+class SiteReply final : public CefJSDialogCallback {
   public:
-    using Done = std::function<void(const SiteAnswer&)>;
-    enum class Offer { kShow, kJoined, kBusy };
+    using Done = std::function<void(bool ok, const std::string& input)>;
 
-    // kShow: |request| is now the question. kJoined: it is the question already asked and |done|
-    // waits with the others. kBusy: another question is up; |done| was not kept.
-    [[nodiscard]] Offer Add(const SiteRequest& request, Done done);
-    // Answers everyone and clears the question. Nothing happens without one.
-    void Answer(const SiteAnswer& answer);
-    // Answers "no" if the question came from |browser_id|.
-    void Drop(int browser_id);
+    explicit SiteReply(Done done) { Add(std::move(done)); }
+    ~SiteReply() override { Finish(false, {}); }
 
-    [[nodiscard]] const std::optional<SiteRequest>& request() const noexcept { return request_; }
+    // Another request that asks the same and gets the same answer.
+    void Add(Done done) { waiting_.push_back(std::move(done)); }
+    void Continue(bool success, const CefString& input) override {
+        Finish(success, input.ToString());
+    }
 
   private:
-    std::optional<SiteRequest> request_;
+    void Finish(bool ok, const std::string& input);
+
     std::vector<Done> waiting_;
+
+    IMPLEMENT_REFCOUNTING(SiteReply);
 };
 
 }  // namespace island

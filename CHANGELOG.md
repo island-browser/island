@@ -15,6 +15,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Island's own cards for the messages a page shows (alert, confirm, prompt and leaving the page),
+  headed with the site that asks, with a way to stop a page that keeps asking.
+- A site with an invalid certificate shows a page that says why. There is no way past it.
 - A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
@@ -45,6 +48,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first
   instead of stopping the download without a word.
+- Closing a tab or quitting asks first when a page says it has unsaved changes, and deleting a
+  space or signing it out asks before stopping its downloads or losing such changes.
 - A client connected through `island_mcp_bridge` keeps working after you restart Island.
 - With Light or Dark picked against the system's setting, opening the agent panel or another of
   Island's own pages no longer turns web pages back to the system's colors or fades the text in the

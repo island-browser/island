@@ -240,6 +240,11 @@ agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
             "The agent's tab " + std::to_string(tab) +
             " is in a space the person is not viewing. Closing it is not allowed from here.");
     }
+    const TabId id = window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
+    if (window_->close_card_asking() || window_->BeingAskedToClose(id)) {
+        return agent::HostStatus::Error(
+            "Island is asking the person about closing. Try again after they answer.");
+    }
     return StatusFor(window_->CloseAgentTab(tab), "Could not close that tab.");
 }
 
@@ -323,6 +328,15 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         reply.ok = false;
         reply.error =
             lookup.tab.has_value() ? PrivilegedTabError(tab) : AgentTabErrorText(lookup.error, tab);
+        done(std::move(reply));
+        return;
+    }
+    // Escape could reach the card of the other split pane and answer for the person.
+    if (method == "Input.dispatchKeyEvent" && params.StringOr("key", "") == "Escape" &&
+        window_->PageQuestionShown()) {
+        agent::DevToolsReply reply;
+        reply.ok = false;
+        reply.error = "A page is asking the person something. Try again later.";
         done(std::move(reply));
         return;
     }

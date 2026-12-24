@@ -19,6 +19,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "peek_layout.h"
 #include "runtime_style.h"
+#include "site_requests.h"
 
 namespace island {
 namespace {
@@ -147,14 +148,18 @@ class PeekOverlay::Client final : public CefClient,
         return overlay_ != nullptr ? overlay_->host_->PeekDownloadHandler() : nullptr;
     }
 
-    bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
+    bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int,
                        const CefString& target_url, const CefString&, cef_window_open_disposition_t,
-                       bool, const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
-                       CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
+                       bool user_gesture, const CefPopupFeatures&, CefWindowInfo&,
+                       CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&,
+                       bool*) override {
         CEF_REQUIRE_UI_THREAD();
         const std::string url = target_url.ToString();
         if (browser != nullptr && IsHttpUrl(url)) {
             browser->GetMainFrame()->LoadURL(url);
+        } else if (overlay_ != nullptr && browser != nullptr && user_gesture &&
+                   IsAppLinkScheme(url)) {
+            overlay_->host_->OnPeekAppLink(browser, frame, url);
         }
         return true;
     }

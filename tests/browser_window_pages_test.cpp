@@ -346,30 +346,6 @@ TEST(BrowserWindowPagesTest, SettingsStateCarriesTheVersionAndTheBaseLook) {
     EXPECT_EQ(settings->FindMember("appearance")->StringOr("base_look", ""), "native");
 }
 
-TEST(BrowserWindowPagesTest, ASiteQuestionWaitsForTheCardAndOneNobodyCanSeeIsRefused) {
-    CefRefPtr<BrowserWindow> window = MakeWindow();
-    SiteRequest request;
-    request.kind = SiteRequest::Kind::kExternalLink;
-    request.url = "tel:1";
-    std::vector<bool> answers;
-    const auto record = [&answers](const SiteAnswer& answer) {
-        answers.push_back(answer.confirmed);
-    };
-
-    window->SetSiteCardShownForTest(false);
-    window->AskSite(request, record);
-    EXPECT_EQ(answers, std::vector<bool>{false});
-    EXPECT_FALSE(window->site_request().has_value());
-
-    window->SetSiteCardShownForTest(true);
-    window->AskSite(request, record);
-    ASSERT_TRUE(window->site_request().has_value());
-    EXPECT_EQ(answers.size(), 1u);
-    window->OnSiteCardAnswered({.confirmed = true});
-    EXPECT_EQ(answers, (std::vector<bool>{false, true}));
-    EXPECT_FALSE(window->site_request().has_value());
-}
-
 TEST(BrowserWindowPagesTest, NativeLightThemeJsonExposesPageTokens) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     window->HandleSettingsMessageForTest(*json::Parse(R"({"type":"set_look","look":"native"})"));
