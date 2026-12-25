@@ -240,6 +240,11 @@ agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
             "The agent's tab " + std::to_string(tab) +
             " is in a space the person is not viewing. Closing it is not allowed from here.");
     }
+    const TabId id = window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
+    if (window_->close_card_asking() || window_->BeingAskedToClose(id)) {
+        return agent::HostStatus::Error(
+            "Island is asking the person about closing. Try again after they answer.");
+    }
     return StatusFor(window_->CloseAgentTab(tab), "Could not close that tab.");
 }
 

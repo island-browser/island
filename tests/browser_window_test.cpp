@@ -648,6 +648,162 @@ TEST(BrowserWindowTest, GivenTheCloseCardThenAgentInputIsRefused) {
     EXPECT_NE(error.find("about closing"), std::string::npos) << error;
 }
 
+// A window whose pages answer about unsaved changes when the test says so.
+struct UnsavedWindow {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    std::vector<std::pair<TabId, std::function<void(bool)>>> asked;
+
+    UnsavedWindow() {
+        window->SetCloseCardShownForTest(true);
+        window->SetUnsavedProbeForTest([this](TabId tab, std::function<void(bool)> answer) {
+            asked.emplace_back(tab, std::move(answer));
+            return true;
+        });
+    }
+    void Answer(bool unsaved) {
+        const auto pending = std::exchange(asked, {});
+        for (const auto& [tab, answer] : pending) {
+            answer(unsaved);
+        }
+    }
+};
+
+TEST(BrowserWindowTest, GivenATabWithNothingUnsavedThenItClosesOnceThePageAnswers) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.Answer(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenATabWithUnsavedChangesThenClosingItAsksFirst) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->CloseTab(1);
+    test.window->CloseTab(1);  // while the page has not answered: one question, not two
+    EXPECT_EQ(test.asked.size(), 1U);
+
+    test.Answer(true);
+    EXPECT_TRUE(test.window->close_card_asking());
+    EXPECT_EQ(test.window->close_card_text().confirm, "Close");
+    test.window->AnswerCloseCard(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->CloseTab(1);
+    test.Answer(true);
+    test.window->AnswerCloseCard(true);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+}
+
+TEST(BrowserWindowTest, GivenTheUnsavedCardForATabThenClosingItAgainAfterThePauseGoesOn) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    test.Answer(true);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);  // too soon
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->AdvanceConfirmationClockForTest(std::chrono::seconds(1));
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenAPageWithUnsavedChangesThenQuittingAsksFirst) {
+    UnsavedWindow test;
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.Answer(true);
+    EXPECT_TRUE(test.window->close_card_asking());
+    EXPECT_EQ(test.window->close_card_text().title, "A page has unsaved changes");
+    EXPECT_EQ(quit, 0);
+
+    test.window->AnswerCloseCard(true);
+    EXPECT_EQ(quit, 1);
+}
+
+TEST(BrowserWindowTest, GivenAPageThatDoesNotAnswerThenQuittingGoesOn) {
+    UnsavedWindow test;
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.window->FinishUnsavedProbe(1);
+    EXPECT_EQ(quit, 1);
+    test.Answer(true);  // too late
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenATabBeingAskedWhenQuittingThenOnlyQuittingIsAsked) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->CloseTab(1);
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.Answer(true);
+    EXPECT_EQ(test.window->close_card_text().confirm, "Quit");
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->CloseTab(1);  // while asked about quitting, a tab waits
+    EXPECT_TRUE(test.asked.empty());
+    EXPECT_EQ(test.window->close_card_text().confirm, "Quit");
+}
+
+TEST(BrowserWindowTest, GivenATabThatIsGoneBeforeItAnswersThenNoOtherTabCloses) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 2);
+    test.window->CloseTab(1);
+    ASSERT_TRUE(test.window->CloseActiveSpaceTabIndex(1));
+    const std::vector<TabId> left = ActiveSpaceTabIds(*test.window);
+    test.Answer(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window), left);
+}
+
+TEST(BrowserWindowTest, GivenATabBeingAskedAboutThenTheAgentCannotCloseIt) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    WindowAgentHost host(*test.window);
+    test.window->CloseTab(1);
+    EXPECT_FALSE(host.CloseTab(1).ok);
+    test.Answer(true);
+    ASSERT_TRUE(test.window->close_card_asking());
+    EXPECT_FALSE(host.CloseTab(0).ok);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+}
+
+TEST(BrowserWindowTest, GivenADownloadInASpaceThenDeletingTheSpaceAsksFirst) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetCloseCardShownForTest(true);
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    ASSERT_EQ(window->space_count(), 2U);
+    const SpaceId doomed = window->active_space_id();
+    window->download_guard().Start(7, 1, "/nowhere/a.bin", doomed.value);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
+    EXPECT_EQ(window->space_count(), 2U);
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_EQ(window->close_card_text().confirm, "Delete");
+
+    window->AnswerCloseCard(true);
+    EXPECT_EQ(window->space_count(), 1U);
+    EXPECT_EQ(window->download_guard().Running(), 0U);
+    EXPECT_TRUE(window->MayStopDownloads(false, [] {}));  // nothing left to ask about
+}
+
+TEST(BrowserWindowTest, GivenADownloadInAnotherSpaceThenDeletingASpaceDoesNotAsk) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetCloseCardShownForTest(true);
+    window->download_guard().Start(7, 1, "/nowhere/a.bin", window->active_space_id().value);
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
+    EXPECT_EQ(window->space_count(), 1U);
+    EXPECT_FALSE(window->close_card_asking());
+}
+
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const SpaceId default_space_id = window->active_space_id();

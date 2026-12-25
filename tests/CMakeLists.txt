@@ -121,6 +121,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/devtools_bridge.cc"
     "${CMAKE_SOURCE_DIR}/src/main/download_path.cc"
     "${CMAKE_SOURCE_DIR}/src/main/download_guard.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/unsaved_probe.cc"
     "${CMAKE_SOURCE_DIR}/src/main/close_card_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_close.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"

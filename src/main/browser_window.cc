@@ -648,14 +648,16 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kCloseTab: {
             if (displayed_tabs_.favorite().has_value()) {
                 // The shown tab is the favorite's virtual tab; the ordinary tab stays open.
-                CloseFavoriteTab();
+                if (const Tab* shown = ShownTab()) {
+                    AskThenCloseTab(shown->id());
+                }
                 return;
             }
             const Space& space = active_space();
             if (!space.has_active_tab()) {
                 return;
             }
-            static_cast<void>(CloseActiveSpaceTabIndex(space.active_tab_index()));
+            AskThenCloseTab(space.active_tab_id());
             return;
         }
         case BrowserCommand::kNextTab: {
@@ -2582,7 +2584,7 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
             const auto space_index = static_cast<std::size_t>(index);
             const auto expected = std::to_string(spaces_[space_index].id().value);
             const auto id = message.StringOr("id", expected);
-            if (id == expected && !ResetSpaceWebData(space_index)) {
+            if (id == expected && !SignOutSpace(spaces_[space_index].id())) {
                 const auto browser = ActiveBrowser();
                 const auto frame = browser != nullptr ? browser->GetMainFrame() : nullptr;
                 if (frame != nullptr) {
@@ -3080,7 +3082,10 @@ void BrowserWindow::HandleOverviewMessage(const json::Value& message) {
         return;
     }
     if (type == "close_tab") {
-        static_cast<void>(CloseTabAt(index("space"), index("tab")));
+        const std::size_t space = index("space");
+        if (space < spaces_.size() && index("tab") < spaces_[space].tab_count()) {
+            AskThenCloseTab(spaces_[space].tabs()[index("tab")].id());
+        }
     } else if (type == "pin") {
         static_cast<void>(
             SetTabPinnedAt(index("space"), index("tab"), message.BoolOr("pinned", true)));
@@ -4593,7 +4598,10 @@ void BrowserWindow::SelectTab(std::size_t index) {
 }
 
 void BrowserWindow::CloseTab(std::size_t index) {
-    static_cast<void>(CloseActiveSpaceTabIndex(index));
+    const Space& space = active_space();
+    if (index < space.tab_count()) {
+        AskThenCloseTab(space.tabs()[index].id());
+    }
 }
 
 void BrowserWindow::SelectSpace(std::size_t index) { static_cast<void>(SelectSpaceIndex(index)); }
@@ -5264,8 +5272,8 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
     const std::filesystem::path target = ResolveDownloadPath(directory, suggested_name.ToString());
     // native() is UTF-8 on POSIX and UTF-16 on Windows; CefString takes both.
     if (download_item != nullptr) {
-        downloads_.Start(browser != nullptr ? browser->GetIdentifier() : 0,
-                         download_item->GetId(), target);
+        downloads_.Start(browser != nullptr ? browser->GetIdentifier() : 0, download_item->GetId(),
+                         target, DownloadSpace(browser));
     }
     callback->Continue(CefString(target.native()), false);
     return true;
@@ -5282,6 +5290,7 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     if (agent_host_ != nullptr) {
         agent_host_->OnBrowserClosed(browser);
     }
+    unsaved_bridge_.ForgetBrowser(browser);
 
     if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {
         // A tab put to sleep: its model entry already dropped the browser and the window stays
@@ -7247,8 +7256,11 @@ void BrowserWindow::DetachChromeAndObservers() {
         close_card_->Detach();
         close_card_.reset();
     }
-    proceed_after_card_ = nullptr;
+    question_.reset();
+    probing_.clear();
+    unsaved_bridge_.Shutdown();
     download_browsers_.clear();
+    download_callbacks_.clear();
     if (peek_ != nullptr) {
         peek_->Detach();
         peek_.reset();
