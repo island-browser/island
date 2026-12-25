@@ -24,7 +24,7 @@ function(island_compile_glass_icon result)
             COMMAND ${GLASS_ACTOOL} "${GLASS_ICON}" --compile "${work}"
                 --platform macosx --minimum-deployment-target 26.0 --app-icon Island
                 --output-partial-info-plist "${work}/partial.plist"
-            RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE output TIMEOUT 300)
+            RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE output TIMEOUT 60)
         set(problem "actool ended with '${status}'")
         if(status STREQUAL "0")
             set(problem "it wrote no Assets.car")

@@ -253,7 +253,10 @@ jobs:
             test "$(plutil -extract CFBundleIconName raw "$app/Contents/Info.plist")" = Island
             echo 'The package has the Liquid Glass icon.'
           else
-            ! plutil -extract CFBundleIconName raw "$app/Contents/Info.plist" > /dev/null
+            if plutil -extract CFBundleIconName raw "$app/Contents/Info.plist" > /dev/null; then
+              echo '::error::Info.plist names an icon, but the package has no Assets.car.'
+              exit 1
+            fi
             echo 'The package has island.icns only.'
           fi
       - name: Upload unsigned candidate
