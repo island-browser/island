@@ -284,9 +284,11 @@ jobs:
     name: Publish the nightly prerelease
     needs: [resolve, decide]
     # always(): a cancel during the build still stops it, because "Every target passed" then
-    # does not succeed.
+    # does not succeed. A run that creates v<VERSION> publishes the same files here, so there a
+    # cancel counts as it does for the release.
     if: >-
       ${{ always() && github.ref == 'refs/heads/main'
+      && (needs.resolve.outputs.version_release != 'true' || !cancelled())
       && needs.decide.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20

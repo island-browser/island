@@ -22,6 +22,12 @@ class PublishGateTests(unittest.TestCase):
         self.assertIn(f"  build:\n    name: {caller}\n", release)
         self.assertIn(f"  all-targets:\n    name: {called}\n", package)
 
+    def test_a_cancelled_release_does_not_reach_the_nightly(self) -> None:
+        release = (WORKFLOWS / "build-release.yml").read_text(encoding="utf-8")
+        nightly = release.split("  publish-nightly:\n", 1)[1].split("    runs-on:", 1)[0]
+        self.assertIn("(needs.resolve.outputs.version_release != 'true' || !cancelled())",
+                      nightly)
+
 
 if __name__ == "__main__":
     unittest.main()
