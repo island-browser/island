@@ -9,7 +9,7 @@
 function(island_compile_glass_icon result)
     cmake_parse_arguments(GLASS "" "ICON;OUTPUT_DIR;ATTEMPTS;PAUSE" "ACTOOL;VERIFY" ${ARGN})
     if(NOT GLASS_ATTEMPTS)
-        set(GLASS_ATTEMPTS 4)
+        set(GLASS_ATTEMPTS 8)
     endif()
     if(NOT DEFINED GLASS_PAUSE)
         set(GLASS_PAUSE 10)
