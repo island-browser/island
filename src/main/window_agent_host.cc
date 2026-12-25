@@ -343,6 +343,9 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
+    if (method.starts_with("Input.") || params.BoolOr("userGesture", false)) {
+        window_->NoteAgentInput(browser->GetIdentifier());
+    }
     // A page behind the expanded conversation draws no frames, so a screenshot would never answer.
     if (method == "Page.captureScreenshot" && window_->PageBehindConversation(browser)) {
         agent::DevToolsReply reply;

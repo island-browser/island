@@ -57,6 +57,7 @@
 #include "navigation_state.h"
 #include "page_fullscreen.h"
 #include "peek_overlay.h"
+#include "person_download.h"
 #include "plan_edits.h"
 #include "plan_graph.h"
 #include "prefs_store.h"
@@ -267,6 +268,10 @@ class BrowserWindow : public CefClient,
     }
     // Says in the agent panel what that rule refused.
     void NoteResearchRefusal(const std::string& message);
+    // The agent is about to send input or a user gesture to this browser.
+    void NoteAgentInput(int browser) {
+        person_downloads_.AgentInput(browser, std::chrono::steady_clock::now());
+    }
     [[nodiscard]] AgentTabLookup ResolveAgentTab(std::optional<std::size_t> index) const;
     // Island-owned tab documents are never agent targets. Refusal happens before navigation or a
     // DevTools call, so Settings cannot receive an agent-generated bridge message.
@@ -1092,6 +1097,9 @@ class BrowserWindow : public CefClient,
                                      CefRefPtr<CefCallback> callback) override;
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override;
 
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool user_gesture,
+                        bool is_redirect) override;
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           const CefString& target_url,
                           cef_window_open_disposition_t target_disposition,
@@ -1724,6 +1732,8 @@ class BrowserWindow : public CefClient,
     // so a call that arrives after the run ended or was stopped is still held to the rule.
     bool research_read_only_ = false;
     std::uint64_t research_runs_ = 0;
+    // Which downloads from a research tab are the person's own.
+    PersonDownload person_downloads_;
     bool space_icon_picker_scheduled_ = false;
     bool ui_tasks_enabled_for_test_ = true;
     std::size_t space_icon_picker_shows_ = 0;

@@ -63,6 +63,31 @@ void BrowserToolbox::SyncResearchRun(std::uint64_t run) {
     research_tabs_.clear();
     research_refused_.clear();
     research_notified_ = false;
+    research_downloads_told_.clear();
+    research_downloads_more_ = false;
+    research_download_unsaid_ = false;
+}
+
+bool BrowserToolbox::CancelsResearchDownload(std::optional<std::uint64_t> tab_id,
+                                             std::string_view file) {
+    const std::uint64_t run = host_.ResearchRun();
+    if (run == 0) return false;
+    SyncResearchRun(run);
+    if (tab_id && research_tabs_.count(*tab_id) == 0) return false;
+    research_download_unsaid_ = true;
+    // A page can invent any number of names, so only the first few get their own line.
+    const std::string shown = CardText(file);
+    if (research_downloads_told_.count(shown) > 0) return true;
+    if (research_downloads_told_.size() < 3) {
+        research_downloads_told_.insert(shown);
+        host_.ResearchRefused("Research only reads, so Island cancelled the download \"" + shown +
+                              "\". To get it, open its address in your own tab, or send the agent "
+                              "another message and download it again.");
+    } else if (!research_downloads_more_) {
+        research_downloads_more_ = true;
+        host_.ResearchRefused("Research only reads, so Island cancelled more downloads.");
+    }
+    return true;
 }
 
 std::string BrowserToolbox::ResearchRefusal(std::string_view tool, std::optional<std::size_t> tab,
