@@ -42,7 +42,7 @@ function(island_compile_glass_icon result)
         endif()
         file(REMOVE_RECURSE "${work}")
         # A crash starts with many lines from dyld that would fill the part that is kept.
-        string(REGEX REPLACE "\ndyld\\[[^\n]*" "" output "\n${output}")
+        string(REGEX REPLACE "\ndyld\\[[^\n]* missing from root [^\n]*" "" output "\n${output}")
         string(STRIP "${output}" output)
         string(LENGTH "${output}" length)
         if(length GREATER 2000)

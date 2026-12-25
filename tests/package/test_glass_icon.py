@@ -30,6 +30,7 @@ case "$MODE" in
     noisy-crash) i=0; while [ "$i" -lt 100 ]; do
                      echo "dyld[$$]: symbol is missing from root ($i)" >&2; i=$((i + 1))
                  done
+                 echo "dyld[1]: Library not loaded: @rpath/Missing" >&2
                  echo "the real reason" >&2
                  echo "a stack frame that mentions dyld[1]" >&2; exit 255 ;;
 esac
@@ -84,6 +85,7 @@ class GlassIconTests(unittest.TestCase):
     def test_the_log_shows_the_reason_behind_the_dyld_lines(self) -> None:
         _, _, _, log = self.compile("noisy-crash")
         self.assertIn("the real reason", log)
+        self.assertIn("Library not loaded", log)
         self.assertIn("a stack frame that mentions dyld[1]", log)
         self.assertNotIn("missing from root", log)
 
