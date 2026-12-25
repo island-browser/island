@@ -27,6 +27,12 @@ case "$MODE" in
     crash-always) printf half > "$work/Assets.car"; exit 255 ;;
     half-file) printf half > "$work/Assets.car" ;;
     no-file) ;;
+    noisy-crash) i=0; while [ "$i" -lt 100 ]; do
+                     echo "dyld[$$]: symbol is missing from root ($i)" >&2; i=$((i + 1))
+                 done
+                 echo "dyld[1]: Library not loaded: @rpath/Missing" >&2
+                 echo "the real reason" >&2
+                 echo "a stack frame that mentions dyld[1]" >&2; exit 255 ;;
 esac
 """
 
@@ -75,6 +81,13 @@ class GlassIconTests(unittest.TestCase):
         self.assertTrue(result)
         self.assertEqual((attempts, left), (2, ["Assets.car"]))
         self.assertIn("attempt 1 of 3: actool ended with '255'", log)
+
+    def test_the_log_shows_the_reason_behind_the_dyld_lines(self) -> None:
+        _, _, _, log = self.compile("noisy-crash")
+        self.assertIn("the real reason", log)
+        self.assertIn("Library not loaded", log)
+        self.assertIn("a stack frame that mentions dyld[1]", log)
+        self.assertNotIn("missing from root", log)
 
     def test_nothing_is_left_when_every_attempt_fails(self) -> None:
         for mode in ("crash-always", "half-file", "no-file"):
