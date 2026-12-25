@@ -19,6 +19,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Print the page on screen (⌘P or Ctrl+P), or save it as a PDF from the command palette. On Linux,
+  Print saves a PDF.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the

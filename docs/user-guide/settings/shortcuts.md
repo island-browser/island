@@ -67,6 +67,7 @@ On Windows and Linux, Ctrl is the main modifier. The same list is on [Keyboard s
 | Find next match | ⌘G | Ctrl+G |
 | Find previous match | ⇧⌘G | Ctrl+Shift+G |
 | Reader mode | ⌥⌘R | Ctrl+Alt+R |
+| Print | ⌘P | Ctrl+P |
 | Show shortcut cheatsheet | ⌘/ | Ctrl+/ |
 | Select tab 1 to 8 | ⌘1 to ⌘8 | Ctrl+1 to Ctrl+8 |
 | Select the last tab | ⌘9 | Ctrl+9 |

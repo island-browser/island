@@ -22,6 +22,8 @@ add_library(island_browser_core STATIC
     browser_window_session.cc
     browser_window_workflows.cc
     browser_window_backup.cc
+    browser_window_print.cc
+    notice_overlay.cc
     browser_window_web_data.cc
     browser_window_arc_import.cc
     browser_window_routing.cc

@@ -10,6 +10,8 @@ constexpr std::string_view kFallbackName = "download";
 
 bool IsSeparator(char c) { return c == '/' || c == '\\'; }
 
+}  // namespace
+
 // Names are UTF-8 throughout. Building the path from a char8_t string keeps
 // them UTF-8 on every platform; a plain std::string would be read in the
 // Windows ANSI code page and mangle any non-ASCII name.
@@ -17,7 +19,21 @@ std::filesystem::path PathFromUtf8(const std::string& utf8) {
     return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
 }
 
-}  // namespace
+std::string PdfFileName(std::string_view title) {
+    constexpr std::size_t kMaxBytes = 100;
+    std::string name;
+    for (const char c : title) {
+        // Separators and what Windows refuses would cut or spoil the name.
+        name += std::string_view("/\\:*?\"<>|").find(c) == std::string_view::npos ? c : '-';
+    }
+    if (name.size() > kMaxBytes) {
+        std::size_t end = kMaxBytes;
+        while (end > 0 && (static_cast<unsigned char>(name[end]) & 0xC0) == 0x80) --end;
+        name.resize(end);
+    }
+    name = SanitizeDownloadFileName(name);
+    return (name == kFallbackName ? std::string("page") : name) + ".pdf";
+}
 
 std::filesystem::path DefaultDownloadsDirectory() {
 #if defined(_WIN32)

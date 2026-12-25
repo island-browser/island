@@ -751,6 +751,10 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
                 AnswerCloseCard(false);
                 return;
             }
+            if (notice_ != nullptr) {
+                DismissNotice();
+                return;
+            }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
             // The palettes do not block this command, only the Escape route (see below).
             switch (ResolveStopLoading(cheatsheet_open(), peek_open() && !OverlayShown(),
@@ -803,6 +807,12 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         case BrowserCommand::kShowCheatsheet:
             ToggleCheatsheet();
+            return;
+        case BrowserCommand::kPrintPage:
+            PrintShownPage();
+            return;
+        case BrowserCommand::kSaveAsPdf:
+            SaveShownPageAsPdf();
             return;
         case BrowserCommand::kCopyTabUrl: {
             const Tab* tab = ShownTab();
@@ -1496,7 +1506,11 @@ bool BrowserWindow::RunAgentMenuCommand(int offset, const AgentContextChip& page
 }
 
 void BrowserWindow::RunPaletteCommand(std::string_view id) {
-    if (id == "open_bookmarks" || id == "import_bookmarks") {
+    if (id == "print_page") {
+        ExecuteCommand(BrowserCommand::kPrintPage);
+    } else if (id == "save_pdf") {
+        ExecuteCommand(BrowserCommand::kSaveAsPdf);
+    } else if (id == "open_bookmarks" || id == "import_bookmarks") {
         // The Bookmarks page holds the import menu; the palette does not open it for the person.
         OpenBookmarksPage();
     } else if (id == "add_bookmark") {
@@ -3295,7 +3309,7 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
-    if (close_card_asking()) {
+    if (close_card_asking() || notice_ != nullptr) {
         return true;
     }
     if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
@@ -5282,6 +5296,9 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     if (agent_host_ != nullptr) {
         agent_host_->OnBrowserClosed(browser);
     }
+    if (browser != nullptr) {
+        load_counts_.erase(browser->GetIdentifier());
+    }
 
     if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {
         // A tab put to sleep: its model entry already dropped the browser and the window stays
@@ -5329,6 +5346,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         return;
     }
 
+    ++load_counts_[browser->GetIdentifier()];
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
     // The old page's sound ends with it, and so does any question about it.
@@ -5559,6 +5577,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     }
     if (close_card_ != nullptr) {
         close_card_->UpdateBounds();
+    }
+    if (notice_ != nullptr) {
+        notice_->UpdateBounds();
     }
     PublishChromeSnapshot();
 }
@@ -5868,6 +5889,12 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
             return;
         case KeyAction::kShowCheatsheet:
             ExecuteCommand(BrowserCommand::kShowCheatsheet);
+            return;
+        case KeyAction::kPrintPage:
+            ExecuteCommand(BrowserCommand::kPrintPage);
+            return;
+        case KeyAction::kSaveAsPdf:
+            ExecuteCommand(BrowserCommand::kSaveAsPdf);
             return;
         case KeyAction::kNextTabAlternate:
             ExecuteCommand(BrowserCommand::kNextTab);
@@ -7206,6 +7233,8 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (close_card_ != nullptr) {
         close_card_->ApplyTheme(tokens);
     }
+    notice_.reset();
+    RefreshNotice();
     if (find_overlay_ != nullptr) {
         find_overlay_->ApplyTheme(tokens);
     }
@@ -7243,6 +7272,7 @@ void BrowserWindow::DetachChromeAndObservers() {
         space_rename_overlay_->Detach();
         space_rename_overlay_.reset();
     }
+    DismissNotice();
     if (close_card_ != nullptr) {
         close_card_->Detach();
         close_card_.reset();
@@ -7769,6 +7799,14 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                                 .icon = PaletteRowIcon::kGlobe});
         }
     }
+    commands.push_back({.id = "print_page",
+                        .title = "Print\xE2\x80\xA6",
+                        .icon = PaletteRowIcon::kGlobe,
+                        .shortcut_action_id = "print_page"});
+    commands.push_back({.id = "save_pdf",
+                        .title = "Save as PDF\xE2\x80\xA6",
+                        .icon = PaletteRowIcon::kGlobe,
+                        .shortcut_action_id = "save_pdf"});
     commands.push_back({.id = "sleep_inactive_tabs",
                         .title = "Sleep inactive tabs now",
                         .icon = PaletteRowIcon::kMoon});

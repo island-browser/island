@@ -96,3 +96,19 @@ TEST(DownloadsDirectoryTest, EndsWithDownloadsWhenTheHomeDirectoryIsKnown) {
 
 }  // namespace
 }  // namespace island
+
+namespace island {
+namespace {
+
+TEST(PdfFileNameTest, KeepsTheWholeTitleAsOneSafeName) {
+    EXPECT_EQ(PdfFileName("AC/DC: live?"), "AC-DC- live-.pdf");
+    EXPECT_EQ(PdfFileName(""), "page.pdf");
+    EXPECT_EQ(PdfFileName(" . "), "page.pdf");
+    // A long title is cut between characters, not inside one.
+    std::string title(99, 'a');
+    title += "\xD0\x96\xD0\x96";
+    EXPECT_EQ(PdfFileName(title), std::string(99, 'a') + ".pdf");
+}
+
+}  // namespace
+}  // namespace island
