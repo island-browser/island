@@ -137,10 +137,9 @@ if(APPLE)
 
     # Liquid Glass (macOS 26+): resources/brand/Island.icon compiled by actool into Assets.car,
     # named by CFBundleIconName, which Info.plist carries only when Assets.car is built.
-    # Without an actool from Xcode 26 or later the bundle ships the .icns only (one warning,
-    # never an error), so CI stays green.
+    # Without an actool from Xcode 26 or later, or when it keeps failing, the bundle ships the
+    # .icns only, with one warning. ISLAND_GLASS_REQUIRED (ci.yml) makes that an error.
     set(ISLAND_GLASS_ICON "${CMAKE_SOURCE_DIR}/resources/brand/Island.icon")
-    set(ISLAND_GLASS_CAR "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/Assets.car")
     set(_island_actool_ok FALSE)
     set(ISLAND_ICON_NAME_ENTRY "")
     # ISLAND_ACTOOL takes the icon compiler from another Xcode without changing the C++ compiler.
@@ -165,30 +164,33 @@ if(APPLE)
             set(_island_actool_ok TRUE)
         endif()
     endif()
+    set(ISLAND_GLASS_CAR "")
     if(_island_actool_ok)
-        set(ISLAND_ICON_NAME_ENTRY "    <key>CFBundleIconName</key>\n    <string>Island</string>\n")
+        include("${CMAKE_SOURCE_DIR}/cmake/glass_icon.cmake")
         file(GLOB ISLAND_GLASS_INPUTS CONFIGURE_DEPENDS "${ISLAND_GLASS_ICON}/icon.json" "${ISLAND_GLASS_ICON}/Assets/*")
-        add_custom_command(
-            OUTPUT "${ISLAND_GLASS_CAR}" "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/Island.icns"
-                "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/partial.plist"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/glass-icon"
-            COMMAND ${_island_actool_env} "${_island_actool}" "${ISLAND_GLASS_ICON}"
-                --compile "${CMAKE_CURRENT_BINARY_DIR}/glass-icon"
-                --platform macosx --minimum-deployment-target 26.0 --app-icon Island
-                --output-partial-info-plist "${CMAKE_CURRENT_BINARY_DIR}/glass-icon/partial.plist"
-            DEPENDS ${ISLAND_GLASS_INPUTS}
-            COMMENT "Compiling the Liquid Glass app icon"
-            VERBATIM
-        )
-        set_source_files_properties("${ISLAND_GLASS_CAR}" PROPERTIES
-            GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
-        set(ISLAND_APP_ICON ${ISLAND_APP_ICON} "${ISLAND_GLASS_CAR}")
+        # Compiled now, so an edited icon configures again.
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ISLAND_GLASS_INPUTS})
+        message(STATUS "Compiling the Liquid Glass app icon")
+        island_compile_glass_icon(ISLAND_GLASS_CAR
+            ICON "${ISLAND_GLASS_ICON}" OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/glass-icon"
+            ACTOOL ${_island_actool_env} "${_island_actool}"
+            VERIFY xcrun assetutil --info)
+        set(_island_glass_problem "actool failed on every attempt")
     elseif(ISLAND_ACTOOL)
-        message(WARNING "ISLAND_ACTOOL is not an actool of Xcode 26 or later: ${ISLAND_ACTOOL}; "
-                        "building without the Liquid Glass app icon (island.icns only)")
+        set(_island_glass_problem "ISLAND_ACTOOL is not an actool of Xcode 26 or later: ${ISLAND_ACTOOL}")
     else()
-        message(WARNING "actool from Xcode 26 or later not found: building without the Liquid Glass "
-                        "app icon (island.icns only)")
+        set(_island_glass_problem "actool from Xcode 26 or later not found")
+    endif()
+    if(ISLAND_GLASS_CAR)
+        set(ISLAND_ICON_NAME_ENTRY "    <key>CFBundleIconName</key>\n    <string>Island</string>\n")
+        set_source_files_properties("${ISLAND_GLASS_CAR}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+        set(ISLAND_APP_ICON ${ISLAND_APP_ICON} "${ISLAND_GLASS_CAR}")
+    elseif(ISLAND_GLASS_REQUIRED)
+        message(FATAL_ERROR "No Liquid Glass app icon, and ISLAND_GLASS_REQUIRED is set: "
+                            "${_island_glass_problem}")
+    else()
+        message(WARNING "${_island_glass_problem}: building without the Liquid Glass app icon "
+                        "(island.icns only)")
     endif()
     configure_file(Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" @ONLY)
     add_executable(island_browser MACOSX_BUNDLE main_mac.mm ${ISLAND_APP_ICON})

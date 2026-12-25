@@ -159,10 +159,14 @@ jobs:
           set -o pipefail
           mkdir -p ci-logs
           car=build/src/main/island_browser.app/Contents/Resources/Assets.car
-          if ! { test -f "$car" \
-              && xcrun assetutil --info "$car" > ci-logs/assets-${{ matrix.target }}.json \
-              && grep -q '"Name" : "Island"' ci-logs/assets-${{ matrix.target }}.json; }; then
-            echo '::warning::The bundle has no Liquid Glass app icon.'
+          if test -f "$car"; then
+            # A damaged file must not be packaged.
+            xcrun assetutil --info "$car" > ci-logs/assets-${{ matrix.target }}.json
+            grep -q '"Name" : "Island"' ci-logs/assets-${{ matrix.target }}.json
+          else
+            message='${{ matrix.target }} was built without the Liquid Glass app icon, so the two Mac packages may differ.'
+            echo "::warning title=${{ matrix.target }} has no Liquid Glass icon::$message"
+            echo "**Warning:** $message" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Run native tests
         shell: bash
@@ -243,10 +247,17 @@ jobs:
           done < <(find "$app/Contents" -type f -not -path '*/Chromium Embedded Framework.framework/*' -print0)
           test "$checked" -ge 7
           test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 12.0
-          if test -f "$app/Contents/Resources/Assets.car"; then
-            echo 'Assets.car is in the package.'
+          car="$app/Contents/Resources/Assets.car"
+          if test -f "$car"; then
+            xcrun assetutil --info "$car" | grep '"Name" : "Island"' > /dev/null
+            test "$(plutil -extract CFBundleIconName raw "$app/Contents/Info.plist")" = Island
+            echo 'The package has the Liquid Glass icon.'
           else
-            echo '::warning::The packaged app has no Assets.car.'
+            if plutil -extract CFBundleIconName raw "$app/Contents/Info.plist" > /dev/null; then
+              echo '::error::Info.plist names an icon, but the package has no Assets.car.'
+              exit 1
+            fi
+            echo 'The package has island.icns only.'
           fi
       - name: Upload unsigned candidate
         if: success()
