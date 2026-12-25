@@ -204,7 +204,11 @@ std::optional<std::string> WindowAgentHost::ResolveNavigationTarget(std::string_
 
 agent::HostStatus WindowAgentHost::OpenTab(std::string_view url) {
     const BrowserWindow::AgentActing acting(*window_);
-    return StatusFor(window_->OpenAgentTab(url), "Could not open that address.");
+    const bool opened = window_->OpenAgentTab(url);
+    if (opened) {
+        window_->NoteAgentViewChange();
+    }
+    return StatusFor(opened, "Could not open that address.");
 }
 
 agent::HostStatus WindowAgentHost::Navigate(std::optional<std::size_t> tab, std::string_view url) {
@@ -216,6 +220,7 @@ agent::HostStatus WindowAgentHost::Navigate(std::optional<std::size_t> tab, std:
     if (window_->IsAgentPrivilegedTab(tab)) {
         return agent::HostStatus::Error(PrivilegedTabError(tab));
     }
+    window_->NoteAgentAction(window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id());
     return StatusFor(window_->NavigateAgentTab(tab, url),
                      "Could not navigate: unknown tab or an address Island does not allow.");
 }
@@ -226,7 +231,11 @@ agent::HostStatus WindowAgentHost::ActivateTab(std::size_t tab) {
     if (!lookup.tab.has_value()) {
         return agent::HostStatus::Error(AgentTabErrorText(lookup.error, tab));
     }
-    return StatusFor(window_->ActivateAgentTab(tab), "Could not activate that tab.");
+    const bool done = window_->ActivateAgentTab(tab);
+    if (done) {
+        window_->NoteAgentViewChange();
+    }
+    return StatusFor(done, "Could not activate that tab.");
 }
 
 agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
@@ -240,7 +249,11 @@ agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
             "The agent's tab " + std::to_string(tab) +
             " is in a space the person is not viewing. Closing it is not allowed from here.");
     }
-    return StatusFor(window_->CloseAgentTab(tab), "Could not close that tab.");
+    const bool done = window_->CloseAgentTab(tab);
+    if (done) {
+        window_->NoteAgentViewChange();
+    }
+    return StatusFor(done, "Could not close that tab.");
 }
 
 agent::HostStatus WindowAgentHost::PinTab(std::size_t tab, bool pinned) {
@@ -254,14 +267,20 @@ agent::HostStatus WindowAgentHost::PinTab(std::size_t tab, bool pinned) {
 
 agent::HostStatus WindowAgentHost::SwitchSpace(std::size_t space) {
     const BrowserWindow::AgentActing acting(*window_);
-    return StatusFor(window_->SelectSpaceIndex(space),
-                     "No space at index " + std::to_string(space) + ".");
+    const bool done = window_->SelectSpaceIndex(space);
+    if (done) {
+        window_->NoteAgentViewChange();
+    }
+    return StatusFor(done, "No space at index " + std::to_string(space) + ".");
 }
 
 agent::HostStatus WindowAgentHost::NewSpace(std::string_view name) {
     const BrowserWindow::AgentActing acting(*window_);
-    return StatusFor(window_->CreateSpace(name, /*opened_by_agent=*/true),
-                     "Could not create a space.");
+    const bool done = window_->CreateSpace(name, /*opened_by_agent=*/true);
+    if (done) {
+        window_->NoteAgentViewChange();
+    }
+    return StatusFor(done, "Could not create a space.");
 }
 
 agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
@@ -282,6 +301,7 @@ agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
         if (browser == nullptr) {
             return agent::HostStatus::Error(NoLivePageText(lookup.research, std::nullopt));
         }
+        window_->NoteAgentAction(window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id());
         switch (action) {
             case agent::AgentBrowserAction::kBack:
                 browser->GoBack();
@@ -303,7 +323,9 @@ agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
         case agent::AgentBrowserAction::kReload:
             break;  // handled above, on the agent's own page
         case agent::AgentBrowserAction::kToggleSplit:
+            window_->NoteAgentViewChange();
             window_->ExecuteCommand(BrowserCommand::kToggleSplit);
+            window_->NoteAgentViewChange();
             break;
         case agent::AgentBrowserAction::kToggleSidebar:
             window_->ToggleSidebar();
@@ -314,6 +336,17 @@ agent::HostStatus WindowAgentHost::RunAction(agent::AgentBrowserAction action) {
 
 void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_view method,
                                    json::Value params, agent::DevToolsCallback done) {
+    ForwardDevTools(tab, method, std::move(params), std::move(done), /*by_agent=*/true);
+}
+
+void WindowAgentHost::ReadPageForPerson(std::string_view method, json::Value params,
+                                        agent::DevToolsCallback done) {
+    ForwardDevTools(std::nullopt, method, std::move(params), std::move(done), /*by_agent=*/false);
+}
+
+void WindowAgentHost::ForwardDevTools(std::optional<std::size_t> tab, std::string_view method,
+                                      json::Value params, agent::DevToolsCallback done,
+                                      bool by_agent) {
     // Every page tool (read, snapshot, click, type, evaluate, screenshot) comes through here.
     // Island-owned privileged pages stay outside DevTools: an agent could approve its own Plan or
     // change browser preferences by operating Settings.
@@ -325,6 +358,9 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
             lookup.tab.has_value() ? PrivilegedTabError(tab) : AgentTabErrorText(lookup.error, tab);
         done(std::move(reply));
         return;
+    }
+    if (by_agent) {
+        window_->NoteAgentAction(window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id());
     }
     // While Island asks about closing, only the person answers.
     if (method.starts_with("Input.") && window_->close_card_asking()) {
@@ -353,12 +389,18 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         done(std::move(reply));
         return;
     }
-    // A click or script of the agent counts as the person's: note it, also when it finishes.
+    if (!by_agent) {
+        devtools_.Call(browser, method, std::move(params), std::move(done));
+        return;
+    }
+    // A click or script of the agent counts as the person's, and the page may answer it after the
+    // call started: note both ends.
     BrowserWindow* const window = window_;
     const TabId id = window->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
     window->NoteAgentPageCall(id);
     devtools_.Call(browser, method, std::move(params),
                    [window, id, done = std::move(done)](agent::DevToolsReply reply) {
+                       window->NoteAgentAction(id);
                        window->NoteAgentPageCall(id);
                        done(std::move(reply));
                    });

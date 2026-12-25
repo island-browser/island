@@ -54,6 +54,9 @@ class WindowAgentHost final : public agent::AgentBrowserHost {
     agent::HostStatus RunAction(agent::AgentBrowserAction action) override;
     void DevToolsCall(std::optional<std::size_t> tab, std::string_view method, json::Value params,
                       agent::DevToolsCallback done) override;
+    // For the person's own features (Reader): the same call, not counted as the agent's.
+    void ReadPageForPerson(std::string_view method, json::Value params,
+                           agent::DevToolsCallback done);
     // The saved trusted sites. Confirmations show as a card in the agent panel (BrowserWindow).
     std::vector<std::string> TrustedSites() override;
     std::string RunningTaskId() override;
@@ -71,6 +74,9 @@ class WindowAgentHost final : public agent::AgentBrowserHost {
     };
 
   private:
+    void ForwardDevTools(std::optional<std::size_t> tab, std::string_view method,
+                         json::Value params, agent::DevToolsCallback done, bool by_agent);
+
     BrowserWindow* window_;
     DevToolsBridge devtools_;
     agent::BrowserToolbox toolbox_;

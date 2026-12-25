@@ -19,6 +19,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Sites can ask for the camera and microphone. A card names the site, and Allow or Block is
+  remembered for that site in that space; Not now saves nothing. Before this, every request was
+  refused without a word. Settings lists the saved answers and removes them.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the

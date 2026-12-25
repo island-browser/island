@@ -88,6 +88,9 @@ void BrowserWindow::UpdateAnchoredOverlayBounds() {
     if (find_overlay_ != nullptr && find_overlay_->visible()) {
         find_overlay_->UpdateBounds(FindAnchorBounds());
     }
+    if (permission_card_ != nullptr && permission_card_->visible()) {
+        permission_card_->UpdateBounds(PermissionAnchorBounds());
+    }
     if (cheatsheet_open()) {
         cheatsheet_->UpdateBounds(FindAnchorBounds());
     }
@@ -95,7 +98,8 @@ void BrowserWindow::UpdateAnchoredOverlayBounds() {
 
 void BrowserWindow::ScheduleAnchoredOverlayBounds() {
     if (closing_ ||
-        ((find_overlay_ == nullptr || !find_overlay_->visible()) && !cheatsheet_open())) {
+        ((find_overlay_ == nullptr || !find_overlay_->visible()) &&
+         (permission_card_ == nullptr || !permission_card_->visible()) && !cheatsheet_open())) {
         return;
     }
     // The layout that moves the page card runs after this call; re-anchor once it has.
@@ -311,8 +315,8 @@ void BrowserWindow::ToggleReaderMode() {
             .Set("returnByValue", json::Value::Bool(true))
             .Set("awaitPromise", json::Value::Bool(false));
     CefRefPtr<BrowserWindow> self(this);
-    agent_host_->DevToolsCall(
-        std::nullopt, "Runtime.evaluate", std::move(params),
+    agent_host_->ReadPageForPerson(
+        "Runtime.evaluate", std::move(params),
         [self, id, origin](agent::DevToolsReply reply) {
             if (self->closing_) {
                 return;

@@ -39,6 +39,7 @@
 #include "tab.h"
 #include "tab_id.h"
 #include "web_data.h"
+#include "window_agent_host.h"
 #include "zoom_policy.h"
 
 // Headless BrowserWindow coverage for the Phase 3 window logic that needs no
@@ -566,6 +567,207 @@ TEST(BrowserWindowTest, GivenInternalPagesWhenAddressEditingBeginsThenNoDataUrlI
     EXPECT_EQ(window->address_bar_snapshot().edit_text, "island://local-page");
 }
 
+class FakeMediaCallback final : public CefMediaAccessCallback {
+  public:
+    void Continue(std::uint32_t allowed) override { answers.push_back(allowed); }
+    void Cancel() override { answers.push_back(0); }
+
+    std::vector<std::uint32_t> answers;
+
+  private:
+    IMPLEMENT_REFCOUNTING(FakeMediaCallback);
+};
+
+void RequestCamera(BrowserWindow& window, TabId tab, CefRefPtr<FakeMediaCallback> callback) {
+    window.RequestMediaAccess(tab, "https://meet.example/room", "https://meet.example/",
+                              CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE, callback);
+}
+
+TEST(BrowserWindowTest, GivenACameraRequestOnTheShownTabWhenAnsweredThenTheCallbackContinues) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), callback);
+    ASSERT_TRUE(window->permissions().pending().has_value());
+    EXPECT_TRUE(callback->answers.empty());
+
+    window->AnswerPermission(window->permissions().pending()->number, true);
+    EXPECT_EQ(callback->answers,
+              std::vector<std::uint32_t>{CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE});
+}
+
+TEST(BrowserWindowTest, GivenAWaitingCameraRequestWhenAnotherTabIsShownThenItIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    const TabId first = *window->shown_tab_id();
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, first, callback);
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    EXPECT_FALSE(window->permissions().pending().has_value());
+    EXPECT_EQ(callback->answers, std::vector<std::uint32_t>{0});
+
+    CefRefPtr<FakeMediaCallback> hidden = new FakeMediaCallback();
+    RequestCamera(*window, first, hidden);
+    EXPECT_FALSE(window->permissions().pending().has_value());
+    EXPECT_EQ(hidden->answers, std::vector<std::uint32_t>{0});
+}
+
+TEST(BrowserWindowTest, GivenADroppedCameraRequestWhenItsAnswerArrivesLateThenTheNextOneWaits) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    CefRefPtr<FakeMediaCallback> first = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), first);
+    const std::uint64_t stale = window->permissions().pending()->number;
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    CefRefPtr<FakeMediaCallback> second = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), second);
+    window->AnswerPermission(stale, true);
+
+    EXPECT_TRUE(window->permissions().pending().has_value());
+    EXPECT_TRUE(second->answers.empty());
+}
+
+// A window with a saved camera Allow for the test site in its first space.
+CefRefPtr<BrowserWindow> MakeWindowWithSavedAllow() {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->GiveSpacesWebDataKeysForTest();
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), callback);
+    window->AnswerPermission(window->permissions().pending()->number, true);
+    return window;
+}
+
+// Whether the shown tab's camera request shows the card. Closes it without saving.
+bool ShowsCard(BrowserWindow& window) {
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(window, *window.shown_tab_id(), callback);
+    if (!window.permissions().pending()) {
+        return false;
+    }
+    window.AnswerPermission(window.permissions().pending()->number, std::nullopt);
+    return true;
+}
+
+TEST(BrowserWindowTest, GivenAnAgentActionLongAgoThenTheCardShowsUntilThePersonAnswers) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    EXPECT_FALSE(ShowsCard(*window));
+
+    window->NoteAgentAction(window->shown_tab_id());
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+    EXPECT_TRUE(ShowsCard(*window));
+    EXPECT_TRUE(ShowsCard(*window));
+
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), callback);
+    window->AnswerPermission(window->permissions().pending()->number, true);
+    EXPECT_FALSE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenAMarkedTabWhenATabIsOpenedFromItThenTheNewTabIsMarked) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    window->NoteAgentAction(window->shown_tab_id());
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    EXPECT_TRUE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenAnAgentSwitchesSpaceOrClosesATabThenTheTabThatAppearsIsMarked) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    const TabId first = *window->shown_tab_id();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    WindowAgentHost host(*window);
+    ASSERT_TRUE(host.CloseTab(1).ok);
+    ASSERT_EQ(window->shown_tab_id(), first);
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+    EXPECT_TRUE(ShowsCard(*window));
+
+    ASSERT_TRUE(host.NewSpace("Work").ok);
+    ASSERT_TRUE(host.SwitchSpace(0).ok);
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+    EXPECT_TRUE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenATypedAddressThenTheCardStaysUntilItsPageCommits) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    const TabId tab = *window->shown_tab_id();
+    window->NoteAgentAction(tab);
+    window->AdvanceConfirmationClockForTest(std::chrono::seconds(600));
+
+    // Another page commits while the typed address waits.
+    window->NoteTypedAddressForTest("https://other.test");
+    window->NoteCommittedPage(tab, "https://meet.test/");
+    window->NoteCommittedPage(tab, "about:blank");
+    EXPECT_TRUE(ShowsCard(*window));
+
+    // The typed load never committed and the old page went somewhere itself.
+    window->NoteBrowseStart(tab, "https://meet.test/next", false);
+    window->NoteCommittedPage(tab, "https://meet.test/next");
+    EXPECT_TRUE(ShowsCard(*window));
+
+    window->NoteTypedAddressForTest("https://other.test");
+    window->NoteBrowseStart(tab, "https://other.test/", false);
+    window->NoteBrowseStart(tab, "https://www.other.test/", true);
+    window->NoteCommittedPage(tab, "https://www.other.test/#top");
+    EXPECT_FALSE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenAPersistingWindowWhenTheTabStateChangesThenTheSessionIsDirty) {
+    const island::testing::ScopedDataHome home;
+    const auto window = BrowserWindow::CreatePersistingForTest(
+        "data:text/html,Island", SessionStore::DefaultSessionFilePath());
+    const std::size_t before = window->SessionDirtyMarksForTest();
+
+    window->NoteAgentAction(window->shown_tab_id());
+    EXPECT_EQ(window->SessionDirtyMarksForTest(), before + 1);
+    window->NoteAgentAction(window->shown_tab_id());
+    EXPECT_EQ(window->SessionDirtyMarksForTest(), before + 1);
+}
+
+TEST(BrowserWindowTest, GivenTheExpandedConversationThenACardIsDroppedAndRequestsAreRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->GiveSpacesWebDataKeysForTest();
+    CefRefPtr<FakeMediaCallback> waiting = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), waiting);
+    ASSERT_TRUE(window->permissions().pending());
+
+    window->SetFullAgent(true);
+    EXPECT_FALSE(window->permissions().pending());
+
+    CefRefPtr<FakeMediaCallback> refused = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), refused);
+    EXPECT_FALSE(window->permissions().pending());
+}
+
+TEST(BrowserWindowTest, GivenAMarkedTabWhenItIsClosedAndReopenedThenItIsStillMarked) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->NoteAgentAction(window->shown_tab_id());
+    window->ExecuteCommand(BrowserCommand::kCloseTab);
+    ASSERT_TRUE(window->ReopenClosedTab());
+
+    EXPECT_TRUE(ShowsCard(*window));
+}
+
+TEST(BrowserWindowTest, GivenASavedAnswerWhenItIsRemovedInSettingsThenTheSiteAsksAgain) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    const json::Value saved = window->SitePermissionsJson();
+    ASSERT_EQ(saved.array_val.size(), 1U);
+    const json::Value& entry = saved.array_val[0];
+    EXPECT_EQ(entry.StringOr("kind", ""), "camera");
+
+    json::Value message = json::Value::MakeObject()
+                              .Set("space_id", *entry.FindMember("space_id"))
+                              .Set("origin", *entry.FindMember("origin"))
+                              .Set("kind", json::Value::String("screen"));
+    window->RemoveSitePermission(message);
+    EXPECT_FALSE(ShowsCard(*window));
+
+    message.Set("kind", json::Value::String("camera"));
+    window->RemoveSitePermission(message);
+    EXPECT_TRUE(window->SitePermissionsJson().array_val.empty());
+    EXPECT_TRUE(ShowsCard(*window));
+}
+
 TEST(BrowserChromeGeometryTest, GivenAContentColumnWhenOffsettingAChildThenItIsInWindowCoordinates) {
     EXPECT_EQ(BrowserChrome::OffsetByColumn({.x = 248, .y = 0, .width = 1192, .height = 900},
                                             {.x = 0, .y = 52, .width = 1192, .height = 848}),
@@ -636,6 +838,36 @@ TEST(BrowserWindowTest, GivenTheCloseCardThenAPageIsNotInFullScreen) {
 
     window->AnswerCloseCard(false);
     EXPECT_TRUE(window->MayEnterPageFullscreen(window->active_tab_id()));
+}
+
+TEST(BrowserWindowTest, GivenACameraCardWhenClosingIsAskedThenItGoesAndNewRequestsAreRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    window->GiveSpacesWebDataKeysForTest();
+    CefRefPtr<FakeMediaCallback> waiting = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), waiting);
+    ASSERT_TRUE(window->permissions().pending());
+
+    EXPECT_FALSE(window->MayStopDownloads(false, [] {}));
+    EXPECT_FALSE(window->permissions().pending());
+    CefRefPtr<FakeMediaCallback> refused = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), refused);
+    EXPECT_FALSE(window->permissions().pending());
+}
+
+TEST(BrowserWindowTest, GivenAPageInFullScreenWhenTheCameraCardShowsThenItLeavesAndStaysOut) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->GiveSpacesWebDataKeysForTest();
+    const TabId tab = *window->shown_tab_id();
+    window->EnterPageFullscreen(tab);
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+
+    RequestCamera(*window, tab, callback);
+    EXPECT_FALSE(window->page_fullscreen_tab().has_value());
+    EXPECT_FALSE(window->MayEnterPageFullscreen(tab));
+    EXPECT_FALSE(window->EscapeLeavesPageFullscreen());
+
+    window->AnswerPermission(window->permissions().pending()->number, false);
+    EXPECT_TRUE(window->MayEnterPageFullscreen(tab));
 }
 
 TEST(BrowserWindowTest, GivenTheCloseCardThenAgentInputIsRefused) {
@@ -753,8 +985,8 @@ TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceWithStartTab) {
 TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceFavorites) {
     const auto window = MakeWindow();
     const SpaceId id = window->active_space_id();
-    ASSERT_TRUE(window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example",
-                                         "https://example.test/").ok());
+    ASSERT_TRUE(
+        window->AddFavoriteByUrl(FavoriteScope{id.value}, "Example", "https://example.test/").ok());
     window->ExecuteCommand(BrowserCommand::kCloseTab);
     EXPECT_EQ(window->active_space_id(), id);
     EXPECT_EQ(window->bookmarks().state().space_favorite_ids.at(id.value).size(), 1U);
@@ -1604,7 +1836,8 @@ TEST(BrowserWindowTest, GivenNoOrdinaryTabWhenAFavoriteActivatesThenItsObserverS
     EXPECT_EQ(observer.snapshots().back().url, "https://mail.test/inbox");
 }
 
-TEST(BrowserWindowTest, GivenADisplayedFavoriteWhenSettingsOpensThenTheSettingsTabReplacesItAndTheAddressLeavesIt) {
+TEST(BrowserWindowTest,
+     GivenADisplayedFavoriteWhenSettingsOpensThenTheSettingsTabReplacesItAndTheAddressLeavesIt) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://hidden.test/"));
     const BookmarkResult mail =
@@ -1828,7 +2061,8 @@ TEST(BrowserWindowTest, GivenAShownFavoriteWhenItsIconArrivesThenTheSidebarProje
     EXPECT_NE(snapshot.global_favorites[0].favicon.get(), nullptr);
 }
 
-TEST(BrowserWindowTest, GivenAFavoriteWhenActivatedThenTheAddressFieldShowsItsUrlThroughAFailedLoad) {
+TEST(BrowserWindowTest,
+     GivenAFavoriteWhenActivatedThenTheAddressFieldShowsItsUrlThroughAFailedLoad) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://example.net/"));
     ASSERT_TRUE(window->SelectActiveSpaceTabIndex(0));
@@ -2648,8 +2882,8 @@ TEST(BrowserWindowTest, GivenASpaceMenuColourWhenChosenThenTheHeadlessSessionIsN
     const SpaceMenuColorChoice& red = kSpaceMenuColorChoices[3];
     ASSERT_EQ(red.name, "Red");
 
-    window->RunSpaceMenuCommand(SpaceMenuCommand{.action = SpaceMenuAction::kSetColor,
-                                                 .hex = std::string(red.hex)});
+    window->RunSpaceMenuCommand(
+        SpaceMenuCommand{.action = SpaceMenuAction::kSetColor, .hex = std::string(red.hex)});
 
     const Space* space = window->FindSpace(window->active_space_id());
     ASSERT_NE(space, nullptr);
@@ -2673,7 +2907,8 @@ TEST(BrowserWindowTest, NewTabAndPeekRouteWhileLinkAndAgentTabsStayInTheirSpace)
 
     ASSERT_TRUE(window->OpenNewTab("https://example.test/routed"));
     EXPECT_EQ(window->active_space_id(), target);
-    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(), "https://example.test/routed");
+    EXPECT_EQ(window->FindSpace(target)->tabs().back().startup_url(),
+              "https://example.test/routed");
     EXPECT_EQ(window->FindSpace(source)->tab_count(), source_count);
     ASSERT_TRUE(window->SelectSpaceIndex(0));
     window->OnPeekOpenAsTab("https://example.test/peek");

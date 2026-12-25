@@ -76,6 +76,8 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
+    // Only one question at a time: the camera card goes unanswered.
+    DropPermissionPrompt();
     if (close_card_shown_for_test_.has_value()) {
         return *close_card_shown_for_test_;
     }
