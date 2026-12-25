@@ -20,6 +20,7 @@ add_executable(island_tests
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
+    address_suggestions_test.cpp
     address_policy_test.cpp
     local_page_test.cpp
     bookmark_import_test.cpp
@@ -86,6 +87,7 @@ add_executable(island_tests
     window_agent_host_test.cpp
 
     "${CMAKE_SOURCE_DIR}/src/main/address_bar_model.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/address_suggestions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_input.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/agent_context.cc"
@@ -106,12 +108,14 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_routing.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_suggest.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_research.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_content_blocker.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_update_fetcher.cc"
     "${CMAKE_SOURCE_DIR}/src/main/command_palette.cc"
     "${CMAKE_SOURCE_DIR}/src/main/command_palette_view.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/suggestion_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/content_blocker.cc"
     "${CMAKE_SOURCE_DIR}/src/main/content_blocker_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/data_paths.cc"

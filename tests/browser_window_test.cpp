@@ -3008,5 +3008,120 @@ TEST(BrowserWindowTest, RelaunchOpensHandedOverUrlInNewTab) {
     EXPECT_EQ(ActiveSpace(*window).active_tab_index(), before);
 }
 
+TEST(BrowserWindowTest, AddressSuggestionsFollowTypingAndEndWithTheEdit) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    static_cast<void>(window->AddFavoriteByUrl(std::nullopt, "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    // Nothing is highlighted, so Return and Escape keep their meaning while there is no list.
+    EXPECT_FALSE(window->AcceptAddressSuggestion());
+    EXPECT_FALSE(window->MoveAddressSuggestion(1));
+    EXPECT_FALSE(window->CloseAddressSuggestions());
+
+    window->OnAddressTextEdited("mai");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+    EXPECT_EQ(window->address_suggestions().rows()[0].kind, SuggestionKind::kFavorite);
+    EXPECT_FALSE(window->AcceptAddressSuggestion());
+
+    EXPECT_TRUE(window->CloseAddressSuggestions());
+    // The same text does not bring the list back; the next change does.
+    window->OnAddressTextEdited("mai");
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+    window->OnAddressTextEdited("mail");
+    EXPECT_EQ(window->address_suggestions().rows().size(), 1U);
+
+    window->CancelAddressEditing();
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+}
+
+TEST(BrowserWindowTest, AcceptingASuggestedTabSwitchesToItWithoutListingTheShownOne) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://first.test/"));
+    ASSERT_TRUE(window->OpenNewTab("https://second.test/"));
+    ASSERT_TRUE(window->SetTabAddressForTest(0, 1, "https://second.test/"));
+    const TabId first = window->spaces()[0].tabs()[0].id();
+    ASSERT_NE(window->active_tab_id(), first);
+
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("second");
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+    window->OnAddressTextEdited("first");
+    ASSERT_TRUE(window->MoveAddressSuggestion(1));
+    EXPECT_TRUE(window->AcceptAddressSuggestion());
+
+    EXPECT_EQ(window->active_tab_id(), first);
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+}
+
+TEST(BrowserWindowTest, ALateHistoryAnswerDoesNotReopenAClosedSuggestionList) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    const std::uint64_t request = window->SuggestionRequestForTest();
+    const std::vector<HistoryResult> answer = {{.url = "https://mail.test/", .title = "Mail"}};
+    window->ApplySuggestionHistoryForTest(request, answer);
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+
+    // Nothing was listed yet or it is now: closing ends the request either way.
+    static_cast<void>(window->CloseAddressSuggestions());
+    window->ApplySuggestionHistoryForTest(request, answer);
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+
+    window->OnAddressTextEdited("mail");
+    const std::uint64_t submitted = window->SuggestionRequestForTest();
+    window->SubmitAddressDraft("mail");
+    window->ApplySuggestionHistoryForTest(submitted, answer);
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+}
+
+TEST(BrowserWindowTest, TypingOnDropsThePickedSuggestionButLateHistoryKeepsIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    static_cast<void>(window->AddFavoriteByUrl(std::nullopt, "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    ASSERT_TRUE(window->MoveAddressSuggestion(1));
+    window->ApplySuggestionHistoryForTest(window->SuggestionRequestForTest(),
+                                          {{.url = "https://mail.test/old", .title = "Old mail"}});
+    EXPECT_EQ(window->address_suggestions().highlighted(), 0U);
+
+    window->OnAddressTextEdited("mail");
+    ASSERT_FALSE(window->address_suggestions().rows().empty());
+    EXPECT_FALSE(window->address_suggestions().highlighted().has_value());
+    EXPECT_FALSE(window->AcceptAddressSuggestion());
+}
+
+TEST(BrowserWindowTest, APickedAddressOpensThoughTheFieldAlreadyLostFocus) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    static_cast<void>(window->AddFavoriteByUrl(std::nullopt, "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+    const AddressSuggestion picked = window->address_suggestions().rows()[0];
+    window->CancelAddressEditing();
+
+    window->OpenAddressSuggestionForTest(picked);
+
+    EXPECT_EQ(window->address_bar_snapshot().display_text, "https://mail.test/");
+    EXPECT_EQ(window->address_bar_snapshot().mode, AddressBarMode::kResting);
+}
+
+TEST(BrowserWindowTest, AnotherSpacesFavoriteIsSuggestedAsABookmarkAndSwitchingClosesTheList) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    ASSERT_TRUE(window->CreateSpace("Other"));
+    ASSERT_TRUE(window->SelectSpaceIndex(1));
+    static_cast<void>(window->AddFavoriteByUrl(FavoriteScope{window->spaces()[1].id().value},
+                                               "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+    EXPECT_EQ(window->address_suggestions().rows()[0].kind, SuggestionKind::kFavorite);
+
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+
+    window->OnAddressTextEdited("mail");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+    EXPECT_EQ(window->address_suggestions().rows()[0].kind, SuggestionKind::kBookmark);
+}
+
 }  // namespace
 }  // namespace island

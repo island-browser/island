@@ -15,11 +15,10 @@
 #include <utility>
 #include <vector>
 
-#include "close_card_overlay.h"
-#include "download_guard.h"
 #include "active_tab_provider.h"
 #include "address_indicators.h"
 #include "address_input.h"
+#include "address_suggestions.h"
 #include "agent_endpoint.h"
 #include "agent_navigation.h"
 #include "agent_providers.h"
@@ -36,10 +35,12 @@
 #include "cheatsheet_overlay.h"
 #include "chrome_snapshot.h"
 #include "clipboard.h"
+#include "close_card_overlay.h"
 #include "collect_prompt.h"
 #include "command_palette.h"
 #include "command_palette_view.h"
 #include "displayed_tab.h"
+#include "download_guard.h"
 #include "favorite_tabs.h"
 #include "find_bar_model.h"
 #include "find_bar_overlay.h"
@@ -74,6 +75,7 @@
 #include "space_menu.h"
 #include "space_rename_overlay.h"
 #include "start_tiles.h"
+#include "suggestion_overlay.h"
 #include "tab.h"
 #include "tab_sleep_policy.h"
 #include "updater.h"
@@ -1022,6 +1024,26 @@ class BrowserWindow : public CefClient,
     void ApplyPageViewVisibility();
     void CancelAddressEditing() override;
     void SubmitAddressDraft(std::string_view draft) override;
+    // Address-field suggestions (browser_window_suggest.cc).
+    void OnAddressTextEdited(std::string_view text) override;
+    bool MoveAddressSuggestion(int delta) override;
+    bool AcceptAddressSuggestion() override;
+    bool CloseAddressSuggestions() override;
+    void ActivateAddressSuggestion(std::size_t index);
+    [[nodiscard]] const AddressSuggestionList& address_suggestions() const noexcept {
+        return suggestions_;
+    }
+    // Test seams for what headless tests cannot time: a history answer arriving late, and a row
+    // opening after the field has already lost focus.
+    [[nodiscard]] std::uint64_t SuggestionRequestForTest() const noexcept {
+        return suggestion_request_;
+    }
+    void ApplySuggestionHistoryForTest(std::uint64_t request, std::vector<HistoryResult> results) {
+        ApplySuggestionHistory(request, std::move(results));
+    }
+    void OpenAddressSuggestionForTest(const AddressSuggestion& suggestion) {
+        OpenAddressSuggestion(suggestion);
+    }
     void FocusBrowserView() override;
     void SetTabPinned(std::size_t index, bool pinned) override;
     // Bookmarks 0.9 sidebar collection (BrowserChromeHost). OpenMoreGlobalFavorites is a stub until
@@ -1607,6 +1629,11 @@ class BrowserWindow : public CefClient,
     // identity (TabId/SpaceId), never by the position it was listed at.
     void ActivatePaletteTab(TabId id);
     void ActivatePaletteSpace(SpaceId id);
+    void ApplySuggestionHistory(std::uint64_t request, std::vector<HistoryResult> results);
+    void DropSuggestionRows();
+    void RankSuggestions();
+    void PresentSuggestions();
+    void OpenAddressSuggestion(const AddressSuggestion& suggestion);
     void SubmitPaletteUrl(std::string_view query, const ValidatedAddress& address);
     void ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, bool notify_views);
     // Sets every space's web color mode (prefers-color-scheme) from the theme preference.
@@ -1780,6 +1807,13 @@ class BrowserWindow : public CefClient,
     AddressBarModel address_bar_model_;
     std::unique_ptr<BrowserChrome> chrome_;
     std::unique_ptr<SearchPalette> search_palette_;
+    std::unique_ptr<SuggestionOverlay> suggestion_overlay_;
+    AddressSuggestionList suggestions_;
+    // The field text the rows and the history answer belong to.
+    std::string suggestion_query_;
+    // Bumped whenever older history answers stop counting.
+    std::uint64_t suggestion_request_ = 0;
+    std::vector<HistoryResult> suggestion_history_;
     std::unique_ptr<CommandPaletteView> command_palette_;
     std::unique_ptr<SpaceRenameOverlay> space_rename_overlay_;
     std::unique_ptr<PeekOverlay> peek_;

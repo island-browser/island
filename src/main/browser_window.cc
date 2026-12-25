@@ -4435,6 +4435,8 @@ bool BrowserWindow::SelectSpaceIndex(std::size_t index) {
         ReturnToOrdinaryTab();
         return true;
     }
+    // The listed tabs and favorites belong to the space being left.
+    static_cast<void>(CloseAddressSuggestions());
     DetachActiveTabObservers();
     active_space_index_ = index;
     AttachActiveTabObservers();
@@ -4652,6 +4654,8 @@ void BrowserWindow::BeginAddressEditing() {
     // opens for the length of the edit.
     BeginTransientSidebarExpand();
     address_bar_model_.Focus();
+    // The page's own address is not a query: the list waits for the first change.
+    suggestion_query_ = address_bar_model_.snapshot().edit_text;
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
@@ -4710,6 +4714,8 @@ void BrowserWindow::CancelAddressEditing() {
         return;
     }
 
+    static_cast<void>(CloseAddressSuggestions());
+    suggestion_query_.clear();
     address_bar_model_.Escape();
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
@@ -4724,6 +4730,7 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
         return;
     }
 
+    static_cast<void>(CloseAddressSuggestions());
     address_bar_model_.SetEditText(std::string(draft));
     const std::optional<std::string> url = address_bar_model_.Submit(ResolveAddressInput(draft));
     if (chrome_ != nullptr) {
@@ -5540,6 +5547,8 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
         .width = std::max(0, new_bounds.width - chrome_snapshot_.rail_bounds.width),
         .height = new_bounds.height,
     };
+    // The list hangs from the address field, which a resize moves; typing brings it back.
+    static_cast<void>(CloseAddressSuggestions());
     if (search_palette_ != nullptr) {
         search_palette_->UpdateBounds();
     }
@@ -7194,6 +7203,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (search_palette_ != nullptr) {
         search_palette_->ApplyTheme(tokens);
     }
+    if (suggestion_overlay_ != nullptr) {
+        suggestion_overlay_->ApplyTheme(tokens);
+    }
     if (command_palette_ != nullptr) {
         command_palette_->ApplyTheme(tokens);
     }
@@ -7231,6 +7243,10 @@ void BrowserWindow::PublishChromeSnapshot() {
 void BrowserWindow::DetachChromeAndObservers() {
     navigation_observer_ = nullptr;
     chrome_observer_ = nullptr;
+    if (suggestion_overlay_ != nullptr) {
+        suggestion_overlay_->Detach();
+        suggestion_overlay_.reset();
+    }
     if (search_palette_ != nullptr) {
         search_palette_->Detach();
         search_palette_.reset();
