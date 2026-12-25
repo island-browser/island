@@ -154,17 +154,46 @@ jobs:
       commit_sha: ${{ needs.resolve.outputs.sha }}
       version: ${{ needs.resolve.outputs.version }}
 
-  publish-version:
-    name: Publish the v<VERSION> release
+  # Whether every target passed, asked of the API for this attempt. Read through "needs" it
+  # was lost: after a runner that never came, GitHub skipped the publish job although the second
+  # attempt had built the target. Artifacts cannot answer it, because they stay from earlier
+  # attempts.
+  decide:
+    name: Decide whether to publish
     needs: [resolve, build]
-    # always(), and no look at the build's result or outputs: after a runner that never came,
-    # GitHub skipped this job although the second attempt had built the target. What may be
-    # published is decided below: a target uploads its candidate only after passing every step,
-    # and release_assets.py refuses a set that misses one.
     if: >-
       ${{ always() && github.ref == 'refs/heads/main'
-      && needs.resolve.result == 'success'
-      && needs.resolve.outputs.version_release == 'true' }}
+      && needs.resolve.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - id: gate
+        name: Ask whether every target passed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEEN: result=${{ needs.build.result }} complete=${{ needs.build.outputs.complete }}
+        run: |
+          set -euo pipefail
+          echo "$SEEN"
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "Package / Every target passed" and .conclusion == "success")] | length')"
+          echo "Every target passed: $passed"
+          if [ "$passed" = 1 ]; then echo publish=true >> "$GITHUB_OUTPUT"; fi
+
+  publish-version:
+    name: Publish the v<VERSION> release
+    needs: [resolve, decide]
+    # !cancelled(): a release that somebody cancelled is never started. Should it be skipped
+    # after a runner that never came, "Re-run failed jobs" publishes it.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && needs.resolve.outputs.version_release == 'true'
+      && needs.decide.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -179,10 +208,6 @@ jobs:
       BASE_VERSION: ${{ needs.resolve.outputs.base_version }}
       VERSION: ${{ needs.resolve.outputs.version }}
     steps:
-      - name: Note how the build ended
-        env:
-          SEEN: result=${{ needs.build.result }} complete=${{ needs.build.outputs.complete }}
-        run: echo "$SEEN"
       # Tooling (scripts/) comes from the workflow's commit; the notes come from the
       # built commit's CHANGELOG.md.
       - name: Check out history and tags
@@ -257,11 +282,12 @@ jobs:
 
   publish-nightly:
     name: Publish the nightly prerelease
-    needs: [resolve, build]
-    # See publish-version for why this does not ask how the build ended.
+    needs: [resolve, decide]
+    # always(): a cancel during the build still stops it, because "Every target passed" then
+    # does not succeed.
     if: >-
       ${{ always() && github.ref == 'refs/heads/main'
-      && needs.resolve.result == 'success' }}
+      && needs.decide.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -275,10 +301,6 @@ jobs:
       SHA: ${{ needs.resolve.outputs.sha }}
       VERSION: ${{ needs.resolve.outputs.version }}
     steps:
-      - name: Note how the build ended
-        env:
-          SEEN: result=${{ needs.build.result }} complete=${{ needs.build.outputs.complete }}
-        run: echo "$SEEN"
       - name: Check out history and tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
