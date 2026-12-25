@@ -157,12 +157,14 @@ jobs:
   publish-version:
     name: Publish the v<VERSION> release
     needs: [resolve, build]
-    # "complete", not the build's result: a runner that never came fails the run even when the
-    # second attempt built the target.
+    # always(), and no look at the build's result or outputs: after a runner that never came,
+    # GitHub skipped this job although the second attempt had built the target. What may be
+    # published is decided below: a target uploads its candidate only after passing every step,
+    # and release_assets.py refuses a set that misses one.
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main'
-      && needs.resolve.outputs.version_release == 'true'
-      && needs.build.outputs.complete == 'true' }}
+      ${{ always() && github.ref == 'refs/heads/main'
+      && needs.resolve.result == 'success'
+      && needs.resolve.outputs.version_release == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -175,8 +177,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       SHA: ${{ needs.resolve.outputs.sha }}
       BASE_VERSION: ${{ needs.resolve.outputs.base_version }}
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.resolve.outputs.version }}
     steps:
+      - name: Note how the build ended
+        env:
+          SEEN: result=${{ needs.build.result }} complete=${{ needs.build.outputs.complete }}
+        run: echo "$SEEN"
       # Tooling (scripts/) comes from the workflow's commit; the notes come from the
       # built commit's CHANGELOG.md.
       - name: Check out history and tags
@@ -252,9 +258,10 @@ jobs:
   publish-nightly:
     name: Publish the nightly prerelease
     needs: [resolve, build]
+    # See publish-version for why this does not ask how the build ended.
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main'
-      && needs.build.outputs.complete == 'true' }}
+      ${{ always() && github.ref == 'refs/heads/main'
+      && needs.resolve.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -266,8 +273,12 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       SHA: ${{ needs.resolve.outputs.sha }}
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.resolve.outputs.version }}
     steps:
+      - name: Note how the build ended
+        env:
+          SEEN: result=${{ needs.build.result }} complete=${{ needs.build.outputs.complete }}
+        run: echo "$SEEN"
       - name: Check out history and tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -369,7 +380,7 @@ jobs:
     name: Ask the site to rebuild
     needs: [resolve, publish-version, publish-nightly]
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      ${{ always() && github.ref == 'refs/heads/main'
       && (needs.publish-version.result == 'success' || needs.publish-nightly.result == 'success') }}
     runs-on: ubuntu-24.04
     environment: site-deploy
