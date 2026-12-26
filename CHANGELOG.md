@@ -19,15 +19,32 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   headed with the site that asks, with a way to stop a page that keeps asking.
 - A site with an invalid certificate shows a page that says why. There is no way past it.
 - A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
+- One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
+  volcano, a message in a bottle or an octopus.
+- Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
+  icon rail. The choice is remembered.
+
+### Changed
+
+- Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
+  space, and an arrow at either end leads to the rest.
+- Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
+- Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
+  and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
+- Certificate checks are strict in every space.
+- In the Native look the sidebar and the toolbar are one colour, with no seam between them.
+
+### Added
+
+- A History page: visits by day with search, forget one address, or clear everything (#111).
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the
   installer, shortcuts and uninstall entry, Linux hicolor PNGs) and a designed macOS disk-image
   window: background picture, positioned icons, a volume icon and a "Drag Island to Applications" hint, built without a Finder
   session. The artwork is "Paper Relief"; `scripts/brand_icons.py install-concept` swaps it. A build
-  made with Xcode 26 also carries a layered Liquid Glass icon; the released app does not have it yet.
-  On Windows the released `island_browser.exe` itself has no icon, so Explorer and the taskbar
-  button show none; the installer, shortcuts and uninstall entry have it.
+  made with Xcode 26 also carries a layered Liquid Glass icon.
+  On Windows `island_browser.exe` carries it too.
 - On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
   site, and Escape brings them back.
 
@@ -35,7 +52,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - A research only reads. Island refuses its own tools that type, press buttons, run scripts or
   otherwise change a site, follows plain links only, and changes pages only in the tabs the research
-  opened. The agent program's own tools are not covered, and a plain visit can still change
+  opened. Downloads from those tabs are cancelled, except most files you click
+  yourself. The agent program's own tools are not covered, and a plain visit can still change
   something on some sites.
 - The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is
   told, and that Island asks before many such actions but not all.
@@ -44,6 +62,26 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A command palette row no longer keeps the folder of the bookmark it showed before.
+- "Move Split Divider Left" and "Move Split Divider Right" change the width of the two halves again.
+- Pages that failed to load are no longer added to the history.
+- "New tab" on the All tabs page could crash the browser, and "Open in new tab" on a bookmark
+  could open an empty tab.
+- The address field and the palettes now clear when they should: after switching to a space on the
+  start page the field no longer keeps the previous page's address.
+- A new tab opened while split view is on now shows: opening it ends the split, as selecting any
+  other tab does.
+- Closing a tab, closing a space or putting a tab to sleep now stops its page. Before, the page
+  kept running unseen: its scripts, sound and memory stayed until you quit Island. A download that
+  is still running finishes first.
+- New visits are recorded again after "Clear browsing history" fails.
+- A full history no longer rewrites its whole file on every visit.
+- Browsing history is no longer lost when Island is killed or the computer loses power while
+  starting. History left aside by such an interruption comes back at the next start (#217).
+- History search ignores case in Cyrillic, Greek, Armenian and accented Latin letters, not only in A to Z, and
+  treats "ё" and "е" as the same letter.
+- Searching a large history is several times faster.
+- A bookmark, history entry or address picked in the command palette, or opened from the Bookmarks page, now opens when the address field is not being edited (#208).
 - In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
   buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first

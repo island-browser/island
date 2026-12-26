@@ -41,12 +41,18 @@ bool BrowserWindow::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& o
                                const CefString& default_prompt_text,
                                CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message) {
     CEF_REQUIRE_UI_THREAD();
-    // A dialog of CEF's own on a page that is going away is not safe to destroy.
-    if (closing_) {
+    // Nobody could answer a dialog of a page that is not shown, and a dialog of CEF's own on a
+    // page that is going away is not safe to destroy.
+    if (closing_ ||
+        (browser != nullptr && retired_browser_ids_.contains(browser->GetIdentifier()))) {
         suppress_message = true;
         return false;
     }
     if (FindTabByBrowser(browser) == nullptr) {
+        // CEF shows its own, as for Peek: such a page is emptied before it is destroyed.
+        if (browser != nullptr) {
+            dialog_browser_ids_.insert(browser->GetIdentifier());
+        }
         return false;
     }
     PageDialog dialog;
@@ -87,6 +93,14 @@ void BrowserWindow::OnResetDialogState(CefRefPtr<CefBrowser> browser) {
     RefreshPageDialog();
 }
 
+// A prompt would take the address field's focus and drop what is typed there, so it waits until
+// the edit ends. One already on screen stays.
+bool BrowserWindow::PageDialogWaits(const PageDialog& dialog) const {
+    return (dialog.kind == PageDialogKind::kPrompt || dialog.kind == PageDialogKind::kPassword) &&
+           address_bar_model_.snapshot().mode != AddressBarMode::kResting &&
+           (page_dialog_card_ == nullptr || page_dialog_card_->serial() != dialog.serial);
+}
+
 std::vector<const Tab*> BrowserWindow::TabsOnScreen() const {
     std::vector<const Tab*> visible{ShownTab()};
     // The other half of a split is on screen too.
@@ -104,14 +118,19 @@ std::optional<int> BrowserWindow::DialogBrowserToShow() const {
         return std::nullopt;
     }
     // Peek floats above the page.
-    if (peek_ != nullptr && peek_->browser() != nullptr &&
-        page_dialogs_.Pending(peek_->browser()->GetIdentifier()) != nullptr) {
-        return peek_->browser()->GetIdentifier();
+    if (peek_ != nullptr && peek_->browser() != nullptr) {
+        const PageDialog* dialog = page_dialogs_.Pending(peek_->browser()->GetIdentifier());
+        if (dialog != nullptr && !PageDialogWaits(*dialog)) {
+            return peek_->browser()->GetIdentifier();
+        }
     }
     const std::vector<const Tab*> visible = TabsOnScreen();
     for (const Tab* tab : visible) {
-        if (tab != nullptr && tab->browser() != nullptr &&
-            page_dialogs_.Pending(tab->browser()->GetIdentifier()) != nullptr) {
+        if (tab == nullptr || tab->browser() == nullptr) {
+            continue;
+        }
+        const PageDialog* dialog = page_dialogs_.Pending(tab->browser()->GetIdentifier());
+        if (dialog != nullptr && !PageDialogWaits(*dialog)) {
             return tab->browser()->GetIdentifier();
         }
     }
@@ -149,6 +168,12 @@ bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
         asking_page_focused = view != nullptr && focused->IsSame(view);
     }
     return MayTakeKeyboard(focused != nullptr, asking_page_focused);
+}
+
+bool BrowserWindow::EscapeAnswersPageDialog() {
+    const std::optional<int> browser = DialogBrowserToShow();
+    // A page waiting on its own question never hands the key on to the menu.
+    return browser.has_value() && window_ != nullptr && MayPromptTakeKeyboard(*browser);
 }
 
 void BrowserWindow::OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok,

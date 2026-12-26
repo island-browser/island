@@ -36,7 +36,8 @@ bool BrowserWindow::GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefS
 }
 
 bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                                   CefRefPtr<CefRequest> request, bool user_gesture, bool) {
+                                   CefRefPtr<CefRequest> request, bool user_gesture,
+                                   bool is_redirect) {
     CEF_REQUIRE_UI_THREAD();
     if (browser == nullptr || frame == nullptr || request == nullptr) {
         return false;
@@ -61,6 +62,9 @@ bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
         }
         // Where the page is going: it asks for a password before it is there.
         navigating_origin_[id] = WebOrigin(url);
+        // For a research's downloads.
+        person_downloads_.Navigation(id, url, user_gesture, is_redirect,
+                                     std::chrono::steady_clock::now());
         page_dialogs_.DropSiteQuestion(id);
         RefreshPageDialog();
     }

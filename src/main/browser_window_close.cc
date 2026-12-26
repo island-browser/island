@@ -43,6 +43,9 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
         } else {
             download_callbacks_.erase(key);
         }
+        if (!download_item->IsInProgress()) {
+            ScheduleRetiredPageRelease();
+        }
         RefreshCloseQuestion();
     }
 }
@@ -66,6 +69,7 @@ void BrowserWindow::StopDownloads(std::uint64_t space) {
             found->second->Cancel();
         }
     }
+    ScheduleRetiredPageRelease();  // a page kept only for such a download can go
 }
 
 bool BrowserWindow::BeingAskedToClose(TabId tab) const {
@@ -257,6 +261,8 @@ bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
+    // A page's own card waits while this one asks, and returns once it is answered.
+    RefreshPageDialog();
     const std::optional<KeyBinding> close_tab = keymap_.Binding(KeyAction::kCloseTab);
 #if defined(__APPLE__)
     constexpr bool kMac = true;
@@ -332,18 +338,6 @@ void BrowserWindow::AskThenCloseTab(TabId id) {
     if (MayClose(std::move(question))) {
         close();
     }
-}
-
-bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&,
-                                         bool is_reload,
-                                         CefRefPtr<CefJSDialogCallback> callback) {
-    CEF_REQUIRE_UI_THREAD();
-    if (!closing_) {
-        return AskToLeavePage(browser, is_reload, callback);  // navigating away or reloading
-    }
-    // The person has answered on the close card; a second dialog would stop halfway.
-    callback->Continue(true, CefString());
-    return true;
 }
 
 }  // namespace island

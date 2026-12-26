@@ -36,6 +36,10 @@ Hover a tab button to see the page title. Island remembers the choice across lau
 
 When you focus the address field from the rail with ⌘L (Ctrl+L), the sidebar expands for the length of the edit.
 
+## Hide the sidebar
+
+Press ⌘S (Ctrl+S) to remove the sidebar altogether, and press it again to bring it back the way it was. The page takes the whole width. Island remembers the choice across launches.
+
 ## Open a new tab
 
 A **+ New tab** row sits after the last tab. Click it to open a tab, the same as ⌘T (Ctrl+T). In the collapsed rail, the **+** button sits after the tab icons.

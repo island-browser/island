@@ -45,6 +45,16 @@ void DownloadGuard::BrowserClosed(int browser_id) {
     }
 }
 
+bool DownloadGuard::Downloading(int browser_id) const {
+    for (auto it = downloads_.lower_bound({browser_id, 0});
+         it != downloads_.end() && it->first.first == browser_id; ++it) {
+        if (!it->second.stopped) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::size_t DownloadGuard::Running(std::optional<std::uint64_t> space) const {
     std::size_t running = 0;
     for (const auto& [key, download] : downloads_) {

@@ -298,12 +298,14 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
   (`CefWindow::SetDraggableRegions`, `BrowserChrome::DragRegionsForBounds`). With the sidebar on
   the right, or collapsed to the 52 DIP rail, the lights sit over the page column, so the page
   card starts below the band. Windows/Linux keep the platform frame.
+- **Native surface:** the sidebar and the toolbar are one surface, `canvas` = `surface_secondary`,
+  in light and dark. Native local pages take it as their `--bg`, so no step shows beside the sidebar.
 - **Sidebar (native):** one `canvas` surface (the space color, tinted by the intensity setting)
   shared with the window margin. Controls are ghost by default at one control height (32 DIP,
   26 compact) and 16px icons on a 4/8/12 DIP rhythm: back/forward, then the address as one soft
   `well` pill (the outline turns `--accent` while the field has focus), then the tab list — rows
   on the canvas, the selected tab a soft `selected` fill, the hovered one `hover`, no outline — and
-  a footer with a quiet space chip and icon buttons. A "+ New tab" row follows the last
+  a footer with icon buttons over a row of space icons (Native: the segment track). A "+ New tab" row follows the last
   tab row in every look (0.11; it sat under the tabs header in 0.9 and 0.10). Its glyph shares the
   favicon column and its label starts at the tab titles' x. It is a row of the tab list (the same height and neutral
   `hover` plate as a tab row, no accent) and opens a tab exactly like ⌘T. Its keyboard focus ring
@@ -350,6 +352,8 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   scrollbar always fit the 52 DIP). There is no edge sliver or hover reveal. Cmd/Ctrl+L expands
   the sidebar for the length of the address edit. Every rail view re-asserts its colors through
   the same theme-reset delegates (`BrowserChrome::ApplyCollapsedRailTheme`).
+- **Hidden sidebar:** Cmd/Ctrl+S removes the sidebar in every look. The page takes its column, the
+  toolbar or the page card keeps clear of the traffic lights, and nothing reveals it on hover.
 - **Welcome card (native overlay):** a radius-12 `--surface` card with a 1px `--border` outline,
   spacing_6 padding and system type. Appearance and Import are sentence-case 11/600 section
   headers. The appearance control matches the sidebar switcher: a `fill` track with a 2 DIP inset
@@ -507,13 +511,22 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 
 ### Sidebar favorites (Bookmarks 0.9)
 
-- Order: global strip, `<Space> · Favorites` rows (Graphite: "Favorites"), the tabs header, tab
-  rows, fixed footer. The tabs header sits before the first tab row (pinned or not) in Native; Arc
-  and Graphite show a small "Tabs" label only when favorites come first. No header trails an empty
-  list. The collapsed rail uses the same order with 32 DIP icon buttons and one hairline after the
-  globals.
+- Order: global strip, space favorite rows, the tabs header, tab rows, fixed footer. Native heads
+  the space favorites `<Space> · Favorites` and the tabs "Tabs". Arc and Graphite head them
+  `<Space> · Favorites` (Graphite: "Favorites") and the tabs with the space's icon and name. No
+  header trails an empty list. The collapsed rail uses the same order with 32 DIP icon buttons and
+  one hairline after the globals.
+- Arc and Graphite tiles: the global strip is a row of equal-width tiles, 44 DIP high with a 10 DIP
+  radius, filled at rest. The header row with "+" (Arc "Favorites", Graphite "Global") shows only while
+  there is no tile; later favorites are added from the command palette or the Bookmarks page.
+- Rare space icons: one in ten spaces the person creates gets one of six icons drawn for Island on the same 24px
+  grid and 2px stroke as the Lucide set. The picker does not offer them.
+- Arc and Graphite spaces: the last row of the sidebar holds the space icons, centered, and New
+  Space at the right. A space without an icon is a dot in its color; the selected one sits on a
+  rounded plate. The space's name is the tooltip and the tabs header. When the chips no longer
+  fit at 16 DIP, the row shows those around the active space and an arrow chip at either end.
 - Global strip: exactly `min(6, count)` icons then `+N`, never more. The "+" (add current page) is
-  not in the strip: it trails the "Global favorites" header row. `ComputeGlobalStripLayout` fits the
+  not in the strip: it trails the global header row (Arc and Graphite: only before the first tile). `ComputeGlobalStripLayout` fits the
   strip into the inner width (`rail_width − 2·spacing_3 − 10`): the plate shrinks from 28 toward
   24 DIP and the gap from 4 toward 2 DIP. Native 248 (inner 214) shows six icons with a 28-DIP plate
   and a 3-DIP gap. Arc/Graphite 286 (inner 252) keep 28/4. Native compact (200, inner 166) cannot
