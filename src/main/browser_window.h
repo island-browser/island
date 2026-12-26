@@ -1251,9 +1251,6 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefRequestContext> ReadyActiveSpaceContext();
     void OnSpaceContextReady(CefRefPtr<CefRequestContext> context);
     bool EnsureTabBrowserView(Tab& tab);
-    // Selecting a tab outside the current split pairing tears the split down,
-    // so the attached views always include the active tab's view.
-    void BreakSplitIfSelectionLeftPair(Space& space, TabId selected);
     // The theme the window should run in right now: the stored preference when
     // it forces a theme, else the OS theme classified from the window.
     [[nodiscard]] ChromeTheme ResolvedChromeTheme() const;

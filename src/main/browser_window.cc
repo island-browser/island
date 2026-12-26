@@ -667,7 +667,6 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             DetachActiveTabObservers();
             space.SelectNextTab();
-            BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
             AttachActiveTabObservers();
             return;
         }
@@ -678,7 +677,6 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             DetachActiveTabObservers();
             space.SelectPreviousTab();
-            BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
             AttachActiveTabObservers();
             return;
         }
@@ -4416,7 +4414,6 @@ bool BrowserWindow::SelectActiveSpaceTabIndex(std::size_t index) {
     }
     DetachActiveTabObservers();
     space.SelectTabIndex(index);
-    BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
     AttachActiveTabObservers();
     return true;
 }
@@ -4433,7 +4430,6 @@ void BrowserWindow::SelectTabWithOneAttach(std::size_t space, std::size_t tab) {
     DetachActiveTabObservers();
     active_space_index_ = space;
     target.SelectTabIndex(tab);
-    BreakSplitIfSelectionLeftPair(target, target.active_tab_id());
     AttachActiveTabObservers();
 }
 
@@ -4578,13 +4574,6 @@ bool BrowserWindow::SetSplitRatio(double ratio) {
         chrome_->SetSplitRatio(split_ratio_);
     }
     return true;
-}
-
-void BrowserWindow::BreakSplitIfSelectionLeftPair(Space& space, TabId selected) {
-    if (space.split().has_value() && space.split()->first != selected &&
-        space.split()->second != selected) {
-        space.ClearSplit();
-    }
 }
 
 void BrowserWindow::ToggleCollection(std::size_t index) {
@@ -6086,7 +6075,13 @@ void BrowserWindow::UpdateDisplayedOrdinaryLayout() {
         displayed_tabs_.ClearOrdinary();
         return;
     }
-    const Space& space = active_space();
+    Space& space = active_space();
+    // A selection outside the pair ends the split, however it was made: a new tab, another tab,
+    // or a tab opened from a page.
+    if (space.split().has_value() && space.split()->first != space.active_tab_id() &&
+        space.split()->second != space.active_tab_id()) {
+        space.ClearSplit();
+    }
     std::optional<DisplayedSplit> split;
     if (space.split().has_value()) {
         split = DisplayedSplit{.first = space.split()->first, .second = space.split()->second};
