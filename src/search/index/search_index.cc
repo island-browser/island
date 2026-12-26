@@ -5,6 +5,7 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <system_error>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -458,6 +459,36 @@ Expected<void, SearchError> SearchIndex::Flush() {
     // The MemTable is retained and still holds every flushed document, so the
     // segment does not predate it and a later Flush stays safe.
     segment_predates_memtable_ = false;
+    return Expected<void, SearchError>::Ok();
+}
+
+Expected<void, SearchError> SearchIndex::MoveSegment(const std::filesystem::path& segment_path) {
+    // Unmapped for the rename, as in Flush.
+    {
+        const std::lock_guard<std::mutex> lock(cache_mutex_);
+        cache_.Clear();
+    }
+    segment_.reset();
+    segment_boundary_ = 0;
+
+    std::error_code error;
+    std::filesystem::rename(options_.segment_path, segment_path, error);
+    if (!error) {
+        options_.segment_path = segment_path;
+        SyncDirectoryAfterRename(segment_path);
+    }
+    auto opened = Segment::Open(options_.segment_path);
+    if (opened.has_value()) {
+        segment_ = std::move(opened.value());
+        segment_boundary_ = segment_->next_doc_id();
+        segment_error_.reset();
+    } else {
+        segment_error_ = opened.error();
+    }
+    if (error) {
+        return Expected<void, SearchError>::Error(
+            MakeError(SearchErrorKind::kIoError, "segment rename failed: " + error.message()));
+    }
     return Expected<void, SearchError>::Ok();
 }
 
