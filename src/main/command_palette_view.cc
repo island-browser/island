@@ -17,6 +17,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "row_raster.h"
 #include "search_palette_model.h"
+#include "textfield_text.h"
 
 // allow: SIZE_OK - the CEF delegate callbacks must share one composition owner.
 namespace island {
@@ -679,7 +680,7 @@ void CommandPaletteView::Show(std::vector<PaletteTabEntry> tabs,
     if (host_ != nullptr) {
         host_->OnOverlayFocusRingChanged();
     }
-    query_field_->SetText("");
+    SetTextfieldText(query_field_, "");
     UpdateBounds();
     overlay_.get()->SetVisible(true);
     ProjectResults();

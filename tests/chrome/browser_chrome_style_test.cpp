@@ -271,6 +271,18 @@ TEST(BrowserChromeGraphiteTest, EverySpaceCanBeReachedByPickingTheEndChips) {
     EXPECT_EQ(active, 0);
 }
 
+TEST(BrowserChromeAddressTest, AStartPageClearsTheFieldButNeverATypedDraft) {
+    // Resting on a start page after a page: the old address goes.
+    EXPECT_TRUE(BrowserChrome::AddressFieldNeedsText("https://example.com/", "",
+                                                     "https://example.com/", false));
+    // Typing over a start page while it loads: the model still says empty.
+    EXPECT_FALSE(BrowserChrome::AddressFieldNeedsText("exa", "", "", true));
+    // Editing, and the model's text changed: it is shown.
+    EXPECT_TRUE(BrowserChrome::AddressFieldNeedsText("exa", "https://example.com/", "", true));
+    // Cancelling an edit restores the committed text, the empty one included.
+    EXPECT_TRUE(BrowserChrome::AddressFieldNeedsText("exa", "", "", false));
+}
+
 TEST(BrowserChromeGraphiteTest, InactiveRowsAreTheSidebarItselfWithNoEdge) {
     for (const ChromeTokens& tokens : AllTokenSets()) {
         const BrowserChrome::EntryColors idle =
