@@ -11,7 +11,7 @@ Builds are not code-signed or notarized. macOS Gatekeeper and Windows SmartScree
 1. Open [GitHub Releases](https://github.com/island-browser/island/releases).
 2. Pick a release:
    * `vX.Y.Z` is one release per version, marked as the latest release.
-   * `nightly` is rebuilt from the latest `main`, so it can be newer and less tested.
+   * `nightly` is the last build of `main`. It is rebuilt with each release, and in between only when a maintainer starts a build, so it can be newer and less tested.
 3. Download the file for your platform.
 
 | Platform | Installer | Portable archive |
