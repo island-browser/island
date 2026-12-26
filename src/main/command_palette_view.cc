@@ -922,9 +922,12 @@ void CommandPaletteView::ProjectResults() {
         result_labels_[index]->SetFontList(BrowserChrome::FontListForTokens(
             tokens_, (tokens_.look == LookPreset::kNative ? 13 : 14),
             highlighted ? ChromeFontWeight::kMedium : ChromeFontWeight::kRegular));
-        result_labels_[index]->SetTooltipText(PaletteRowTooltipText(results[index]));
+        // An empty tooltip would leave the one of the row shown here before.
+        const std::string tooltip = PaletteRowTooltipText(results[index]);
+        result_labels_[index]->SetTooltipText(
+            tooltip.empty() ? PaletteRowDisplayText(results[index]) : tooltip);
         result_labels_[index]->SetAccessibleName(CommandResultAccessibleName(results[index]));
-        result_details_[index]->SetText(PaletteRowDetailText(results[index]));
+        SetLabelTextOrHide(result_details_[index], PaletteRowDetailText(results[index]));
         result_details_[index]->SetBackgroundColor(fill.argb);
         result_details_[index]->SetEnabledTextColors(tokens_.text_secondary.argb);
         result_details_[index]->SetFontList(BrowserChrome::FontListForTokens(

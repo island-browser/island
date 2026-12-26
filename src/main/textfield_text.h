@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "include/views/cef_label_button.h"
 #include "include/views/cef_textfield.h"
 
 namespace island {
@@ -20,6 +21,15 @@ inline void SetTextfieldText(const CefRefPtr<CefTextfield>& field, const std::st
     // Undo must not bring the old text back.
     field->ClearEditHistory();
     field->SetReadOnly(read_only);
+}
+
+// CefLabelButton::SetText() ignores an empty string too, and nothing else empties a label, so a
+// label with nothing to say is hidden. It keeps its old text until it has a new one.
+inline void SetLabelTextOrHide(const CefRefPtr<CefLabelButton>& label, const std::string& text) {
+    label->SetVisible(!text.empty());
+    if (!text.empty()) {
+        label->SetText(text);
+    }
 }
 
 }  // namespace island
