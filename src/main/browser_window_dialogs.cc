@@ -132,6 +132,8 @@ void BrowserWindow::RefreshPageDialog() {
         page_dialog_card_.reset();
     }
     if (dialog != nullptr && page_dialog_card_ == nullptr && window_ != nullptr) {
+        // The address list would lie over the card.
+        static_cast<void>(CloseAddressSuggestions());
         page_dialog_card_ = std::make_unique<PageDialogOverlay>(
             *this, window_, ResolvedTokens(ResolvedChromeTheme()), *browser, *dialog,
             MayPromptTakeKeyboard(*browser));

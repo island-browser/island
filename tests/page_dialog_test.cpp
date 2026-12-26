@@ -166,6 +166,9 @@ TEST(CertificateErrorPageTest, NamesTheSiteAndOffersNoWayPast) {
     EXPECT_FALSE(IsCertificateError(-300));
     const std::string page = CertificateErrorPage("https://bad.example/?q=<x>", -201);
     EXPECT_NE(page.find("<b>bad.example</b>"), std::string::npos);
+    // OnTitleChange knows the page by this title and keeps it out of the history.
+    EXPECT_NE(page.find("<title>" + std::string(kCertificatePageTitle) + "</title>"),
+              std::string::npos);
     EXPECT_NE(page.find("expired"), std::string::npos);
     EXPECT_EQ(page.find("<x>"), std::string::npos);
     EXPECT_EQ(page.find("<a "), std::string::npos);

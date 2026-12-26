@@ -1,0 +1,210 @@
+// BrowserWindow's address-field suggestions. The declarations live in browser_window.h; the
+// ranking is address_suggestions.h and the card is suggestion_overlay.h. Candidates are only
+// what Island already holds on the device: the typed text is not sent anywhere.
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "browser_window.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
+
+namespace island {
+namespace {
+
+// More than the list shows: deduplication and stricter matching drop some.
+constexpr std::size_t kSuggestionHistoryResults = 20;
+
+}  // namespace
+
+void BrowserWindow::OnAddressTextEdited(std::string_view text) {
+    CEF_REQUIRE_UI_THREAD();
+    // A user action that left the text alone (moving the caret) changes nothing.
+    if (closing_ || text == suggestion_query_) {
+        return;
+    }
+    suggestion_query_ = std::string(text);
+    // New text starts over: no row stays picked, and answers for the older text are dropped.
+    suggestions_.ClearHighlight();
+    const std::uint64_t request = ++suggestion_request_;
+    if (suggestion_query_.empty()) {
+        static_cast<void>(CloseAddressSuggestions());
+        return;
+    }
+    // Tabs and bookmarks are listed at once; history follows from its worker.
+    RankSuggestions();
+    if (history_ == nullptr || !prefs_.remember_history) {
+        return;
+    }
+    history_->QueryAsync(
+        suggestion_query_,
+        static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::system_clock::now().time_since_epoch())
+                                       .count()),
+        kSuggestionHistoryResults,
+        [window = CefRefPtr<BrowserWindow>(this), request](std::vector<HistoryResult> results) {
+            CefPostTask(TID_UI,
+                        CefCreateClosureTask(base::BindOnce(&BrowserWindow::ApplySuggestionHistory,
+                                                            window, request, std::move(results))));
+        });
+}
+
+void BrowserWindow::ApplySuggestionHistory(std::uint64_t request,
+                                           std::vector<HistoryResult> results) {
+    CEF_REQUIRE_UI_THREAD();
+    // A late answer for older text is dropped; so is one that arrives after the list closed.
+    if (closing_ || request != suggestion_request_) {
+        return;
+    }
+    suggestion_history_ = std::move(results);
+    RankSuggestions();
+}
+
+void BrowserWindow::RankSuggestions() {
+    CEF_REQUIRE_UI_THREAD();
+    std::vector<AddressSuggestion> candidates;
+    const Tab* shown = ShownTab();
+    for (const Tab& tab : active_space().tabs()) {
+        // Switching to the tab on screen would do nothing.
+        if (shown != nullptr && tab.id() == shown->id()) {
+            continue;
+        }
+        candidates.push_back({.kind = SuggestionKind::kTab,
+                              .title = tab.navigation_state().snapshot().page_title,
+                              .url = WebUrlOf(tab),
+                              .tab = tab.id()});
+    }
+    for (PaletteBookmarkEntry& bookmark : PaletteBookmarkEntries()) {
+        // Favorites are per space: another space's favorite is an ordinary bookmark here.
+        const bool favorite =
+            bookmark.id != 0 && (IsFavorite(std::nullopt, bookmark.id) ||
+                                 IsFavorite(FavoriteScope{active_space().id().value}, bookmark.id));
+        candidates.push_back(
+            {.kind = favorite ? SuggestionKind::kFavorite : SuggestionKind::kBookmark,
+             .title = std::move(bookmark.title),
+             .url = std::move(bookmark.url)});
+    }
+    for (const HistoryResult& visit : suggestion_history_) {
+        candidates.push_back(
+            {.kind = SuggestionKind::kHistory, .title = visit.title, .url = visit.url});
+    }
+    suggestions_.SetRows(RankAddressSuggestions(suggestion_query_, candidates));
+    PresentSuggestions();
+}
+
+void BrowserWindow::PresentSuggestions() {
+    CEF_REQUIRE_UI_THREAD();
+    if (window_ == nullptr || chrome_ == nullptr) {
+        return;
+    }
+    if (suggestions_.rows().empty()) {
+        if (suggestion_overlay_ != nullptr) {
+            suggestion_overlay_->Hide();
+        }
+        return;
+    }
+    if (suggestion_overlay_ == nullptr) {
+        // The overlay calls from inside its own event handling, so both only post work.
+        suggestion_overlay_ = std::make_unique<SuggestionOverlay>(
+            window_, ResolvedTokens(ResolvedChromeTheme()),
+            SuggestionOverlay::Callbacks{
+                .activate = [this](std::size_t index) { ActivateAddressSuggestion(index); },
+                .dismiss =
+                    [this] {
+                        CefPostTask(TID_UI,
+                                    CefCreateClosureTask(base::BindOnce(
+                                        [](CefRefPtr<BrowserWindow> window) {
+                                            static_cast<void>(window->CloseAddressSuggestions());
+                                        },
+                                        CefRefPtr<BrowserWindow>(this))));
+                    }});
+    }
+    suggestion_overlay_->Show(suggestions_, chrome_->AddressBoundsInWindow());
+}
+
+bool BrowserWindow::MoveAddressSuggestion(int delta) {
+    CEF_REQUIRE_UI_THREAD();
+    if (suggestions_.rows().empty()) {
+        return false;
+    }
+    suggestions_.Move(delta);
+    PresentSuggestions();
+    return true;
+}
+
+bool BrowserWindow::AcceptAddressSuggestion() {
+    CEF_REQUIRE_UI_THREAD();
+    const std::optional<std::size_t> highlighted = suggestions_.highlighted();
+    if (!highlighted) {
+        return false;
+    }
+    ActivateAddressSuggestion(*highlighted);
+    return true;
+}
+
+bool BrowserWindow::CloseAddressSuggestions() {
+    CEF_REQUIRE_UI_THREAD();
+    const bool was_listed = !suggestions_.rows().empty();
+    // The query is kept, so the same text does not bring the list back.
+    DropSuggestionRows();
+    if (suggestion_overlay_ != nullptr) {
+        suggestion_overlay_->Hide();
+    }
+    return was_listed;
+}
+
+void BrowserWindow::DropSuggestionRows() {
+    CEF_REQUIRE_UI_THREAD();
+    ++suggestion_request_;  // an answer still in flight must not reopen the list
+    suggestions_.Clear();
+    suggestion_history_.clear();
+}
+
+void BrowserWindow::ActivateAddressSuggestion(std::size_t index) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || index >= suggestions_.rows().size()) {
+        return;
+    }
+    // The row is copied and the list emptied now: the press that picked it may also blur the
+    // field, and a second report of the same click must find nothing.
+    AddressSuggestion picked = suggestions_.rows()[index];
+    DropSuggestionRows();
+    if (!ui_tasks_enabled_for_test_) {
+        // Headless tests have no CEF task queue.
+        OpenAddressSuggestion(picked);
+        return;
+    }
+    // This may run inside the overlay's mouse monitor, so the card is taken down, and the
+    // monitor with it, only from the next task.
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            [](CefRefPtr<BrowserWindow> window, AddressSuggestion suggestion) {
+                                window->OpenAddressSuggestion(suggestion);
+                            },
+                            CefRefPtr<BrowserWindow>(this), std::move(picked))));
+}
+
+void BrowserWindow::OpenAddressSuggestion(const AddressSuggestion& suggestion) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_) {
+        return;
+    }
+    static_cast<void>(CloseAddressSuggestions());
+    if (suggestion.kind == SuggestionKind::kTab) {
+        CancelAddressEditing();
+        ActivatePaletteTab(suggestion.tab);
+    } else {
+        // This runs after the press, which may already have blurred the field, and a resting
+        // address model submits nothing.
+        address_bar_model_.Focus();
+        PaletteBookmarkEntry entry;
+        entry.title = suggestion.title;
+        entry.url = suggestion.url;
+        OpenBookmark(entry);
+    }
+    FocusBrowserView();
+}
+
+}  // namespace island

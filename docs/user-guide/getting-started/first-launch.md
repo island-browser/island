@@ -28,7 +28,7 @@ Imported bookmarks show up in the [command palette](../search/command-palette.md
 
 ## Open the card again
 
-On macOS, choose **Browser > Show Welcome…**. You can also import later in **Settings > General > Import from another browser**.
+On macOS, choose **Help > Show Welcome…**. You can also import later in **Settings > General > Import from another browser**.
 
 ## What you see next
 

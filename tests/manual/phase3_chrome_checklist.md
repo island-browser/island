@@ -81,12 +81,12 @@ previous clean quit is restored at startup; for a deterministic fresh start, mov
       (active-state indicator moves to it). The tab strip updates to show the active space's tabs, and
       the content region shows that space's active tab.
 - [ ] **Rename a space:** Press F2 (cross-platform accelerator) on a focused space in the switcher,
-      or use the macOS Browser menu item "Rename Space…". A small overlay textfield appears:
+      or use the macOS menu item Spaces > Rename Space…. A small overlay textfield appears:
       Enter commits a non-empty trimmed name and updates the switcher entry (truncating if
       necessary); Escape cancels and keeps the old name. Committing an empty or whitespace-only
       name must not apply. Document whether duplicate typed names are allowed — generated default
       names are unique, typed ones are not necessarily enforced unique.
-- [ ] **Reorder spaces:** Use the macOS Browser menu items "Move Space Left" / "Move Space Right".
+- [ ] **Reorder spaces:** Use the macOS menu items Spaces > Move Space Left / Move Space Right.
       The space moves in the switcher list and stays active during the move. There is no drag or
       hover reorder affordance — drag reordering is deferred, not a bug. Document the exact menu
       placement observed.
