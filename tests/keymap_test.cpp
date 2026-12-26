@@ -280,4 +280,11 @@ TEST(CheatsheetRowsTest, KeyGlyphsFitWidthsFromOneToFourModifiers) {
               "Ctrl+Alt+Shift+J");
 }
 }  // namespace
+TEST(KeymapTest, ModSHidesTheSidebarAndModBStillCollapsesIt) {
+    const Keymap keymap = Keymap::Defaults();
+    EXPECT_EQ(keymap.ActionFor(*ParseKeyBinding("Mod+S")), KeyAction::kHideSidebar);
+    EXPECT_EQ(keymap.ActionFor(*ParseKeyBinding("Mod+B")), KeyAction::kToggleSidebar);
+    EXPECT_EQ(KeyActionFromId("hide_sidebar"), KeyAction::kHideSidebar);
+}
+
 }  // namespace island

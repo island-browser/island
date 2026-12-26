@@ -45,9 +45,11 @@ struct GlobalStripLayout {
 // contract projections (BrowserChrome::TabStripContract, CollapsedRailOrder), so the two cannot
 // drift. Each one names a condition the builders used to spell out inline.
 
-// The global header row (label, then "+") exists when the strip shows icons or "+N", or when the
-// add control is available.
-[[nodiscard]] bool GlobalHeaderRowVisible(const GlobalStripLayout& layout, bool add_visible);
+// The global header row (label, then "+"). Native shows it when the strip shows icons or "+N", or
+// when the add control is available. Arc and Graphite show the favorites as bare tiles, so the row
+// only offers the add control while there is no tile yet.
+[[nodiscard]] bool GlobalHeaderRowVisible(const GlobalStripLayout& layout, bool add_visible,
+                                          LookPreset look);
 // The strip of icons and "+N" exists when it has at least one control.
 [[nodiscard]] bool GlobalStripVisible(const GlobalStripLayout& layout);
 // Any global or space favorite makes the tabs header a scope boundary (ruling c). The "+" add

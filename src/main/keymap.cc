@@ -20,6 +20,7 @@ constexpr std::array<KeyActionInfo, kKeyActionCount> kActions = {{
     {KeyAction::kCommandPalette, "command_palette", "Command palette", "Mod+K"},
     {KeyAction::kSearchPalette, "search_palette", "Search palette", "Mod+Shift+K"},
     {KeyAction::kToggleSidebar, "toggle_sidebar", "Toggle sidebar", "Mod+B"},
+    {KeyAction::kHideSidebar, "hide_sidebar", "Show or hide sidebar", "Mod+S"},
     {KeyAction::kNewTab, "new_tab", "New tab", "Mod+T"},
     {KeyAction::kCloseTab, "close_tab", "Close tab", "Mod+W"},
     {KeyAction::kNextTab, "next_tab", "Next tab", "Mod+Shift+]"},
