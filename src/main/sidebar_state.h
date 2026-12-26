@@ -46,6 +46,8 @@ class SidebarState {
     [[nodiscard]] bool hidden() const noexcept {
         return persistent_hidden_ && !transient_expanded_;
     }
+    // The saved choice, whether or not an address edit is showing the sidebar just now.
+    [[nodiscard]] bool persistent_hidden() const noexcept { return persistent_hidden_; }
     // Of a shown sidebar: the full width (true) or the icon rail (false).
     [[nodiscard]] bool expanded() const noexcept {
         return persistent_expanded_ || transient_expanded_;

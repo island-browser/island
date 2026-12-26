@@ -898,7 +898,8 @@ std::vector<BrowserChrome::DragRegion> BrowserChrome::DragRegionsForBounds(
     if (!show_sidebar && tokens.look == LookPreset::kNative) {
         regions.push_back({{.x = root_bounds.x,
                             .y = 0,
-                            .width = TrafficLightClearDip(),
+                            // The full-window agent has its own button past 78 DIP.
+                            .width = full ? 78 : TrafficLightClearDip(),
                             .height = NativeToolbarHeightDip()},
                            true});
     }

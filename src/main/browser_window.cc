@@ -3929,7 +3929,7 @@ std::string BrowserWindow::StartPageStateJson() const {
                      .Set("mode", Value::String(std::string(start_mode())))
                      .Set("engine", Value::String(std::string(search_engine().display_name)))
                      .Set("native", Value::Bool(prefs_.appearance.look == LookPreset::kNative))
-                     .Set("sidebar", Value::Bool(prefs_.show_start_sidebar))
+                     .Set("sidebar", Value::Bool(prefs_.show_start_sidebar && !prefs_.sidebar_hidden))
                      .Set("standalone", Value::Bool(start_surface_))
                      .Set("sidebar_right",
                           Value::Bool(prefs_.appearance.sidebar_side == SidebarSide::kRight))
@@ -4177,8 +4177,11 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
                 return;
             }
             if (section == "sidebar") {
-                if (start_surface_ && prefs_.appearance.look == LookPreset::kNative)
+                if (start_surface_ && prefs_.appearance.look == LookPreset::kNative) {
+                    // Cmd/Ctrl+S hides it too: showing has to lift both.
+                    if (enabled->bool_val && prefs_.sidebar_hidden) SetSidebarHidden(false);
                     SetStartSidebarVisible(enabled->bool_val);
+                }
                 return;
             }
             if (section == "projects")
@@ -8703,9 +8706,10 @@ void BrowserWindow::ToggleSidebar() {
     if (closing_) {
         return;
     }
-    // Cmd/Ctrl+B on a hidden sidebar brings it back as it was.
-    if (SidebarHidden()) {
-        ToggleSidebarHidden();
+    // Cmd/Ctrl+B on a hidden sidebar brings it back as it was, also while an address edit
+    // is showing it for the moment.
+    if (SidebarHidden() || sidebar_state_.persistent_hidden()) {
+        SetSidebarHidden(false);
         return;
     }
     SetSidebarExpanded(!sidebar_state_.expanded());
@@ -8731,7 +8735,8 @@ void BrowserWindow::SetSidebarHidden(bool hidden) {
     const bool address_was_editing = address_bar_model_.snapshot().mode != AddressBarMode::kResting;
     sidebar_state_.SetHidden(hidden);
     ApplySidebarState();
-    if (hidden && address_was_editing && prefs_.appearance.look != LookPreset::kNative) {
+    if ((hidden || !sidebar_state_.expanded()) && address_was_editing &&
+        prefs_.appearance.look != LookPreset::kNative) {
         // The address field left the layout with the sidebar.
         CancelAddressEditing();
         FocusBrowserView();
@@ -8890,7 +8895,7 @@ void BrowserWindow::ApplyDragRegions() {
     }
     const ChromeTokens tokens = ResolvedTokens(chrome_snapshot_.theme);
     std::vector<CefDraggableRegion> regions;
-    if (StartSidebarHidden()) {
+    if (start_surface_ && prefs_.appearance.look == LookPreset::kNative && SidebarHidden()) {
         // Leave the traffic lights, sidebar toggle and new-tab controls clickable.
         const int left = BrowserChrome::TrafficLightClearDip() + 52;
         const int width = chrome_snapshot_.content_bounds.width - left - 96;
