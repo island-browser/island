@@ -142,7 +142,8 @@ void BrowserWindow::RefreshPageDialog() {
 }
 
 void BrowserWindow::SyncPermissionCard() {
-    if (permissions_ == nullptr || !permissions_->pending()) {
+    // A closing window refuses the request; no card may be built on the way out.
+    if (closing_ || permissions_ == nullptr || !permissions_->pending()) {
         return;
     }
     if (DialogBrowserToShow().has_value()) {
