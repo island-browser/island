@@ -1414,6 +1414,7 @@ class BrowserChrome final : public NavigationObserver {
     void HandleButtonPressed(ChromeViewId view_id);
     void HandleCollectionButtonPressed(CollectionButtonAction action, std::size_t index);
     void UpdateTabStripPreferredSize();
+    void RelayoutContent();
     // Bookmarks 0.9 collection builders. AddFavoriteSections appends the global strip and the
     // current space's favorite rows to tab_strip_ ahead of the tabs; AddCollapsedFavorites does
     // the same for the icon rail. Both read sidebar_collection_.

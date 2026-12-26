@@ -3210,6 +3210,13 @@ void BrowserChrome::SetSpaceSwitcherEntries(
     PushCornerPatches();
 }
 
+// A view added since the last pass is left 1 DIP wide by Layout() alone, which works from the
+// sizes it computed before the view had its flex.
+void BrowserChrome::RelayoutContent() {
+    browser_content_->InvalidateLayout();
+    browser_content_->Layout();
+}
+
 void BrowserChrome::AttachBrowserView(CefRefPtr<CefBrowserView> browser_view) {
     CEF_REQUIRE_UI_THREAD();
     if (detached_ || browser_view == nullptr) {
@@ -3231,7 +3238,7 @@ void BrowserChrome::AttachBrowserView(CefRefPtr<CefBrowserView> browser_view) {
         if (browser_content_layout_ != nullptr) {
             browser_content_layout_->SetFlexForView(browser_view_, 1);
         }
-        browser_content_->Layout();
+        RelayoutContent();
         return;
     }
     if (split_view_ != nullptr) {
@@ -3240,7 +3247,7 @@ void BrowserChrome::AttachBrowserView(CefRefPtr<CefBrowserView> browser_view) {
         browser_content_->RemoveChildView(split_divider_);
     }
     if (browser_view_ != nullptr && browser_view->IsSame(browser_view_)) {
-        browser_content_->Layout();
+        RelayoutContent();
         return;
     }
     if (browser_view_ != nullptr) {
@@ -3252,7 +3259,7 @@ void BrowserChrome::AttachBrowserView(CefRefPtr<CefBrowserView> browser_view) {
     if (browser_content_layout_ != nullptr) {
         browser_content_layout_->SetFlexForView(browser_view_, 1);
     }
-    browser_content_->Layout();
+    RelayoutContent();
 }
 
 void BrowserChrome::AttachSplitBrowserViews(CefRefPtr<CefBrowserView> first,
@@ -3272,7 +3279,7 @@ void BrowserChrome::AttachSplitBrowserViews(CefRefPtr<CefBrowserView> first,
             browser_content_layout_->SetFlexForView(browser_view_, flex);
             browser_content_layout_->SetFlexForView(split_view_, 100 - flex);
         }
-        browser_content_->Layout();
+        RelayoutContent();
         return;
     }
     if (split_view_ != nullptr) {
@@ -3310,7 +3317,7 @@ void BrowserChrome::AttachSplitBrowserViews(CefRefPtr<CefBrowserView> first,
         browser_content_layout_->SetFlexForView(split_divider_, 0);
         browser_content_layout_->SetFlexForView(split_view_, 100 - first_flex);
     }
-    browser_content_->Layout();
+    RelayoutContent();
 }
 
 void BrowserChrome::SetSplitRatio(double ratio) {
@@ -3322,7 +3329,7 @@ void BrowserChrome::SetSplitRatio(double ratio) {
     const int first_flex = SplitFlexForRatio(split_ratio_);
     browser_content_layout_->SetFlexForView(browser_view_, first_flex);
     browser_content_layout_->SetFlexForView(split_view_, 100 - first_flex);
-    browser_content_->Layout();
+    RelayoutContent();
 }
 
 void BrowserChrome::SetPageFullscreen(CefRefPtr<CefBrowserView> page) {
