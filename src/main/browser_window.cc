@@ -2359,7 +2359,12 @@ void BrowserWindow::HandleBookmarksMessage(const json::Value& message) {
             ScheduleLocalPagesRender();
             return;
         }
-        if (type == "bookmarks:open-new-tab") ExecuteCommand(BrowserCommand::kNewTab);
+        if (type == "bookmarks:open-new-tab") {
+            // The tab is created with the address: its browser does not exist yet to be told.
+            ClearInternalPage();
+            static_cast<void>(OpenNewTab(bookmark->url));
+            return;
+        }
         HideInternalPage();
         SubmitPaletteUrl(bookmark->url, address);
     } else {
@@ -3075,9 +3080,11 @@ void BrowserWindow::HandleOverviewMessage(const json::Value& message) {
         return;
     }
     if (type == "new_tab") {
-        if (SelectSpaceIndex(index("space"))) {
-            HideInternalPage();
-            ExecuteCommand(BrowserCommand::kNewTab);
+        if (const std::size_t space = index("space"); space < spaces_.size()) {
+            // One swap, straight to the new tab: putting the old page back first can detach a
+            // browser that is still starting.
+            ClearInternalPage();
+            AddTabInSpace(space, {}, TabPlacement::kEnd, false);
             if (chrome_ != nullptr) {
                 chrome_->BeginAddressEditing();
             }
@@ -5368,8 +5375,10 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
         return;
     }
 
+    // Chromium's own error page finishes at the address that failed, which is not a visit.
+    const bool failed = owner->navigation_state().snapshot().load_phase == LoadPhase::kFailed;
     owner->navigation_state().OnLoadEnd(http_status_code);
-    if (history_ != nullptr && prefs_.remember_history) {
+    if (!failed && history_ != nullptr && prefs_.remember_history) {
         const NavigationSnapshot& navigation = owner->navigation_state().snapshot();
         // Island has no private-mode model yet. Keep the explicit parameter so
         // a future private tab cannot accidentally inherit history capture.
