@@ -869,9 +869,32 @@ class BrowserChrome final : public NavigationObserver {
                 .track_inset_dip = 2,
                 .segment_dip = 24};
     }
-    // Space chips stay quiet: no fill and no outline (the dot, and the full name on the
-    // active chip, carry the state); the active chip's label takes --text. Native segments
-    // use NativeSegmentColors instead.
+    // Arc and Graphite's last row: the space chips, then New Space. A balancing cell at the left
+    // centers the chips while there is room; many spaces drop it and then shrink the chips.
+    struct ClassicSpaceRowMetrics {
+        int chip_dip;
+        int gap_dip;
+        bool balanced;
+    };
+    [[nodiscard]] static constexpr ClassicSpaceRowMetrics ClassicSpaceRow(int content_dip,
+                                                                          int control_dip,
+                                                                          int count) {
+        constexpr int kGapDip = 4;
+        constexpr int kTightGapDip = 2;
+        constexpr int kSmallestChipDip = 16;
+        const int chips = count * control_dip + (count - 1) * kGapDip;
+        if (chips <= content_dip - 2 * (control_dip + kGapDip)) {
+            return {control_dip, kGapDip, true};
+        }
+        const int room = content_dip - (control_dip + kGapDip);
+        if (chips <= room) {
+            return {control_dip, kGapDip, false};
+        }
+        const int chip = (room - (count - 1) * kTightGapDip) / count;
+        return {chip < kSmallestChipDip ? kSmallestChipDip : chip, kTightGapDip, false};
+    }
+    // Arc and Graphite: a space is an icon or a dot, so the active one sits on a `selected`
+    // plate; the others are the sidebar itself. Native segments use NativeSegmentColors instead.
     [[nodiscard]] static EntryColors SpaceChipColors(const ChromeTokens& tokens, bool active) {
         const ArgbColor rail = tokens.canvas;
         if (tokens.look == LookPreset::kNative) {
@@ -883,9 +906,10 @@ class BrowserChrome final : public NavigationObserver {
                 .trailing = tokens.text_secondary,
             };
         }
+        const ArgbColor plate = active ? tokens.selected : rail;
         return {
-            .outline = rail,
-            .fill = rail,
+            .outline = plate,
+            .fill = plate,
             .title = active ? tokens.text : tokens.text_secondary,
             .trailing = tokens.text_secondary,
         };
@@ -1379,6 +1403,9 @@ class BrowserChrome final : public NavigationObserver {
     void AddCollapsedFavorites();
     // Re-asserts the fill of every favorite plate and row (displayed, hovered, or neutral).
     void ApplyFavoriteVisuals();
+    [[nodiscard]] bool IsFavoriteTile(const CefRefPtr<CefButton>& button) const;
+    [[nodiscard]] ArgbColor FavoriteSurfaceColor(const CefRefPtr<CefButton>& button,
+                                                 bool displayed) const;
     // Re-asserts the favorites' text and glyph ink from FavoriteInkPlan; theme path only.
     void ApplyFavoriteInk();
     // Every favorite plate (strip icons, the "+N"/"+" controls, space rows, rail icons) with
@@ -1515,6 +1542,7 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefLabelButton> share_button_;
     CefRefPtr<CefPanel> switcher_row_;
     CefRefPtr<CefPanel> switcher_balance_;
+    CefRefPtr<SurfacePanelDelegate> switcher_balance_delegate_;
     bool reader_available_ = false;
     bool reader_active_ = false;
     CefRefPtr<CefLabelButton> address_location_icon_;

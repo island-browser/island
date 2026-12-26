@@ -1569,8 +1569,10 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     switcher_row_settings.between_child_spacing = tokens_.spacing_1_dip;
     switcher_row_->SetToBoxLayout(switcher_row_settings);
     // Balances New Space, so the space icons are centered on the rail.
-    switcher_balance_ =
-        CefPanel::CreatePanel(new PanelDelegate(this, CefSize(RowHeight(), RowHeight())));
+    switcher_balance_delegate_ = new SurfacePanelDelegate(
+        this, SurfaceSlot::kRail, CefSize(RowHeight(), RowHeight()));
+    surface_delegates_.push_back(switcher_balance_delegate_);
+    switcher_balance_ = CefPanel::CreatePanel(switcher_balance_delegate_);
 
     // Footer: the agent toggle on the left, New Space on the right.
     CefRefPtr<SurfacePanelDelegate> footer_delegate =
@@ -2105,10 +2107,6 @@ std::string BrowserChrome::CollapsedRailSpaceTooltip(const SpaceSwitcherEntrySna
     return entry.name;
 }
 
-namespace {
-
-}  // namespace
-
 std::string BrowserChrome::SpacePillLabel(const SpaceSwitcherEntrySnapshot& entry) {
     if (entry.active) {
         return TruncateCollectionTitle(entry.name);
@@ -2472,6 +2470,7 @@ void BrowserChrome::AddFavoriteSections() {
             more->SetFocusable(true);
             more->SetInkDropEnabled(false);
             more->SetMinimumSize(CefSize(plate, tile_height));
+            more->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
             global_strip_->AddChildView(more);
             if (tiles) strip_layout->SetFlexForView(more, 1);
         }
@@ -2555,20 +2554,28 @@ std::vector<std::pair<CefRefPtr<CefButton>, bool>> BrowserChrome::FavoriteSurfac
     return surfaces;
 }
 
+bool BrowserChrome::IsFavoriteTile(const CefRefPtr<CefButton>& button) const {
+    const int id = button->GetID();
+    return tokens_.look != LookPreset::kNative &&
+           (id == static_cast<int>(ChromeViewId::kGlobalFavoriteIcon) ||
+            id == static_cast<int>(ChromeViewId::kGlobalFavoritesMore));
+}
+
+// The one fill of a favorite: the button paints it and the corner patches follow it. A tile is
+// visible at rest too; a row or a plain icon takes a fill only when it matters.
+ArgbColor BrowserChrome::FavoriteSurfaceColor(const CefRefPtr<CefButton>& button,
+                                              bool displayed) const {
+    const bool hovered = FavoriteHovered(button);
+    if (!displayed && !hovered && IsFavoriteTile(button)) {
+        return MixColor(tokens_.canvas, tokens_.selected, 0.5);
+    }
+    return FavoriteFillColor(tokens_, displayed, hovered);
+}
+
 void BrowserChrome::ApplyFavoriteVisuals() {
     CEF_REQUIRE_UI_THREAD();
     for (const auto& [button, displayed] : FavoriteSurfaces()) {
-        const bool hovered = FavoriteHovered(button);
-        const int id = button->GetID();
-        // A tile is visible at rest too; a plain row or icon takes a fill only when it matters.
-        const bool resting_tile =
-            tokens_.look != LookPreset::kNative && !displayed && !hovered &&
-            (id == static_cast<int>(ChromeViewId::kGlobalFavoriteIcon) ||
-             id == static_cast<int>(ChromeViewId::kGlobalFavoritesMore));
-        button->SetBackgroundColor(
-            (resting_tile ? MixColor(tokens_.canvas, tokens_.selected, 0.5)
-                          : FavoriteFillColor(tokens_, displayed, hovered))
-                .argb);
+        button->SetBackgroundColor(FavoriteSurfaceColor(button, displayed).argb);
     }
 }
 
@@ -3088,6 +3095,19 @@ void BrowserChrome::SetSpaceSwitcherEntries(
     const bool native = tokens_.look == LookPreset::kNative;
     const BrowserChrome::NativeSwitcherMetrics switcher = BrowserChrome::NativeSwitcherSizes();
     const int pill_height = native ? switcher.segment_dip : RowHeight();
+    ClassicSpaceRowMetrics classic{};
+    if (!native && !entries.empty()) {
+        classic = ClassicSpaceRow(GlobalStripContentWidthDip(tokens_), tokens_.control_height_dip,
+                                  static_cast<int>(entries.size()));
+        const int control = tokens_.control_height_dip;
+        switcher_balance_delegate_->SetPreferredSize(CefSize(control, control));
+        switcher_balance_->SetVisible(classic.balanced);
+        CefBoxLayoutSettings chips = CollectionLayout(tokens_);
+        chips.horizontal = static_cast<int>(true);
+        chips.between_child_spacing = classic.gap_dip;
+        chips.main_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+        space_switcher_->SetToBoxLayout(chips);
+    }
     for (std::size_t index = 0; index < entries.size(); ++index) {
         const SpaceSwitcherEntrySnapshot& entry = entries[index];
         const bool native_icon = native && !entry.icon_id.empty();
@@ -3101,7 +3121,7 @@ void BrowserChrome::SetSpaceSwitcherEntries(
         pill_settings.horizontal = static_cast<int>(true);
         pill_settings.between_child_spacing = tokens_.spacing_1_dip;
         pill_settings.inside_border_horizontal_spacing =
-            native_icon ? kHairlineDip : tokens_.spacing_2_dip;
+            native_icon ? kHairlineDip : (native ? tokens_.spacing_2_dip : 0);
         pill_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
         CefRefPtr<CefBoxLayout> pill_layout = views.inner->SetToBoxLayout(pill_settings);
         views.row->AddChildView(views.inner);
@@ -3128,6 +3148,12 @@ void BrowserChrome::SetSpaceSwitcherEntries(
         views.name->SetMinimumSize(
             CefSize(pill_height - 2 * kHairlineDip - 2 * tokens_.spacing_2_dip,
                     pill_height - 2 * kHairlineDip));
+        if (!native) {
+            const CefSize chip(classic.chip_dip - 2 * kHairlineDip, pill_height - 2 * kHairlineDip);
+            views.name->SetMinimumSize(chip);
+            views.name->SetMaximumSize(chip);
+            views.name->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+        }
         views.inner->AddChildView(views.name);
         // Native labels fill their segment so the selected surface covers the whole cell.
         if (native) {
@@ -3439,7 +3465,6 @@ void BrowserChrome::ApplyLookStructure() {
             // The same holds for the address row, which the Native toolbar row gives flex 1:
             // in the vertical rail it would stretch into a tall empty plate.
             if (CefRefPtr<CefBoxLayout> rail = sidebar_->GetLayout()->AsBoxLayout()) {
-                rail->SetFlexForView(switcher_row_, 0);
                 rail->SetFlexForView(navigation_row_, 0);
                 rail->SetFlexForView(address_row_, 0);
             }
@@ -4523,13 +4548,9 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
     };
     if (rail_host_->IsVisible()) {
         for (const auto& [button, displayed] : FavoriteSurfaces()) {
-            if (FavoriteFillColor(tokens_, displayed, FavoriteHovered(button)).argb !=
-                tokens_.canvas.argb) {
+            if (FavoriteSurfaceColor(button, displayed).argb != tokens_.canvas.argb) {
                 add(InWindow(button));
-                const int id = button->GetID();
-                if (tokens_.look != LookPreset::kNative && !patches.empty() &&
-                    (id == static_cast<int>(ChromeViewId::kGlobalFavoriteIcon) ||
-                     id == static_cast<int>(ChromeViewId::kGlobalFavoritesMore))) {
+                if (IsFavoriteTile(button) && !patches.empty()) {
                     patches.back().radius = kFavoriteTileRadiusDip;
                 }
             }

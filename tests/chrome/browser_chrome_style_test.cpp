@@ -204,19 +204,35 @@ TEST(BrowserChromeGraphiteTest, SelectedRowIsASoftFillWithNoOutline) {
     }
 }
 
-// The space chip is deliberately quiet: no box, no edge, only the label weight/color.
-TEST(BrowserChromeGraphiteTest, SpaceChipsHaveNoFillOrEdgeAndTheActiveLabelTakesText) {
+// An icon or a dot carries no name, so the active space sits on a plate; the others are bare.
+TEST(BrowserChromeGraphiteTest, OnlyTheActiveSpaceChipHasAPlate) {
     for (const ChromeTokens& tokens : AllTokenSets()) {
         const BrowserChrome::EntryColors active = BrowserChrome::SpaceChipColors(tokens, true);
         const BrowserChrome::EntryColors idle = BrowserChrome::SpaceChipColors(tokens, false);
-        EXPECT_EQ(active.fill, tokens.canvas);
-        EXPECT_EQ(active.outline, tokens.canvas);
+        EXPECT_EQ(active.fill, tokens.selected);
+        EXPECT_EQ(active.outline, tokens.selected);
+        if (tokens.look != LookPreset::kNative) {
+            EXPECT_NE(active.fill, idle.fill);
+        }
         EXPECT_EQ(idle.fill, tokens.canvas);
         EXPECT_EQ(active.title, tokens.text);
         EXPECT_EQ(idle.title, tokens.text_secondary);
         EXPECT_GE(ContrastRatio(active.title, active.fill), 4.5);
         EXPECT_GE(ContrastRatio(idle.title, idle.fill), 4.5);
     }
+}
+
+TEST(BrowserChromeGraphiteTest, SpaceRowCentersFewSpacesThenShrinksManyWithoutClipping) {
+    for (const int count : {1, 2, 3, 4, 5, 6, 8, 11}) {
+        for (const auto& [content, control] : {std::pair{252, 36}, std::pair{252, 28}}) {
+            const auto row = BrowserChrome::ClassicSpaceRow(content, control, count);
+            const int chips = count * row.chip_dip + (count - 1) * row.gap_dip;
+            const int taken = (row.balanced ? 2 : 1) * (control + 4);
+            EXPECT_LE(chips + taken, content) << count << " spaces at " << control;
+        }
+    }
+    EXPECT_TRUE(BrowserChrome::ClassicSpaceRow(252, 36, 3).balanced);
+    EXPECT_FALSE(BrowserChrome::ClassicSpaceRow(252, 36, 5).balanced);
 }
 
 TEST(BrowserChromeGraphiteTest, InactiveRowsAreTheSidebarItselfWithNoEdge) {

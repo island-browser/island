@@ -141,8 +141,7 @@ std::string GlobalFavoritesHeaderTitle(LookPreset look) {
 }
 
 std::string SpaceFavoritesHeaderTitle(LookPreset look, std::string_view space_name) {
-    // Arc and Graphite name the space once, over its tabs.
-    if (look != LookPreset::kNative || space_name.empty()) {
+    if (look == LookPreset::kGraphite || space_name.empty()) {
         return "Favorites";
     }
     return std::string(space_name) + " \xC2\xB7 Favorites";

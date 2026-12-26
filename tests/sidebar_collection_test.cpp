@@ -108,10 +108,9 @@ TEST(SidebarHeaders, GlobalHeaderFollowsEachLook) {
     EXPECT_EQ(GlobalFavoritesHeaderTitle(LookPreset::kGraphite), "Global");
 }
 
-TEST(SidebarHeaders, OnlyNativeNamesTheSpaceOnItsFavoritesHeader) {
+TEST(SidebarHeaders, SpaceFavoritesHeaderIsTheSpaceNameDotFavoritesExceptGraphite) {
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kNative, "Work"), "Work \xC2\xB7 Favorites");
-    // Arc and Graphite name the space once, over its tabs.
-    EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kArc, "Work"), "Favorites");
+    EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kArc, "Work"), "Work \xC2\xB7 Favorites");
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kGraphite, "Work"), "Favorites");
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kNative, ""), "Favorites");
 }
