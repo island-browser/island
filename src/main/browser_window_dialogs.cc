@@ -110,6 +110,13 @@ std::optional<int> BrowserWindow::DialogBrowserToShow() const {
 void BrowserWindow::RefreshPageDialog() {
     const std::optional<int> browser = DialogBrowserToShow();
     const PageDialog* dialog = browser ? page_dialogs_.Pending(*browser) : nullptr;
+    // A card with fields would take the address field's focus and drop what is typed there, so
+    // it waits until the edit ends.
+    if (page_dialog_card_ == nullptr && dialog != nullptr &&
+        (dialog->kind == PageDialogKind::kPrompt || dialog->kind == PageDialogKind::kPassword) &&
+        address_bar_model_.snapshot().mode == AddressBarMode::kEditing) {
+        dialog = nullptr;
+    }
     if (page_dialog_card_ != nullptr &&
         (dialog == nullptr || page_dialog_card_->serial() != dialog->serial)) {
         page_dialog_card_.reset();
@@ -131,6 +138,12 @@ bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
         asking_page_focused = focused->IsSame(tab->browser_view());
     }
     return MayTakeKeyboard(focused != nullptr, asking_page_focused);
+}
+
+bool BrowserWindow::EscapeAnswersPageDialog() {
+    const std::optional<int> browser = DialogBrowserToShow();
+    // A page waiting on its own question never hands the key on to the menu.
+    return browser.has_value() && window_ != nullptr && MayPromptTakeKeyboard(*browser);
 }
 
 void BrowserWindow::OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok,

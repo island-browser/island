@@ -80,7 +80,8 @@
                                                 NSEventModifierFlagControl |
                                                 NSEventModifierFlagOption | NSEventModifierFlagShift;
     if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown && event.keyCode == kEscape &&
-        (event.modifierFlags & kModifiers) == 0 && escape_app_->EscapeLeavesPageFullscreen() &&
+        (event.modifierFlags & kModifiers) == 0 &&
+        (escape_app_->EscapeLeavesPageFullscreen() || escape_app_->EscapeAnswersPageDialog()) &&
         // Only the browser's own window, and not while a sheet is open on it.
         event.window == static_cast<NSView*>(escape_app_->WindowViewHandle()).window &&
         event.window.attachedSheet == nil) {
