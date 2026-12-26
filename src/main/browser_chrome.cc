@@ -655,8 +655,8 @@ std::optional<CornerPatch> BrowserChrome::AddressCornerPatch(const ChromeTokens&
         return std::nullopt;
     }
     const AddressPlateStyle style = AddressPlateStyleFor(tokens);
-    // Only Native's toolbar differs from the canvas the patches are applied with; the other
-    // looks leave `outside` empty so a theme reset repaints them in the current canvas.
+    // Only Native names an `outside` colour (its toolbar around the address field); the other
+    // looks leave it empty so a theme reset repaints the patches in the current canvas.
     return CornerPatch{.x = bounds.x,
                        .y = bounds.y,
                        .width = bounds.width,

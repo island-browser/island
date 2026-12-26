@@ -356,7 +356,7 @@ TEST(BrowserWindowPagesTest, NativeLightThemeJsonExposesPageTokens) {
     const Value* theme = state->FindMember("theme");
     ASSERT_NE(theme, nullptr);
     const std::pair<std::string_view, std::string_view> expected[] = {
-        {"bg", "#ebebef"},
+        {"bg", "#f6f6f8"},
         {"surface", "#ffffff"},
         {"surface_2", "#f6f6f8"},
         {"fill", "#e8e8ed"},

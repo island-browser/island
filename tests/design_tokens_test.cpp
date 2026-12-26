@@ -162,6 +162,7 @@ TEST(NativeLookTokensTest, EveryTextPairPassesAa) {
         const ArgbColor white{.argb = 0xFFFFFFFFU};
         EXPECT_GE(ContrastRatio(t.text, t.background), 4.5);
         EXPECT_GE(ContrastRatio(t.text_secondary, t.background), 4.5);
+        EXPECT_EQ(t.canvas, t.surface_secondary);
         EXPECT_GE(ContrastRatio(t.text, t.canvas), 4.5);
         EXPECT_GE(ContrastRatio(t.text_secondary, t.canvas), 4.5);
         EXPECT_GE(ContrastRatio(t.text_secondary, t.surface), 4.5);

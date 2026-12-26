@@ -1689,7 +1689,9 @@ json::Value BrowserWindow::ThemeJson() const {
         branch.Push(json::Value::String(CssColor(color)));
     }
     return json::Value::MakeObject()
-        .Set("bg", json::Value::String(CssColor(tokens.background)))
+        // Native's page grounds sit against the sidebar, so they take its surface.
+        .Set("bg", json::Value::String(CssColor(
+                       tokens.look == LookPreset::kNative ? tokens.canvas : tokens.background)))
         .Set("surface", json::Value::String(CssColor(tokens.surface)))
         .Set("surface_2", json::Value::String(CssColor(tokens.surface_secondary)))
         .Set("fill", json::Value::String(CssColor(tokens.fill)))
