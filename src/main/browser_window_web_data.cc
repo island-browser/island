@@ -73,8 +73,8 @@ void BrowserWindow::ReplaceLastTabWithStartTab(std::size_t index) {
     } else {
         UpdateChromeCollections();
     }
-    if (removed && removed->browser() != nullptr) {
-        removed->browser()->GetHost()->CloseBrowser(true);
+    if (removed) {
+        RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
     }
 }
 
@@ -118,13 +118,10 @@ bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
     if (active) {
         DetachActiveTabObservers();
     }
-    std::vector<CefRefPtr<CefBrowser>> closing;
+    std::vector<std::pair<CefRefPtr<CefBrowser>, CefRefPtr<CefBrowserView>>> closing;
     const auto detach_browser = [this, &closing](Tab& tab) {
         tab.SetStartupUrl(EffectiveUrl(tab));
-        if (const auto browser = tab.browser()) {
-            sleep_closing_browser_ids_.insert(browser->GetIdentifier());
-            closing.push_back(browser);
-        }
+        closing.emplace_back(tab.browser(), tab.browser_view());
         tab.SetBrowser(nullptr);
         tab.SetBrowserView(nullptr);
     };
@@ -146,8 +143,9 @@ bool BrowserWindow::ResetSpaceWebData(std::size_t index) {
     } else {
         UpdateChromeCollections();
     }
-    for (const auto& browser : closing) {
-        browser->GetHost()->CloseBrowser(true);
+    // A download must not keep the profile that is being cleared in use.
+    for (const auto& [browser, view] : closing) {
+        RetirePage(browser, view, /*keep_downloads=*/false);
     }
     ScheduleLocalPagesRender();
     return true;
