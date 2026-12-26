@@ -3798,6 +3798,10 @@ void BrowserChrome::FitAgentEntryName() {
     const int right_edge = row_width - NativeSwitcherSizes().footer_gap_dip -
                            (keycap ? agent_keycap_->GetPreferredSize().width + gap : 0);
     const int room = right_edge - name_left - 2 * gap - agent_dot_->GetBounds().width;
+    // With no text the label is hidden, and setting it would not clear the old name.
+    if (agent_meta_text_.empty()) {
+        return;
+    }
     const std::string fitted =
         FitAgentEntryText(agent_meta_text_, room, [this](std::string_view text) {
             agent_meta_->SetText(std::string(text));
@@ -3818,6 +3822,7 @@ void BrowserChrome::ApplyAgentEntryStatus(ArgbColor row_fill) {
     agent_meta_->SetEnabledTextColors(tokens_.text_secondary.argb);
     agent_meta_->SetFontList(FontList(12, ChromeFontWeight::kRegular));
     agent_meta_text_ = AgentEntryMetaText(agent_status_);
+    agent_meta_->SetVisible(!agent_meta_text_.empty());
     agent_dot_->SetBackgroundColor(row_fill.argb);
     agent_dot_->SetImage(CEF_BUTTON_STATE_NORMAL,
                          BuildStatusDotImage(AgentStatusDotColor(tokens_, agent_status_.activity)));
