@@ -50,7 +50,9 @@ std::string CertificateErrorPage(std::string_view url, int error) {
     const std::string host = Escaped(WebUrlHost(url).value_or("this site"));
     return "<!doctype html><meta charset=\"utf-8\">"
            "<meta name=\"viewport\" content=\"width=device-width\">"
-           "<title>Connection is not private</title>"
+           "<title>" +
+           std::string(kCertificatePageTitle) +
+           "</title>"
            "<style>:root{color-scheme:light dark}"
            "body{font:15px/1.5 system-ui,sans-serif;max-width:32rem;margin:18vh auto;padding:0 "
            "24px}"

@@ -42,6 +42,7 @@ class PageDialogs {
     [[nodiscard]] bool Ask(int browser, PageDialog dialog, CefRefPtr<CefJSDialogCallback> callback,
                            CefRefPtr<CefJSDialogCallback>* displaced = nullptr);
     [[nodiscard]] const PageDialog* Pending(int browser) const;
+    [[nodiscard]] bool any() const noexcept { return !pending_.empty(); }
     [[nodiscard]] CefJSDialogCallback* PendingCallback(int browser) const;
     // Drops a password or link question: its page is leaving.
     void DropSiteQuestion(int browser);
@@ -93,6 +94,14 @@ struct PageDialogText {
 [[nodiscard]] constexpr bool MayTakeKeyboard(bool something_focused,
                                              bool asking_page_focused) noexcept {
     return !something_focused || asking_page_focused;
+}
+
+// On macOS a page takes every Cmd key before the menu and hands it back only once it answers,
+// which a page waiting on a question never does. Any question, not only the one on screen: pages
+// of one site can share a process.
+[[nodiscard]] constexpr bool ShortcutsSkipPage(bool question_open,
+                                               bool page_or_nothing_focused) noexcept {
+    return question_open && page_or_nothing_focused;
 }
 
 // Shortens `title` from the left until `fits`.

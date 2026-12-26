@@ -166,6 +166,9 @@ TEST(CertificateErrorPageTest, NamesTheSiteAndOffersNoWayPast) {
     EXPECT_FALSE(IsCertificateError(-300));
     const std::string page = CertificateErrorPage("https://bad.example/?q=<x>", -201);
     EXPECT_NE(page.find("<b>bad.example</b>"), std::string::npos);
+    // OnTitleChange knows the page by this title and keeps it out of the history.
+    EXPECT_NE(page.find("<title>" + std::string(kCertificatePageTitle) + "</title>"),
+              std::string::npos);
     EXPECT_NE(page.find("expired"), std::string::npos);
     EXPECT_EQ(page.find("<x>"), std::string::npos);
     EXPECT_EQ(page.find("<a "), std::string::npos);
@@ -174,4 +177,19 @@ TEST(CertificateErrorPageTest, NamesTheSiteAndOffersNoWayPast) {
 }
 
 }  // namespace
+TEST(PageDialogsTest, KnowsWhetherAnyQuestionIsUnanswered) {
+    PageDialogs dialogs;
+    EXPECT_FALSE(dialogs.any());
+    ASSERT_TRUE(dialogs.Ask(1, {}, nullptr));
+    EXPECT_TRUE(dialogs.any());
+    dialogs.Drop(1);
+    EXPECT_FALSE(dialogs.any());
+}
+
+TEST(PageDialogsTest, ShortcutsSkipAWaitingPageButNotIslandsOwnFields) {
+    EXPECT_TRUE(ShortcutsSkipPage(/*question_open=*/true, /*page_or_nothing_focused=*/true));
+    EXPECT_FALSE(ShortcutsSkipPage(true, /*page_or_nothing_focused=*/false));
+    EXPECT_FALSE(ShortcutsSkipPage(/*question_open=*/false, true));
+}
+
 }  // namespace island

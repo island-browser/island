@@ -4,8 +4,8 @@
 ``design-tokens`` JSON block). This suite proves that the contract is complete
 and well formed and that the pinned native assertions in
 `tests/design_tokens_test.cpp` still agree with the contract. The product site
-(island-browser/site) checks its own CSS against the same contract in its
-`tests/test_token_parity.py`.
+(island-browser/site) checks its radii, spacing and motion against the same contract in its
+`scripts/check-tokens.mjs`.
 
 No second source of truth is created: the DESIGN.md contract is the only place
 the values are authored, and every other check below is an equality assertion.

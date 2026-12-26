@@ -19,6 +19,7 @@
 #include "active_tab_provider.h"
 #include "address_indicators.h"
 #include "address_input.h"
+#include "address_suggestions.h"
 #include "agent_endpoint.h"
 #include "agent_navigation.h"
 #include "agent_providers.h"
@@ -60,9 +61,11 @@
 #include "link_open_policy.h"
 #include "local_page.h"
 #include "navigation_state.h"
+#include "notice_overlay.h"
 #include "page_dialog.h"
 #include "page_dialog_overlay.h"
 #include "page_fullscreen.h"
+#include "pdf_save.h"
 #include "peek_overlay.h"
 #include "person_download.h"
 #include "plan_edits.h"
@@ -84,6 +87,7 @@
 #include "space_menu.h"
 #include "space_rename_overlay.h"
 #include "start_tiles.h"
+#include "suggestion_overlay.h"
 #include "tab.h"
 #include "tab_sleep_policy.h"
 #include "unsaved_probe.h"
@@ -505,6 +509,8 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
     // The page on screen waits for an answer and nothing of Island's has the keyboard.
     [[nodiscard]] bool EscapeAnswersPageDialog();
+    // A key with Cmd or Ctrl goes to the menu before the page.
+    [[nodiscard]] bool ShortcutsSkipPage();
     void OnPageWindowTransition(bool window_fullscreen);
     [[nodiscard]] bool find_bar_open() const noexcept { return find_model_.open(); }
     // Null without a window. macOS: the window's content view.
@@ -1084,6 +1090,26 @@ class BrowserWindow : public CefClient,
     void ApplyPageViewVisibility();
     void CancelAddressEditing() override;
     void SubmitAddressDraft(std::string_view draft) override;
+    // Address-field suggestions (browser_window_suggest.cc).
+    void OnAddressTextEdited(std::string_view text) override;
+    bool MoveAddressSuggestion(int delta) override;
+    bool AcceptAddressSuggestion() override;
+    bool CloseAddressSuggestions() override;
+    void ActivateAddressSuggestion(std::size_t index);
+    [[nodiscard]] const AddressSuggestionList& address_suggestions() const noexcept {
+        return suggestions_;
+    }
+    // Test seams for what headless tests cannot time: a history answer arriving late, and a row
+    // opening after the field has already lost focus.
+    [[nodiscard]] std::uint64_t SuggestionRequestForTest() const noexcept {
+        return suggestion_request_;
+    }
+    void ApplySuggestionHistoryForTest(std::uint64_t request, std::vector<HistoryResult> results) {
+        ApplySuggestionHistory(request, std::move(results));
+    }
+    void OpenAddressSuggestionForTest(const AddressSuggestion& suggestion) {
+        OpenAddressSuggestion(suggestion);
+    }
     void FocusBrowserView() override;
     void SetTabPinned(std::size_t index, bool pinned) override;
     // Bookmarks 0.9 sidebar collection (BrowserChromeHost). OpenMoreGlobalFavorites is a stub until
@@ -1223,8 +1249,7 @@ class BrowserWindow : public CefClient,
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
                      const CefString& request_method) override;
-    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
-                           CefRefPtr<CefDownloadItem> download_item,
+    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
                            CefRefPtr<CefDownloadItemCallback> callback) override;
     bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
                           const CefString& suggested_name,
@@ -1288,10 +1313,10 @@ class BrowserWindow : public CefClient,
         kKeymapAcceleratorBase = 100,
     };
 
-    explicit BrowserWindow(std::string initial_url, bool persist_session = true,
-                           std::filesystem::path session_path =
-                               SessionStore::DefaultSessionFilePath(),
-                           bool enable_ui_tasks = true);
+    explicit BrowserWindow(
+        std::string initial_url, bool persist_session = true,
+        std::filesystem::path session_path = SessionStore::DefaultSessionFilePath(),
+        bool enable_ui_tasks = true);
     // Out of line so the agent host's definition is only needed in the .cc.
     ~BrowserWindow() override;
 
@@ -1703,6 +1728,11 @@ class BrowserWindow : public CefClient,
     // identity (TabId/SpaceId), never by the position it was listed at.
     void ActivatePaletteTab(TabId id);
     void ActivatePaletteSpace(SpaceId id);
+    void ApplySuggestionHistory(std::uint64_t request, std::vector<HistoryResult> results);
+    void DropSuggestionRows();
+    void RankSuggestions();
+    void PresentSuggestions();
+    void OpenAddressSuggestion(const AddressSuggestion& suggestion);
     void SubmitPaletteUrl(std::string_view query, const ValidatedAddress& address);
     void ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, bool notify_views);
     // Sets every space's web color mode (prefers-color-scheme) from the theme preference.
@@ -1746,6 +1776,22 @@ class BrowserWindow : public CefClient,
     // The URL a tab would reopen at: its committed page, else its startup URL.
     // Web URLs only; anything else reopens at the startup page.
     [[nodiscard]] std::string WebUrlOf(const Tab& tab) const;
+    // browser_window_print.cc
+    void PrintShownPage();
+    void SaveShownPageAsPdf();
+    [[nodiscard]] CefRefPtr<CefBrowser> FrontPageBrowser();
+    [[nodiscard]] LoadedPage LoadedPageOf(CefRefPtr<CefBrowser> browser);
+    void FinishPdfPathChoice(CefRefPtr<CefBrowser> page, const LoadedPage& asked,
+                             const CefString& path);
+    void ShowNotice(const std::string& title, const std::string& detail);
+    // Documents started per browser, to tell a reload from the page that was there.
+    std::map<int, std::uint64_t> load_counts_;
+    // The failure to tell the person about, and its card. The card waits while the close card
+    // asks: both sit in the same place.
+    std::optional<std::pair<std::string, std::string>> notice_text_;
+    std::unique_ptr<NoticeOverlay> notice_;
+    void RefreshNotice();
+    void DismissNotice();
     void RememberClosedTab(const Tab& tab);
     // True while a welcome flow, palette, rename overlay, Settings or All-tabs
     // page, or address editing owns the keyboard.
@@ -1883,6 +1929,13 @@ class BrowserWindow : public CefClient,
     AddressBarModel address_bar_model_;
     std::unique_ptr<BrowserChrome> chrome_;
     std::unique_ptr<SearchPalette> search_palette_;
+    std::unique_ptr<SuggestionOverlay> suggestion_overlay_;
+    AddressSuggestionList suggestions_;
+    // The field text the rows and the history answer belong to.
+    std::string suggestion_query_;
+    // Bumped whenever older history answers stop counting.
+    std::uint64_t suggestion_request_ = 0;
+    std::vector<HistoryResult> suggestion_history_;
     std::unique_ptr<CommandPaletteView> command_palette_;
     std::unique_ptr<SpaceRenameOverlay> space_rename_overlay_;
     std::unique_ptr<PeekOverlay> peek_;

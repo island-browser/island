@@ -10,7 +10,7 @@ Island remembers the pages you visit and searches them from the command palette.
 
 ## The History page
 
-Choose **History** in the macOS menu bar, or run **History** from the command palette. The page lists your visits by day, newest first.
+Choose **History > Show All History** in the macOS menu bar, or run **History** from the command palette. The page lists your visits by day, newest first.
 
 * Type in the search box to keep the visits whose title or address contains every word.
 * Click a visit to open it. ⌘click (Ctrl+click) opens it in a new tab.

@@ -208,6 +208,12 @@ bool IslandApp::EscapeAnswersPageDialog() const {
     return browser_window_ != nullptr && browser_window_->EscapeAnswersPageDialog();
 }
 
+bool IslandApp::ShortcutsSkipPage() const {
+    CEF_REQUIRE_UI_THREAD();
+
+    return browser_window_ != nullptr && browser_window_->ShortcutsSkipPage();
+}
+
 void* IslandApp::WindowViewHandle() const {
     CEF_REQUIRE_UI_THREAD();
 
