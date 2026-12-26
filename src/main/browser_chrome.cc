@@ -3152,6 +3152,8 @@ void BrowserChrome::SetSpaceSwitcherEntries(
             const CefSize chip(classic.chip_dip - 2 * kHairlineDip, pill_height - 2 * kHairlineDip);
             views.name->SetMinimumSize(chip);
             views.name->SetMaximumSize(chip);
+            // A label button's own side insets would crop the icon of a shrunk chip.
+            views.name->SetInsets(CefInsets());
             views.name->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
         }
         views.inner->AddChildView(views.name);

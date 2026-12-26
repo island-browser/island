@@ -224,7 +224,7 @@ TEST(BrowserChromeGraphiteTest, OnlyTheActiveSpaceChipHasAPlate) {
 
 TEST(BrowserChromeGraphiteTest, SpaceRowCentersFewSpacesThenShrinksManyWithoutClipping) {
     for (const int count : {1, 2, 3, 4, 5, 6, 8, 11}) {
-        for (const auto& [content, control] : {std::pair{252, 36}, std::pair{252, 28}}) {
+        for (const auto& [content, control] : {std::pair{236, 36}, std::pair{252, 28}}) {
             const auto row = BrowserChrome::ClassicSpaceRow(content, control, count);
             const int chips = count * row.chip_dip + (count - 1) * row.gap_dip;
             const int taken = (row.balanced ? 2 : 1) * (control + 4);
