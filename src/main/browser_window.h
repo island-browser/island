@@ -35,9 +35,11 @@
 #include "chrome_snapshot.h"
 #include "clipboard.h"
 #include "close_card_overlay.h"
+#include "close_question.h"
 #include "collect_prompt.h"
 #include "command_palette.h"
 #include "command_palette_view.h"
+#include "devtools_bridge.h"
 #include "displayed_tab.h"
 #include "download_guard.h"
 #include "favorite_tabs.h"
@@ -80,6 +82,7 @@
 #include "start_tiles.h"
 #include "tab.h"
 #include "tab_sleep_policy.h"
+#include "unsaved_probe.h"
 #include "updater.h"
 #include "welcome_flow.h"
 
@@ -199,6 +202,10 @@ class BrowserWindow : public CefClient,
     // Renames the space at |space_index|; an empty name is rejected.
     [[nodiscard]] bool RenameSpace(std::size_t space_index, std::string name);
     bool ResetSpaceWebData(std::size_t space_index);
+    // Signs a space out after asking about work that would be lost. False when it failed.
+    bool SignOutSpace(SpaceId id);
+    [[nodiscard]] std::vector<TabId> TabsLostBySigningOut(SpaceId id);
+    [[nodiscard]] std::uint64_t DownloadSpace(CefRefPtr<CefBrowser> browser);
     [[nodiscard]] bool SetSpaceIcon(std::size_t space_index, std::string icon_id);
     // Moves the space at |from_index| to |to_index|; the active space follows.
     [[nodiscard]] bool MoveSpace(std::size_t from_index, std::size_t to_index);
@@ -332,6 +339,11 @@ class BrowserWindow : public CefClient,
     // The data: URL of Island's own start page, which a tab with no startup
     // URL loads. Computed on first use (it needs CEF's base64 encoder).
     [[nodiscard]] const std::string& StartPageUrl() const;
+    // As if the person agreed to quit and the close now waits for a page's dialog.
+    void SetCloseWaitingForDialogForTest() {
+        close_waits_for_dialogs_ = true;
+        awaiting_blank_ids_.insert(1);
+    }
     void SetStartPageUrlForTest(std::string url) { start_page_url_ = std::move(url); }
     // Settings is an ordinary tab whose bridge accepts only this exact generated document.
     // It is deliberately excluded from session restore.
@@ -753,9 +765,25 @@ class BrowserWindow : public CefClient,
     // variant also needs no overlay (palettes, Settings, address editing).
     [[nodiscard]] bool CanStopLoading() const;
     [[nodiscard]] bool CanStopLoadingWithEscape() const;
-    // False, with the card shown, while closing would stop a download the person has not agreed
-    // to lose. `proceed` runs when they agree.
+    // False, with the card shown or the pages still being asked, while closing would lose work
+    // the person has not agreed to lose. `question.proceed` then runs when nothing is at stake or
+    // they agree.
+    [[nodiscard]] bool MayClose(CloseQuestion question);
+    // MayClose for quitting or restarting.
     [[nodiscard]] bool MayStopDownloads(bool restart, std::function<void()> proceed);
+    // The person closes a tab: ask first when its page has unsaved changes.
+    void AskThenCloseTab(TabId id);
+    void OnUnsavedAnswer(int probe, bool unsaved);
+    // Ends the wait for a probe's silent pages.
+    void FinishUnsavedProbe(int probe);
+    // Tests have no pages: keeps `answer` and returns true to stand for a live page.
+    void SetUnsavedProbeForTest(
+        std::function<bool(TabId, std::function<void(bool)> answer)> probe) {
+        unsaved_probe_for_test_ = std::move(probe);
+    }
+    // True while `tab`'s page is being asked about unsaved changes.
+    [[nodiscard]] bool BeingAskedToClose(TabId tab) const;
+    [[nodiscard]] const CloseCardText& close_card_text() const noexcept { return close_card_text_; }
     // A press on the card. Answers in a posted task: answering hides the card that owns it.
     void OnCloseCardAnswered(bool close) override;
     void AnswerCloseCard(bool close);
@@ -763,7 +791,7 @@ class BrowserWindow : public CefClient,
     void SetCloseCardShownForTest(bool shown) { close_card_shown_for_test_ = shown; }
     void RefreshCloseQuestionForTest() { RefreshCloseQuestion(); }
     [[nodiscard]] int CloseCardFrontedForTest() const noexcept { return close_card_fronted_; }
-    [[nodiscard]] bool close_card_asking() const noexcept { return proceed_after_card_ != nullptr; }
+    [[nodiscard]] bool close_card_asking() const noexcept { return question_.has_value(); }
     [[nodiscard]] DownloadGuard& download_guard() noexcept { return downloads_; }
     // Closed-tab stack depth, for tests.
     [[nodiscard]] std::size_t closed_tab_count() const noexcept { return closed_tab_urls_.size(); }
@@ -2060,11 +2088,32 @@ class BrowserWindow : public CefClient,
     void RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view) override;
     std::unique_ptr<CloseCardOverlay> close_card_;
     // Set while the card waits for its answer.
-    std::function<void()> proceed_after_card_;
-    bool stop_downloads_agreed_ = false;
+    std::optional<CloseQuestion> question_;
+    std::size_t unsaved_pages_ = 0;
+    bool close_agreed_ = false;
+    // Close requests whose pages have not all answered.
+    struct Probing {
+        CloseQuestion question;
+        std::size_t waiting = 0;
+        std::size_t unsaved = 0;
+    };
+    std::map<int, Probing> probing_;
+    int last_probe_ = 0;
+    DevToolsBridge unsaved_bridge_;
+    std::function<bool(TabId, std::function<void(bool)>)> unsaved_probe_for_test_;
+    CloseCardText close_card_text_;
+    [[nodiscard]] std::size_t DownloadsAtStake(const CloseQuestion& question);
+    // Gives up the downloads started in `space`.
+    void StopDownloads(std::uint64_t space);
+    // To cancel a download, by browser and download id.
+    std::map<std::pair<int, std::uint32_t>, CefRefPtr<CefDownloadItemCallback>> download_callbacks_;
+    // The tabs of `space`, or of the whole window.
+    [[nodiscard]] std::vector<TabId> TabsOf(std::optional<SpaceId> space) const;
+    void SendUnsavedProbe(int probe, TabId id);
+    // True with the card shown.
+    [[nodiscard]] bool AskIfNeeded(CloseQuestion question, std::size_t unsaved);
     // Delays the second close request that confirms, as the card's own buttons are delayed.
     PressGate close_gate_;
-    bool close_card_restart_ = false;
     bool close_answer_pending_ = false;
     std::optional<bool> close_card_shown_for_test_;
     int close_card_fronted_ = 0;
