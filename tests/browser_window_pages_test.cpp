@@ -375,7 +375,7 @@ TEST(BrowserWindowPagesTest, NativeLightThemeJsonExposesPageTokens) {
         {"success", "#248a3d"},
         {"danger", "#d70015"},
         {"segment_selected", "#e3e3e8"},
-        {"canvas", "#ebebef"},
+        {"canvas", "#f6f6f8"},
     };
     for (const auto& [key, value] : expected) {
         EXPECT_EQ(theme->StringOr(key, ""), value) << key;

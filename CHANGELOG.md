@@ -24,6 +24,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
   and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
 - Certificate checks are strict in every space.
+- In the Native look the sidebar and the toolbar are one colour, with no seam between them.
 
 ### Added
 

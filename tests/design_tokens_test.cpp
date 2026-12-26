@@ -126,7 +126,7 @@ TEST(NativeLookTokensTest, LightMatchesTheSpec) {
     EXPECT_EQ(t.branch[1].argb, 0xFF8E44ADU);
     EXPECT_EQ(t.branch[2].argb, 0xFFC25400U);
     EXPECT_EQ(t.branch[3].argb, 0xFF1F8A70U);
-    EXPECT_EQ(t.canvas, t.background);  // no space tint in Native
+    EXPECT_EQ(t.canvas, t.surface_secondary);  // no space tint; one surface with the toolbar
 }
 
 TEST(NativeLookTokensTest, DarkMatchesTheSpec) {
@@ -162,6 +162,8 @@ TEST(NativeLookTokensTest, EveryTextPairPassesAa) {
         const ArgbColor white{.argb = 0xFFFFFFFFU};
         EXPECT_GE(ContrastRatio(t.text, t.background), 4.5);
         EXPECT_GE(ContrastRatio(t.text_secondary, t.background), 4.5);
+        EXPECT_GE(ContrastRatio(t.text, t.canvas), 4.5);
+        EXPECT_GE(ContrastRatio(t.text_secondary, t.canvas), 4.5);
         EXPECT_GE(ContrastRatio(t.text_secondary, t.surface), 4.5);
         EXPECT_GE(ContrastRatio(white, t.selection), 4.5);
         EXPECT_GE(ContrastRatio(t.accent_text, t.accent_soft), 4.5);
@@ -184,7 +186,7 @@ TEST(NativeLookTokensTest, NativeIgnoresTheSpaceColor) {
     const ChromeTokens base = ChromeTokens::ForLook(LookPreset::kNative, ChromeTheme::kLight);
     const ChromeTokens tinted =
         base.Customized({.argb = 0xFFE5484DU}, ChromeTheme::kLight, appearance);
-    EXPECT_EQ(tinted.canvas, base.background);
+    EXPECT_EQ(tinted.canvas, base.canvas);
     EXPECT_EQ(tinted.accent, base.accent);
 }
 
