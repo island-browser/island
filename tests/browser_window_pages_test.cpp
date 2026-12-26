@@ -234,6 +234,36 @@ TEST(BrowserWindowPagesTest, BookmarksDispatcherHandlesLibraryActionsAndTransien
     EXPECT_TRUE(rejected_import->FindMember("page_status")->IsNull());
 }
 
+TEST(BrowserWindowPagesTest, OpeningABookmarkInANewTabStartsTheTabOnItsAddress) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    const BookmarkResult added =
+        window->AddFavoriteByUrl(std::nullopt, "Docs", "https://docs.test/");
+    ASSERT_TRUE(added.ok());
+    const std::size_t tabs_before = window->spaces()[0].tab_count();
+    const std::size_t attaches_before = window->AttachCountForTest();
+
+    window->OnLocalPageMessage(LocalPageKind::kBookmarks,
+                               *json::Parse("{\"type\":\"bookmarks:open-new-tab\",\"id\":" +
+                                            std::to_string(added.id) + "}"));
+
+    EXPECT_EQ(window->AttachCountForTest() - attaches_before, 1U);
+    ASSERT_EQ(window->spaces()[0].tab_count(), tabs_before + 1);
+    EXPECT_EQ(window->TabStartupUrlForTest(window->active_tab_id()), "https://docs.test/");
+}
+
+TEST(BrowserWindowPagesTest, ANewTabFromAllTabsInAnotherSpaceTakesOneAttach) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    ASSERT_EQ(window->active_space_index(), 1U);
+    const std::size_t attaches_before = window->AttachCountForTest();
+
+    window->OnLocalPageMessage(LocalPageKind::kTabOverview,
+                               *json::Parse(R"({"type":"new_tab","space":0})"));
+
+    EXPECT_EQ(window->AttachCountForTest() - attaches_before, 1U);
+    EXPECT_EQ(window->active_space_index(), 0U);
+}
+
 TEST(BrowserWindowPagesTest, BookmarkPageClearsTransientFeedbackAndKeepsRetryableSaveFailures) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     const auto send = [&window](std::string_view text) {

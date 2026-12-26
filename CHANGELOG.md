@@ -48,6 +48,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- "New tab" on the All tabs page could crash the browser, and "Open in new tab" on a bookmark
+  could open an empty tab.
 - New visits are recorded again after "Clear browsing history" fails.
 - A full history no longer rewrites its whole file on every visit.
 - Browsing history is no longer lost when Island is killed or the computer loses power while
