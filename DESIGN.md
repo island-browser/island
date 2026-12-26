@@ -298,6 +298,8 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
   (`CefWindow::SetDraggableRegions`, `BrowserChrome::DragRegionsForBounds`). With the sidebar on
   the right, or collapsed to the 52 DIP rail, the lights sit over the page column, so the page
   card starts below the band. Windows/Linux keep the platform frame.
+- **Native surface:** the sidebar and the toolbar are one surface, `canvas` = `surface_secondary`,
+  in light and dark. Native local pages take it as their `--bg`, so no step shows beside the sidebar.
 - **Sidebar (native):** one `canvas` surface (the space color, tinted by the intensity setting)
   shared with the window margin. Controls are ghost by default at one control height (32 DIP,
   26 compact) and 16px icons on a 4/8/12 DIP rhythm: back/forward, then the address as one soft
