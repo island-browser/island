@@ -22,6 +22,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Changed
 
+- macOS: the menu bar has File, Edit, View, History, Tab and Spaces menus in place of one long
+  Browser menu. The numbered-tab and alternate shortcuts still work without being listed.
 - Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
   space, and an arrow at either end leads to the rest.
 - Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
