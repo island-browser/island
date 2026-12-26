@@ -21,21 +21,6 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   volcano, a message in a bottle or an octopus.
 - Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
   icon rail. The choice is remembered.
-
-### Changed
-
-- macOS: the menu bar has File, Edit, View, History, Tab and Spaces menus in place of one long
-  Browser menu. The numbered-tab and alternate shortcuts still work without being listed.
-- Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
-  space, and an arrow at either end leads to the rest.
-- Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
-- Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
-  and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
-- Certificate checks are strict in every space.
-- In the Native look the sidebar and the toolbar are one colour, with no seam between them.
-
-### Added
-
 - Print the page on screen (⌘P or Ctrl+P), or save it as a PDF from the command palette. On Linux,
   Print saves a PDF.
 - A History page: visits by day with search, forget one address, or clear everything (#111).
@@ -52,6 +37,15 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Changed
 
+- macOS: the menu bar has File, Edit, View, History, Tab and Spaces menus in place of one long
+  Browser menu. The numbered-tab and alternate shortcuts still work without being listed.
+- Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
+  space, and an arrow at either end leads to the rest.
+- Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
+- Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
+  and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
+- Certificate checks are strict in every space.
+- In the Native look the sidebar and the toolbar are one colour, with no seam between them.
 - A research only reads. Island refuses its own tools that type, press buttons, run scripts or
   otherwise change a site, follows plain links only, and changes pages only in the tabs the research
   opened. Downloads from those tabs are cancelled, except most files you click
