@@ -15,6 +15,7 @@
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
 #include "search_palette_model.h"
+#include "textfield_text.h"
 
 namespace island {
 namespace {
@@ -209,7 +210,7 @@ void FindBarOverlay::Show(std::string_view query, bool match_case, const CefRect
     }
     match_case_ = match_case;
     ApplyMatchCaseVisual();
-    field_->SetText(std::string(query));
+    SetTextfieldText(field_, std::string(query));
     SetCount("", false);
     UpdateBounds(anchor);
     overlay_.get()->SetVisible(true);

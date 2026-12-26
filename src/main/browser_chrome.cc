@@ -22,6 +22,7 @@
 #include "include/views/cef_textfield_delegate.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "textfield_text.h"
 
 // allow: SIZE_OK — the CEF delegate callbacks must share one composition owner.
 namespace island {
@@ -4146,10 +4147,11 @@ void BrowserChrome::ProjectAddress(const AddressBarSnapshot& snapshot) {
         (address_idle_showing_placeholder_ ? tokens_.text_secondary : tokens_.text).argb);
     address_idle_label_->SetVisible(native_idle);
     address_field_->SetVisible(!native_idle);
-    address_field_->SetReadOnly(!editing);
     if (address_field_->GetText().ToString() != text) {
-        address_field_->SetText(text);
+        address_field_->SetReadOnly(false);
+        SetTextfieldText(address_field_, text);
     }
+    address_field_->SetReadOnly(!editing);
     if (!editing && tokens_.look != LookPreset::kNative) {
         // CEF leaves the caret at the end after SetText(), which horizontally scrolls an idle
         // Arc/Graphite address field to its URL suffix. Keep the resting field at its start.
