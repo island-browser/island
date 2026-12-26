@@ -3068,7 +3068,8 @@ void BrowserChrome::OnTabListViewportChanged() {
     CEF_REQUIRE_UI_THREAD();
     UpdateTabStripPreferredSize();
     UpdateCollapsedTabListSize();
-    for (const CefRefPtr<CefView>& view : {CefRefPtr<CefView>(tab_list_scroll_.get()), collapsed_tab_scroll_}) {
+    const CefRefPtr<CefView> expanded = tab_list_scroll_.get();
+    for (const CefRefPtr<CefView>& view : {expanded, collapsed_tab_scroll_}) {
         if (view != nullptr) {
             view->InvalidateLayout();
         }
