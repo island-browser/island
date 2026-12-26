@@ -56,8 +56,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
-- A command palette row no longer keeps the folder of the bookmark it showed before, and the
-  Agent entry no longer keeps a provider name when there is none.
+- A command palette row no longer keeps the folder of the bookmark it showed before.
 - The address field and the palettes now clear when they should: after switching to a space on the
   start page the field no longer keeps the previous page's address.
 - A new tab opened while split view is on now shows: opening it ends the split, as selecting any
