@@ -1018,11 +1018,12 @@ class BrowserChrome final : public NavigationObserver {
                                         {ChromeViewId::kRailAgentMeta, {}},
                                         {ChromeViewId::kRailAgentKeycap, {}}}}}});
         } else {
-            rail_children.push_back({ChromeViewId::kSpaceSwitcher, {}});
             rail_children.push_back({ChromeViewId::kRailFooter,
                                      {{ChromeViewId::kRailAgentButton, {}},
                                       {ChromeViewId::kRailTabsButton, {}},
-                                      {ChromeViewId::kRailSettingsButton, {}},
+                                      {ChromeViewId::kRailSettingsButton, {}}}});
+            rail_children.push_back({ChromeViewId::kRailSwitcherRow,
+                                     {{ChromeViewId::kSpaceSwitcher, {}},
                                       {ChromeViewId::kRailNewSpaceButton, {}}}});
         }
         rail_children.push_back({ChromeViewId::kActivePage,
@@ -1058,7 +1059,7 @@ class BrowserChrome final : public NavigationObserver {
         const std::vector<FavoriteEntrySnapshot>& globals = collection.global_favorites;
         const std::vector<FavoriteEntrySnapshot>& space_favorites = collection.space_favorites;
         std::vector<ChromeViewTreeNode> children;
-        if (GlobalHeaderRowVisible(layout, add_visible)) {
+        if (GlobalHeaderRowVisible(layout, add_visible, look)) {
             ChromeViewTreeNode row = {ChromeViewId::kGlobalFavoritesHeaderRow,
                                       {{ChromeViewId::kGlobalFavoritesHeader, {}}}};
             if (add_visible) {
@@ -1178,7 +1179,6 @@ class BrowserChrome final : public NavigationObserver {
         const std::vector<TabStripEntrySnapshot>& tabs,
         const std::vector<SpaceSwitcherEntrySnapshot>& spaces, LookPreset look = LookPreset::kArc) {
         ChromeViewTreeNode tree = ViewTreeContract(look);
-        const bool native = look == LookPreset::kNative;
         // Native nests the switcher inside the footer's switcher row, so it is found by id
         // anywhere in the tree rather than only among the rail's direct children.
         const auto find = [](ChromeViewTreeNode& node, ChromeViewId id,
@@ -1202,12 +1202,7 @@ class BrowserChrome final : public NavigationObserver {
             switcher != nullptr) {
             switcher->children.reserve(spaces.size());
             for (std::size_t i = 0; i < spaces.size(); ++i) {
-                // Arc/Graphite keep the color square only when no icon was chosen. Native never
-                // shows space color.
                 ChromeViewTreeNode segment = {ChromeViewId::kSpaceSwitcherEntry, {}};
-                if (!native && spaces[i].icon_id.empty()) {
-                    segment.children.push_back({ChromeViewId::kSpaceSwitcherEntryColorMark, {}});
-                }
                 segment.children.push_back({ChromeViewId::kSpaceSwitcherEntryName, {}});
                 switcher->children.push_back(std::move(segment));
             }
@@ -1228,10 +1223,9 @@ class BrowserChrome final : public NavigationObserver {
     // Inactive space pills show only an initial; the active one shows the name.
     [[nodiscard]] static std::string SpacePillLabel(const SpaceSwitcherEntrySnapshot& entry);
     // The label of one space segment. Native: the icon alone, else the name or initial by room.
-    // Arc and Graphite: the name when `chip_names_fit`, else the icon alone or the initial.
+    // Arc and Graphite show no text: the icon, or a dot drawn by ApplyCollectionTheme.
     [[nodiscard]] static std::string SpaceSegmentLabel(const SpaceSwitcherEntrySnapshot& entry,
-                                                       std::size_t space_count, LookPreset look,
-                                                       bool chip_names_fit = false);
+                                                       std::size_t space_count, LookPreset look);
     [[nodiscard]] static std::string SpaceEntryAccessibleName(
         const SpaceSwitcherEntrySnapshot& entry);
 
@@ -1411,6 +1405,8 @@ class BrowserChrome final : public NavigationObserver {
     void RecordRelayout();
     // The row/control heights follow the density token; rebuilds the rows when it changes.
     void ApplyDensity();
+    // Arc and Graphite: balance, centered space icons, New Space.
+    void ArrangeClassicSwitcherRow();
     void ApplyLookStructure();
     // FontListForTokens for the current tokens.
     [[nodiscard]] std::string FontList(int size_px, ChromeFontWeight weight) const;
@@ -1518,6 +1514,7 @@ class BrowserChrome final : public NavigationObserver {
     AddressIndicators address_indicators_;
     CefRefPtr<CefLabelButton> share_button_;
     CefRefPtr<CefPanel> switcher_row_;
+    CefRefPtr<CefPanel> switcher_balance_;
     bool reader_available_ = false;
     bool reader_active_ = false;
     CefRefPtr<CefLabelButton> address_location_icon_;
@@ -1627,7 +1624,6 @@ class BrowserChrome final : public NavigationObserver {
     struct SpaceEntryViews {
         CefRefPtr<CefPanel> row;
         CefRefPtr<CefPanel> inner;
-        CefRefPtr<CefPanel> color_mark;
         CefRefPtr<CefLabelButton> name;
     };
     std::vector<TabStripEntrySnapshot> tab_entries_;

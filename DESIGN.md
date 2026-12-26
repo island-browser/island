@@ -509,10 +509,15 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 
 ### Sidebar favorites (Bookmarks 0.9)
 
-- Order: global strip, `<Space> · Favorites` rows (Graphite: "Favorites"), the tabs header, tab
-  rows, fixed footer. The tabs header sits before the first tab row (pinned or not) in Native; Arc
-  and Graphite show a small "Tabs" label only when favorites come first. No header trails an empty
-  list. The collapsed rail uses the same order with 32 DIP icon buttons and one hairline after the
+- Order: global strip, space favorite rows, the tabs header, tab rows, fixed footer. Native heads
+  the space favorites `<Space> · Favorites` and the tabs "Tabs". Arc and Graphite head the favorites
+  "Favorites" and the tabs with the space's icon and name. No header trails an empty list.
+- Arc and Graphite tiles: the global strip is a row of equal-width tiles, 44 DIP high with a 10 DIP
+  radius, filled at rest. The "Global favorites" header row with "+" shows only while there is no
+  tile; later favorites are added from the tab and page menus or the command palette.
+- Arc and Graphite spaces: the last row of the sidebar holds the space icons, centered, and New
+  Space at the right. A space without an icon is a dot in its color; the selected one sits on a
+  rounded plate. The space's name is the tooltip and the tabs header. The collapsed rail uses the same order with 32 DIP icon buttons and one hairline after the
   globals.
 - Global strip: exactly `min(6, count)` icons then `+N`, never more. The "+" (add current page) is
   not in the strip: it trails the "Global favorites" header row. `ComputeGlobalStripLayout` fits the

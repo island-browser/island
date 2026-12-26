@@ -72,7 +72,10 @@ BookmarkStatusColors BookmarkStatusRowColors(const ChromeTokens& tokens, bool ok
             .dismiss = tokens.warning_text};
 }
 
-bool GlobalHeaderRowVisible(const GlobalStripLayout& layout, bool add_visible) {
+bool GlobalHeaderRowVisible(const GlobalStripLayout& layout, bool add_visible, LookPreset look) {
+    if (look != LookPreset::kNative) {
+        return add_visible && !GlobalStripVisible(layout);
+    }
     return GlobalStripVisible(layout) || add_visible;
 }
 
@@ -138,19 +141,24 @@ std::string GlobalFavoritesHeaderTitle(LookPreset look) {
 }
 
 std::string SpaceFavoritesHeaderTitle(LookPreset look, std::string_view space_name) {
-    if (look == LookPreset::kGraphite || space_name.empty()) {
+    // Arc and Graphite name the space once, over its tabs.
+    if (look != LookPreset::kNative || space_name.empty()) {
         return "Favorites";
     }
     return std::string(space_name) + " \xC2\xB7 Favorites";
 }
 
-std::string TabsHeaderTitle(LookPreset, std::string_view) { return "Tabs"; }
+std::string TabsHeaderTitle(LookPreset look, std::string_view space_name) {
+    if (look == LookPreset::kNative || space_name.empty()) {
+        return "Tabs";
+    }
+    return std::string(space_name);
+}
 
 bool TabsHeaderBeforeFirstRow(LookPreset look, bool favorites_precede, bool has_tabs) {
-    if (!has_tabs) {
-        return false;
-    }
-    return look == LookPreset::kNative || favorites_precede;
+    static_cast<void>(look);
+    static_cast<void>(favorites_precede);
+    return has_tabs;
 }
 
 int SpaceFavoriteRowHeightDip(LookPreset look, Density density) {

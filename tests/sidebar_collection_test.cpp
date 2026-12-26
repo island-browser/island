@@ -108,10 +108,10 @@ TEST(SidebarHeaders, GlobalHeaderFollowsEachLook) {
     EXPECT_EQ(GlobalFavoritesHeaderTitle(LookPreset::kGraphite), "Global");
 }
 
-TEST(SidebarHeaders, SpaceFavoritesHeaderIsTheSpaceNameDotFavoritesExceptGraphite) {
+TEST(SidebarHeaders, OnlyNativeNamesTheSpaceOnItsFavoritesHeader) {
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kNative, "Work"), "Work \xC2\xB7 Favorites");
-    EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kArc, "Work"), "Work \xC2\xB7 Favorites");
-    // Spec §3.1 table: Graphite's space favorites read "Favorites".
+    // Arc and Graphite name the space once, over its tabs.
+    EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kArc, "Work"), "Favorites");
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kGraphite, "Work"), "Favorites");
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kNative, ""), "Favorites");
 }
@@ -119,24 +119,17 @@ TEST(SidebarHeaders, SpaceFavoritesHeaderIsTheSpaceNameDotFavoritesExceptGraphit
 TEST(SidebarHeaders, SpaceNameIsReservedForTheSwitcher) {
     EXPECT_EQ(TabsHeaderTitle(LookPreset::kNative, "Work"), "Tabs");
     EXPECT_EQ(TabsHeaderTitle(LookPreset::kNative, ""), "Tabs");
-    // Ruling c: Arc and Graphite show a small "Tabs" label.
-    EXPECT_EQ(TabsHeaderTitle(LookPreset::kArc, "Work"), "Tabs");
-    EXPECT_EQ(TabsHeaderTitle(LookPreset::kGraphite, "Work"), "Tabs");
+    // Arc and Graphite name the space over its tabs, and say "Tabs" only without a name.
+    EXPECT_EQ(TabsHeaderTitle(LookPreset::kArc, "Work"), "Work");
+    EXPECT_EQ(TabsHeaderTitle(LookPreset::kGraphite, "Work"), "Work");
+    EXPECT_EQ(TabsHeaderTitle(LookPreset::kArc, ""), "Tabs");
 }
 
-TEST(SidebarHeaders, NativeAlwaysHeadsTheTabsBeforeTheirFirstRow) {
-    EXPECT_TRUE(TabsHeaderBeforeFirstRow(LookPreset::kNative, /*favorites_precede=*/false,
-                                         /*has_tabs=*/true));
-    EXPECT_TRUE(TabsHeaderBeforeFirstRow(LookPreset::kNative, /*favorites_precede=*/true,
-                                         /*has_tabs=*/true));
-}
-
-TEST(SidebarHeaders, ArcAndGraphiteHeadTheTabsOnlyWhenFavoritesPrecedeThem) {
-    for (const LookPreset look : {LookPreset::kArc, LookPreset::kGraphite}) {
-        EXPECT_FALSE(TabsHeaderBeforeFirstRow(look, /*favorites_precede=*/false,
-                                              /*has_tabs=*/true));
-        EXPECT_TRUE(TabsHeaderBeforeFirstRow(look, /*favorites_precede=*/true,
-                                             /*has_tabs=*/true));
+TEST(SidebarHeaders, EveryLookHeadsTheTabsBeforeTheirFirstRow) {
+    for (const LookPreset look : {LookPreset::kNative, LookPreset::kArc, LookPreset::kGraphite}) {
+        for (const bool favorites : {false, true}) {
+            EXPECT_TRUE(TabsHeaderBeforeFirstRow(look, favorites, /*has_tabs=*/true));
+        }
     }
 }
 
@@ -183,9 +176,9 @@ TEST(FavoriteFill, GivenAnOrdinaryFavoriteThenHoverUsesTheHoverFillAndRestIsTheS
 TEST(SectionDecisions, GivenTheAddControlAloneThenTheHeaderRowShowsButNoStrip) {
     const GlobalStripLayout empty = ComputeGlobalStripLayout(0, kArcStrip);
 
-    EXPECT_TRUE(GlobalHeaderRowVisible(empty, /*add_visible=*/true));
+    EXPECT_TRUE(GlobalHeaderRowVisible(empty, /*add_visible=*/true, LookPreset::kNative));
     EXPECT_FALSE(GlobalStripVisible(empty));
-    EXPECT_FALSE(GlobalHeaderRowVisible(empty, /*add_visible=*/false));
+    EXPECT_FALSE(GlobalHeaderRowVisible(empty, /*add_visible=*/false, LookPreset::kNative));
 }
 
 TEST(SectionDecisions, GivenIconsOrOverflowThenTheStripAndHeaderRowShow) {
@@ -194,7 +187,18 @@ TEST(SectionDecisions, GivenIconsOrOverflowThenTheStripAndHeaderRowShow) {
 
     EXPECT_TRUE(GlobalStripVisible(icons));
     EXPECT_TRUE(GlobalStripVisible(overflow));
-    EXPECT_TRUE(GlobalHeaderRowVisible(icons, /*add_visible=*/false));
+    EXPECT_TRUE(GlobalHeaderRowVisible(icons, /*add_visible=*/false, LookPreset::kNative));
+}
+
+TEST(SectionDecisions, GivenArcTilesThenTheHeaderRowOnlyOffersTheFirstFavorite) {
+    const GlobalStripLayout empty = ComputeGlobalStripLayout(0, kArcStrip);
+    const GlobalStripLayout icons = ComputeGlobalStripLayout(2, kArcStrip);
+
+    for (const LookPreset look : {LookPreset::kArc, LookPreset::kGraphite}) {
+        EXPECT_TRUE(GlobalHeaderRowVisible(empty, /*add_visible=*/true, look));
+        EXPECT_FALSE(GlobalHeaderRowVisible(empty, /*add_visible=*/false, look));
+        EXPECT_FALSE(GlobalHeaderRowVisible(icons, /*add_visible=*/true, look));
+    }
 }
 
 TEST(SectionDecisions, GivenOnlyTheAddControlThenItIsNotAFavorite) {
