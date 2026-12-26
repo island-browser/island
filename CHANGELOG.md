@@ -15,6 +15,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
+  from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
 - One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
   volcano, a message in a bottle or an octopus.
 - Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the

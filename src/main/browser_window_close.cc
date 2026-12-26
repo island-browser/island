@@ -257,6 +257,8 @@ void BrowserWindow::BringForwardForCloseCard() {
 }
 
 bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
+    // The address list would lie over the card.
+    static_cast<void>(CloseAddressSuggestions());
     // The question is about the browser, not the page: it needs the window back.
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
