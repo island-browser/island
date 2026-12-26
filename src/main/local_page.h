@@ -25,6 +25,8 @@ enum class LocalPageKind : std::uint8_t {
     kTabOverview,
     // The managed local bookmark library; its page document and URL live here.
     kBookmarks,
+    // The saved visits, searchable and deletable; shown in the content slot like kBookmarks.
+    kHistory,
     // Island's own start/search page. Unlike the others it is not shown in a
     // LocalPage view: it is the document a tab's own browser loads, so a
     // search can navigate that tab. Its messages reach the window through the

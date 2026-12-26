@@ -220,6 +220,7 @@ set(ISLAND_LOCAL_PAGE_SOURCES)
 foreach(_island_page IN ITEMS "pages/agent.html:AgentPageHtml" "pages/settings.html:SettingsPageHtml"
                               "pages/tab_overview.html:TabOverviewPageHtml"
                               "pages/bookmarks.html:BookmarksPageHtml"
+                              "pages/history.html:HistoryPageHtml"
                               "pages/start.html:StartPageHtml"
                               "pages/report.html:ReportPageHtml"
                               "pages/plan.html:PlanPageHtml"
