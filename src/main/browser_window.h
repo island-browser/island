@@ -63,7 +63,9 @@
 #include "link_open_policy.h"
 #include "local_page.h"
 #include "navigation_state.h"
+#include "notice_overlay.h"
 #include "page_fullscreen.h"
+#include "pdf_save.h"
 #include "peek_overlay.h"
 #include "person_download.h"
 #include "plan_edits.h"
@@ -1234,8 +1236,7 @@ class BrowserWindow : public CefClient,
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
                      const CefString& request_method) override;
-    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
-                           CefRefPtr<CefDownloadItem> download_item,
+    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
                            CefRefPtr<CefDownloadItemCallback> callback) override;
     bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
                           const CefString& suggested_name,
@@ -1299,10 +1300,10 @@ class BrowserWindow : public CefClient,
         kKeymapAcceleratorBase = 100,
     };
 
-    explicit BrowserWindow(std::string initial_url, bool persist_session = true,
-                           std::filesystem::path session_path =
-                               SessionStore::DefaultSessionFilePath(),
-                           bool enable_ui_tasks = true);
+    explicit BrowserWindow(
+        std::string initial_url, bool persist_session = true,
+        std::filesystem::path session_path = SessionStore::DefaultSessionFilePath(),
+        bool enable_ui_tasks = true);
     // Out of line so the agent host's definition is only needed in the .cc.
     ~BrowserWindow() override;
 
@@ -1762,6 +1763,22 @@ class BrowserWindow : public CefClient,
     // The URL a tab would reopen at: its committed page, else its startup URL.
     // Web URLs only; anything else reopens at the startup page.
     [[nodiscard]] std::string WebUrlOf(const Tab& tab) const;
+    // browser_window_print.cc
+    void PrintShownPage();
+    void SaveShownPageAsPdf();
+    [[nodiscard]] CefRefPtr<CefBrowser> FrontPageBrowser();
+    [[nodiscard]] LoadedPage LoadedPageOf(CefRefPtr<CefBrowser> browser);
+    void FinishPdfPathChoice(CefRefPtr<CefBrowser> page, const LoadedPage& asked,
+                             const CefString& path);
+    void ShowNotice(const std::string& title, const std::string& detail);
+    // Documents started per browser, to tell a reload from the page that was there.
+    std::map<int, std::uint64_t> load_counts_;
+    // The failure to tell the person about, and its card. The card waits while the close card
+    // asks: both sit in the same place.
+    std::optional<std::pair<std::string, std::string>> notice_text_;
+    std::unique_ptr<NoticeOverlay> notice_;
+    void RefreshNotice();
+    void DismissNotice();
     void RememberClosedTab(const Tab& tab);
     // True while a welcome flow, palette, rename overlay, Settings or All-tabs
     // page, or address editing owns the keyboard.

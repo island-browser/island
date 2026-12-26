@@ -50,6 +50,9 @@ enum class BrowserCommand : std::uint8_t {
     kToggleReaderMode,
     // Opens or closes the shortcut cheatsheet (⌘/ on macOS, Ctrl+/ elsewhere).
     kShowCheatsheet,
+    // Printing the page on screen, or saving it as a PDF.
+    kPrintPage,
+    kSaveAsPdf,
 };
 
 // Whether a command leaves a full-screen page as it is: the ones that act on the page itself.

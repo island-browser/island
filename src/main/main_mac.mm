@@ -869,6 +869,9 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     bound(file_menu, @"Focus Address", @selector(focusAddress:), island::KeyAction::kFocusAddress);
     AddSeparator(file_menu);
     bound(file_menu, @"Close Tab", @selector(closeTab:), island::KeyAction::kCloseTab);
+    AddSeparator(file_menu);
+    run(file_menu, @"Print…", island::KeyAction::kPrintPage);
+    run(file_menu, @"Save as PDF…", island::KeyAction::kSaveAsPdf);
 
     NSMenu* edit_menu = AddSubmenu(main_menu, @"Edit");
     edit(edit_menu, @"Undo", @selector(undo:), @"z");
