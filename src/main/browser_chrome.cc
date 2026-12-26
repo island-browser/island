@@ -3302,7 +3302,7 @@ void BrowserChrome::SetSplitRatio(double ratio) {
     const int first_flex = SplitFlexForRatio(split_ratio_);
     browser_content_layout_->SetFlexForView(browser_view_, first_flex);
     browser_content_layout_->SetFlexForView(split_view_, 100 - first_flex);
-    browser_content_->Layout();
+    RelayoutContent();
 }
 
 void BrowserChrome::SetPageFullscreen(CefRefPtr<CefBrowserView> page) {
