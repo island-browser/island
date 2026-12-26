@@ -4729,8 +4729,12 @@ void BrowserWindow::CancelAddressEditing() {
     }
     if (StartSidebarHidden()) ApplyDragRegions();
     ScheduleTransientSidebarCollapse();
-    // A card that waited for the edit to end.
-    RefreshPageDialog();
+    // A card that waited for the edit to end. Posted: this runs inside the field's blur, and a card
+    // taking the focus there could build a second one.
+    if (window_ != nullptr) {  // headless tests have no window and no CEF task runner
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::RefreshPageDialog,
+                                                                CefRefPtr<BrowserWindow>(this))));
+    }
 }
 
 void BrowserWindow::SubmitAddressDraft(std::string_view draft) {

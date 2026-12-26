@@ -86,6 +86,14 @@ void BrowserWindow::OnResetDialogState(CefRefPtr<CefBrowser> browser) {
     RefreshPageDialog();
 }
 
+// A prompt would take the address field's focus and drop what is typed there, so it waits until
+// the edit ends. One already on screen stays.
+bool BrowserWindow::PageDialogWaits(const PageDialog& dialog) const {
+    return dialog.kind == PageDialogKind::kPrompt &&
+           address_bar_model_.snapshot().mode != AddressBarMode::kResting &&
+           (page_dialog_card_ == nullptr || page_dialog_card_->serial() != dialog.serial);
+}
+
 std::optional<int> BrowserWindow::DialogBrowserToShow() const {
     if (closing_ || question_.has_value() || internal_page_.has_value()) {
         return std::nullopt;
@@ -99,8 +107,11 @@ std::optional<int> BrowserWindow::DialogBrowserToShow() const {
         visible.push_back(FindTabById(split.second));
     }
     for (const Tab* tab : visible) {
-        if (tab != nullptr && tab->browser() != nullptr &&
-            page_dialogs_.Pending(tab->browser()->GetIdentifier()) != nullptr) {
+        if (tab == nullptr || tab->browser() == nullptr) {
+            continue;
+        }
+        const PageDialog* dialog = page_dialogs_.Pending(tab->browser()->GetIdentifier());
+        if (dialog != nullptr && !PageDialogWaits(*dialog)) {
             return tab->browser()->GetIdentifier();
         }
     }
@@ -110,13 +121,6 @@ std::optional<int> BrowserWindow::DialogBrowserToShow() const {
 void BrowserWindow::RefreshPageDialog() {
     const std::optional<int> browser = DialogBrowserToShow();
     const PageDialog* dialog = browser ? page_dialogs_.Pending(*browser) : nullptr;
-    // A card with a field would take the address field's focus and drop what is typed there, so
-    // it waits until the edit ends.
-    if (page_dialog_card_ == nullptr && dialog != nullptr &&
-        dialog->kind == PageDialogKind::kPrompt &&
-        address_bar_model_.snapshot().mode == AddressBarMode::kEditing) {
-        dialog = nullptr;
-    }
     if (page_dialog_card_ != nullptr &&
         (dialog == nullptr || page_dialog_card_->serial() != dialog->serial)) {
         page_dialog_card_.reset();

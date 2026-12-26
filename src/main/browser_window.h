@@ -2021,6 +2021,7 @@ class BrowserWindow : public CefClient,
     // browser_window_dialogs.cc
     [[nodiscard]] bool AskToLeavePage(CefRefPtr<CefBrowser> browser, bool is_reload,
                                       CefRefPtr<CefJSDialogCallback> callback);
+    [[nodiscard]] bool PageDialogWaits(const PageDialog& dialog) const;
     [[nodiscard]] std::optional<int> DialogBrowserToShow() const;
     [[nodiscard]] bool MayPromptTakeKeyboard(int browser);
     void RefreshPageDialog();
