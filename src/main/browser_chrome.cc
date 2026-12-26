@@ -4147,10 +4147,11 @@ void BrowserChrome::ProjectAddress(const AddressBarSnapshot& snapshot) {
         (address_idle_showing_placeholder_ ? tokens_.text_secondary : tokens_.text).argb);
     address_idle_label_->SetVisible(native_idle);
     address_field_->SetVisible(!native_idle);
-    if (address_field_->GetText().ToString() != text) {
-        address_field_->SetReadOnly(false);
+    if (AddressFieldNeedsText(address_field_->GetText().ToString(), text,
+                              projected_address_text_, editing)) {
         SetTextfieldText(address_field_, text);
     }
+    projected_address_text_ = text;
     address_field_->SetReadOnly(!editing);
     if (!editing && tokens_.look != LookPreset::kNative) {
         // CEF leaves the caret at the end after SetText(), which horizontally scrolls an idle
