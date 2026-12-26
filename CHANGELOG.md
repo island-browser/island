@@ -20,6 +20,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Changed
 
+- Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
 - Certificate checks are strict in every space.
 
 ### Added
