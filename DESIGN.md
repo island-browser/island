@@ -525,14 +525,14 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   Space at the right. A space without an icon is a dot in its color; the selected one sits on a
   rounded plate. The space's name is the tooltip and the tabs header. When the chips no longer
   fit at 16 DIP, the row shows those around the active space and an arrow chip at either end.
-- Global strip: exactly `min(6, count)` icons then `+N`, never more. The "+" (add current page) is
-  not in the strip: it trails the global header row (Arc and Graphite: only before the first tile). `ComputeGlobalStripLayout` fits the
-  strip into the sidebar's inner width (the rail width less both side paddings and the 15 DIP a
-  macOS scrollbar can take) less 4 DIP on each side for the focus ring: the plate shrinks from 28
-  toward 24 DIP and the gap from 4 toward 2 DIP. Native 248 (inner 201) shows six icons with a
-  25-DIP plate and a 3-DIP gap. Arc/Graphite 286 (inner 239) keep 28/4. Native compact (200, inner
-  169) cannot hold six icons and "+N" at the 24/2 floors, so it shows five icons and "+N" (ruling
-  R14, accepted: Native compact shows 5 icons plus `+N`).
+- Global strip: up to 6 icons, as many as fit, then `+N` for the rest. The "+" (add current page)
+  is not in the strip: it trails the global header row (Arc and Graphite: only before the first
+  tile). `ComputeGlobalStripLayout` fits the strip into the sidebar's inner width (the rail width
+  less both side paddings and the 15 DIP a macOS scrollbar can take) less 4 DIP on each side for the
+  focus ring. A control is 28 DIP wide, the width a button with a 16 DIP icon takes, and only the
+  gap shrinks, from 4 toward 2 DIP, so `+N` is never pushed out. With more than 6 favorites Arc and
+  Graphite (inner 239) show six icons and `+N`, Native 248 (inner 201) shows five and `+N`, and
+  Native compact (inner 169) shows four and `+N`.
 - Space favorite rows are 28 DIP in Native compact, 34 DIP in Native comfortable, and 32 DIP in Arc
   and Graphite. The row menu and command palette expose reorder actions when a favorite can move.
   The status row announces its new position. CEF's custom-view API supplies no drag event path for
