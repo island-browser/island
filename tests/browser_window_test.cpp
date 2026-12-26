@@ -649,6 +649,169 @@ TEST(BrowserWindowTest, GivenTheCloseCardThenAgentInputIsRefused) {
     EXPECT_NE(error.find("about closing"), std::string::npos) << error;
 }
 
+// A window whose pages answer about unsaved changes when the test says so.
+struct UnsavedWindow {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    std::vector<std::pair<TabId, std::function<void(bool)>>> asked;
+
+    UnsavedWindow() {
+        window->SetCloseCardShownForTest(true);
+        window->SetUnsavedProbeForTest([this](TabId tab, std::function<void(bool)> answer) {
+            asked.emplace_back(tab, std::move(answer));
+            return true;
+        });
+    }
+    void Answer(bool unsaved) {
+        const auto pending = std::exchange(asked, {});
+        for (const auto& [tab, answer] : pending) {
+            answer(unsaved);
+        }
+    }
+};
+
+TEST(BrowserWindowTest, GivenATabWithNothingUnsavedThenItClosesOnceThePageAnswers) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.Answer(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenATabWithUnsavedChangesThenClosingItAsksFirst) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->CloseTab(1);
+    test.window->CloseTab(1);  // while the page has not answered: one question, not two
+    EXPECT_EQ(test.asked.size(), 1U);
+
+    test.Answer(true);
+    EXPECT_TRUE(test.window->close_card_asking());
+    EXPECT_EQ(test.window->close_card_text().confirm, "Close");
+    test.window->AnswerCloseCard(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->CloseTab(1);
+    test.Answer(true);
+    test.window->AnswerCloseCard(true);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+}
+
+TEST(BrowserWindowTest, GivenTheUnsavedCardForATabThenClosingItAgainAfterThePauseGoesOn) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    test.Answer(true);
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);  // too soon
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->AdvanceConfirmationClockForTest(std::chrono::seconds(1));
+    test.window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 1U);
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenAPageWithUnsavedChangesThenQuittingAsksFirst) {
+    UnsavedWindow test;
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.Answer(true);
+    EXPECT_TRUE(test.window->close_card_asking());
+    EXPECT_EQ(test.window->close_card_text().title, "A page has unsaved changes");
+    EXPECT_EQ(quit, 0);
+
+    test.window->AnswerCloseCard(true);
+    EXPECT_EQ(quit, 1);
+}
+
+TEST(BrowserWindowTest, GivenAPageThatDoesNotAnswerThenQuittingGoesOn) {
+    UnsavedWindow test;
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.window->FinishUnsavedProbe(1);
+    EXPECT_EQ(quit, 1);
+    test.Answer(true);  // too late
+    EXPECT_FALSE(test.window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenATabBeingAskedWhenQuittingThenOnlyQuittingIsAsked) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    test.window->CloseTab(1);
+    int quit = 0;
+    EXPECT_FALSE(test.window->MayStopDownloads(false, [&] { ++quit; }));
+    test.Answer(true);
+    EXPECT_EQ(test.window->close_card_text().confirm, "Quit");
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+
+    test.window->CloseTab(1);  // while asked about quitting, a tab waits
+    EXPECT_TRUE(test.asked.empty());
+    EXPECT_EQ(test.window->close_card_text().confirm, "Quit");
+}
+
+TEST(BrowserWindowTest, GivenATabThatIsGoneBeforeItAnswersThenNoOtherTabCloses) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 2);
+    test.window->CloseTab(1);
+    ASSERT_TRUE(test.window->CloseActiveSpaceTabIndex(1));
+    const std::vector<TabId> left = ActiveSpaceTabIds(*test.window);
+    test.Answer(false);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window), left);
+}
+
+TEST(BrowserWindowTest, GivenATabBeingAskedAboutThenTheAgentCannotCloseIt) {
+    UnsavedWindow test;
+    AppendTabs(*test.window, 1);
+    WindowAgentHost host(*test.window);
+    test.window->CloseTab(1);
+    EXPECT_FALSE(host.CloseTab(1).ok);
+    test.Answer(true);
+    ASSERT_TRUE(test.window->close_card_asking());
+    EXPECT_FALSE(host.CloseTab(0).ok);
+    EXPECT_EQ(ActiveSpaceTabIds(*test.window).size(), 2U);
+}
+
+TEST(BrowserWindowTest, GivenACloseWaitingForADialogThenItIsNotAskedAboutAgain) {
+    const CefRefPtr<BrowserWindow> window = MakeDownloadingWindow();
+    window->SetCloseWaitingForDialogForTest();
+    EXPECT_FALSE(window->CanClose(nullptr));  // still waiting
+    EXPECT_FALSE(window->close_card_asking());
+}
+
+TEST(BrowserWindowTest, GivenADownloadInASpaceThenDeletingTheSpaceAsksFirst) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetCloseCardShownForTest(true);
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    ASSERT_EQ(window->space_count(), 2U);
+    const SpaceId doomed = window->active_space_id();
+    window->download_guard().Start(7, 1, "/nowhere/a.bin", doomed.value);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
+    EXPECT_EQ(window->space_count(), 2U);
+    EXPECT_TRUE(window->close_card_asking());
+    EXPECT_EQ(window->close_card_text().confirm, "Delete");
+
+    window->AnswerCloseCard(true);
+    EXPECT_EQ(window->space_count(), 1U);
+    EXPECT_EQ(window->download_guard().Running(), 0U);
+    EXPECT_TRUE(window->MayStopDownloads(false, [] {}));  // nothing left to ask about
+}
+
+TEST(BrowserWindowTest, GivenADownloadInAnotherSpaceThenDeletingASpaceDoesNotAsk) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetCloseCardShownForTest(true);
+    window->download_guard().Start(7, 1, "/nowhere/a.bin", window->active_space_id().value);
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+
+    window->ExecuteCommand(BrowserCommand::kCloseSpace);
+    EXPECT_EQ(window->space_count(), 1U);
+    EXPECT_FALSE(window->close_card_asking());
+}
+
 TEST(BrowserWindowTest, GivenNewTabCommandsWhenExecutedThenTabsAppendAndSelectInTheActiveSpace) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const SpaceId default_space_id = window->active_space_id();
@@ -3038,6 +3201,121 @@ TEST(BrowserWindowTest, RelaunchOpensHandedOverUrlInNewTab) {
     ASSERT_EQ(ActiveSpace(*window).tab_count(), before + 1);
     EXPECT_EQ(ActiveSpace(*window).tabs().back().startup_url(), "https://a.test/x");
     EXPECT_EQ(ActiveSpace(*window).active_tab_index(), before);
+}
+
+TEST(BrowserWindowTest, AddressSuggestionsFollowTypingAndEndWithTheEdit) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    static_cast<void>(window->AddFavoriteByUrl(std::nullopt, "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    // Nothing is highlighted, so Return and Escape keep their meaning while there is no list.
+    EXPECT_FALSE(window->AcceptAddressSuggestion());
+    EXPECT_FALSE(window->MoveAddressSuggestion(1));
+    EXPECT_FALSE(window->CloseAddressSuggestions());
+
+    window->OnAddressTextEdited("mai");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+    EXPECT_EQ(window->address_suggestions().rows()[0].kind, SuggestionKind::kFavorite);
+    EXPECT_FALSE(window->AcceptAddressSuggestion());
+
+    EXPECT_TRUE(window->CloseAddressSuggestions());
+    // The same text does not bring the list back; the next change does.
+    window->OnAddressTextEdited("mai");
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+    window->OnAddressTextEdited("mail");
+    EXPECT_EQ(window->address_suggestions().rows().size(), 1U);
+
+    window->CancelAddressEditing();
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+}
+
+TEST(BrowserWindowTest, AcceptingASuggestedTabSwitchesToItWithoutListingTheShownOne) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://first.test/"));
+    ASSERT_TRUE(window->OpenNewTab("https://second.test/"));
+    ASSERT_TRUE(window->SetTabAddressForTest(0, 1, "https://second.test/"));
+    const TabId first = window->spaces()[0].tabs()[0].id();
+    ASSERT_NE(window->active_tab_id(), first);
+
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("second");
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+    window->OnAddressTextEdited("first");
+    ASSERT_TRUE(window->MoveAddressSuggestion(1));
+    EXPECT_TRUE(window->AcceptAddressSuggestion());
+
+    EXPECT_EQ(window->active_tab_id(), first);
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+}
+
+TEST(BrowserWindowTest, ALateHistoryAnswerDoesNotReopenAClosedSuggestionList) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    const std::uint64_t request = window->SuggestionRequestForTest();
+    const std::vector<HistoryResult> answer = {{.url = "https://mail.test/", .title = "Mail"}};
+    window->ApplySuggestionHistoryForTest(request, answer);
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+
+    // Nothing was listed yet or it is now: closing ends the request either way.
+    static_cast<void>(window->CloseAddressSuggestions());
+    window->ApplySuggestionHistoryForTest(request, answer);
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+
+    window->OnAddressTextEdited("mail");
+    const std::uint64_t submitted = window->SuggestionRequestForTest();
+    window->SubmitAddressDraft("mail");
+    window->ApplySuggestionHistoryForTest(submitted, answer);
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+}
+
+TEST(BrowserWindowTest, TypingOnDropsThePickedSuggestionButLateHistoryKeepsIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    static_cast<void>(window->AddFavoriteByUrl(std::nullopt, "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    ASSERT_TRUE(window->MoveAddressSuggestion(1));
+    window->ApplySuggestionHistoryForTest(window->SuggestionRequestForTest(),
+                                          {{.url = "https://mail.test/old", .title = "Old mail"}});
+    EXPECT_EQ(window->address_suggestions().highlighted(), 0U);
+
+    window->OnAddressTextEdited("mail");
+    ASSERT_FALSE(window->address_suggestions().rows().empty());
+    EXPECT_FALSE(window->address_suggestions().highlighted().has_value());
+    EXPECT_FALSE(window->AcceptAddressSuggestion());
+}
+
+TEST(BrowserWindowTest, APickedAddressOpensThoughTheFieldAlreadyLostFocus) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    static_cast<void>(window->AddFavoriteByUrl(std::nullopt, "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+    const AddressSuggestion picked = window->address_suggestions().rows()[0];
+    window->CancelAddressEditing();
+
+    window->OpenAddressSuggestionForTest(picked);
+
+    EXPECT_EQ(window->address_bar_snapshot().display_text, "https://mail.test/");
+    EXPECT_EQ(window->address_bar_snapshot().mode, AddressBarMode::kResting);
+}
+
+TEST(BrowserWindowTest, AnotherSpacesFavoriteIsSuggestedAsABookmarkAndSwitchingClosesTheList) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    ASSERT_TRUE(window->CreateSpace("Other"));
+    ASSERT_TRUE(window->SelectSpaceIndex(1));
+    static_cast<void>(window->AddFavoriteByUrl(FavoriteScope{window->spaces()[1].id().value},
+                                               "Mail", "https://mail.test/"));
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("mai");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+    EXPECT_EQ(window->address_suggestions().rows()[0].kind, SuggestionKind::kFavorite);
+
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+
+    window->OnAddressTextEdited("mail");
+    ASSERT_EQ(window->address_suggestions().rows().size(), 1U);
+    EXPECT_EQ(window->address_suggestions().rows()[0].kind, SuggestionKind::kBookmark);
 }
 
 }  // namespace

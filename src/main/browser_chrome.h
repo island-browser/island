@@ -403,6 +403,14 @@ class BrowserChromeHost {
     virtual void SetAddressFocusRingSuppressed(bool suppressed) = 0;
     virtual void CancelAddressEditing() = 0;
     virtual void SubmitAddressDraft(std::string_view draft) = 0;
+    // The person changed the address field's text: the window updates the suggestions.
+    virtual void OnAddressTextEdited(std::string_view) {}
+    // Arrow keys in the address field. False when no suggestions are listed.
+    virtual bool MoveAddressSuggestion(int) { return false; }
+    // Return in the address field. False when no suggestion is highlighted.
+    virtual bool AcceptAddressSuggestion() { return false; }
+    // Escape in the address field. False when there was no list to close.
+    virtual bool CloseAddressSuggestions() { return false; }
     virtual void FocusBrowserView() = 0;
     // Arc-style rail affordances.
     virtual void SetTabPinned(std::size_t index, bool pinned) = 0;
@@ -445,6 +453,8 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] ChromeGeometrySnapshot view_bounds_snapshot() const;
     // The page area in window coordinates. The snapshot's is relative to the content column.
     [[nodiscard]] DipRect PageBoundsInWindow() const;
+    // The address field's plate, where the suggestion list hangs from.
+    [[nodiscard]] DipRect AddressBoundsInWindow() const;
     // `child` of the content column, moved into the column's parent coordinates.
     [[nodiscard]] static DipRect OffsetByColumn(const DipRect& column,
                                                 const DipRect& child) noexcept {

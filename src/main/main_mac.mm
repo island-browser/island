@@ -62,10 +62,18 @@
 
 - (void)sendEvent:(NSEvent*)event {
     CefScopedSendingEvent sending_event;
-    if (event.type == NSEventTypeKeyDown && event.characters.length == 1 &&
-        island::IsHeldQuit(event.isARepeat, (event.modifierFlags & NSEventModifierFlagCommand) != 0,
-                           [event.characters characterAtIndex:0])) {
-        return;
+    if (event.type == NSEventTypeKeyDown && event.characters.length == 1) {
+        const bool command = (event.modifierFlags & NSEventModifierFlagCommand) != 0;
+        const unichar character = [event.characters characterAtIndex:0];
+        if (island::IsHeldQuit(event.isARepeat, command, character) ||
+            (island::IsHeldShortcut(
+                 event.isARepeat,
+                 (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl |
+                                         NSEventModifierFlagOption)) != 0,
+                 character) &&
+             escape_app_ != nullptr && escape_app_->CloseCardAsking())) {
+            return;
+        }
     }
     constexpr unsigned short kEscape = 53;
     constexpr NSEventModifierFlags kModifiers = NSEventModifierFlagCommand |
@@ -785,328 +793,193 @@ NSMenuItem* AddKeyActionMenuItem(NSMenu* menu, IslandMenuActions* menu_actions, 
     return item;
 }
 
+// A top-level menu. The menu bar owns it.
+NSMenu* AddSubmenu(NSMenu* parent, NSString* title) {
+    NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
+    NSMenu* menu = [[NSMenu alloc] initWithTitle:title];
+    [item setSubmenu:menu];
+    [parent addItem:item];
+    [menu release];
+    [item release];
+    return menu;
+}
+
+void AddSeparator(NSMenu* menu) { [menu addItem:[NSMenuItem separatorItem]]; }
+
+// Keeps the key working without listing the item.
+void HideMenuItem(NSMenuItem* item) {
+    [item setHidden:YES];
+    [item setAllowsKeyEquivalentWhenHidden:YES];
+}
+
 void InstallMainMenu(IslandMenuActions* menu_actions) {
     const island::Keymap keymap = island::Keymap::WithOverrides({});
     NSMenu* main_menu = [[NSMenu alloc] init];
-    NSMenuItem* application_menu_item = [[NSMenuItem alloc] init];
-    NSMenu* application_menu = [[NSMenu alloc] init];
-    NSMenuItem* quit_menu_item = [[NSMenuItem alloc] initWithTitle:@"Quit Island"
-                                                            action:@selector(terminate:)
-                                                     keyEquivalent:@"q"];
-    [quit_menu_item setTarget:NSApp];
-    NSMenuItem* settings_menu_item =
-        AddBrowserMenuItem(application_menu, menu_actions, @"Settings…", @selector(openSettings:),
-                           @",", NSEventModifierFlagCommand, 0);
-    [application_menu addItem:[NSMenuItem separatorItem]];
-    [application_menu addItem:quit_menu_item];
-    [application_menu_item setSubmenu:application_menu];
-    [main_menu addItem:application_menu_item];
 
-    NSMenuItem* browser_menu_item = [[NSMenuItem alloc] initWithTitle:@"Browser"
-                                                               action:nil
-                                                        keyEquivalent:@""];
-    NSMenu* browser_menu = [[NSMenu alloc] initWithTitle:@"Browser"];
-    NSMenuItem* back_menu_item = [[NSMenuItem alloc] initWithTitle:@"Back"
-                                                            action:@selector(goBack:)
-                                                     keyEquivalent:@"["];
-    NSMenuItem* forward_menu_item = [[NSMenuItem alloc] initWithTitle:@"Forward"
-                                                               action:@selector(goForward:)
-                                                        keyEquivalent:@"]"];
-    NSMenuItem* reload_menu_item = [[NSMenuItem alloc] initWithTitle:@"Reload"
-                                                              action:@selector(reload:)
-                                                       keyEquivalent:@"r"];
-    NSMenuItem* focus_address_menu_item = [[NSMenuItem alloc] initWithTitle:@"Focus Address"
-                                                                     action:@selector(focusAddress:)
-                                                              keyEquivalent:@"l"];
-    NSMenuItem* toggle_sidebar_menu_item =
-        [[NSMenuItem alloc] initWithTitle:@"Toggle Sidebar"
-                                   action:@selector(toggleSidebar:)
-                            keyEquivalent:@"b"];
-    [toggle_sidebar_menu_item setKeyEquivalentModifierMask:NSEventModifierFlagCommand];
-    [toggle_sidebar_menu_item setTarget:menu_actions];
-    [focus_address_menu_item setKeyEquivalentModifierMask:NSEventModifierFlagCommand];
-    [back_menu_item setTarget:menu_actions];
-    [forward_menu_item setTarget:menu_actions];
-    [reload_menu_item setTarget:menu_actions];
-    [focus_address_menu_item setTarget:menu_actions];
-    [browser_menu addItem:back_menu_item];
-    [browser_menu addItem:forward_menu_item];
-    [browser_menu addItem:reload_menu_item];
-    [browser_menu addItem:focus_address_menu_item];
-    // CefWindow::SetAccelerator never dispatches on macOS, where NSMenu key
-    // equivalents own the command keys, so the palettes get the same menu route
-    // Focus Address already uses. The Phase 3 design fixes Cmd+K on the command
-    // palette; the search palette keeps Cmd+Shift+K. AddBrowserMenuItem inserts
-    // each item as it builds it, so the palettes land between Focus Address and
-    // Toggle Sidebar.
-    NSMenuItem* command_palette_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Command Palette",
-                           @selector(openCommandPalette:), @"k", NSEventModifierFlagCommand, 0);
-    NSMenuItem* search_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Search", @selector(openSearchPalette:),
-                           @"k", NSEventModifierFlagCommand | NSEventModifierFlagShift, 0);
-    [browser_menu addItem:toggle_sidebar_menu_item];
-    NSMutableArray<NSMenuItem*>* keymap_items = [NSMutableArray array];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions,
-                                                 @"Show or Hide Sidebar",
-                                                 island::KeyAction::kHideSidebar, keymap)];
-    NSMenuItem* toggle_agent_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Toggle Agent",
-                           @selector(toggleAgentPanel:), @"j", NSEventModifierFlagCommand, 0);
-    NSMenuItem* pin_tab_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Pin or Unpin Tab",
-                           @selector(togglePinTab:), @"d", NSEventModifierFlagCommand, 0);
-    NSMenuItem* tab_overview_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"All Tabs", @selector(openTabOverview:),
-                           @"a", NSEventModifierFlagCommand | NSEventModifierFlagShift, 0);
-    NSMenuItem* history_menu_item = AddBrowserMenuItem(browser_menu, menu_actions, @"History",
-                                                       @selector(openHistory:), @"", 0, 0);
-    [history_menu_item release];
-    [browser_menu addItem:[NSMenuItem separatorItem]];
-    // Phase 4 shortcuts: closed-tab reopen, reload and stop, zoom, spaces, and
-    // the alternate tab keys. Each follows the keymap via ApplyKeyBinding.
-    // Find in page and Reader view: the bindings follow the keymap like every item below.
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Find in Page…",
-                                                 island::KeyAction::kFindInPage, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Find Next",
-                                                 island::KeyAction::kFindNext, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Find Previous",
-                                                 island::KeyAction::kFindPrevious, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Reader View",
-                                                 island::KeyAction::kReaderMode, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Print…",
-                                                 island::KeyAction::kPrintPage, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Save as PDF…",
-                                                 island::KeyAction::kSaveAsPdf, keymap)];
-    [browser_menu addItem:[NSMenuItem separatorItem]];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Reopen Closed Tab",
-                                                 island::KeyAction::kReopenClosedTab, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Copy Tab URL",
-                                                 island::KeyAction::kCopyTabUrl, keymap)];
-    [keymap_items
-        addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Reload Ignoring Cache",
-                                       island::KeyAction::kReloadIgnoringCache, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Stop Loading",
-                                                 island::KeyAction::kStopLoading, keymap)];
-    // Escape is fixed rather than configurable (it is not a valid keymap
-    // binding), and validateMenuItem: keeps it off while overlays own it.
+    // An item with a fixed key of its own.
+    const auto item = [menu_actions](NSMenu* menu, NSString* title, SEL action, NSString* key = @"",
+                                     NSEventModifierFlags modifiers = NSEventModifierFlagCommand,
+                                     NSInteger tag = 0) {
+        NSMenuItem* added =
+            AddBrowserMenuItem(menu, menu_actions, title, action, key, modifiers, tag);
+        [added release];  // the menu keeps it
+        return added;
+    };
+    // An item whose key follows the keymap, run by its own selector.
+    const auto bound = [&item, &keymap](NSMenu* menu, NSString* title, SEL action,
+                                        island::KeyAction key_action) {
+        NSMenuItem* added = item(menu, title, action);
+        ApplyKeyBinding(added, key_action, keymap);
+        return added;
+    };
+    // An item that runs its key action.
+    const auto run = [menu_actions, &keymap](NSMenu* menu, NSString* title,
+                                             island::KeyAction key_action) {
+        NSMenuItem* added = AddKeyActionMenuItem(menu, menu_actions, title, key_action, keymap);
+        [added release];
+        return added;
+    };
+    // The standard editing commands go to whatever has the keyboard.
+    const auto edit = [](NSMenu* menu, NSString* title, SEL action, NSString* key,
+                         NSEventModifierFlags modifiers = NSEventModifierFlagCommand) {
+        NSMenuItem* added = [menu addItemWithTitle:title action:action keyEquivalent:key];
+        [added setKeyEquivalentModifierMask:modifiers];
+    };
+
+    NSMenu* application_menu = AddSubmenu(main_menu, @"Island");
+    bound(application_menu, @"Settings…", @selector(openSettings:), island::KeyAction::kSettings);
+    AddSeparator(application_menu);
+    NSMenuItem* quit_menu_item = [application_menu addItemWithTitle:@"Quit Island"
+                                                             action:@selector(terminate:)
+                                                      keyEquivalent:@"q"];
+    [quit_menu_item setTarget:NSApp];
+
+    NSMenu* file_menu = AddSubmenu(main_menu, @"File");
+    bound(file_menu, @"New Tab", @selector(newTab:), island::KeyAction::kNewTab);
+    run(file_menu, @"Reopen Closed Tab", island::KeyAction::kReopenClosedTab);
+    bound(file_menu, @"Focus Address", @selector(focusAddress:), island::KeyAction::kFocusAddress);
+    AddSeparator(file_menu);
+    bound(file_menu, @"Close Tab", @selector(closeTab:), island::KeyAction::kCloseTab);
+    AddSeparator(file_menu);
+    run(file_menu, @"Print…", island::KeyAction::kPrintPage);
+    run(file_menu, @"Save as PDF…", island::KeyAction::kSaveAsPdf);
+
+    NSMenu* edit_menu = AddSubmenu(main_menu, @"Edit");
+    edit(edit_menu, @"Undo", @selector(undo:), @"z");
+    edit(edit_menu, @"Redo", @selector(redo:), @"z",
+         NSEventModifierFlagCommand | NSEventModifierFlagShift);
+    AddSeparator(edit_menu);
+    edit(edit_menu, @"Cut", @selector(cut:), @"x");
+    edit(edit_menu, @"Copy", @selector(copy:), @"c");
+    edit(edit_menu, @"Paste", @selector(paste:), @"v");
+    edit(edit_menu, @"Select All", @selector(selectAll:), @"a");
+    AddSeparator(edit_menu);
+    run(edit_menu, @"Copy Tab URL", island::KeyAction::kCopyTabUrl);
+    AddSeparator(edit_menu);
+    run(edit_menu, @"Find in Page…", island::KeyAction::kFindInPage);
+    run(edit_menu, @"Find Next", island::KeyAction::kFindNext);
+    run(edit_menu, @"Find Previous", island::KeyAction::kFindPrevious);
+
+    // CefWindow::SetAccelerator never dispatches on macOS, where NSMenu key equivalents own the
+    // command keys, so the palettes are menu items too.
+    NSMenu* view_menu = AddSubmenu(main_menu, @"View");
+    bound(view_menu, @"Command Palette", @selector(openCommandPalette:),
+          island::KeyAction::kCommandPalette);
+    bound(view_menu, @"Search", @selector(openSearchPalette:), island::KeyAction::kSearchPalette);
+    AddSeparator(view_menu);
+    bound(view_menu, @"Toggle Sidebar", @selector(toggleSidebar:),
+          island::KeyAction::kToggleSidebar);
+    run(view_menu, @"Show or Hide Sidebar", island::KeyAction::kHideSidebar);
+    bound(view_menu, @"Toggle Agent", @selector(toggleAgentPanel:),
+          island::KeyAction::kToggleAgentPanel);
+    AddSeparator(view_menu);
+    bound(view_menu, @"Reload", @selector(reload:), island::KeyAction::kReload);
+    run(view_menu, @"Reload Ignoring Cache", island::KeyAction::kReloadIgnoringCache);
+    run(view_menu, @"Stop Loading", island::KeyAction::kStopLoading);
+    // Escape is fixed rather than configurable (it is not a valid keymap binding), and
+    // validateMenuItem: keeps it off while overlays own it.
     NSMenuItem* stop_escape_menu_item =
-        AddKeyActionMenuItem(browser_menu, menu_actions, @"Stop Loading (Escape)",
-                             island::KeyAction::kStopLoading, keymap);
+        run(view_menu, @"Stop Loading (Escape)", island::KeyAction::kStopLoading);
     [stop_escape_menu_item setAction:@selector(runEscape:)];
     island::SetFixedMacMenuKey(stop_escape_menu_item, @"\x1B");
-    [keymap_items addObject:stop_escape_menu_item];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Zoom In",
-                                                 island::KeyAction::kZoomIn, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Zoom In (Alternate)",
-                                                 island::KeyAction::kZoomInAlternate, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Zoom Out",
-                                                 island::KeyAction::kZoomOut, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Actual Size",
-                                                 island::KeyAction::kZoomReset, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Next Space",
-                                                 island::KeyAction::kNextSpace, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Previous Space",
-                                                 island::KeyAction::kPreviousSpace, keymap)];
-    [keymap_items
-        addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Select Next Tab (Alternate)",
-                                       island::KeyAction::kNextTabAlternate, keymap)];
-    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions,
-                                                 @"Select Previous Tab (Alternate)",
-                                                 island::KeyAction::kPreviousTabAlternate, keymap)];
-    [browser_menu addItem:[NSMenuItem separatorItem]];
+    HideMenuItem(stop_escape_menu_item);
+    AddSeparator(view_menu);
+    run(view_menu, @"Zoom In", island::KeyAction::kZoomIn);
+    HideMenuItem(run(view_menu, @"Zoom In (Alternate)", island::KeyAction::kZoomInAlternate));
+    run(view_menu, @"Zoom Out", island::KeyAction::kZoomOut);
+    run(view_menu, @"Actual Size", island::KeyAction::kZoomReset);
+    AddSeparator(view_menu);
+    run(view_menu, @"Reader View", island::KeyAction::kReaderMode);
+    // The appearance entries write the preference and re-theme the window at once.
+    NSMenu* appearance_menu = AddSubmenu(view_menu, @"Appearance");
+    item(appearance_menu, @"System", @selector(useSystemTheme:));
+    item(appearance_menu, @"Light", @selector(useLightTheme:));
+    item(appearance_menu, @"Dark", @selector(useDarkTheme:));
 
-    NSMenuItem* new_tab_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"New Tab", @selector(newTab:), @"t",
-                           NSEventModifierFlagCommand, 0);
-    NSMenuItem* close_tab_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Close Tab", @selector(closeTab:), @"w",
-                           NSEventModifierFlagCommand, 0);
-    // Cmd+[ and Cmd+] already own Back/Forward, so previous/next tab take the
-    // shifted brackets.
-    NSMenuItem* previous_tab_menu_item = AddBrowserMenuItem(
-        browser_menu, menu_actions, @"Select Previous Tab", @selector(selectPreviousTab:), @"[",
-        NSEventModifierFlagCommand | NSEventModifierFlagShift, 0);
-    NSMenuItem* next_tab_menu_item = AddBrowserMenuItem(
-        browser_menu, menu_actions, @"Select Next Tab", @selector(selectNextTab:), @"]",
-        NSEventModifierFlagCommand | NSEventModifierFlagShift, 0);
-    [browser_menu addItem:[NSMenuItem separatorItem]];
-    // Cmd+1..9 switch directly to the tab at that position of the active
-    // space; out-of-range positions are a no-op.
-    NSMutableArray<NSMenuItem*>* numbered_tab_items = [NSMutableArray arrayWithCapacity:9];
-    for (NSInteger position = 1; position <= 9; ++position) {
-        // Cmd+9 is the last tab, not a fixed index.
-        const bool last = position == 9;
+    NSMenu* history_menu = AddSubmenu(main_menu, @"History");
+    bound(history_menu, @"Back", @selector(goBack:), island::KeyAction::kBack);
+    bound(history_menu, @"Forward", @selector(goForward:), island::KeyAction::kForward);
+    AddSeparator(history_menu);
+    item(history_menu, @"Show All History", @selector(openHistory:), @"", 0);
+
+    NSMenu* tab_menu = AddSubmenu(main_menu, @"Tab");
+    bound(tab_menu, @"Select Next Tab", @selector(selectNextTab:), island::KeyAction::kNextTab);
+    bound(tab_menu, @"Select Previous Tab", @selector(selectPreviousTab:),
+          island::KeyAction::kPreviousTab);
+    HideMenuItem(
+        run(tab_menu, @"Select Next Tab (Alternate)", island::KeyAction::kNextTabAlternate));
+    HideMenuItem(run(tab_menu, @"Select Previous Tab (Alternate)",
+                     island::KeyAction::kPreviousTabAlternate));
+    // Cmd+1..9 switch to the tab at that position of the active space; Cmd+9 is the last tab.
+    for (NSInteger position = 1; position <= 8; ++position) {
         NSString* title =
-            last ? @"Select Last Tab"
-                 : [NSString stringWithFormat:@"Select Tab %ld", static_cast<long>(position)];
+            [NSString stringWithFormat:@"Select Tab %ld", static_cast<long>(position)];
         NSString* key = [NSString stringWithFormat:@"%ld", static_cast<long>(position)];
-        SEL select_action = last ? @selector(selectLastTab:) : @selector(selectNumberedTab:);
-        [numbered_tab_items
-            addObject:AddBrowserMenuItem(browser_menu, menu_actions, title, select_action, key,
-                                         NSEventModifierFlagCommand, position)];
+        HideMenuItem(item(tab_menu, title, @selector(selectNumberedTab:), key,
+                          NSEventModifierFlagCommand, position));
     }
-    [browser_menu addItem:[NSMenuItem separatorItem]];
-    NSMenuItem* new_space_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"New Space", @selector(newSpace:), @"",
-                           NSEventModifierFlagCommand, 0);
-    NSMenuItem* close_space_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Close Space", @selector(closeSpace:), @"",
-                           NSEventModifierFlagCommand, 0);
-    NSMenuItem* route_site_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Always Open This Site in Current Space",
-                           @selector(routeCurrentSite:), @"", 0, 0);
-    [route_site_menu_item release];
-    // Rename and reorder stay reachable without memorizing a shortcut: menu
-    // entries are their entry point, and F2 is the cross-platform rename
-    // accelerator registered in BrowserWindow.
-    NSMenuItem* rename_space_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Rename Space…",
-                           @selector(beginSpaceRenaming:), @"", NSEventModifierFlagCommand, 0);
-    NSMenuItem* space_icon_menu_item = [[NSMenuItem alloc] initWithTitle:@"Icon"
-                                                                  action:nil
-                                                           keyEquivalent:@""];
-    NSMenu* space_icon_menu = [[NSMenu alloc] initWithTitle:@"Icon"];
-    NSMutableArray<NSMenuItem*>* space_icon_items =
-        [NSMutableArray arrayWithCapacity:island::kSpaceIconChoices.size() + 1];
-    NSMenuItem* no_space_icon =
-        AddBrowserMenuItem(space_icon_menu, menu_actions, @"None", @selector(setActiveSpaceIcon:),
-                           @"", NSEventModifierFlagCommand, 0);
-    [no_space_icon setRepresentedObject:@""];
-    [space_icon_items addObject:no_space_icon];
-    [space_icon_menu addItem:[NSMenuItem separatorItem]];
+    item(tab_menu, @"Select Last Tab", @selector(selectLastTab:), @"9", NSEventModifierFlagCommand,
+         9);
+    bound(tab_menu, @"All Tabs", @selector(openTabOverview:), island::KeyAction::kTabOverview);
+    AddSeparator(tab_menu);
+    bound(tab_menu, @"Pin or Unpin Tab", @selector(togglePinTab:),
+          island::KeyAction::kTogglePinTab);
+    item(tab_menu, @"Always Open This Site in Current Space", @selector(routeCurrentSite:), @"", 0);
+    AddSeparator(tab_menu);
+    bound(tab_menu, @"Split with Adjacent Tab", @selector(toggleSplit:),
+          island::KeyAction::kToggleSplit);
+    bound(tab_menu, @"Move Split Divider Left", @selector(moveDividerLeft:),
+          island::KeyAction::kMoveDividerLeft);
+    bound(tab_menu, @"Move Split Divider Right", @selector(moveDividerRight:),
+          island::KeyAction::kMoveDividerRight);
+
+    // Rename and reorder stay reachable without memorizing a shortcut.
+    NSMenu* spaces_menu = AddSubmenu(main_menu, @"Spaces");
+    bound(spaces_menu, @"New Space", @selector(newSpace:), island::KeyAction::kNewSpace);
+    item(spaces_menu, @"Close Space", @selector(closeSpace:));
+    bound(spaces_menu, @"Rename Space…", @selector(beginSpaceRenaming:),
+          island::KeyAction::kRenameSpace);
+    NSMenu* space_icon_menu = AddSubmenu(spaces_menu, @"Icon");
+    [item(space_icon_menu, @"None", @selector(setActiveSpaceIcon:)) setRepresentedObject:@""];
+    AddSeparator(space_icon_menu);
     for (const island::SpaceIconChoice& choice : island::kSpaceIconChoices) {
         NSString* label = [NSString stringWithUTF8String:std::string(choice.label).c_str()];
         NSString* icon_id = [NSString stringWithUTF8String:std::string(choice.id).c_str()];
-        NSMenuItem* item =
-            AddBrowserMenuItem(space_icon_menu, menu_actions, label, @selector(setActiveSpaceIcon:),
-                               @"", NSEventModifierFlagCommand, 0);
-        [item setRepresentedObject:icon_id];
-        [space_icon_items addObject:item];
+        [item(space_icon_menu, label, @selector(setActiveSpaceIcon:)) setRepresentedObject:icon_id];
     }
-    [space_icon_menu_item setSubmenu:space_icon_menu];
-    [browser_menu addItem:space_icon_menu_item];
-    NSMenuItem* move_space_left_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Move Space Left",
-                           @selector(moveSpaceLeft:), @"", NSEventModifierFlagCommand, 0);
-    NSMenuItem* move_space_right_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Move Space Right",
-                           @selector(moveSpaceRight:), @"", NSEventModifierFlagCommand, 0);
-    [browser_menu addItem:[NSMenuItem separatorItem]];
-    // U6 split view. The toggle carries Cmd+Shift+S, matching the accelerator
-    // registered in BrowserWindow; the divider nudges stay menu-only here
-    // because Shift+Cmd+Arrow collides with text selection in the address
-    // field (Windows/Linux dispatch them through CefWindow::SetAccelerator).
-    NSMenuItem* toggle_split_menu_item = AddBrowserMenuItem(
-        browser_menu, menu_actions, @"Split with Adjacent Tab", @selector(toggleSplit:), @"s",
-        NSEventModifierFlagCommand | NSEventModifierFlagShift, 0);
-    NSMenuItem* move_divider_left_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Move Split Divider Left",
-                           @selector(moveDividerLeft:), @"", NSEventModifierFlagCommand, 0);
-    NSMenuItem* move_divider_right_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Move Split Divider Right",
-                           @selector(moveDividerRight:), @"", NSEventModifierFlagCommand, 0);
-    [browser_menu addItem:[NSMenuItem separatorItem]];
-    // The welcome flow reopens without resetting anything; the appearance
-    // entries write the preference and re-theme the window immediately.
-    NSMenuItem* welcome_menu_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Show Welcome…", @selector(showWelcome:),
-                           @"", NSEventModifierFlagCommand, 0);
-    NSMenuItem* theme_system_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Appearance: System",
-                           @selector(useSystemTheme:), @"", NSEventModifierFlagCommand, 0);
-    NSMenuItem* theme_light_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Appearance: Light",
-                           @selector(useLightTheme:), @"", NSEventModifierFlagCommand, 0);
-    NSMenuItem* theme_dark_item =
-        AddBrowserMenuItem(browser_menu, menu_actions, @"Appearance: Dark",
-                           @selector(useDarkTheme:), @"", NSEventModifierFlagCommand, 0);
-    [browser_menu_item setSubmenu:browser_menu];
-    [main_menu addItem:browser_menu_item];
+    AddSeparator(spaces_menu);
+    run(spaces_menu, @"Next Space", island::KeyAction::kNextSpace);
+    run(spaces_menu, @"Previous Space", island::KeyAction::kPreviousSpace);
+    item(spaces_menu, @"Move Space Left", @selector(moveSpaceLeft:));
+    item(spaces_menu, @"Move Space Right", @selector(moveSpaceRight:));
 
-    // Help: the shortcut cheatsheet (Cmd+/ by default), following the keymap like the
-    // Browser-menu items above.
-    NSMenuItem* help_menu_item = [[NSMenuItem alloc] initWithTitle:@"Help"
-                                                            action:nil
-                                                     keyEquivalent:@""];
-    NSMenu* help_menu = [[NSMenu alloc] initWithTitle:@"Help"];
-    NSMenuItem* cheatsheet_menu_item = AddKeyActionMenuItem(
-        help_menu, menu_actions, @"Keyboard Shortcuts", island::KeyAction::kShowCheatsheet, keymap);
-    [help_menu_item setSubmenu:help_menu];
-    [main_menu addItem:help_menu_item];
+    NSMenu* help_menu = AddSubmenu(main_menu, @"Help");
+    run(help_menu, @"Keyboard Shortcuts", island::KeyAction::kShowCheatsheet);
+    // The welcome flow reopens without resetting anything.
+    item(help_menu, @"Show Welcome…", @selector(showWelcome:));
     [NSApp setHelpMenu:help_menu];
 
-    // Every configurable shortcut follows the keymap.
-    ApplyKeyBinding(back_menu_item, island::KeyAction::kBack, keymap);
-    ApplyKeyBinding(forward_menu_item, island::KeyAction::kForward, keymap);
-    ApplyKeyBinding(reload_menu_item, island::KeyAction::kReload, keymap);
-    ApplyKeyBinding(focus_address_menu_item, island::KeyAction::kFocusAddress, keymap);
-    ApplyKeyBinding(command_palette_menu_item, island::KeyAction::kCommandPalette, keymap);
-    ApplyKeyBinding(search_menu_item, island::KeyAction::kSearchPalette, keymap);
-    ApplyKeyBinding(toggle_sidebar_menu_item, island::KeyAction::kToggleSidebar, keymap);
-    ApplyKeyBinding(toggle_agent_menu_item, island::KeyAction::kToggleAgentPanel, keymap);
-    ApplyKeyBinding(pin_tab_menu_item, island::KeyAction::kTogglePinTab, keymap);
-    ApplyKeyBinding(tab_overview_menu_item, island::KeyAction::kTabOverview, keymap);
-    ApplyKeyBinding(settings_menu_item, island::KeyAction::kSettings, keymap);
-    ApplyKeyBinding(new_tab_menu_item, island::KeyAction::kNewTab, keymap);
-    ApplyKeyBinding(close_tab_menu_item, island::KeyAction::kCloseTab, keymap);
-    ApplyKeyBinding(previous_tab_menu_item, island::KeyAction::kPreviousTab, keymap);
-    ApplyKeyBinding(next_tab_menu_item, island::KeyAction::kNextTab, keymap);
-    ApplyKeyBinding(new_space_menu_item, island::KeyAction::kNewSpace, keymap);
-    ApplyKeyBinding(rename_space_menu_item, island::KeyAction::kRenameSpace, keymap);
-    ApplyKeyBinding(toggle_split_menu_item, island::KeyAction::kToggleSplit, keymap);
-    ApplyKeyBinding(move_divider_left_menu_item, island::KeyAction::kMoveDividerLeft, keymap);
-    ApplyKeyBinding(move_divider_right_menu_item, island::KeyAction::kMoveDividerRight, keymap);
-
     [NSApp setMainMenu:main_menu];
-
-    [cheatsheet_menu_item release];
-    [help_menu release];
-    [help_menu_item release];
-    [settings_menu_item release];
-    [toggle_agent_menu_item release];
-    [pin_tab_menu_item release];
-    [tab_overview_menu_item release];
-
-    [theme_dark_item release];
-    [theme_light_item release];
-    [theme_system_item release];
-    [welcome_menu_item release];
-    [move_divider_right_menu_item release];
-    [move_divider_left_menu_item release];
-    [toggle_split_menu_item release];
-    [move_space_right_menu_item release];
-    [move_space_left_menu_item release];
-    for (NSMenuItem* item in space_icon_items) {
-        [item release];
-    }
-    [space_icon_menu release];
-    [space_icon_menu_item release];
-    [rename_space_menu_item release];
-    [close_space_menu_item release];
-    [new_space_menu_item release];
-    for (NSMenuItem* item in numbered_tab_items) {
-        [item release];
-    }
-    for (NSMenuItem* item in keymap_items) {
-        [item release];
-    }
-    [next_tab_menu_item release];
-    [previous_tab_menu_item release];
-    [close_tab_menu_item release];
-    [new_tab_menu_item release];
-    [toggle_sidebar_menu_item release];
-    [search_menu_item release];
-    [command_palette_menu_item release];
-    [focus_address_menu_item release];
-    [reload_menu_item release];
-    [forward_menu_item release];
-    [back_menu_item release];
-    [browser_menu release];
-    [browser_menu_item release];
-    [quit_menu_item release];
-    [application_menu release];
-    [application_menu_item release];
     [main_menu release];
 }
 
