@@ -3929,7 +3929,8 @@ std::string BrowserWindow::StartPageStateJson() const {
                      .Set("mode", Value::String(std::string(start_mode())))
                      .Set("engine", Value::String(std::string(search_engine().display_name)))
                      .Set("native", Value::Bool(prefs_.appearance.look == LookPreset::kNative))
-                     .Set("sidebar", Value::Bool(prefs_.show_start_sidebar && !prefs_.sidebar_hidden))
+                     .Set("sidebar",
+                          Value::Bool(prefs_.show_start_sidebar && !prefs_.sidebar_hidden))
                      .Set("standalone", Value::Bool(start_surface_))
                      .Set("sidebar_right",
                           Value::Bool(prefs_.appearance.sidebar_side == SidebarSide::kRight))
@@ -4663,7 +4664,7 @@ void BrowserWindow::BeginAddressEditing() {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
     chrome_snapshot_.focus_target = FocusTarget::kAddress;
-    if (StartSidebarHidden()) ApplyDragRegions();
+    if (StartBandShown()) ApplyDragRegions();
     PublishChromeSnapshot();
 }
 
@@ -4721,7 +4722,7 @@ void BrowserWindow::CancelAddressEditing() {
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
-    if (StartSidebarHidden()) ApplyDragRegions();
+    if (StartBandShown()) ApplyDragRegions();
     ScheduleTransientSidebarCollapse();
 }
 
@@ -8709,10 +8710,15 @@ void BrowserWindow::ToggleSidebar() {
     // Cmd/Ctrl+B on a hidden sidebar brings it back as it was, also while an address edit
     // is showing it for the moment.
     if (SidebarHidden() || sidebar_state_.persistent_hidden()) {
+        if (StartSidebarHidden()) SetStartSidebarVisible(true);
         SetSidebarHidden(false);
         return;
     }
     SetSidebarExpanded(!sidebar_state_.expanded());
+}
+
+bool BrowserWindow::StartBandShown() const {
+    return start_surface_ && prefs_.appearance.look == LookPreset::kNative && SidebarHidden();
 }
 
 bool BrowserWindow::SidebarHidden() const {
@@ -8895,7 +8901,7 @@ void BrowserWindow::ApplyDragRegions() {
     }
     const ChromeTokens tokens = ResolvedTokens(chrome_snapshot_.theme);
     std::vector<CefDraggableRegion> regions;
-    if (start_surface_ && prefs_.appearance.look == LookPreset::kNative && SidebarHidden()) {
+    if (StartBandShown()) {
         // Leave the traffic lights, sidebar toggle and new-tab controls clickable.
         const int left = BrowserChrome::TrafficLightClearDip() + 52;
         const int width = chrome_snapshot_.content_bounds.width - left - 96;

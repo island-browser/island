@@ -490,6 +490,13 @@ TEST(BrowserWindowPagesTest, CmdBOnAHiddenSidebarBringsItBackWithoutChangingItsW
     EXPECT_GT(window->chrome_snapshot().rail_bounds.width, kCollapsedRailWidthDip);
 }
 
+TEST(BrowserWindowPagesTest, CmdBShowsTheSidebarTheNativeStartPageHides) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetStartSurfaceForTest(true);
+    window->RunKeyAction(KeyAction::kToggleSidebar);
+    EXPECT_GT(window->chrome_snapshot().rail_bounds.width, 0);
+}
+
 TEST(BrowserWindowPagesTest, SettingsPrivacyMessagesUpdateNativeBlockerPolicy) {
     CefRefPtr<BrowserWindow> window = BrowserWindow::CreateHeadlessForTest("");
     window->HandleSettingsMessageForTest(

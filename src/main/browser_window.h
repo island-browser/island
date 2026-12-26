@@ -483,6 +483,7 @@ class BrowserWindow : public CefClient,
     }
     // Headless windows have no CEF task queue: scheduling records the task without posting it.
     void DisableUiTaskPostingForTest() { ui_tasks_enabled_for_test_ = false; }
+    void SetStartSurfaceForTest(bool start) { SetStartSurface(start); }
     // Real-gate seams: headless tests identify the tab represented by the content slot and drive
     // the same creation-age, generation and fallback callbacks production uses.
     void SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch);
@@ -1620,6 +1621,8 @@ class BrowserWindow : public CefClient,
     bool StartSidebarHidden() const;
     // No sidebar on screen, by the person's choice or on the Native start page.
     bool SidebarHidden() const;
+    // The Native start page without a sidebar drags by its own wide band.
+    bool StartBandShown() const;
     void SetSidebarHidden(bool hidden);
     void SetStartSidebarVisible(bool visible);
     // Frameless window: the sidebar's top band and the canvas margin above the cards drag it.
