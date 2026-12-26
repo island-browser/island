@@ -195,6 +195,12 @@ bool IslandApp::EscapeLeavesPageFullscreen() const {
     return browser_window_ != nullptr && browser_window_->EscapeLeavesPageFullscreen();
 }
 
+bool IslandApp::EscapeAnswersPageDialog() const {
+    CEF_REQUIRE_UI_THREAD();
+
+    return browser_window_ != nullptr && browser_window_->EscapeAnswersPageDialog();
+}
+
 void* IslandApp::WindowViewHandle() const {
     CEF_REQUIRE_UI_THREAD();
 

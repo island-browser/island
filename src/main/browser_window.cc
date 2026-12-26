@@ -4798,6 +4798,8 @@ void BrowserWindow::CancelAddressEditing() {
     }
     if (StartSidebarHidden()) ApplyDragRegions();
     ScheduleTransientSidebarCollapse();
+    // A card that waited for the edit to end.
+    RefreshPageDialog();
 }
 
 void BrowserWindow::SubmitAddressDraft(std::string_view draft) {

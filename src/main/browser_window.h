@@ -512,6 +512,8 @@ class BrowserWindow : public CefClient,
     void RunEscapeShortcut();
     // An Escape pressed now belongs to page full screen and nothing above it.
     [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
+    // The page on screen waits for an answer and nothing of Island's has the keyboard.
+    [[nodiscard]] bool EscapeAnswersPageDialog();
     void OnPageWindowTransition(bool window_fullscreen);
     [[nodiscard]] bool find_bar_open() const noexcept { return find_model_.open(); }
     // Null without a window. macOS: the window's content view.
