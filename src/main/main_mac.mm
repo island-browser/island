@@ -87,6 +87,13 @@
         escape_app_->RunEscapeShortcut();
         return;
     }
+    if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown && event.characters.length == 1 &&
+        island::IsReservedShortcut((event.modifierFlags & kModifiers) == NSEventModifierFlagCommand,
+                                   [event.characters characterAtIndex:0]) &&
+        event.window == static_cast<NSView*>(escape_app_->WindowViewHandle()).window &&
+        event.window.attachedSheet == nil && [[NSApp mainMenu] performKeyEquivalent:event]) {
+        return;
+    }
     [super sendEvent:event];
 }
 
