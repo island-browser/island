@@ -15,10 +15,6 @@
 #include <utility>
 #include <vector>
 
-#include "close_card_overlay.h"
-#include "notice_overlay.h"
-#include "pdf_save.h"
-#include "download_guard.h"
 #include "active_tab_provider.h"
 #include "address_indicators.h"
 #include "address_input.h"
@@ -61,7 +57,9 @@
 #include "link_open_policy.h"
 #include "local_page.h"
 #include "navigation_state.h"
+#include "notice_overlay.h"
 #include "page_fullscreen.h"
+#include "pdf_save.h"
 #include "peek_overlay.h"
 #include "person_download.h"
 #include "plan_edits.h"
@@ -1172,8 +1170,7 @@ class BrowserWindow : public CefClient,
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
                      const CefString& request_method) override;
-    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
-                           CefRefPtr<CefDownloadItem> download_item,
+    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
                            CefRefPtr<CefDownloadItemCallback> callback) override;
     bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
                           const CefString& suggested_name,
@@ -1237,10 +1234,10 @@ class BrowserWindow : public CefClient,
         kKeymapAcceleratorBase = 100,
     };
 
-    explicit BrowserWindow(std::string initial_url, bool persist_session = true,
-                           std::filesystem::path session_path =
-                               SessionStore::DefaultSessionFilePath(),
-                           bool enable_ui_tasks = true);
+    explicit BrowserWindow(
+        std::string initial_url, bool persist_session = true,
+        std::filesystem::path session_path = SessionStore::DefaultSessionFilePath(),
+        bool enable_ui_tasks = true);
     // Out of line so the agent host's definition is only needed in the .cc.
     ~BrowserWindow() override;
 
