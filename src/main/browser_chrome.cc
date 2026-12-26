@@ -3171,6 +3171,8 @@ void BrowserChrome::SetSpaceSwitcherEntries(
                 views.more_marker = true;
                 views.name->SetText(before ? "\u2039" : "\u203a");
                 views.name->SetTooltipText("More spaces: " + entry.name);
+                // SetText replaced the accessible name with the bare arrow.
+                views.name->SetAccessibleName("More spaces: " + entry.name);
             }
         }
         views.inner->AddChildView(views.name);
