@@ -23,6 +23,11 @@ bool SystemPrefersDark() {
 }
 
 void SetDockIcon(const std::filesystem::path& image) {
+    [NSDistributedNotificationCenter.defaultCenter
+        postNotificationName:@(kAppIconChangedNotification)
+                      object:nil
+                    userInfo:nil
+          deliverImmediately:YES];
     if (image.empty()) {
         NSApp.applicationIconImage = nil;
         return;

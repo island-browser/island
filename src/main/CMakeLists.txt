@@ -214,6 +214,30 @@ if(APPLE)
     )
     COPY_MAC_FRAMEWORK(island_browser "${CEF_BINARY_DIR}" "${CEF_APP}")
 
+    # The Dock tile plug-in shows the chosen app icon while Island is not running.
+    add_library(IslandDockTile MODULE macos/dock_tile_plugin.mm app_icon.cc)
+    target_compile_features(IslandDockTile PRIVATE cxx_std_20)
+    target_compile_options(IslandDockTile PRIVATE -fobjc-arc)
+    target_include_directories(IslandDockTile PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(IslandDockTile PRIVATE "-framework Cocoa")
+    configure_file(macos/DockTile-Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist" @ONLY)
+    set_target_properties(IslandDockTile PROPERTIES
+        BUNDLE TRUE
+        BUNDLE_EXTENSION docktileplugin
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist"
+    )
+    add_dependencies(island_browser IslandDockTile)
+    # A change to the plug-in alone relinks the app, so the copy below runs again.
+    set_property(TARGET island_browser APPEND PROPERTY LINK_DEPENDS
+        "$<TARGET_FILE:IslandDockTile>" "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist")
+    add_custom_command(
+        TARGET island_browser
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:IslandDockTile>"
+                "${CEF_APP}/Contents/PlugIns/IslandDockTile.docktileplugin"
+        VERBATIM
+    )
+
     foreach(_suffix_list ${CEF_HELPER_APP_SUFFIXES})
         string(REPLACE ":" ";" _suffix_list "${_suffix_list}")
         list(GET _suffix_list 0 _name_suffix)

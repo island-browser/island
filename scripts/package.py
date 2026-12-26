@@ -131,7 +131,10 @@ def layout(target: Target) -> Layout:
             root = Path("src/main/island_browser.app")
             framework = root / "Contents/Frameworks/Chromium Embedded Framework.framework"
             helpers = tuple(root / f"Contents/Frameworks/island_browser Helper{suffix}.app/Contents/MacOS/island_browser Helper{suffix}" for suffix in MAC_HELPER_SUFFIXES)
-            return Layout(".zip", (root / "Contents/MacOS/island_browser", framework / "Chromium Embedded Framework", *helpers), root / "Contents/MacOS/island_browser", root, (framework, framework / "Chromium Embedded Framework", *helpers, *(framework / "Resources" / item for item in MAC_RESOURCES)))
+            # The Dock tile plug-in: without it the chosen icon is lost when Island quits.
+            plugin = root / "Contents/PlugIns/IslandDockTile.docktileplugin/Contents"
+            tile = plugin / "MacOS/IslandDockTile"
+            return Layout(".zip", (root / "Contents/MacOS/island_browser", framework / "Chromium Embedded Framework", *helpers, tile), root / "Contents/MacOS/island_browser", root, (framework, framework / "Chromium Embedded Framework", *helpers, tile, plugin / "Info.plist", *(framework / "Resources" / item for item in MAC_RESOURCES)))
         case Target.WINDOWS_X64 | Target.WINDOWS_ARM64:
             root = Path("src/main/Release")
             # CEF ships the DirectX shader compiler (dxcompiler.dll, dxil.dll)

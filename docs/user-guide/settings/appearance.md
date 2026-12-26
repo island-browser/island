@@ -12,7 +12,7 @@ Open **Settings** with ⌘, (Ctrl+,), then choose **Appearance**. Every change a
 
 ## App icon
 
-**App icon** is **Automatic** or one of eight variations of the Island icon, each with light and dark art that follows the system. On macOS the chosen icon shows in the Dock while Island is running; Finder and a closed app keep the default icon. On Windows and Linux it shows on the window and the taskbar; shortcuts keep the default icon.
+**App icon** is **Automatic** or one of eight variations of the Island icon, each with light and dark art that follows the system. On macOS the chosen icon shows in the Dock, also when Island is kept there and closed; Finder keeps the default icon. On Windows and Linux it shows on the window and the taskbar; shortcuts keep the default icon.
 
 ## Color
 

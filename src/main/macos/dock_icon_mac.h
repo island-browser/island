@@ -6,6 +6,9 @@
 
 namespace island {
 
+// Posted to the other processes (the Dock tile plug-in) each time the icon is set.
+inline constexpr const char* kAppIconChangedNotification = "dev.island.browser.appIconChanged";
+
 // Shows |image| as the running app's Dock icon. An empty path brings the bundle icon back.
 void SetDockIcon(const std::filesystem::path& image);
 

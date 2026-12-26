@@ -110,6 +110,7 @@ def macos_nested_code(app: Path) -> list[Path]:
         items.extend(sorted((framework / "Libraries").glob("*.dylib")))
         items.append(framework)
     items.extend(sorted(frameworks.glob("*.app")))
+    items.extend(sorted((app / "Contents" / "PlugIns").glob("*.docktileplugin")))
     # Extra executables beside the main one (island_mcp_bridge); the main executable is signed
     # with the bundle. arm64 links ad-hoc sign them already, x86_64 links leave them unsigned.
     executable = app.stem
