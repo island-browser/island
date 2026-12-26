@@ -51,6 +51,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Closing a tab, closing a space or putting a tab to sleep now stops its page. Before, the page
+  kept running unseen: its scripts, sound and memory stayed until you quit Island. A download that
+  is still running finishes first.
 - New visits are recorded again after "Clear browsing history" fails.
 - A full history no longer rewrites its whole file on every visit.
 - Browsing history is no longer lost when Island is killed or the computer loses power while
