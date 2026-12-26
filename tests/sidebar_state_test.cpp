@@ -84,4 +84,25 @@ TEST(SidebarStateTest, GivenASetExpandedWhenAppliedThenAnyTransientExpansionEnds
 }
 
 }  // namespace
+TEST(SidebarStateTest, GivenAHiddenSidebarWhenMeasuredThenItTakesNoWidthAndKeepsItsForm) {
+    SidebarState state(/*expanded=*/false);
+    state.SetHidden(true);
+    EXPECT_TRUE(state.hidden());
+    EXPECT_EQ(state.RailWidthDip(300), 0);
+
+    state.SetHidden(false);
+    EXPECT_EQ(state.RailWidthDip(300), kCollapsedRailWidthDip);
+}
+
+TEST(SidebarStateTest, GivenAHiddenSidebarWhenTheAddressIsEditedThenItShowsForTheEditOnly) {
+    SidebarState state;
+    state.SetHidden(true);
+    EXPECT_TRUE(state.BeginTransientExpand());
+    EXPECT_FALSE(state.hidden());
+    EXPECT_EQ(state.RailWidthDip(300), 300);
+
+    EXPECT_TRUE(state.EndTransientExpand());
+    EXPECT_TRUE(state.hidden());
+}
+
 }  // namespace island

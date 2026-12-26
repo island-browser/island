@@ -17,6 +17,7 @@ include(GoogleTest)
 
 add_executable(island_tests
     download_guard_test.cpp
+    retired_pages_test.cpp
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
@@ -123,6 +124,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/download_guard.cc"
     "${CMAKE_SOURCE_DIR}/src/main/close_card_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_close.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_retire.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
     "${CMAKE_SOURCE_DIR}/src/main/history_recorder.cc"
     "${CMAKE_SOURCE_DIR}/src/main/backup.cc"
@@ -153,6 +155,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/sha256.cc"
     "${CMAKE_SOURCE_DIR}/src/main/sidebar_state.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/certificate_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/space_routing.cc"
     "${CMAKE_SOURCE_DIR}/src/main/project_runs.cc"
     "${CMAKE_SOURCE_DIR}/src/main/project_workflow.cc"
@@ -241,6 +244,8 @@ if(APPLE)
     add_executable(island_cef_tests MACOSX_BUNDLE
         cef_address_parser_test.cpp
         web_color_scheme_cef_test.cpp
+        certificate_policy_cef_test.cpp
+        "${CMAKE_SOURCE_DIR}/src/main/certificate_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/web_color_scheme.cc"
         "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
@@ -249,6 +254,8 @@ else()
     add_executable(island_cef_tests
         cef_address_parser_test.cpp
         web_color_scheme_cef_test.cpp
+        certificate_policy_cef_test.cpp
+        "${CMAKE_SOURCE_DIR}/src/main/certificate_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/web_color_scheme.cc"
         "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
         "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
@@ -312,6 +319,7 @@ add_executable(island_search_tests
     "${CMAKE_SOURCE_DIR}/bench/search/benchmark_corpus.cc"
 )
 target_compile_features(island_search_tests PRIVATE cxx_std_20)
+target_compile_options(island_search_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 # benchmark_corpus_test.cpp includes search/benchmark_corpus.h, which lives
 # under bench/search/, so expose the bench/ root for that include form.
 target_include_directories(island_search_tests PRIVATE "${CMAKE_SOURCE_DIR}/bench")

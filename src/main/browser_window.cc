@@ -55,6 +55,7 @@
 #endif
 #include "native_handle.h"
 #include "page_card.h"
+#include "rare_space_icons.h"
 #include "runtime_style.h"
 #include "search_provider.h"
 #include "session_store.h"
@@ -336,6 +337,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
     // The sidebar starts the way the last session left it (the headless and smoke shapes
     // keep the fresh-install default: expanded).
     sidebar_state_.SetExpanded(!prefs_.sidebar_collapsed);
+    sidebar_state_.SetHidden(prefs_.sidebar_hidden);
     content_blocker_ = new CefContentBlocker(PrefsStore::DefaultPrefsFilePath().parent_path(),
                                              [this] { ScheduleLocalPagesRender(); });
     ApplyContentBlockerPolicy();
@@ -665,7 +667,6 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             DetachActiveTabObservers();
             space.SelectNextTab();
-            BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
             AttachActiveTabObservers();
             return;
         }
@@ -676,7 +677,6 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             DetachActiveTabObservers();
             space.SelectPreviousTab();
-            BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
             AttachActiveTabObservers();
             return;
         }
@@ -819,6 +819,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             // after spaces are removed and recreated.
             Space& created = AppendSpace("Space " + std::to_string(++created_space_count_));
             created.AppendTab(Tab{NextTabId()});
+            if (rare_icon_roll_) {
+                created.SetIconId(std::string(RareSpaceIconForRoll(rare_icon_roll_())));
+            }
             active_space_index_ = created_index;
             AttachActiveTabObservers();
             return;
@@ -1688,7 +1691,9 @@ json::Value BrowserWindow::ThemeJson() const {
         branch.Push(json::Value::String(CssColor(color)));
     }
     return json::Value::MakeObject()
-        .Set("bg", json::Value::String(CssColor(tokens.background)))
+        // Native's page grounds sit against the sidebar, so they take its surface.
+        .Set("bg", json::Value::String(CssColor(
+                       tokens.look == LookPreset::kNative ? tokens.canvas : tokens.background)))
         .Set("surface", json::Value::String(CssColor(tokens.surface)))
         .Set("surface_2", json::Value::String(CssColor(tokens.surface_secondary)))
         .Set("fill", json::Value::String(CssColor(tokens.fill)))
@@ -3128,8 +3133,8 @@ bool BrowserWindow::CloseTabAt(std::size_t space_index, std::size_t tab) {
         RememberClosedTab(space.tabs()[tab]);
         std::optional<Tab> removed = space.RemoveTab(closed_id);
         ForgetPlanTabMapping(closed_id);
-        if (removed.has_value() && removed->browser() != nullptr) {
-            removed->browser()->GetHost()->CloseBrowser(true);
+        if (removed.has_value()) {
+            RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
         }
         UpdateChromeCollections();
     }
@@ -3928,7 +3933,8 @@ std::string BrowserWindow::StartPageStateJson() const {
                      .Set("mode", Value::String(std::string(start_mode())))
                      .Set("engine", Value::String(std::string(search_engine().display_name)))
                      .Set("native", Value::Bool(prefs_.appearance.look == LookPreset::kNative))
-                     .Set("sidebar", Value::Bool(prefs_.show_start_sidebar))
+                     .Set("sidebar",
+                          Value::Bool(prefs_.show_start_sidebar && !prefs_.sidebar_hidden))
                      .Set("standalone", Value::Bool(start_surface_))
                      .Set("sidebar_right",
                           Value::Bool(prefs_.appearance.sidebar_side == SidebarSide::kRight))
@@ -3936,6 +3942,7 @@ std::string BrowserWindow::StartPageStateJson() const {
                      .Set("traffic",
                           Value::Bool(FramelessWindowSupported() && !fullscreen_ &&
                                       (!prefs_.show_start_sidebar || prefs_.sidebar_collapsed ||
+                                       prefs_.sidebar_hidden ||
                                        prefs_.appearance.sidebar_side == SidebarSide::kRight)))
                      .Set("show_tiles", Value::Bool(prefs_.show_start_tiles))
                      .Set("projects", Value::Bool(prefs_.show_start_projects))
@@ -4175,8 +4182,11 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
                 return;
             }
             if (section == "sidebar") {
-                if (start_surface_ && prefs_.appearance.look == LookPreset::kNative)
+                if (start_surface_ && prefs_.appearance.look == LookPreset::kNative) {
+                    // Cmd/Ctrl+S hides it too: showing has to lift both.
+                    if (enabled->bool_val && prefs_.sidebar_hidden) SetSidebarHidden(false);
                     SetStartSidebarVisible(enabled->bool_val);
+                }
                 return;
             }
             if (section == "projects")
@@ -4404,7 +4414,6 @@ bool BrowserWindow::SelectActiveSpaceTabIndex(std::size_t index) {
     }
     DetachActiveTabObservers();
     space.SelectTabIndex(index);
-    BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
     AttachActiveTabObservers();
     return true;
 }
@@ -4421,7 +4430,6 @@ void BrowserWindow::SelectTabWithOneAttach(std::size_t space, std::size_t tab) {
     DetachActiveTabObservers();
     active_space_index_ = space;
     target.SelectTabIndex(tab);
-    BreakSplitIfSelectionLeftPair(target, target.active_tab_id());
     AttachActiveTabObservers();
 }
 
@@ -4466,8 +4474,8 @@ bool BrowserWindow::CloseActiveSpaceTabIndex(std::size_t index) {
     const std::optional<Tab> removed = active_space().RemoveTab(closed_id);
     ForgetPlanTabMapping(closed_id);
     AttachActiveTabObservers();
-    if (removed.has_value() && removed->browser() != nullptr) {
-        removed->browser()->GetHost()->CloseBrowser(true);
+    if (removed.has_value()) {
+        RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
     }
     return true;
 }
@@ -4568,13 +4576,6 @@ bool BrowserWindow::SetSplitRatio(double ratio) {
     return true;
 }
 
-void BrowserWindow::BreakSplitIfSelectionLeftPair(Space& space, TabId selected) {
-    if (space.split().has_value() && space.split()->first != selected &&
-        space.split()->second != selected) {
-        space.ClearSplit();
-    }
-}
-
 void BrowserWindow::ToggleCollection(std::size_t index) {
     if (closing_ || spaces_.empty() || index >= active_space().tab_count()) return;
     const auto& space = active_space();
@@ -4648,15 +4649,17 @@ void BrowserWindow::BeginAddressEditing() {
         return;
     }
 
-    // The address field only exists in the full sidebar; from the icon rail the sidebar
-    // opens for the length of the edit.
-    BeginTransientSidebarExpand();
+    // Arc and Graphite keep the address field in the full sidebar, so it opens for the
+    // length of the edit. Native has the field in the toolbar: a hidden sidebar stays hidden.
+    if (!sidebar_state_.hidden() || prefs_.appearance.look != LookPreset::kNative) {
+        BeginTransientSidebarExpand();
+    }
     address_bar_model_.Focus();
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
     chrome_snapshot_.focus_target = FocusTarget::kAddress;
-    if (StartSidebarHidden()) ApplyDragRegions();
+    if (StartBandShown()) ApplyDragRegions();
     PublishChromeSnapshot();
 }
 
@@ -4714,7 +4717,7 @@ void BrowserWindow::CancelAddressEditing() {
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
-    if (StartSidebarHidden()) ApplyDragRegions();
+    if (StartBandShown()) ApplyDragRegions();
     ScheduleTransientSidebarCollapse();
 }
 
@@ -5283,9 +5286,13 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         agent_host_->OnBrowserClosed(browser);
     }
 
-    if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {
-        // A tab put to sleep: its model entry already dropped the browser and the window stays
-        // up, even if this close lands after shutdown began.
+    if (browser != nullptr) {
+        dialog_browser_ids_.erase(browser->GetIdentifier());
+        awaiting_blank_ids_.erase(browser->GetIdentifier());
+    }
+    if (browser != nullptr && retired_browser_ids_.erase(browser->GetIdentifier()) > 0) {
+        // A tab closed or put to sleep: its model entry already dropped the browser and the
+        // window stays up, even if this close lands after shutdown began.
         return;
     }
 
@@ -5323,6 +5330,10 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool, bo
 void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                 TransitionType) {
     CEF_REQUIRE_UI_THREAD();
+
+    if (browser != nullptr && frame->IsMain()) {
+        ForgetDialog(browser->GetIdentifier());  // a new document cancels its dialogs
+    }
 
     Tab* owner = FindTabByBrowser(browser);
     if (closing_ || owner == nullptr || !frame->IsMain()) {
@@ -5625,6 +5636,9 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
     if (!closing_ && !MayStopDownloads(/*restart=*/false, [this] { RequestClose(); })) {
         return false;
     }
+    if (!closing_ && HoldCloseForDialogs()) {
+        return false;
+    }
 
     const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
     const auto closes_gracefully = [&shutdown](TabId id) {
@@ -5665,6 +5679,10 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
                 tab.browser()->GetHost()->CloseBrowser(true);
             }
         }
+        // Pages kept only for a download go now: closing was agreed to stop it.
+        pages_to_empty_.clear();
+        awaiting_blank_ids_.clear();
+        static_cast<void>(retired_pages_.TakeAll());
         // Virtual favorite tabs are not in a space, so they close here too.
         for (const auto& entry : virtual_tabs_) {
             if (entry.second.browser() != nullptr && !closes_gracefully(entry.second.id())) {
@@ -5787,6 +5805,9 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
         case KeyAction::kToggleSidebar:
             ToggleSidebar();
             return;
+        case KeyAction::kHideSidebar:
+            ToggleSidebarHidden();
+            return;
         case KeyAction::kNewTab:
             ExecuteCommand(BrowserCommand::kNewTab);
             return;
@@ -5906,9 +5927,7 @@ void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
         // The close paths walk the model's browsers, which this one is not part of: its tab was
         // closed or put to sleep while it was being created, or shutdown began. Left open it
         // would keep the process alive, so it closes here.
-        if (browser != nullptr) {
-            browser->GetHost()->CloseBrowser(true);
-        }
+        RetirePage(browser, browser_view, /*keep_downloads=*/true);
         SchedulePendingViewSwap();
         return;
     }
@@ -6054,7 +6073,13 @@ void BrowserWindow::UpdateDisplayedOrdinaryLayout() {
         displayed_tabs_.ClearOrdinary();
         return;
     }
-    const Space& space = active_space();
+    Space& space = active_space();
+    // A selection outside the pair ends the split, however it was made: a new tab, another tab,
+    // or a tab opened from a page.
+    if (space.split().has_value() && space.split()->first != space.active_tab_id() &&
+        space.split()->second != space.active_tab_id()) {
+        space.ClearSplit();
+    }
     std::optional<DisplayedSplit> split;
     if (space.split().has_value()) {
         split = DisplayedSplit{.first = space.split()->first, .second = space.split()->second};
@@ -6258,6 +6283,8 @@ void BrowserWindow::SetAttachedViews(std::vector<AttachedView> attached) {
     }
     attached_views_ = std::move(attached);
     displayed_tabs_.DidAttach(std::move(surfaces));
+    // A view just taken off the screen may be a retired page's.
+    ScheduleRetiredPageRelease();
     fallback_timer_generation_.reset();
     uncreated_fallback_generation_.reset();
 }
@@ -6563,9 +6590,11 @@ void BrowserWindow::UpdateChromeCollections() {
 void BrowserWindow::CloseSpaceBrowsers(Space& space) {
     CEF_REQUIRE_UI_THREAD();
     for (Tab& tab : space.tabs()) {
-        if (tab.browser() != nullptr) {
-            tab.browser()->GetHost()->CloseBrowser(true);
-        }
+        const CefRefPtr<CefBrowser> browser = tab.browser();
+        const CefRefPtr<CefBrowserView> view = tab.browser_view();
+        tab.SetBrowser(nullptr);
+        tab.SetBrowserView(nullptr);
+        RetirePage(browser, view, /*keep_downloads=*/true);
     }
     TombstoneWebData(space);
 }
@@ -6866,10 +6895,9 @@ void BrowserWindow::DropVirtualTab(const FavoriteTabKey& key) {
         return;
     }
     const CefRefPtr<CefBrowser> browser = found->second.browser();
+    const CefRefPtr<CefBrowserView> view = found->second.browser_view();
     virtual_tabs_.erase(found);
-    if (browser != nullptr) {
-        browser->GetHost()->CloseBrowser(true);
-    }
+    RetirePage(browser, view, /*keep_downloads=*/true);
 }
 
 Tab* BrowserWindow::FindVirtualTab(const FavoriteTabKey& key) noexcept {
@@ -7560,12 +7588,10 @@ bool BrowserWindow::SleepTab(TabId id, double scroll_x, double scroll_y) {
     // Order matters: OnBrowserDestroyed tears the chrome down for any browser it can still map
     // to a tab, so the tab forgets the browser and view before the close is requested.
     const CefRefPtr<CefBrowser> browser = tab->browser();
+    const CefRefPtr<CefBrowserView> view = tab->browser_view();
     tab->SetBrowser(nullptr);
     tab->SetBrowserView(nullptr);
-    if (browser != nullptr) {
-        sleep_closing_browser_ids_.insert(browser->GetIdentifier());
-        browser->GetHost()->CloseBrowser(true);
-    }
+    RetirePage(browser, view, /*keep_downloads=*/true);
     UpdateChromeCollections();
     return true;
 }
@@ -8604,7 +8630,9 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     // The exact address-submission path the rail's address control uses: the
     // palette already routed the query through the same ParseAndValidate seam,
     // so the model consumes one ValidatedAddress and there is no second URL
-    // parser anywhere in the palette.
+    // parser anywhere in the palette. The field is normally at rest here, and a resting model
+    // submits nothing, so it is focused first.
+    address_bar_model_.Focus();
     address_bar_model_.SetEditText(std::string(query));
     const std::optional<std::string> url = address_bar_model_.Submit(address);
     if (chrome_ != nullptr) {
@@ -8694,11 +8722,52 @@ void BrowserWindow::ToggleSidebar() {
     if (closing_) {
         return;
     }
-    if (StartSidebarHidden()) {
-        SetStartSidebarVisible(true);
+    // Cmd/Ctrl+B on a hidden sidebar brings it back as it was, also while an address edit
+    // is showing it for the moment.
+    if (SidebarHidden() || sidebar_state_.persistent_hidden()) {
+        if (StartSidebarHidden()) SetStartSidebarVisible(true);
+        SetSidebarHidden(false);
         return;
     }
     SetSidebarExpanded(!sidebar_state_.expanded());
+}
+
+bool BrowserWindow::StartBandShown() const {
+    return start_surface_ && prefs_.appearance.look == LookPreset::kNative && SidebarHidden();
+}
+
+bool BrowserWindow::SidebarHidden() const {
+    return sidebar_state_.hidden() || StartSidebarHidden();
+}
+
+void BrowserWindow::ToggleSidebarHidden() {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_) {
+        return;
+    }
+    const bool show = SidebarHidden();
+    if (show && StartSidebarHidden()) {
+        SetStartSidebarVisible(true);
+    }
+    SetSidebarHidden(!show);
+}
+
+void BrowserWindow::SetSidebarHidden(bool hidden) {
+    const bool address_was_editing = address_bar_model_.snapshot().mode != AddressBarMode::kResting;
+    sidebar_state_.SetHidden(hidden);
+    ApplySidebarState();
+    if ((hidden || !sidebar_state_.expanded()) && address_was_editing &&
+        prefs_.appearance.look != LookPreset::kNative) {
+        // The address field left the layout with the sidebar.
+        CancelAddressEditing();
+        FocusBrowserView();
+    }
+    if (prefs_.sidebar_hidden != hidden) {
+        prefs_.sidebar_hidden = hidden;
+        SavePrefs();
+        if (start_surface_ && chrome_) RenderStartPages();
+    }
+    PublishChromeSnapshot();
 }
 
 void BrowserWindow::SetSidebarExpanded(bool expanded) {
@@ -8761,14 +8830,14 @@ void BrowserWindow::ApplySidebarState() {
         return;
     }
     if (chrome_ != nullptr) {
-        chrome_->SetSidebarExpanded(sidebar_state_.expanded(), !StartSidebarHidden());
+        chrome_->SetSidebarExpanded(sidebar_state_.expanded(), !SidebarHidden());
     }
     // Keep the published snapshot's rail/content split in step with the expand
     // state so observers never read a stale 286 DIP rail.
     const int window_width = window_width_dip_;
     const bool page_only = page_fullscreen_.tab().has_value();
     const int rail_width =
-        StartSidebarHidden() || page_only
+        SidebarHidden() || page_only
             ? 0
             : sidebar_state_.RailWidthDip(std::min(
                   ChromeTokens::ForTheme(chrome_snapshot_.theme).rail_width_dip, window_width));
@@ -8847,7 +8916,7 @@ void BrowserWindow::ApplyDragRegions() {
     }
     const ChromeTokens tokens = ResolvedTokens(chrome_snapshot_.theme);
     std::vector<CefDraggableRegion> regions;
-    if (StartSidebarHidden()) {
+    if (StartBandShown()) {
         // Leave the traffic lights, sidebar toggle and new-tab controls clickable.
         const int left = BrowserChrome::TrafficLightClearDip() + 52;
         const int width = chrome_snapshot_.content_bounds.width - left - 96;
@@ -8864,7 +8933,7 @@ void BrowserWindow::ApplyDragRegions() {
     }
     for (const BrowserChrome::DragRegion& region : BrowserChrome::DragRegionsForBounds(
              {.x = 0, .y = 0, .width = window_width_dip_, .height = window_height_dip_}, tokens,
-             sidebar_state_.expanded(), agent_panel_open(), full_agent_)) {
+             sidebar_state_.expanded(), agent_panel_open(), full_agent_, !SidebarHidden())) {
         if (region.bounds.width <= 0 || region.bounds.height <= 0) {
             continue;
         }

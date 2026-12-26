@@ -15,15 +15,31 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
+  volcano, a message in a bottle or an octopus.
+- Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
+  icon rail. The choice is remembered.
+
+### Changed
+
+- Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
+  space, and an arrow at either end leads to the rest.
+- Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
+- Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
+  and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
+- Certificate checks are strict in every space.
+- In the Native look the sidebar and the toolbar are one colour, with no seam between them.
+
+### Added
+
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the
   installer, shortcuts and uninstall entry, Linux hicolor PNGs) and a designed macOS disk-image
   window: background picture, positioned icons, a volume icon and a "Drag Island to Applications" hint, built without a Finder
   session. The artwork is "Paper Relief"; `scripts/brand_icons.py install-concept` swaps it. A build
-  made with Xcode 26 also carries a layered Liquid Glass icon; the released app does not have it yet.
-  On Windows the released `island_browser.exe` itself has no icon, so Explorer and the taskbar
-  button show none; the installer, shortcuts and uninstall entry have it.
+  made with Xcode 26 also carries a layered Liquid Glass icon.
+  On Windows `island_browser.exe` carries it too.
 - On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
   site, and Escape brings them back.
 
@@ -41,6 +57,19 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 ### Fixed
 
 - "Move Split Divider Left" and "Move Split Divider Right" change the width of the two halves again.
+- A new tab opened while split view is on now shows: opening it ends the split, as selecting any
+  other tab does.
+- Closing a tab, closing a space or putting a tab to sleep now stops its page. Before, the page
+  kept running unseen: its scripts, sound and memory stayed until you quit Island. A download that
+  is still running finishes first.
+- New visits are recorded again after "Clear browsing history" fails.
+- A full history no longer rewrites its whole file on every visit.
+- Browsing history is no longer lost when Island is killed or the computer loses power while
+  starting. History left aside by such an interruption comes back at the next start (#217).
+- History search ignores case in Cyrillic, Greek, Armenian and accented Latin letters, not only in A to Z, and
+  treats "ё" and "е" as the same letter.
+- Searching a large history is several times faster.
+- A bookmark, history entry or address picked in the command palette, or opened from the Bookmarks page, now opens when the address field is not being edited (#208).
 - In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
   buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first

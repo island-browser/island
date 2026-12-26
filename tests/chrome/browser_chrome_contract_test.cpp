@@ -105,11 +105,13 @@ TEST(BrowserChromeContractTest, GivenTabStripEntriesWhenProjectedThenEachEntryHa
     const ChromeViewTreeNode* tab_strip = FindChild(tree, ChromeViewId::kTabStrip);
     ASSERT_NE(tab_strip, nullptr);
 
-    // The New tab row leads the list when there is no tabs header (Arc without favorites).
-    ASSERT_EQ(tab_strip->children.size(), tabs.size() + 1);
+    // The space's name heads the tabs; the New tab row closes the list.
+    ASSERT_EQ(tab_strip->children.size(), tabs.size() + 2);
+    EXPECT_EQ(tab_strip->children.front().id, ChromeViewId::kTabsSectionHeader);
     EXPECT_EQ(tab_strip->children.back().id, ChromeViewId::kTabsNewTabRow);
     for (const ChromeViewTreeNode& entry : tab_strip->children) {
-        if (entry.id == ChromeViewId::kTabsNewTabRow) {
+        if (entry.id == ChromeViewId::kTabsNewTabRow ||
+            entry.id == ChromeViewId::kTabsSectionHeader) {
             EXPECT_TRUE(entry.children.empty());
             continue;
         }
@@ -139,9 +141,8 @@ TEST(BrowserChromeContractTest,
     ASSERT_EQ(space_switcher->children.size(), spaces.size());
     for (const ChromeViewTreeNode& entry : space_switcher->children) {
         EXPECT_EQ(entry.id, ChromeViewId::kSpaceSwitcherEntry);
-        ASSERT_EQ(entry.children.size(), 2U);
-        EXPECT_EQ(entry.children[0].id, ChromeViewId::kSpaceSwitcherEntryColorMark);
-        EXPECT_EQ(entry.children[1].id, ChromeViewId::kSpaceSwitcherEntryName);
+        ASSERT_EQ(entry.children.size(), 1U);
+        EXPECT_EQ(entry.children[0].id, ChromeViewId::kSpaceSwitcherEntryName);
         for (const ChromeViewTreeNode& child : entry.children) {
             EXPECT_TRUE(child.children.empty());
         }
@@ -380,23 +381,27 @@ TEST(BrowserChromeContractTest, GivenTheArcRailWhenInspectedThenItHasNoNewTabRow
     for (const ChromeViewTreeNode& child : rail->children) {
         order.push_back(child.id);
     }
-    // Top to bottom: navigation, address, the tab list, then the bottom group (divider, space
-    // bar, footer); the current-page card stays last and collapsed. The rail has no New Tab
+    // Top to bottom: navigation, address, the tab list, then the bottom group (divider, footer,
+    // space icons with New Space); the current-page card stays last and collapsed. The rail has no New Tab
     // control of its own: the expanded tab list carries the "+ New tab" row, and ⌘T (Ctrl+T),
     // the Browser menu and the palette open tabs too.
     EXPECT_EQ(order,
               (std::vector<ChromeViewId>{ChromeViewId::kNavigationRow, ChromeViewId::kAddressRow,
                                          ChromeViewId::kValidationMessage, ChromeViewId::kTabStrip,
                                          ChromeViewId::kSpacer, ChromeViewId::kDivider,
-                                         ChromeViewId::kSpaceSwitcher, ChromeViewId::kRailFooter,
+                                         ChromeViewId::kRailFooter, ChromeViewId::kRailSwitcherRow,
                                          ChromeViewId::kActivePage}));
     const ChromeViewTreeNode* footer = FindChild(*rail, ChromeViewId::kRailFooter);
     ASSERT_NE(footer, nullptr);
-    ASSERT_EQ(footer->children.size(), 4U);
+    ASSERT_EQ(footer->children.size(), 3U);
     EXPECT_EQ(footer->children[0].id, ChromeViewId::kRailAgentButton);
     EXPECT_EQ(footer->children[1].id, ChromeViewId::kRailTabsButton);
     EXPECT_EQ(footer->children[2].id, ChromeViewId::kRailSettingsButton);
-    EXPECT_EQ(footer->children[3].id, ChromeViewId::kRailNewSpaceButton);
+    const ChromeViewTreeNode* spaces_row = FindChild(*rail, ChromeViewId::kRailSwitcherRow);
+    ASSERT_NE(spaces_row, nullptr);
+    ASSERT_EQ(spaces_row->children.size(), 2U);
+    EXPECT_EQ(spaces_row->children[0].id, ChromeViewId::kSpaceSwitcher);
+    EXPECT_EQ(spaces_row->children[1].id, ChromeViewId::kRailNewSpaceButton);
     EXPECT_EQ(static_cast<int>(ChromeViewId::kRailNewSpaceButton), 1045);
 }
 
@@ -565,20 +570,14 @@ TEST(BrowserChromeNativeContractTest, GivenIconSegmentsThenTheyShowOnlyTheIcon) 
         EXPECT_EQ(BrowserChrome::SpaceSegmentLabel(icon, 2, LookPreset::kNative), "");
         EXPECT_EQ(BrowserChrome::SpaceSegmentLabel(icon, 5, LookPreset::kNative), "");
     }
-    // Arc and Graphite: an icon never sits beside a lone initial. Its name shows when the chips
-    // fit; otherwise the icon stands alone and the name stays in the tooltip.
-    const SpaceSwitcherEntrySnapshot arc = {.name = "Work", .icon_id = "briefcase"};
-    EXPECT_EQ(BrowserChrome::SpaceSegmentLabel(arc, 5, LookPreset::kArc), "");
-    EXPECT_EQ(BrowserChrome::SpaceSegmentLabel(arc, 5, LookPreset::kArc, /*chip_names_fit=*/true),
-              "Work");
 }
 
-TEST(BrowserChromeNativeContractTest, GivenArcAndGraphiteChipsThenNamesShowWhenTheyFit) {
-    const SpaceSwitcherEntrySnapshot inactive = {.name = "Space 2", .active = false};
+TEST(BrowserChromeNativeContractTest, GivenArcAndGraphiteSpacesThenTheSwitcherShowsNoText) {
+    const SpaceSwitcherEntrySnapshot icon = {.name = "Work", .icon_id = "briefcase"};
+    const SpaceSwitcherEntrySnapshot plain = {.name = "Space 2", .active = true};
     for (const LookPreset look : {LookPreset::kArc, LookPreset::kGraphite}) {
-        EXPECT_EQ(BrowserChrome::SpaceSegmentLabel(inactive, 3, look, /*chip_names_fit=*/true),
-                  "Space 2");
-        EXPECT_EQ(BrowserChrome::SpaceSegmentLabel(inactive, 3, look), "S");
+        EXPECT_EQ(BrowserChrome::SpaceSegmentLabel(icon, 3, look), "");
+        EXPECT_EQ(BrowserChrome::SpaceSegmentLabel(plain, 3, look), "");
     }
 }
 
@@ -894,20 +893,28 @@ TEST(BrowserChromeFavoritesContractTest, GivenFavoritesWhenProjectedThenEachButt
     const ChromeViewTreeNode strip = BrowserChrome::SidebarCollectionContract(
         Collection(8, 1, 1, /*pinned_tabs=*/false, /*add_visible=*/true), kWorkSpace,
         LookPreset::kArc);
-    const ChromeViewTreeNode* header_row =
-        FindChild(strip, ChromeViewId::kGlobalFavoritesHeaderRow);
     const ChromeViewTreeNode* global_strip = FindChild(strip, ChromeViewId::kGlobalFavoritesStrip);
     const ChromeViewTreeNode* space_row = FindChild(strip, ChromeViewId::kSpaceFavoriteRow);
-    ASSERT_NE(header_row, nullptr);
     ASSERT_NE(global_strip, nullptr);
     ASSERT_NE(space_row, nullptr);
 
     // Arc holds six icons, then "+N" for the other two.
     ASSERT_EQ(global_strip->children.size(), 7U);
     EXPECT_EQ(global_strip->children.front().name, "Global favorite: G0 (1 of 8)");
+    // The tiles stand alone: no header row once there is a favorite.
+    EXPECT_EQ(FindChild(strip, ChromeViewId::kGlobalFavoritesHeaderRow), nullptr);
+    EXPECT_EQ(space_row->name, "Favorite: S0");
+}
+
+TEST(BrowserChromeFavoritesContractTest, GivenNoArcTileYetThenTheAddControlIsNamed) {
+    const ChromeViewTreeNode strip = BrowserChrome::SidebarCollectionContract(
+        Collection(0, 0, 1, /*pinned_tabs=*/false, /*add_visible=*/true), kWorkSpace,
+        LookPreset::kArc);
+    const ChromeViewTreeNode* header_row =
+        FindChild(strip, ChromeViewId::kGlobalFavoritesHeaderRow);
+    ASSERT_NE(header_row, nullptr);
     EXPECT_EQ(FindChild(*header_row, ChromeViewId::kGlobalFavoritesAdd)->name,
               "Add current page as a global favorite");
-    EXPECT_EQ(space_row->name, "Favorite: S0");
 }
 
 TEST(BrowserChromeFavoritesContractTest, GivenMoreThanTheStripHoldsThenMoreNamesCountHidden) {
@@ -950,15 +957,6 @@ TEST(BrowserChromeFavoritesContractTest, GivenOnlyTheAddControlThenTheHeaderRowH
     EXPECT_EQ(FindChild(strip, ChromeViewId::kGlobalFavoritesStrip), nullptr);
 }
 
-TEST(BrowserChromeFavoritesContractTest, GivenOnlyTheAddControlThenArcShowsNoTabsLabel) {
-    // Ruling c counts favorites, not the add control: the header row alone is not a scope.
-    const ChromeViewTreeNode strip = BrowserChrome::SidebarCollectionContract(
-        Collection(0, 0, 2, /*pinned_tabs=*/false, /*add_visible=*/true), kWorkSpace,
-        LookPreset::kArc);
-
-    EXPECT_EQ(FindChild(strip, ChromeViewId::kTabsSectionHeader), nullptr);
-}
-
 TEST(BrowserChromeFavoritesContractTest, GivenNativePinnedTabsThenTheTabsHeaderPrecedesThem) {
     // Spec §6: a pinned ordinary tab never sits under the space-favorites header.
     const ChromeViewTreeNode strip = BrowserChrome::SidebarCollectionContract(
@@ -989,11 +987,10 @@ TEST(BrowserChromeFavoritesContractTest, GivenNoTabsThenNoTabsHeaderIsProjected)
     }
 }
 
-TEST(BrowserChromeFavoritesContractTest, GivenArcWithoutFavoritesThenNoTabsLabelShows) {
-    // Ruling c: the "Tabs" label appears in Arc and Graphite only when favorites precede the tabs.
+TEST(BrowserChromeFavoritesContractTest, GivenArcThenTheSpaceAlwaysHeadsItsTabs) {
     const ChromeViewTreeNode plain =
         BrowserChrome::SidebarCollectionContract(Collection(0, 0, 2), kWorkSpace, LookPreset::kArc);
-    EXPECT_EQ(FindChild(plain, ChromeViewId::kTabsSectionHeader), nullptr);
+    EXPECT_NE(FindChild(plain, ChromeViewId::kTabsSectionHeader), nullptr);
 
     const ChromeViewTreeNode with_space =
         BrowserChrome::SidebarCollectionContract(Collection(0, 1, 2), kWorkSpace, LookPreset::kArc);

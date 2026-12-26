@@ -41,10 +41,6 @@ class LocalPage::Client final : public CefClient,
         if (browser_ != nullptr && loaded_) Execute("window.islandFocus && window.islandFocus()");
     }
 
-    void CloseBrowser() {
-        if (browser_ != nullptr) browser_->GetHost()->CloseBrowser(true);
-    }
-
     // CefClient
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -175,7 +171,7 @@ void LocalPage::Focus() {
 void LocalPage::Close() {
     if (client_ == nullptr) return;
     client_->Detach();
-    client_->CloseBrowser();
+    // Dropping the view destroys the browser; asking it to close first would leave it running.
     client_ = nullptr;
     view_ = nullptr;
 }
