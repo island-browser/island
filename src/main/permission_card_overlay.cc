@@ -20,6 +20,8 @@ namespace {
 // The end of a host names its owner, so a long one loses its start.
 constexpr std::size_t kMaxSiteBytes = 40;
 constexpr int kInsetDip = 16;
+// A label button pads its text by this much on its own.
+constexpr int kLabelPaddingDip = 6;
 constexpr int kLineHeightDip = 18;
 constexpr int kButtonHeightDip = 30;
 constexpr int kButtonWidthDip = 80;
@@ -139,7 +141,8 @@ void PermissionCardOverlay::BuildViews() {
     CefBoxLayoutSettings column;
     column.horizontal = static_cast<int>(false);
     column.between_child_spacing = 0;
-    column.inside_border_insets = CefInsets(kInsetDip, kInsetDip, kInsetDip, kInsetDip);
+    column.inside_border_insets =
+        CefInsets(kInsetDip, kInsetDip - kLabelPaddingDip, kInsetDip, kInsetDip);
     column.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
     panel_->SetToBoxLayout(column);
 
@@ -163,7 +166,8 @@ void PermissionCardOverlay::BuildViews() {
     note_action_ = add_line("Geist, 12px");
 
     actions_delegate_ = new SurfaceDelegate(
-        this, CefSize(kContentWidthDip - 2 * kInsetDip, kButtonHeightDip + tokens_.spacing_4_dip));
+        this, CefSize(kContentWidthDip - 2 * kInsetDip + kLabelPaddingDip,
+                      kButtonHeightDip + tokens_.spacing_4_dip));
     actions_ = CefPanel::CreatePanel(actions_delegate_);
     CefBoxLayoutSettings row;
     row.horizontal = static_cast<int>(true);
