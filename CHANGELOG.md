@@ -21,6 +21,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 ### Changed
 
 - Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
+- Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
+  and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
 - Certificate checks are strict in every space.
 
 ### Added
