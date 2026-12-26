@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "certificate_policy.h"
 #include "include/cef_request_context_handler.h"
 #include "space_icon.h"
 
@@ -340,6 +341,7 @@ namespace {
 class SpaceContextHandler final : public CefRequestContextHandler {
   public:
     void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
+        ApplyCertificatePolicy(context);
         ready = true;
         if (auto callback = std::exchange(on_ready, {})) {
             callback(std::move(context));

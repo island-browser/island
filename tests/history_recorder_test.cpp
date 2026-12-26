@@ -2,9 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -184,6 +187,314 @@ TEST(HistoryRecorderTest, GivenManyPagesOfOneHostThenTheTileLimitStillReachesOth
     EXPECT_EQ(tiles[0].host, "docs.test");
     EXPECT_EQ(tiles[1].host, "site5.test");
     EXPECT_EQ(tiles[5].host, "site1.test");
+}
+
+TEST(HistoryRecorderTest, AQueryWordMatchesOnlyFromTheStartOfAWord) {
+    HistoryRecorder recorder(TestOptions(HistoryPath("word-start")));
+    ASSERT_TRUE(recorder.RecordNavigation("https://docs.test/a/Quokka-facts", "Привет мир", 100));
+
+    for (const char* query : {"quok", "QUOK", "fact", "При", "doc quok"}) {
+        EXPECT_EQ(recorder.QueryForTest(query, 200).size(), 1U) << query;
+    }
+    for (const char* query : {"uokka", "ocs", "вет", "quok zebra"}) {
+        EXPECT_TRUE(recorder.QueryForTest(query, 200).empty()) << query;
+    }
+}
+
+// History saved by Island 0.8.1, which lowercased only ASCII: "Привет МИР" at https://a.test/
+// and "Ёлка ΑΘΗΝΑ" at https://b.test/.
+constexpr unsigned char kAsciiOnlySegment[] = {
+    0x49, 0x53, 0x53, 0x30, 0x01, 0x00, 0x58, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x58, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x7b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xd3, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1a, 0x01, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x1e, 0xbc, 0x58, 0xe4, 0x0f, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3a, 0x2f,
+    0x2f, 0x61, 0x2e, 0x74, 0x65, 0x73, 0x74, 0x2f, 0x13, 0xd0, 0x9f, 0xd1, 0x80, 0xd0, 0xb8, 0xd0,
+    0xb2, 0xd0, 0xb5, 0xd1, 0x82, 0x20, 0xd0, 0x9c, 0xd0, 0x98, 0xd0, 0xa0, 0x64, 0x02, 0x03, 0x01,
+    0x14, 0x69, 0x73, 0x6c, 0x61, 0x6e, 0x64, 0x2d, 0x68, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x2d,
+    0x76, 0x69, 0x73, 0x69, 0x74, 0x0f, 0x68, 0x74, 0x74, 0x70, 0x73, 0x3a, 0x2f, 0x2f, 0x62, 0x2e,
+    0x74, 0x65, 0x73, 0x74, 0x2f, 0x13, 0xd0, 0x81, 0xd0, 0xbb, 0xd0, 0xba, 0xd0, 0xb0, 0x20, 0xce,
+    0x91, 0xce, 0x98, 0xce, 0x97, 0xce, 0x9d, 0xce, 0x91, 0xc8, 0x01, 0x02, 0x03, 0x01, 0x14, 0x69,
+    0x73, 0x6c, 0x61, 0x6e, 0x64, 0x2d, 0x68, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x2d, 0x76, 0x69,
+    0x73, 0x69, 0x74, 0x01, 0x61, 0x00, 0x02, 0x01, 0x62, 0x02, 0x02, 0x05, 0x68, 0x74, 0x74, 0x70,
+    0x73, 0x04, 0x03, 0x04, 0x74, 0x65, 0x73, 0x74, 0x07, 0x03, 0x0a, 0xce, 0x91, 0xce, 0x98, 0xce,
+    0x97, 0xce, 0x9d, 0xce, 0x91, 0x0a, 0x02, 0x08, 0xd0, 0x81, 0xd0, 0xbb, 0xd0, 0xba, 0xd0, 0xb0,
+    0x0c, 0x02, 0x06, 0xd0, 0x9c, 0xd0, 0x98, 0xd0, 0xa0, 0x0e, 0x02, 0x0c, 0xd0, 0x9f, 0xd1, 0x80,
+    0xd0, 0xb8, 0xd0, 0xb2, 0xd0, 0xb5, 0xd1, 0x82, 0x10, 0x02, 0x01, 0x01, 0x01, 0x02, 0x02, 0x01,
+    0x01, 0x02, 0x01, 0x01, 0x01, 0x02, 0x01, 0x02, 0x01, 0x01, 0x01, 0x01, 0x3d, 0xd3, 0x7d, 0xcf,
+    0x49, 0x53, 0x53, 0x30,
+};
+
+TEST(HistoryRecorderTest, HistorySavedBeforeFullCaseFoldingIsKeptAndReindexed) {
+    const std::filesystem::path path = HistoryPath("old-folding");
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary)
+        .write(reinterpret_cast<const char*>(kAsciiOnlySegment), sizeof(kAsciiOnlySegment));
+
+    HistoryRecorder recorder(TestOptions(path));
+    EXPECT_EQ(recorder.EntryCountForTest(), 2U);
+    for (const char* query : {"привет", "мир", "ёлка", "ЁЛКА", "елка", "αθηνα"}) {
+        const std::vector<HistoryResult> results = recorder.QueryForTest(query, 300);
+        ASSERT_EQ(results.size(), 1U) << query;
+        // Above the score of a prefix-only match: the index itself found the word.
+        EXPECT_GT(results[0].score, 1e-3) << query;
+    }
+}
+
+TEST(HistoryRecorderTest, SearchIgnoresCaseInCyrillicAndGreekAsAWordIsTyped) {
+    HistoryRecorder recorder(TestOptions(HistoryPath("folding")));
+    ASSERT_TRUE(recorder.RecordNavigation("https://a.test/", "Ёжик Ὀδός ΣΟΦΟΣ", 100));
+
+    for (const char* query : {"ёж", "ЁЖИК", "ежик", "σοφοσ", "σοφος", "ΣΟΦ"}) {
+        EXPECT_EQ(recorder.QueryForTest(query, 200).size(), 1U) << query;
+    }
+    // And the other way round: a title written without the dots is found with them.
+    ASSERT_TRUE(recorder.RecordNavigation("https://b.test/", "Зеленый Мед", 101));
+    for (const char* query : {"зелёный", "МЁД"}) {
+        EXPECT_EQ(recorder.QueryForTest(query, 200).size(), 1U) << query;
+    }
+}
+
+std::vector<std::string> SavedUrls(const std::filesystem::path& path) {
+    HistoryRecorder recorder(TestOptions(path));
+    std::vector<std::string> urls;
+    for (const HistoryResult& result : recorder.QueryForTest("test", 1000, 50)) {
+        urls.push_back(result.url);
+    }
+    std::sort(urls.begin(), urls.end());
+    return urls;
+}
+
+void SaveTwoVisits(const std::filesystem::path& path) {
+    HistoryRecorder recorder(TestOptions(path));
+    ASSERT_TRUE(recorder.RecordNavigation("https://a.test/", "Alpha", 100));
+    ASSERT_TRUE(recorder.RecordNavigation("https://b.test/", "Beta", 200));
+    recorder.WaitForIdleForTest();
+}
+
+const std::vector<std::string> kBothUrls = {"https://a.test/", "https://b.test/"};
+
+std::filesystem::path With(std::filesystem::path path, const char* suffix) {
+    path += suffix;
+    return path;
+}
+
+// What is on disk at each step of a rebuild is what a kill or a power cut there would leave.
+TEST(HistoryRecorderTest, HistorySurvivesBeingStoppedAtEveryStepOfTheRebuild) {
+    const std::filesystem::path path = HistoryPath("interrupted");
+    SaveTwoVisits(path);
+    std::vector<std::filesystem::path> snapshots;
+    std::vector<std::string> steps;
+    {
+        auto options = TestOptions(path);
+        options.on_rebuild_step = [&](std::string_view step) {
+            const std::filesystem::path copy = HistoryPath("interrupted-at-" + std::string(step));
+            std::filesystem::remove_all(copy.parent_path());
+            std::filesystem::create_directories(copy.parent_path().parent_path());
+            std::filesystem::copy(path.parent_path(), copy.parent_path(),
+                                  std::filesystem::copy_options::recursive);
+            snapshots.push_back(copy);
+            steps.emplace_back(step);
+        };
+        HistoryRecorder recorder(options);
+        recorder.WaitForIdleForTest();
+    }
+    ASSERT_EQ(steps, (std::vector<std::string>{"ingested", "written", "verified", "replaced"}));
+    for (std::size_t index = 0; index < snapshots.size(); ++index) {
+        EXPECT_EQ(SavedUrls(snapshots[index]), kBothUrls) << steps[index];
+        // And the start after that one.
+        EXPECT_EQ(SavedUrls(snapshots[index]), kBothUrls) << steps[index];
+    }
+}
+
+TEST(HistoryRecorderTest, HalfWrittenRebuildFilesDoNotHarmTheSavedHistory) {
+    const std::filesystem::path path = HistoryPath("half-written");
+    SaveTwoVisits(path);
+    std::ofstream(With(path, ".rebuild"), std::ios::binary) << "cut off";
+    std::ofstream(With(path, ".rebuild.tmp"), std::ios::binary) << "cut off";
+
+    EXPECT_EQ(SavedUrls(path), kBothUrls);
+    EXPECT_FALSE(std::filesystem::exists(With(path, ".rebuild")));
+    EXPECT_FALSE(std::filesystem::exists(With(path, ".rebuild.tmp")));
+}
+
+TEST(HistoryRecorderTest, AFailedRebuildWriteKeepsTheSavedHistory) {
+    const std::filesystem::path path = HistoryPath("failed-write");
+    SaveTwoVisits(path);
+    // A folder where the file should be written makes the write fail, as a full disk would.
+    std::filesystem::create_directories(With(path, ".rebuild.tmp") / "occupied");
+
+    EXPECT_EQ(SavedUrls(path), kBothUrls);
+    std::filesystem::remove_all(With(path, ".rebuild.tmp"));
+    EXPECT_EQ(SavedUrls(path), kBothUrls);
+}
+
+TEST(HistoryRecorderTest, ARebuildThatFailedAtStartIsDoneAtTheNextFlush) {
+    const std::filesystem::path path = HistoryPath("owed");
+    SaveTwoVisits(path);
+    std::filesystem::create_directories(With(path, ".rebuild.tmp") / "occupied");
+    {
+        HistoryRecorder recorder(TestOptions(path));
+        recorder.WaitForIdleForTest();
+        std::filesystem::remove_all(With(path, ".rebuild.tmp"));
+        ASSERT_TRUE(recorder.RecordNavigation("https://c.test/", "Gamma", 300));
+        recorder.WaitForIdleForTest();
+    }
+    EXPECT_EQ(SavedUrls(path),
+              (std::vector<std::string>{"https://a.test/", "https://b.test/", "https://c.test/"}));
+}
+
+TEST(HistoryRecorderTest, AMergedBackupThatCannotBeDeletedNeverBringsAnEntryBack) {
+    const std::filesystem::path path = HistoryPath("stuck-backup");
+    SaveTwoVisits(path);
+    std::filesystem::rename(path, With(path, ".rebuild-backup"));
+    auto stuck = TestOptions(path);
+    stuck.remove_backup = [](const std::filesystem::path&) {};
+    {
+        HistoryRecorder recorder(stuck);
+        recorder.WaitForIdleForTest();
+        ASSERT_TRUE(std::filesystem::exists(With(path, ".rebuild-backup")));
+    }
+    // Stands for anything that drops entries after the merge, such as the entry limit.
+    std::filesystem::remove(path);
+    {
+        HistoryRecorder recorder(stuck);
+        EXPECT_EQ(recorder.EntryCountForTest(), 0U);
+    }
+    // Once it can be deleted, it is, with its marker.
+    EXPECT_TRUE(SavedUrls(path).empty());
+    EXPECT_FALSE(std::filesystem::exists(With(path, ".rebuild-backup")));
+    EXPECT_FALSE(std::filesystem::exists(With(path, ".rebuild-backup.merged")));
+}
+
+TEST(HistoryRecorderTest, ClearingFailsWhileABackupStaysAndItIsNotMergedLater) {
+    const std::filesystem::path path = HistoryPath("stuck-clear");
+    SaveTwoVisits(path);
+    std::filesystem::rename(path, With(path, ".rebuild-backup"));
+    auto stuck = TestOptions(path);
+    stuck.remove_backup = [](const std::filesystem::path&) {};
+    {
+        HistoryRecorder recorder(stuck);
+        std::promise<bool> cleared;
+        recorder.ClearAsync([&cleared](bool ok) { cleared.set_value(ok); });
+        EXPECT_FALSE(cleared.get_future().get());
+    }
+    EXPECT_TRUE(SavedUrls(path).empty());
+}
+
+// A marker left beside a later backup, say after a downgrade, must not hide that one.
+TEST(HistoryRecorderTest, AnOldMarkerDoesNotHideAnotherBackup) {
+    const std::filesystem::path path = HistoryPath("old-marker");
+    SaveTwoVisits(path);
+    std::filesystem::rename(path, With(path, ".rebuild-backup"));
+    std::ofstream(With(path, ".rebuild-backup.merged")) << "1 1\n";
+
+    EXPECT_EQ(SavedUrls(path), kBothUrls);
+}
+
+TEST(HistoryRecorderTest, ABackupLeftByAnInterruptedRebuildIsRestored) {
+    const std::filesystem::path path = HistoryPath("restore");
+    SaveTwoVisits(path);
+    std::filesystem::rename(path, With(path, ".rebuild-backup"));
+
+    EXPECT_EQ(SavedUrls(path), kBothUrls);
+    EXPECT_FALSE(std::filesystem::exists(With(path, ".rebuild-backup")));
+    EXPECT_EQ(SavedUrls(path), kBothUrls);
+}
+
+TEST(HistoryRecorderTest, ABackupIsMergedWithWhatWasVisitedSince) {
+    const std::filesystem::path path = HistoryPath("merge");
+    SaveTwoVisits(path);
+    std::filesystem::rename(path, With(path, ".rebuild-backup"));
+    const std::filesystem::path since = HistoryPath("merge-since");
+    {
+        HistoryRecorder recorder(TestOptions(since));
+        ASSERT_TRUE(recorder.RecordNavigation("https://b.test/", "Beta", 200));
+        ASSERT_TRUE(recorder.RecordNavigation("https://c.test/", "Gamma", 300));
+        recorder.WaitForIdleForTest();
+    }
+    std::filesystem::copy_file(since, path);
+
+    EXPECT_EQ(SavedUrls(path),
+              (std::vector<std::string>{"https://a.test/", "https://b.test/", "https://c.test/"}));
+    HistoryRecorder reopened(TestOptions(path));
+    EXPECT_EQ(reopened.EntryCountForTest(), 3U);
+}
+
+TEST(HistoryRecorderTest, ClearingRemovesEveryFileKeptBesideTheHistory) {
+    const std::filesystem::path path = HistoryPath("clear-siblings");
+    SaveTwoVisits(path);
+    HistoryRecorder recorder(TestOptions(path));
+    recorder.WaitForIdleForTest();
+    std::ofstream(With(path, ".rebuild.tmp")) << "x";
+    std::ofstream(With(path, ".rebuild-backup.corrupt-1")) << "x";
+
+    recorder.ClearAsync();
+    recorder.WaitForIdleForTest();
+
+    EXPECT_TRUE(std::filesystem::is_empty(path.parent_path()));
+}
+
+bool ClearAndWait(HistoryRecorder& recorder) {
+    std::promise<bool> cleared;
+    recorder.ClearAsync([&cleared](bool ok) { cleared.set_value(ok); });
+    return cleared.get_future().get();
+}
+
+TEST(HistoryRecorderTest, VisitsAreStillRecordedAfterAClearThatFailed) {
+    const std::filesystem::path path = HistoryPath("failed-clear");
+    SaveTwoVisits(path);
+    // A folder with something in it cannot be removed.
+    std::filesystem::create_directories(With(path, ".corrupt-1") / "occupied");
+    {
+        HistoryRecorder recorder(TestOptions(path));
+        EXPECT_FALSE(ClearAndWait(recorder));
+        ASSERT_TRUE(recorder.RecordNavigation("https://c.test/", "Gamma", 300));
+        recorder.WaitForIdleForTest();
+        EXPECT_EQ(recorder.EntryCountForTest(), 1U);
+    }
+    EXPECT_EQ(SavedUrls(path), (std::vector<std::string>{"https://c.test/"}));
+}
+
+TEST(HistoryRecorderTest, ASavedFileThatAClearCouldNotRemoveIsReplacedNotRead) {
+    const std::filesystem::path path = HistoryPath("stuck-file");
+    {
+        HistoryRecorder recorder(TestOptions(path));
+        recorder.WaitForIdleForTest();
+        std::filesystem::create_directories(path / "occupied");
+        EXPECT_FALSE(ClearAndWait(recorder));
+        ASSERT_TRUE(recorder.RecordNavigation("https://c.test/", "Gamma", 300));
+        EXPECT_EQ(recorder.QueryForTest("test", 1000, 50).size(), 1U);
+        std::filesystem::remove_all(path);
+    }
+    EXPECT_EQ(SavedUrls(path), (std::vector<std::string>{"https://c.test/"}));
+}
+
+TEST(HistoryRecorderTest, AFullHistoryIsRewrittenOnlyNowAndThen) {
+    const std::filesystem::path path = HistoryPath("full");
+    int rewrites = 0;
+    {
+        auto options = TestOptions(path);
+        options.max_entries = 100;
+        options.on_rebuild_step = [&rewrites](std::string_view step) {
+            rewrites += step == "replaced" ? 1 : 0;
+        };
+        HistoryRecorder recorder(options);
+        for (int visit = 0; visit < 112; ++visit) {
+            ASSERT_TRUE(recorder.RecordNavigation("https://test.test/" + std::to_string(visit),
+                                                  "Page", 100 + visit));
+        }
+        recorder.WaitForIdleForTest();
+        EXPECT_EQ(rewrites, 4);
+        EXPECT_EQ(recorder.EntryCountForTest(), 100U);
+        EXPECT_EQ(recorder.QueryForTest("test", 1000, 500).size(), 100U);
+    }
+    auto options = TestOptions(path);
+    options.max_entries = 100;
+    HistoryRecorder reopened(options);
+    EXPECT_EQ(reopened.EntryCountForTest(), 100U);
+    EXPECT_EQ(reopened.QueryForTest("test", 1000, 500).size(), 100U);
 }
 
 }  // namespace
