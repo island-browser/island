@@ -943,8 +943,6 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
           island::KeyAction::kTogglePinTab);
     item(tab_menu, @"Always Open This Site in Current Space", @selector(routeCurrentSite:), @"", 0);
     AddSeparator(tab_menu);
-    // The divider keys stay menu-only here because Shift+Cmd+Arrow selects text in the address
-    // field.
     bound(tab_menu, @"Split with Adjacent Tab", @selector(toggleSplit:),
           island::KeyAction::kToggleSplit);
     bound(tab_menu, @"Move Split Divider Left", @selector(moveDividerLeft:),
