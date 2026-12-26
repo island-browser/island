@@ -110,10 +110,10 @@ std::optional<int> BrowserWindow::DialogBrowserToShow() const {
 void BrowserWindow::RefreshPageDialog() {
     const std::optional<int> browser = DialogBrowserToShow();
     const PageDialog* dialog = browser ? page_dialogs_.Pending(*browser) : nullptr;
-    // A card with fields would take the address field's focus and drop what is typed there, so
+    // A card with a field would take the address field's focus and drop what is typed there, so
     // it waits until the edit ends.
     if (page_dialog_card_ == nullptr && dialog != nullptr &&
-        (dialog->kind == PageDialogKind::kPrompt || dialog->kind == PageDialogKind::kPassword) &&
+        dialog->kind == PageDialogKind::kPrompt &&
         address_bar_model_.snapshot().mode == AddressBarMode::kEditing) {
         dialog = nullptr;
     }
