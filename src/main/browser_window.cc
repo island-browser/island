@@ -55,6 +55,7 @@
 #endif
 #include "native_handle.h"
 #include "page_card.h"
+#include "rare_space_icons.h"
 #include "runtime_style.h"
 #include "search_provider.h"
 #include "session_store.h"
@@ -820,6 +821,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             // after spaces are removed and recreated.
             Space& created = AppendSpace("Space " + std::to_string(++created_space_count_));
             created.AppendTab(Tab{NextTabId()});
+            if (rare_icon_roll_) {
+                created.SetIconId(std::string(RareSpaceIconForRoll(rare_icon_roll_())));
+            }
             active_space_index_ = created_index;
             AttachActiveTabObservers();
             return;

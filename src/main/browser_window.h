@@ -762,6 +762,11 @@ class BrowserWindow : public CefClient,
         clipboard_writer_ = std::move(writer);
     }
 
+    // The random source that decides whether a new space gets a rare icon (rare_space_icons.h).
+    // None, the default, never gives one; the app sets a real one.
+    using RareIconRoll = std::function<std::uint32_t()>;
+    void SetRareIconRoll(RareIconRoll roll) { rare_icon_roll_ = std::move(roll); }
+
     // In-browser updates (Settings > Updates). CheckForUpdates starts a
     // GitHub Releases check unless ISLAND_DISABLE_UPDATES is set; the
     // automatic one runs ~10 s after a persisted (non-smoke) window opens, at
@@ -1993,6 +1998,7 @@ class BrowserWindow : public CefClient,
     // kClosedTabLimit.
     std::vector<std::string> closed_tab_urls_;
     ClipboardWriter clipboard_writer_ = CopyTextToClipboard;
+    RareIconRoll rare_icon_roll_;
     std::optional<std::filesystem::path> export_path_for_test_;
     // Bumped to open the Collect sheet (the page opens it when the number changes).
     std::uint64_t collect_sheet_seq_ = 0;
