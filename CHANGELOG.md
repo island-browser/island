@@ -58,6 +58,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - "New tab" on the All tabs page could crash the browser, and "Open in new tab" on a bookmark
   could open an empty tab.
+- A new tab opened while split view is on now shows: opening it ends the split, as selecting any
+  other tab does.
 - Closing a tab, closing a space or putting a tab to sleep now stops its page. Before, the page
   kept running unseen: its scripts, sound and memory stayed until you quit Island. A download that
   is still running finishes first.
