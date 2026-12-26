@@ -25,6 +25,18 @@ PageDialog Alert(const std::string& origin = "https://a.example/") {
     return dialog;
 }
 
+// CEF answers a dialog whose callback is dropped, and then calls Reset for the same browser.
+class ResetsWhenDropped final : public CefJSDialogCallback {
+  public:
+    explicit ResetsWhenDropped(PageDialogs& dialogs) : dialogs_(dialogs) {}
+    ~ResetsWhenDropped() override { dialogs_.Reset(1); }
+    void Continue(bool, const CefString&) override {}
+
+  private:
+    PageDialogs& dialogs_;
+    IMPLEMENT_REFCOUNTING(ResetsWhenDropped);
+};
+
 TEST(PageDialogsTest, AnswersThePageOnce) {
     PageDialogs dialogs;
     std::string log;
@@ -51,6 +63,22 @@ TEST(PageDialogsTest, APageThatAsksAgainCanBeSilencedAcrossReloads) {
     EXPECT_TRUE(dialogs.Ask(2, Alert(), new Answered(log)));
     dialogs.Forget(1);
     EXPECT_TRUE(dialogs.Ask(1, Alert(), new Answered(log)));
+}
+
+// The entry has to leave the map before it is destroyed. Only libstdc++ and the MSVC library
+// destroy it twice otherwise, so these two cannot fail on macOS.
+TEST(PageDialogsTest, ForgetSurvivesTheResetThatDroppingTheQuestionBrings) {
+    PageDialogs dialogs;
+    ASSERT_TRUE(dialogs.Ask(1, Alert(), new ResetsWhenDropped(dialogs)));
+    dialogs.Forget(1);
+    EXPECT_EQ(dialogs.Pending(1), nullptr);
+}
+
+TEST(PageDialogsTest, ResetSurvivesTheResetThatDroppingTheQuestionBrings) {
+    PageDialogs dialogs;
+    ASSERT_TRUE(dialogs.Ask(1, Alert(), new ResetsWhenDropped(dialogs)));
+    dialogs.Reset(1);
+    EXPECT_EQ(dialogs.Pending(1), nullptr);
 }
 
 TEST(PageDialogsTest, ASecondQuestionHandsBackTheFirst) {

@@ -68,11 +68,15 @@ bool PageDialogs::Answer(int browser, std::uint64_t serial, bool ok, const std::
 
 void PageDialogs::Reset(int browser) {
     if (ignore_reset_.erase(browser) == 0) {
-        pending_.erase(browser);
+        Discard(browser);
     }
 }
 
-void PageDialogs::Drop(int browser) { pending_.erase(browser); }
+void PageDialogs::Drop(int browser) { Discard(browser); }
+
+// The entry leaves the map before it is destroyed: dropping its callback makes CEF answer it,
+// which comes back here through Reset.
+void PageDialogs::Discard(int browser) { const auto gone = pending_.extract(browser); }
 
 void PageDialogs::AnswerAllForClosing() {
     // Taken first: each answer comes back through Reset.
@@ -85,7 +89,7 @@ void PageDialogs::AnswerAllForClosing() {
 }
 
 void PageDialogs::Forget(int browser) {
-    pending_.erase(browser);
+    Discard(browser);
     ignore_reset_.erase(browser);
     std::erase_if(count_, [browser](const auto& entry) { return entry.first.first == browser; });
     std::erase_if(silenced_, [browser](const Source& source) { return source.first == browser; });

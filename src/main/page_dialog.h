@@ -50,6 +50,8 @@ class PageDialogs {
     void Forget(int browser);
 
   private:
+    void Discard(int browser);
+
     struct Asked {
         PageDialog dialog;
         CefRefPtr<CefJSDialogCallback> callback;
