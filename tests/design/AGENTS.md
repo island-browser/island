@@ -8,8 +8,8 @@
 Drift guard for the design-token contract. `DESIGN.md` holds the single machine-readable token
 source — a fenced ```design-tokens``` JSON block. This suite proves that block is complete and
 well formed and that the pinned assertions in `tests/design_tokens_test.cpp` still agree with it.
-The product site's CSS parity check lives in the site repository
-(`island-browser/site`, `tests/test_token_parity.py`) and reads this contract.
+The product site (`island-browser/site`) has its own colors; its `scripts/check-tokens.mjs` reads
+only the radii, spacing and motion of this contract.
 
 ## Key Files
 
@@ -28,7 +28,8 @@ The product site's CSS parity check lives in the site repository
 - Native parity is deliberately covered in two weaker layers rather than by parsing Markdown from
   C++; that trade-off is documented in the module docstring. Preserve it.
 - Changing a token means updating `DESIGN.md`, `src/main/design_tokens.cc`,
-  `tests/design_tokens_test.cpp`, and the site repository's `assets/css/site.css` together.
+  and `tests/design_tokens_test.cpp` together; for radii, spacing or motion also the site
+  repository's `app/globals.css`.
 
 ### Testing Requirements
 
