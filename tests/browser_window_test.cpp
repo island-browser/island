@@ -2235,6 +2235,18 @@ TEST(BrowserWindowTest, GivenABookmarkTheAllowListRejectsThenThePaletteLeavesThe
               "https://ordinary.test/");
 }
 
+TEST(BrowserWindowTest, APaletteBookmarkIsSubmittedWhileTheAddressFieldIsAtRest) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    ASSERT_EQ(window->address_bar_snapshot().mode, AddressBarMode::kResting);
+    PaletteBookmarkEntry bookmark;
+    bookmark.url = "https://saved.test/";
+
+    window->OpenPaletteBookmarkForTest(bookmark);
+
+    EXPECT_EQ(window->address_bar_snapshot().display_text, "https://saved.test/");
+    EXPECT_EQ(window->address_bar_snapshot().mode, AddressBarMode::kResting);
+}
+
 TEST(BrowserWindowTest, GivenAFailedWriteThenItIsRetryableUntilTheLibraryCanBeSaved) {
     const std::filesystem::path dir =
         std::filesystem::temp_directory_path() / "island_bookmark_write_retry_test";

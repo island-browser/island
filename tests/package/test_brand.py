@@ -167,17 +167,26 @@ class LiquidGlassIconTests(unittest.TestCase):
         self.assertNotIn("<key>CFBundleIconName</key>", plist)
         self.assertIn("@ISLAND_ICON_NAME_ENTRY@", plist)
         cmake = (MAIN / "CMakeLists.txt").read_text(encoding="utf-8")
-        built = cmake.index("if(_island_actool_ok)")
-        self.assertGreater(cmake.index("<key>CFBundleIconName</key>"), built)
+        named = cmake.index("<key>CFBundleIconName</key>")
         self.assertEqual(cmake.count("<key>CFBundleIconName</key>"), 1)
-        self.assertLess(cmake.index("<key>CFBundleIconName</key>"), cmake.index("else()", built))
+        self.assertGreater(named, cmake.index("if(ISLAND_GLASS_CAR)"))
+        self.assertLess(named, cmake.index("elseif(ISLAND_GLASS_REQUIRED)"))
 
     def test_cmake_compiles_the_icon_with_a_guarded_actool(self) -> None:
         cmake = (MAIN / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("--app-icon Island", cmake)
-        self.assertIn("--minimum-deployment-target 26.0", cmake)
+        module = (REPOSITORY / "cmake" / "glass_icon.cmake").read_text(encoding="utf-8")
+        self.assertIn("--app-icon Island", module)
+        self.assertIn("--minimum-deployment-target 26.0", module)
         self.assertIn("message(WARNING", cmake)
         self.assertNotIn("message(FATAL_ERROR \"actool", cmake)
+
+    def test_macos_workflows_build_and_check_the_glass_icon(self) -> None:
+        for name in ("ci.yml", "package.yml"):
+            workflow = (REPOSITORY / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            self.assertIn('-DISLAND_ACTOOL="$actool"', workflow, name)
+            self.assertIn("assetutil --info", workflow, name)
+            # Only ci.yml stops at a missing icon; a package goes out with island.icns.
+            self.assertEqual("-DISLAND_GLASS_REQUIRED=ON" in workflow, name == "ci.yml", name)
 
     def test_glass_command_is_reproducible(self) -> None:
         sys.path.insert(0, str(REPOSITORY / "scripts"))
