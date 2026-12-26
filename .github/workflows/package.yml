@@ -1,7 +1,7 @@
 name: Package unsigned candidates
 
 on:
-  # build-release.yml calls this on pushes to main (all six targets, then it publishes).
+  # build-release.yml calls this for a new VERSION and by hand (all six targets, then it publishes).
   # Dispatching it directly builds and uploads candidates without publishing anything.
   workflow_dispatch:
     inputs:
