@@ -53,6 +53,7 @@ add_executable(island_tests
     lifecycle_config_test.cpp
     navigation_state_test.cpp
     overlay_lifetime_test.cpp
+    person_download_test.cpp
     peek_state_test.cpp
     peek_layout_test.cpp
     link_open_policy_test.cpp
@@ -138,6 +139,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/reader_mode.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_find_reader.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_history.cc"
     "${CMAKE_SOURCE_DIR}/src/main/navigation_state.cc"
     "${CMAKE_SOURCE_DIR}/src/main/peek_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/link_open_policy.cc"

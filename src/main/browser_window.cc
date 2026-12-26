@@ -55,6 +55,7 @@
 #endif
 #include "native_handle.h"
 #include "page_card.h"
+#include "rare_space_icons.h"
 #include "runtime_style.h"
 #include "search_provider.h"
 #include "session_store.h"
@@ -668,7 +669,6 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             DetachActiveTabObservers();
             space.SelectNextTab();
-            BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
             AttachActiveTabObservers();
             return;
         }
@@ -679,7 +679,6 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             DetachActiveTabObservers();
             space.SelectPreviousTab();
-            BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
             AttachActiveTabObservers();
             return;
         }
@@ -822,6 +821,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             // after spaces are removed and recreated.
             Space& created = AppendSpace("Space " + std::to_string(++created_space_count_));
             created.AppendTab(Tab{NextTabId()});
+            if (rare_icon_roll_) {
+                created.SetIconId(std::string(RareSpaceIconForRoll(rare_icon_roll_())));
+            }
             active_space_index_ = created_index;
             AttachActiveTabObservers();
             return;
@@ -1499,6 +1501,10 @@ bool BrowserWindow::RunAgentMenuCommand(int offset, const AgentContextChip& page
 }
 
 void BrowserWindow::RunPaletteCommand(std::string_view id) {
+    if (id == "open_history") {
+        OpenHistoryPage();
+        return;
+    }
     if (id == "open_bookmarks" || id == "import_bookmarks") {
         // The Bookmarks page holds the import menu; the palette does not open it for the person.
         OpenBookmarksPage();
@@ -1642,6 +1648,8 @@ void BrowserWindow::FlushLocalPagesRender() {
         overview_page_->Render(TabOverviewStateJson());
     } else if (internal_page_ == LocalPageKind::kBookmarks && bookmarks_page_ != nullptr) {
         bookmarks_page_->Render(BookmarksStateJson());
+    } else if (internal_page_ == LocalPageKind::kHistory && history_page_ != nullptr) {
+        history_page_->Render(HistoryStateJson());
     }
 }
 
@@ -1667,6 +1675,9 @@ void BrowserWindow::OnLocalPageMessage(LocalPageKind kind, const json::Value& me
         case LocalPageKind::kBookmarks:
             HandleBookmarksMessage(message);
             return;
+        case LocalPageKind::kHistory:
+            HandleHistoryMessage(message);
+            return;
         case LocalPageKind::kReport:
             // Report pages live in tabs and reach HandleReportPageMessage through
             // the tab's console handler, which knows which report the URL names.
@@ -1691,7 +1702,9 @@ json::Value BrowserWindow::ThemeJson() const {
         branch.Push(json::Value::String(CssColor(color)));
     }
     return json::Value::MakeObject()
-        .Set("bg", json::Value::String(CssColor(tokens.background)))
+        // Native's page grounds sit against the sidebar, so they take its surface.
+        .Set("bg", json::Value::String(CssColor(
+                       tokens.look == LookPreset::kNative ? tokens.canvas : tokens.background)))
         .Set("surface", json::Value::String(CssColor(tokens.surface)))
         .Set("surface_2", json::Value::String(CssColor(tokens.surface_secondary)))
         .Set("fill", json::Value::String(CssColor(tokens.fill)))
@@ -1725,6 +1738,8 @@ LocalPage* BrowserWindow::InternalPageFor(LocalPageKind kind) const {
             return overview_page_.get();
         case LocalPageKind::kBookmarks:
             return bookmarks_page_.get();
+        case LocalPageKind::kHistory:
+            return history_page_.get();
         case LocalPageKind::kAgent:
         case LocalPageKind::kStart:
         case LocalPageKind::kReport:
@@ -1816,6 +1831,8 @@ void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
         page = &overview_page_;
     } else if (kind == LocalPageKind::kBookmarks) {
         page = &bookmarks_page_;
+    } else if (kind == LocalPageKind::kHistory) {
+        page = &history_page_;
     } else {
         return;
     }
@@ -2357,7 +2374,12 @@ void BrowserWindow::HandleBookmarksMessage(const json::Value& message) {
             ScheduleLocalPagesRender();
             return;
         }
-        if (type == "bookmarks:open-new-tab") ExecuteCommand(BrowserCommand::kNewTab);
+        if (type == "bookmarks:open-new-tab") {
+            // The tab is created with the address: its browser does not exist yet to be told.
+            ClearInternalPage();
+            static_cast<void>(OpenNewTab(bookmark->url));
+            return;
+        }
         HideInternalPage();
         SubmitPaletteUrl(bookmark->url, address);
     } else {
@@ -3073,9 +3095,11 @@ void BrowserWindow::HandleOverviewMessage(const json::Value& message) {
         return;
     }
     if (type == "new_tab") {
-        if (SelectSpaceIndex(index("space"))) {
-            HideInternalPage();
-            ExecuteCommand(BrowserCommand::kNewTab);
+        if (const std::size_t space = index("space"); space < spaces_.size()) {
+            // One swap, straight to the new tab: putting the old page back first can detach a
+            // browser that is still starting.
+            ClearInternalPage();
+            AddTabInSpace(space, {}, TabPlacement::kEnd, false);
             if (chrome_ != nullptr) {
                 chrome_->BeginAddressEditing();
             }
@@ -4324,7 +4348,8 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
 
 void BrowserWindow::CloseAgentPanelAndSession() {
     internal_page_.reset();
-    for (std::unique_ptr<LocalPage>* page : {&agent_panel_, &overview_page_, &bookmarks_page_}) {
+    for (std::unique_ptr<LocalPage>* page :
+         {&agent_panel_, &overview_page_, &bookmarks_page_, &history_page_}) {
         if (*page != nullptr) {
             (*page)->Close();
             page->reset();
@@ -4415,7 +4440,6 @@ bool BrowserWindow::SelectActiveSpaceTabIndex(std::size_t index) {
     }
     DetachActiveTabObservers();
     space.SelectTabIndex(index);
-    BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
     AttachActiveTabObservers();
     return true;
 }
@@ -4432,7 +4456,6 @@ void BrowserWindow::SelectTabWithOneAttach(std::size_t space, std::size_t tab) {
     DetachActiveTabObservers();
     active_space_index_ = space;
     target.SelectTabIndex(tab);
-    BreakSplitIfSelectionLeftPair(target, target.active_tab_id());
     AttachActiveTabObservers();
 }
 
@@ -4577,13 +4600,6 @@ bool BrowserWindow::SetSplitRatio(double ratio) {
         chrome_->SetSplitRatio(split_ratio_);
     }
     return true;
-}
-
-void BrowserWindow::BreakSplitIfSelectionLeftPair(Space& space, TabId selected) {
-    if (space.split().has_value() && space.split()->first != selected &&
-        space.split()->second != selected) {
-        space.ClearSplit();
-    }
 }
 
 void BrowserWindow::ToggleCollection(std::size_t index) {
@@ -5064,6 +5080,17 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
 
 CefRefPtr<CefContextMenuHandler> BrowserWindow::GetContextMenuHandler() { return this; }
 
+bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request, bool user_gesture,
+                                   bool is_redirect) {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser != nullptr && frame != nullptr && frame->IsMain() && request != nullptr) {
+        person_downloads_.Navigation(browser->GetIdentifier(), request->GetURL().ToString(),
+                                     user_gesture, is_redirect, std::chrono::steady_clock::now());
+    }
+    return false;
+}
+
 bool BrowserWindow::OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                                      const CefString& target_url,
                                      cef_window_open_disposition_t target_disposition,
@@ -5256,13 +5283,27 @@ void BrowserWindow::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     }
 }
 
-bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser>, const CefString&, const CefString&) {
+// Chromium asks this before a download exists, whatever started it. Refusing here is what stops
+// one; OnBeforeDownload cannot.
+bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
+                                const CefString&) {
     CEF_REQUIRE_UI_THREAD();
-    return true;
+    if (browser == nullptr || agent_host_ == nullptr ||
+        person_downloads_.Take(browser->GetIdentifier(), url.ToString())) {
+        return true;
+    }
+    // A browser with no tab that is not the Peek card is a page on its way out, maybe a
+    // Research's: while the rule is on it saves nothing.
+    const Tab* tab = FindTabByBrowser(browser);
+    if (tab == nullptr && peek_ != nullptr && peek_->OwnsBrowser(browser)) {
+        return true;
+    }
+    return !agent_host_->toolbox().CancelsResearchDownload(
+        tab != nullptr ? std::optional<std::uint64_t>(tab->id().value) : std::nullopt,
+        DownloadName(url.ToString()));
 }
 
-// Alloy style cancels a download that nobody handles, so Island saves it
-// itself: straight into the Downloads folder, no dialog, never overwriting an
+// Island saves a download itself: straight into the Downloads folder, no dialog, never overwriting an
 // existing file (CEF does not de-duplicate names). With no known home
 // directory CEF's own default (suggested name in its temp directory) applies.
 bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
@@ -5299,6 +5340,9 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         agent_host_->OnBrowserClosed(browser);
     }
     unsaved_bridge_.ForgetBrowser(browser);
+    if (browser != nullptr) {
+        person_downloads_.Forget(browser->GetIdentifier());
+    }
 
     if (browser != nullptr) {
         dialog_browser_ids_.erase(browser->GetIdentifier());
@@ -5382,8 +5426,10 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
         return;
     }
 
+    // Chromium's own error page finishes at the address that failed, which is not a visit.
+    const bool failed = owner->navigation_state().snapshot().load_phase == LoadPhase::kFailed;
     owner->navigation_state().OnLoadEnd(http_status_code);
-    if (history_ != nullptr && prefs_.remember_history) {
+    if (!failed && history_ != nullptr && prefs_.remember_history) {
         const NavigationSnapshot& navigation = owner->navigation_state().snapshot();
         // Island has no private-mode model yet. Keep the explicit parameter so
         // a future private tab cannot accidentally inherit history capture.
@@ -6089,7 +6135,13 @@ void BrowserWindow::UpdateDisplayedOrdinaryLayout() {
         displayed_tabs_.ClearOrdinary();
         return;
     }
-    const Space& space = active_space();
+    Space& space = active_space();
+    // A selection outside the pair ends the split, however it was made: a new tab, another tab,
+    // or a tab opened from a page.
+    if (space.split().has_value() && space.split()->first != space.active_tab_id() &&
+        space.split()->second != space.active_tab_id()) {
+        space.ClearSplit();
+    }
     std::optional<DisplayedSplit> split;
     if (space.split().has_value()) {
         split = DisplayedSplit{.first = space.split()->first, .second = space.split()->second};
@@ -6197,7 +6249,8 @@ bool BrowserWindow::AttachedViewIsLive(const AttachedView& attached) {
     }
     if (attached.local_page != nullptr) {
         return attached.local_page == overview_page_.get() ||
-               attached.local_page == bookmarks_page_.get();
+               attached.local_page == bookmarks_page_.get() ||
+               attached.local_page == history_page_.get();
     }
     // A closed tab or a tab whose view was replaced no longer owns this attachment.
     return TabForAttachedView(attached) != nullptr;
@@ -7808,6 +7861,8 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                                 .icon = PaletteRowIcon::kGlobe});
         }
     }
+    commands.push_back(
+        {.id = "open_history", .title = "Open History", .icon = PaletteRowIcon::kHistory});
     commands.push_back({.id = "sleep_inactive_tabs",
                         .title = "Sleep inactive tabs now",
                         .icon = PaletteRowIcon::kMoon});

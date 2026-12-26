@@ -102,6 +102,7 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     void ToggleAgentPanel();
     void OpenSettings();
     void OpenBookmarksPage();
+    void OpenHistoryPage();
     void OpenSettingsSection(const std::string& section);
     void ToggleTabOverview();
     void BeginSpaceRenaming();

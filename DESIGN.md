@@ -298,6 +298,8 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
   (`CefWindow::SetDraggableRegions`, `BrowserChrome::DragRegionsForBounds`). With the sidebar on
   the right, or collapsed to the 52 DIP rail, the lights sit over the page column, so the page
   card starts below the band. Windows/Linux keep the platform frame.
+- **Native surface:** the sidebar and the toolbar are one surface, `canvas` = `surface_secondary`,
+  in light and dark. Native local pages take it as their `--bg`, so no step shows beside the sidebar.
 - **Sidebar (native):** one `canvas` surface (the space color, tinted by the intensity setting)
   shared with the window margin. Controls are ghost by default at one control height (32 DIP,
   26 compact) and 16px icons on a 4/8/12 DIP rhythm: back/forward, then the address as one soft
@@ -517,9 +519,12 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 - Arc and Graphite tiles: the global strip is a row of equal-width tiles, 44 DIP high with a 10 DIP
   radius, filled at rest. The header row with "+" (Arc "Favorites", Graphite "Global") shows only while
   there is no tile; later favorites are added from the command palette or the Bookmarks page.
+- Rare space icons: one in ten spaces the person creates gets one of six icons drawn for Island on the same 24px
+  grid and 2px stroke as the Lucide set. The picker does not offer them.
 - Arc and Graphite spaces: the last row of the sidebar holds the space icons, centered, and New
   Space at the right. A space without an icon is a dot in its color; the selected one sits on a
-  rounded plate. The space's name is the tooltip and the tabs header.
+  rounded plate. The space's name is the tooltip and the tabs header. When the chips no longer
+  fit at 16 DIP, the row shows those around the active space and an arrow chip at either end.
 - Global strip: exactly `min(6, count)` icons then `+N`, never more. The "+" (add current page) is
   not in the strip: it trails the global header row (Arc and Graphite: only before the first tile). `ComputeGlobalStripLayout` fits the
   strip into the inner width (`rail_width − 2·spacing_3 − 10`): the plate shrinks from 28 toward

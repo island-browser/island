@@ -235,6 +235,54 @@ TEST(BrowserChromeGraphiteTest, SpaceRowCentersFewSpacesThenShrinksManyWithoutCl
     EXPECT_FALSE(BrowserChrome::ClassicSpaceRow(252, 36, 5).balanced);
 }
 
+TEST(BrowserChromeGraphiteTest, TooManySpacesShowAStretchThatHoldsTheActiveOne) {
+    // Comfortable and compact density.
+    for (const auto& [content, control] : {std::pair{236, 36}, std::pair{252, 28}}) {
+        for (const int count : {12, 13, 26, 60}) {
+            for (int active = 0; active < count; ++active) {
+                const auto row = BrowserChrome::ClassicSpaceRow(content, control, count, active);
+                EXPECT_LE(row.shown * row.chip_dip + (row.shown - 1) * row.gap_dip,
+                          content - (control + 4));
+                EXPECT_GE(row.first, 0);
+                EXPECT_LE(row.first + row.shown, count);
+                // Never under an arrow: an end chip is active only at the true end of the list.
+                const int slot = active - row.first;
+                EXPECT_TRUE(slot > 0 || active == 0) << count << " " << active;
+                EXPECT_TRUE(slot < row.shown - 1 || active == count - 1) << count << " " << active;
+            }
+        }
+    }
+}
+
+TEST(BrowserChromeGraphiteTest, EverySpaceCanBeReachedByPickingTheEndChips) {
+    const int count = 40;
+    int active = 0;
+    for (int step = 0; step < count && active < count - 1; ++step) {
+        const auto row = BrowserChrome::ClassicSpaceRow(236, 36, count, active);
+        ASSERT_GT(row.first + row.shown - 1, active);
+        active = row.first + row.shown - 1;
+    }
+    EXPECT_EQ(active, count - 1);
+    for (int step = 0; step < count && active > 0; ++step) {
+        const auto row = BrowserChrome::ClassicSpaceRow(236, 36, count, active);
+        ASSERT_LT(row.first, active);
+        active = row.first;
+    }
+    EXPECT_EQ(active, 0);
+}
+
+TEST(BrowserChromeAddressTest, AStartPageClearsTheFieldButNeverATypedDraft) {
+    // Resting on a start page after a page: the old address goes.
+    EXPECT_TRUE(BrowserChrome::AddressFieldNeedsText("https://example.com/", "",
+                                                     "https://example.com/", false));
+    // Typing over a start page while it loads: the model still says empty.
+    EXPECT_FALSE(BrowserChrome::AddressFieldNeedsText("exa", "", "", true));
+    // Editing, and the model's text changed: it is shown.
+    EXPECT_TRUE(BrowserChrome::AddressFieldNeedsText("exa", "https://example.com/", "", true));
+    // Cancelling an edit restores the committed text, the empty one included.
+    EXPECT_TRUE(BrowserChrome::AddressFieldNeedsText("exa", "", "", false));
+}
+
 TEST(BrowserChromeGraphiteTest, InactiveRowsAreTheSidebarItselfWithNoEdge) {
     for (const ChromeTokens& tokens : AllTokenSets()) {
         const BrowserChrome::EntryColors idle =

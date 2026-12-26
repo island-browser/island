@@ -32,6 +32,7 @@
 #include "include/views/cef_window.h"
 #include "json_util.h"
 #include "navigation_state.h"
+#include "rare_space_icons.h"
 #include "row_raster.h"
 #include "runtime_style.h"
 #include "space.h"
@@ -923,6 +924,20 @@ TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceFavorites) {
     EXPECT_EQ(window->bookmarks().state().space_favorite_ids.at(id.value).size(), 1U);
 }
 
+TEST(BrowserWindowTest, GivenALuckyRollThenANewSpaceGetsARareIconAndOtherwiseNone) {
+    const auto window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    EXPECT_TRUE(window->FindSpace(window->active_space_id())->icon_id().empty());
+
+    window->SetRareIconRoll([] { return 2 * kRareSpaceIconOneIn; });
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    EXPECT_EQ(window->FindSpace(window->active_space_id())->icon_id(), kRareSpaceIconIds[2]);
+
+    window->SetRareIconRoll([] { return 1U; });
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    EXPECT_TRUE(window->FindSpace(window->active_space_id())->icon_id().empty());
+}
+
 TEST(BrowserWindowTest, CloseSpaceCommandRequiresConfirmation) {
     const auto window = MakeWindow();
     window->ExecuteCommand(BrowserCommand::kNewSpace);
@@ -1413,6 +1428,22 @@ TEST(BrowserWindowTest, GivenASplitPairWhenTheSelectionLeavesThePairThenTheSplit
     // Selecting a third tab tears it down.
     EXPECT_TRUE(window->SelectActiveSpaceTabIndex(2));
     EXPECT_FALSE(space.split().has_value());
+}
+
+TEST(BrowserWindowTest, GivenASplitPairWhenANewTabOpensThenTheNewTabIsShownAlone) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    AppendTabs(*window, 1);
+    window->ExecuteCommand(BrowserCommand::kToggleSplit);
+    const Space& space = ActiveSpace(*window);
+    ASSERT_TRUE(space.split().has_value());
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+
+    EXPECT_FALSE(space.split().has_value());
+    const auto panes = window->ShownPanesForTest();
+    ASSERT_TRUE(panes.has_value());
+    EXPECT_EQ(panes->first, window->active_tab_id());
+    EXPECT_FALSE(panes->second.has_value());
 }
 
 TEST(BrowserWindowTest, GivenSpacesWhenSwitchedThenEachKeepsItsOwnSplitPairing) {
@@ -2134,9 +2165,9 @@ TEST(BrowserWindowTest, GivenBookmarkPaletteCommandsThenTheyIncludeLibraryAction
     EXPECT_FALSE(FindCommand(commands, "show_global_favorites").has_value());
     // Every bookmark command is in the Bookmarks group, not the general Commands group.
     for (const PaletteCommandEntry& command : commands) {
-        if (command.id == "sleep_inactive_tabs" || command.id == "agent_tasks" ||
-            command.id == "summarize_page" || command.id == "ask_about_page" ||
-            command.id == "collect_from_tabs" ||
+        if (command.id == "open_history" || command.id == "sleep_inactive_tabs" ||
+            command.id == "agent_tasks" || command.id == "summarize_page" ||
+            command.id == "ask_about_page" || command.id == "collect_from_tabs" ||
             command.id == std::string(kChangeSpaceIconCommandId)) {
             EXPECT_FALSE(command.bookmark_group) << command.id;
         } else {

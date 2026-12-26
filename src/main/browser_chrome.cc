@@ -22,6 +22,7 @@
 #include "include/views/cef_textfield_delegate.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "textfield_text.h"
 
 // allow: SIZE_OK — the CEF delegate callbacks must share one composition owner.
 namespace island {
@@ -655,8 +656,8 @@ std::optional<CornerPatch> BrowserChrome::AddressCornerPatch(const ChromeTokens&
         return std::nullopt;
     }
     const AddressPlateStyle style = AddressPlateStyleFor(tokens);
-    // Only Native's toolbar differs from the canvas the patches are applied with; the other
-    // looks leave `outside` empty so a theme reset repaints them in the current canvas.
+    // Only Native names an `outside` colour (its toolbar around the address field); the other
+    // looks leave it empty so a theme reset repaints the patches in the current canvas.
     return CornerPatch{.x = bounds.x,
                        .y = bounds.y,
                        .width = bounds.width,
@@ -3097,8 +3098,12 @@ void BrowserChrome::SetSpaceSwitcherEntries(
     const int pill_height = native ? switcher.segment_dip : RowHeight();
     ClassicSpaceRowMetrics classic{};
     if (!native && !entries.empty()) {
+        int active = 0;
+        for (std::size_t index = 0; index < entries.size(); ++index) {
+            if (entries[index].active) active = static_cast<int>(index);
+        }
         classic = ClassicSpaceRow(GlobalStripContentWidthDip(tokens_), tokens_.control_height_dip,
-                                  static_cast<int>(entries.size()));
+                                  static_cast<int>(entries.size()), active);
         const int control = tokens_.control_height_dip;
         switcher_balance_delegate_->SetPreferredSize(CefSize(control, control));
         switcher_balance_->SetVisible(classic.balanced);
@@ -3156,6 +3161,21 @@ void BrowserChrome::SetSpaceSwitcherEntries(
             views.name->SetInsets(CefInsets());
             views.name->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
         }
+        if (!native) {
+            const int position = static_cast<int>(index);
+            const int end = classic.first + classic.shown;
+            views.row->SetVisible(position >= classic.first && position < end);
+            const bool before = classic.first > 0 && position == classic.first;
+            const bool after =
+                end < static_cast<int>(entries.size()) && position == end - 1;
+            if ((before || after) && !entry.active) {
+                views.more_marker = true;
+                views.name->SetText(before ? "\u2039" : "\u203a");
+                views.name->SetTooltipText("More spaces: " + entry.name);
+                // SetText replaced the accessible name with the bare arrow.
+                views.name->SetAccessibleName("More spaces: " + entry.name);
+            }
+        }
         views.inner->AddChildView(views.name);
         // Native labels fill their segment so the selected surface covers the whole cell.
         if (native) {
@@ -3190,6 +3210,13 @@ void BrowserChrome::SetSpaceSwitcherEntries(
     PushCornerPatches();
 }
 
+// A view added since the last pass is left 1 DIP wide by Layout() alone, which works from the
+// sizes it computed before the view had its flex.
+void BrowserChrome::RelayoutContent() {
+    browser_content_->InvalidateLayout();
+    browser_content_->Layout();
+}
+
 void BrowserChrome::AttachBrowserView(CefRefPtr<CefBrowserView> browser_view) {
     CEF_REQUIRE_UI_THREAD();
     if (detached_ || browser_view == nullptr) {
@@ -3211,7 +3238,7 @@ void BrowserChrome::AttachBrowserView(CefRefPtr<CefBrowserView> browser_view) {
         if (browser_content_layout_ != nullptr) {
             browser_content_layout_->SetFlexForView(browser_view_, 1);
         }
-        browser_content_->Layout();
+        RelayoutContent();
         return;
     }
     if (split_view_ != nullptr) {
@@ -3220,7 +3247,7 @@ void BrowserChrome::AttachBrowserView(CefRefPtr<CefBrowserView> browser_view) {
         browser_content_->RemoveChildView(split_divider_);
     }
     if (browser_view_ != nullptr && browser_view->IsSame(browser_view_)) {
-        browser_content_->Layout();
+        RelayoutContent();
         return;
     }
     if (browser_view_ != nullptr) {
@@ -3232,7 +3259,7 @@ void BrowserChrome::AttachBrowserView(CefRefPtr<CefBrowserView> browser_view) {
     if (browser_content_layout_ != nullptr) {
         browser_content_layout_->SetFlexForView(browser_view_, 1);
     }
-    browser_content_->Layout();
+    RelayoutContent();
 }
 
 void BrowserChrome::AttachSplitBrowserViews(CefRefPtr<CefBrowserView> first,
@@ -3252,7 +3279,7 @@ void BrowserChrome::AttachSplitBrowserViews(CefRefPtr<CefBrowserView> first,
             browser_content_layout_->SetFlexForView(browser_view_, flex);
             browser_content_layout_->SetFlexForView(split_view_, 100 - flex);
         }
-        browser_content_->Layout();
+        RelayoutContent();
         return;
     }
     if (split_view_ != nullptr) {
@@ -3290,7 +3317,7 @@ void BrowserChrome::AttachSplitBrowserViews(CefRefPtr<CefBrowserView> first,
         browser_content_layout_->SetFlexForView(split_divider_, 0);
         browser_content_layout_->SetFlexForView(split_view_, 100 - first_flex);
     }
-    browser_content_->Layout();
+    RelayoutContent();
 }
 
 void BrowserChrome::SetSplitRatio(double ratio) {
@@ -3302,7 +3329,7 @@ void BrowserChrome::SetSplitRatio(double ratio) {
     const int first_flex = SplitFlexForRatio(split_ratio_);
     browser_content_layout_->SetFlexForView(browser_view_, first_flex);
     browser_content_layout_->SetFlexForView(split_view_, 100 - first_flex);
-    browser_content_->Layout();
+    RelayoutContent();
 }
 
 void BrowserChrome::SetPageFullscreen(CefRefPtr<CefBrowserView> page) {
@@ -3771,6 +3798,10 @@ void BrowserChrome::FitAgentEntryName() {
     const int right_edge = row_width - NativeSwitcherSizes().footer_gap_dip -
                            (keycap ? agent_keycap_->GetPreferredSize().width + gap : 0);
     const int room = right_edge - name_left - 2 * gap - agent_dot_->GetBounds().width;
+    // With no text the label is hidden, and setting it would not clear the old name.
+    if (agent_meta_text_.empty()) {
+        return;
+    }
     const std::string fitted =
         FitAgentEntryText(agent_meta_text_, room, [this](std::string_view text) {
             agent_meta_->SetText(std::string(text));
@@ -3791,6 +3822,7 @@ void BrowserChrome::ApplyAgentEntryStatus(ArgbColor row_fill) {
     agent_meta_->SetEnabledTextColors(tokens_.text_secondary.argb);
     agent_meta_->SetFontList(FontList(12, ChromeFontWeight::kRegular));
     agent_meta_text_ = AgentEntryMetaText(agent_status_);
+    agent_meta_->SetVisible(!agent_meta_text_.empty());
     agent_dot_->SetBackgroundColor(row_fill.argb);
     agent_dot_->SetImage(CEF_BUTTON_STATE_NORMAL,
                          BuildStatusDotImage(AgentStatusDotColor(tokens_, agent_status_.activity)));
@@ -4127,10 +4159,12 @@ void BrowserChrome::ProjectAddress(const AddressBarSnapshot& snapshot) {
         (address_idle_showing_placeholder_ ? tokens_.text_secondary : tokens_.text).argb);
     address_idle_label_->SetVisible(native_idle);
     address_field_->SetVisible(!native_idle);
-    address_field_->SetReadOnly(!editing);
-    if (address_field_->GetText().ToString() != text) {
-        address_field_->SetText(text);
+    if (AddressFieldNeedsText(address_field_->GetText().ToString(), text,
+                              projected_address_text_, editing)) {
+        SetTextfieldText(address_field_, text);
     }
+    projected_address_text_ = text;
+    address_field_->SetReadOnly(!editing);
     if (!editing && tokens_.look != LookPreset::kNative) {
         // CEF leaves the caret at the end after SetText(), which horizontally scrolls an idle
         // Arc/Graphite address field to its URL suffix. Keep the resting field at its start.
@@ -4405,7 +4439,9 @@ void BrowserChrome::ApplyCollectionTheme() {
         views.inner->SetBackgroundColor(colors.fill.argb);
         views.name->SetBackgroundColor(colors.fill.argb);
         views.name->SetEnabledTextColors(colors.title.argb);
-        if (!entry.icon_id.empty()) {
+        if (views.more_marker) {
+            SetAllStateImages(views.name, nullptr);
+        } else if (!entry.icon_id.empty()) {
             const ArgbColor icon_color =
                 tokens_.look == LookPreset::kNative ? colors.title : entry.color;
             const std::optional<CefRefPtr<CefImage>> icon = icon_catalog_.LoadSpaceIcon(

@@ -870,28 +870,40 @@ class BrowserChrome final : public NavigationObserver {
                 .segment_dip = 24};
     }
     // Arc and Graphite's last row: the space chips, then New Space. A balancing cell at the left
-    // centers the chips while there is room; many spaces drop it and then shrink the chips.
+    // centers the chips while there is room; many spaces drop it, then shrink the chips, and past
+    // that the row shows the stretch of `shown` chips from `first` that holds the active space.
     struct ClassicSpaceRowMetrics {
         int chip_dip;
         int gap_dip;
         bool balanced;
+        int first;
+        int shown;
     };
     [[nodiscard]] static constexpr ClassicSpaceRowMetrics ClassicSpaceRow(int content_dip,
                                                                           int control_dip,
-                                                                          int count) {
+                                                                          int count,
+                                                                          int active = 0) {
         constexpr int kGapDip = 4;
         constexpr int kTightGapDip = 2;
         constexpr int kSmallestChipDip = 16;
         const int chips = count * control_dip + (count - 1) * kGapDip;
         if (chips <= content_dip - 2 * (control_dip + kGapDip)) {
-            return {control_dip, kGapDip, true};
+            return {control_dip, kGapDip, true, 0, count};
         }
         const int room = content_dip - (control_dip + kGapDip);
         if (chips <= room) {
-            return {control_dip, kGapDip, false};
+            return {control_dip, kGapDip, false, 0, count};
         }
         const int chip = (room - (count - 1) * kTightGapDip) / count;
-        return {chip < kSmallestChipDip ? kSmallestChipDip : chip, kTightGapDip, false};
+        if (chip >= kSmallestChipDip) {
+            return {chip, kTightGapDip, false, 0, count};
+        }
+        const int shown = (room + kTightGapDip) / (kSmallestChipDip + kTightGapDip);
+        // The active space stays in the middle until the window reaches either end.
+        int first = active - shown / 2;
+        first = first > count - shown ? count - shown : first;
+        first = first < 0 ? 0 : first;
+        return {kSmallestChipDip, kTightGapDip, false, first, shown};
     }
     // Arc and Graphite: a space is an icon or a dot, so the active one sits on a `selected`
     // plate; the others are the sidebar itself. Native segments use NativeSegmentColors instead.
@@ -1246,6 +1258,12 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static std::string TabCloseAccessibleName(const TabStripEntrySnapshot& entry);
     // Inactive space pills show only an initial; the active one shows the name.
     [[nodiscard]] static std::string SpacePillLabel(const SpaceSwitcherEntrySnapshot& entry);
+    // Typed text stays in the field and is not in the model, so while the person edits, the field
+    // is rewritten only when the model's own text has changed since it was last projected.
+    [[nodiscard]] static bool AddressFieldNeedsText(std::string_view shown, std::string_view next,
+                                                    std::string_view projected, bool editing) {
+        return shown != next && !(editing && next == projected);
+    }
     // The label of one space segment. Native: the icon alone, else the name or initial by room.
     // Arc and Graphite show no text: the icon, or a dot drawn by ApplyCollectionTheme.
     [[nodiscard]] static std::string SpaceSegmentLabel(const SpaceSwitcherEntrySnapshot& entry,
@@ -1396,6 +1414,7 @@ class BrowserChrome final : public NavigationObserver {
     void HandleButtonPressed(ChromeViewId view_id);
     void HandleCollectionButtonPressed(CollectionButtonAction action, std::size_t index);
     void UpdateTabStripPreferredSize();
+    void RelayoutContent();
     // Bookmarks 0.9 collection builders. AddFavoriteSections appends the global strip and the
     // current space's favorite rows to tab_strip_ ahead of the tabs; AddCollapsedFavorites does
     // the same for the icon rail. Both read sidebar_collection_.
@@ -1550,6 +1569,7 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefImage> reload_icon_source_;
     CefRefPtr<CefTextfield> address_field_;
     bool start_surface_ = false;
+    std::string projected_address_text_;
     bool address_editing_ = false;
     CefRefPtr<CefLabelButton> validation_message_;
     CefRefPtr<CefPanel> tab_strip_;
@@ -1653,6 +1673,8 @@ class BrowserChrome final : public NavigationObserver {
         CefRefPtr<CefPanel> row;
         CefRefPtr<CefPanel> inner;
         CefRefPtr<CefLabelButton> name;
+        // An end chip of a row too long to show: an arrow toward the spaces beyond it.
+        bool more_marker = false;
     };
     std::vector<TabStripEntrySnapshot> tab_entries_;
     SidebarCollectionSnapshot sidebar_collection_;
