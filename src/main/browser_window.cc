@@ -336,6 +336,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
     // The sidebar starts the way the last session left it (the headless and smoke shapes
     // keep the fresh-install default: expanded).
     sidebar_state_.SetExpanded(!prefs_.sidebar_collapsed);
+    sidebar_state_.SetHidden(prefs_.sidebar_hidden);
     content_blocker_ = new CefContentBlocker(PrefsStore::DefaultPrefsFilePath().parent_path(),
                                              [this] { ScheduleLocalPagesRender(); });
     ApplyContentBlockerPolicy();
@@ -3928,7 +3929,8 @@ std::string BrowserWindow::StartPageStateJson() const {
                      .Set("mode", Value::String(std::string(start_mode())))
                      .Set("engine", Value::String(std::string(search_engine().display_name)))
                      .Set("native", Value::Bool(prefs_.appearance.look == LookPreset::kNative))
-                     .Set("sidebar", Value::Bool(prefs_.show_start_sidebar))
+                     .Set("sidebar",
+                          Value::Bool(prefs_.show_start_sidebar && !prefs_.sidebar_hidden))
                      .Set("standalone", Value::Bool(start_surface_))
                      .Set("sidebar_right",
                           Value::Bool(prefs_.appearance.sidebar_side == SidebarSide::kRight))
@@ -3936,6 +3938,7 @@ std::string BrowserWindow::StartPageStateJson() const {
                      .Set("traffic",
                           Value::Bool(FramelessWindowSupported() && !fullscreen_ &&
                                       (!prefs_.show_start_sidebar || prefs_.sidebar_collapsed ||
+                                       prefs_.sidebar_hidden ||
                                        prefs_.appearance.sidebar_side == SidebarSide::kRight)))
                      .Set("show_tiles", Value::Bool(prefs_.show_start_tiles))
                      .Set("projects", Value::Bool(prefs_.show_start_projects))
@@ -4175,8 +4178,11 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
                 return;
             }
             if (section == "sidebar") {
-                if (start_surface_ && prefs_.appearance.look == LookPreset::kNative)
+                if (start_surface_ && prefs_.appearance.look == LookPreset::kNative) {
+                    // Cmd/Ctrl+S hides it too: showing has to lift both.
+                    if (enabled->bool_val && prefs_.sidebar_hidden) SetSidebarHidden(false);
                     SetStartSidebarVisible(enabled->bool_val);
+                }
                 return;
             }
             if (section == "projects")
@@ -4648,15 +4654,17 @@ void BrowserWindow::BeginAddressEditing() {
         return;
     }
 
-    // The address field only exists in the full sidebar; from the icon rail the sidebar
-    // opens for the length of the edit.
-    BeginTransientSidebarExpand();
+    // Arc and Graphite keep the address field in the full sidebar, so it opens for the
+    // length of the edit. Native has the field in the toolbar: a hidden sidebar stays hidden.
+    if (!sidebar_state_.hidden() || prefs_.appearance.look != LookPreset::kNative) {
+        BeginTransientSidebarExpand();
+    }
     address_bar_model_.Focus();
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
     chrome_snapshot_.focus_target = FocusTarget::kAddress;
-    if (StartSidebarHidden()) ApplyDragRegions();
+    if (StartBandShown()) ApplyDragRegions();
     PublishChromeSnapshot();
 }
 
@@ -4714,7 +4722,7 @@ void BrowserWindow::CancelAddressEditing() {
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
-    if (StartSidebarHidden()) ApplyDragRegions();
+    if (StartBandShown()) ApplyDragRegions();
     ScheduleTransientSidebarCollapse();
 }
 
@@ -5786,6 +5794,9 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
             return;
         case KeyAction::kToggleSidebar:
             ToggleSidebar();
+            return;
+        case KeyAction::kHideSidebar:
+            ToggleSidebarHidden();
             return;
         case KeyAction::kNewTab:
             ExecuteCommand(BrowserCommand::kNewTab);
@@ -8696,11 +8707,52 @@ void BrowserWindow::ToggleSidebar() {
     if (closing_) {
         return;
     }
-    if (StartSidebarHidden()) {
-        SetStartSidebarVisible(true);
+    // Cmd/Ctrl+B on a hidden sidebar brings it back as it was, also while an address edit
+    // is showing it for the moment.
+    if (SidebarHidden() || sidebar_state_.persistent_hidden()) {
+        if (StartSidebarHidden()) SetStartSidebarVisible(true);
+        SetSidebarHidden(false);
         return;
     }
     SetSidebarExpanded(!sidebar_state_.expanded());
+}
+
+bool BrowserWindow::StartBandShown() const {
+    return start_surface_ && prefs_.appearance.look == LookPreset::kNative && SidebarHidden();
+}
+
+bool BrowserWindow::SidebarHidden() const {
+    return sidebar_state_.hidden() || StartSidebarHidden();
+}
+
+void BrowserWindow::ToggleSidebarHidden() {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_) {
+        return;
+    }
+    const bool show = SidebarHidden();
+    if (show && StartSidebarHidden()) {
+        SetStartSidebarVisible(true);
+    }
+    SetSidebarHidden(!show);
+}
+
+void BrowserWindow::SetSidebarHidden(bool hidden) {
+    const bool address_was_editing = address_bar_model_.snapshot().mode != AddressBarMode::kResting;
+    sidebar_state_.SetHidden(hidden);
+    ApplySidebarState();
+    if ((hidden || !sidebar_state_.expanded()) && address_was_editing &&
+        prefs_.appearance.look != LookPreset::kNative) {
+        // The address field left the layout with the sidebar.
+        CancelAddressEditing();
+        FocusBrowserView();
+    }
+    if (prefs_.sidebar_hidden != hidden) {
+        prefs_.sidebar_hidden = hidden;
+        SavePrefs();
+        if (start_surface_ && chrome_) RenderStartPages();
+    }
+    PublishChromeSnapshot();
 }
 
 void BrowserWindow::SetSidebarExpanded(bool expanded) {
@@ -8763,14 +8815,14 @@ void BrowserWindow::ApplySidebarState() {
         return;
     }
     if (chrome_ != nullptr) {
-        chrome_->SetSidebarExpanded(sidebar_state_.expanded(), !StartSidebarHidden());
+        chrome_->SetSidebarExpanded(sidebar_state_.expanded(), !SidebarHidden());
     }
     // Keep the published snapshot's rail/content split in step with the expand
     // state so observers never read a stale 286 DIP rail.
     const int window_width = window_width_dip_;
     const bool page_only = page_fullscreen_.tab().has_value();
     const int rail_width =
-        StartSidebarHidden() || page_only
+        SidebarHidden() || page_only
             ? 0
             : sidebar_state_.RailWidthDip(std::min(
                   ChromeTokens::ForTheme(chrome_snapshot_.theme).rail_width_dip, window_width));
@@ -8849,7 +8901,7 @@ void BrowserWindow::ApplyDragRegions() {
     }
     const ChromeTokens tokens = ResolvedTokens(chrome_snapshot_.theme);
     std::vector<CefDraggableRegion> regions;
-    if (StartSidebarHidden()) {
+    if (StartBandShown()) {
         // Leave the traffic lights, sidebar toggle and new-tab controls clickable.
         const int left = BrowserChrome::TrafficLightClearDip() + 52;
         const int width = chrome_snapshot_.content_bounds.width - left - 96;
@@ -8866,7 +8918,7 @@ void BrowserWindow::ApplyDragRegions() {
     }
     for (const BrowserChrome::DragRegion& region : BrowserChrome::DragRegionsForBounds(
              {.x = 0, .y = 0, .width = window_width_dip_, .height = window_height_dip_}, tokens,
-             sidebar_state_.expanded(), agent_panel_open(), full_agent_)) {
+             sidebar_state_.expanded(), agent_panel_open(), full_agent_, !SidebarHidden())) {
         if (region.bounds.width <= 0 || region.bounds.height <= 0) {
             continue;
         }
