@@ -514,7 +514,7 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   "Favorites" and the tabs with the space's icon and name. No header trails an empty list.
 - Arc and Graphite tiles: the global strip is a row of equal-width tiles, 44 DIP high with a 10 DIP
   radius, filled at rest. The "Global favorites" header row with "+" shows only while there is no
-  tile; later favorites are added from the tab and page menus or the command palette.
+  tile; later favorites are added from the command palette or the Bookmarks page.
 - Arc and Graphite spaces: the last row of the sidebar holds the space icons, centered, and New
   Space at the right. A space without an icon is a dot in its color; the selected one sits on a
   rounded plate. The space's name is the tooltip and the tabs header. The collapsed rail uses the same order with 32 DIP icon buttons and one hairline after the
