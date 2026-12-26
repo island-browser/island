@@ -40,6 +40,7 @@ on:
       - scripts/package_resources.py
       - scripts/release_assets.py
       - scripts/installers.py
+      - scripts/stamp_exe_icon.py
       - .github/workflows/build-release.yml
       - .github/workflows/package.yml
   workflow_dispatch:
@@ -138,14 +139,14 @@ jobs:
   build:
     name: Package
     needs: resolve
-    # Nightly builds share one group, so a newer push cancels an older build.
-    # A build that creates v<VERSION> gets its own group and is never cancelled
-    # by later pushes.
+    # Nightly builds share one group. The running one is finished, and of the pushes that
+    # arrive meanwhile only the newest waits its turn. A build that creates v<VERSION> gets its
+    # own group.
     concurrency:
       group: >-
         build-release-${{ github.ref }}-${{ needs.resolve.outputs.version_release == 'true'
         && needs.resolve.outputs.sha || 'nightly' }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     permissions:
       contents: read
     uses: ./.github/workflows/package.yml
@@ -153,10 +154,46 @@ jobs:
       commit_sha: ${{ needs.resolve.outputs.sha }}
       version: ${{ needs.resolve.outputs.version }}
 
+  # Whether every target passed, asked of the API for this attempt. Read through "needs" it
+  # was lost: after a runner that never came, GitHub skipped the publish job although the second
+  # attempt had built the target. Artifacts cannot answer it, because they stay from earlier
+  # attempts.
+  decide:
+    name: Decide whether to publish
+    needs: [resolve, build]
+    if: >-
+      ${{ always() && github.ref == 'refs/heads/main'
+      && needs.resolve.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - id: gate
+        name: Ask whether every target passed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEEN: result=${{ needs.build.result }} complete=${{ needs.build.outputs.complete }}
+        run: |
+          set -euo pipefail
+          echo "$SEEN"
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "Package / Every target passed" and .conclusion == "success")] | length')"
+          echo "Every target passed: $passed"
+          if [ "$passed" = 1 ]; then echo publish=true >> "$GITHUB_OUTPUT"; fi
+
   publish-version:
     name: Publish the v<VERSION> release
-    needs: [resolve, build]
-    if: github.ref == 'refs/heads/main' && needs.resolve.outputs.version_release == 'true'
+    needs: [resolve, decide]
+    # !cancelled(): a release that somebody cancelled is never started. Should it be skipped
+    # after a runner that never came, "Re-run failed jobs" publishes it.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && needs.resolve.outputs.version_release == 'true'
+      && needs.decide.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -169,7 +206,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       SHA: ${{ needs.resolve.outputs.sha }}
       BASE_VERSION: ${{ needs.resolve.outputs.base_version }}
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.resolve.outputs.version }}
     steps:
       # Tooling (scripts/) comes from the workflow's commit; the notes come from the
       # built commit's CHANGELOG.md.
@@ -245,8 +282,14 @@ jobs:
 
   publish-nightly:
     name: Publish the nightly prerelease
-    needs: [resolve, build]
-    if: github.ref == 'refs/heads/main'
+    needs: [resolve, decide]
+    # always(): a cancel during the build still stops it, because "Every target passed" then
+    # does not succeed. A run that creates v<VERSION> publishes the same files here, so there a
+    # cancel counts as it does for the release.
+    if: >-
+      ${{ always() && github.ref == 'refs/heads/main'
+      && (needs.resolve.outputs.version_release != 'true' || !cancelled())
+      && needs.decide.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -258,7 +301,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       SHA: ${{ needs.resolve.outputs.sha }}
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.resolve.outputs.version }}
     steps:
       - name: Check out history and tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -361,7 +404,7 @@ jobs:
     name: Ask the site to rebuild
     needs: [resolve, publish-version, publish-nightly]
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      ${{ always() && github.ref == 'refs/heads/main'
       && (needs.publish-version.result == 'success' || needs.publish-nightly.result == 'success') }}
     runs-on: ubuntu-24.04
     environment: site-deploy

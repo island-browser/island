@@ -32,6 +32,11 @@ on:
       version:
         description: The version in every archive name and build-metadata.json.
         value: ${{ jobs.prepare-candidate.outputs.version }}
+      complete:
+        description: >-
+          "true" when every target passed all its steps, even if a runner that never came made
+          the run itself fail.
+        value: ${{ jobs.all-targets.outputs.complete }}
 
 permissions:
   contents: read
@@ -90,6 +95,9 @@ jobs:
     needs: prepare-candidate
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
+    outputs: &macos_outputs
+      started: ${{ steps.started.outputs.value }}
+      passed: ${{ steps.passed.outputs.value }}
     strategy:
       fail-fast: false
       matrix:
@@ -98,11 +106,12 @@ jobs:
             runner: macos-15-intel
             architecture: x86_64
             rust_target: x86_64-apple-darwin
-          - target: macosarm64
-            runner: macos-15
-            architecture: arm64
-            rust_target: aarch64-apple-darwin
-    steps:
+    steps: &macos_steps
+      # A job that got no runner has no outputs: that is what the second attempt looks for.
+      - name: Note that a runner started the job
+        id: started
+        shell: bash
+        run: echo value=true >> "$GITHUB_OUTPUT"
       - name: Check out resolved candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -133,7 +142,10 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-logs
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+          # The icon needs actool from Xcode 26; the compiler stays the runner's default.
+          # A missing icon tool must not stop a release: then CMake warns and ships island.icns.
+          actool="$(ls -d /Applications/Xcode_26*.app/Contents/Developer/usr/bin/actool | sort -V | tail -n 1)" || actool=""
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DISLAND_ACTOOL="$actool" \
             -DCMAKE_OSX_ARCHITECTURES='${{ matrix.architecture }}' 2>&1 | tee ci-logs/configure-${{ matrix.target }}.log
       - name: Build Release target
         shell: bash
@@ -141,6 +153,21 @@ jobs:
           set -o pipefail
           mkdir -p ci-logs
           cmake --build build --config Release --parallel 2 2>&1 | tee ci-logs/build-${{ matrix.target }}.log
+      - name: Verify the Liquid Glass icon is in the bundle
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          car=build/src/main/island_browser.app/Contents/Resources/Assets.car
+          if test -f "$car"; then
+            # A damaged file must not be packaged.
+            xcrun assetutil --info "$car" > ci-logs/assets-${{ matrix.target }}.json
+            grep -q '"Name" : "Island"' ci-logs/assets-${{ matrix.target }}.json
+          else
+            message='${{ matrix.target }} was built without the Liquid Glass app icon, so the two Mac packages may differ.'
+            echo "::warning title=${{ matrix.target }} has no Liquid Glass icon::$message"
+            echo "**Warning:** $message" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Run native tests
         shell: bash
         run: |
@@ -148,6 +175,20 @@ jobs:
           mkdir -p ci-logs
           ctest --test-dir build -C Release --output-on-failure --no-tests=error \
             --output-junit junit.xml 2>&1 | tee ci-logs/test-${{ matrix.target }}.log
+      # macOS picks the look of windows and menus by the SDK an executable names. The second
+      # runner only has Xcode 26, so every build names the SDK of macos-15: the two Mac packages
+      # of a release then look alike. Moving to the new look is a decision of its own.
+      - name: Keep the usual macOS SDK in the executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          find build/src/main/island_browser.app/Contents -type f \
+              -not -path '*/Chromium Embedded Framework.framework/*' -print0 |
+          while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q 'Mach-O'; then
+              xcrun vtool -set-build-version macos 12.0 15.5 -replace -output "$f" "$f"
+            fi
+          done
       - name: Ad-hoc sign the app bundle
         shell: bash
         run: |
@@ -184,6 +225,40 @@ jobs:
             --version '${{ needs.prepare-candidate.outputs.version }}' --output-dir dist \
             --app build/src/main/island_browser.app 2>&1 | tee installer.log
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+      - name: Check the packaged app
+        shell: bash
+        run: |
+          set -euo pipefail
+          unpacked="$(mktemp -d)"
+          ditto -x -k dist/*.zip "$unpacked"
+          app="$(find "$unpacked" -maxdepth 2 -name 'island_browser.app' -type d)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          checked=0
+          while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q 'Mach-O'; then
+              built="$(xcrun vtool -show-build "$f" | awk '$1 == "minos" || $1 == "sdk" { printf "%s %s ", $1, $2 }')"
+              echo "${f#"$app"/}: $built"
+              if [ "$built" != 'minos 12.0 sdk 15.5 ' ]; then
+                echo "::error::${f#"$app"/} says '$built', expected minos 12.0 sdk 15.5."
+                exit 1
+              fi
+              checked=$((checked + 1))
+            fi
+          done < <(find "$app/Contents" -type f -not -path '*/Chromium Embedded Framework.framework/*' -print0)
+          test "$checked" -ge 7
+          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 12.0
+          car="$app/Contents/Resources/Assets.car"
+          if test -f "$car"; then
+            xcrun assetutil --info "$car" | grep '"Name" : "Island"' > /dev/null
+            test "$(plutil -extract CFBundleIconName raw "$app/Contents/Info.plist")" = Island
+            echo 'The package has the Liquid Glass icon.'
+          else
+            if plutil -extract CFBundleIconName raw "$app/Contents/Info.plist" > /dev/null; then
+              echo '::error::Info.plist names an icon, but the package has no Assets.car.'
+              exit 1
+            fi
+            echo 'The package has island.icns only.'
+          fi
       - name: Upload unsigned candidate
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -207,6 +282,47 @@ jobs:
             build/CMakeCache.txt
           if-no-files-found: warn
           retention-days: 7
+      - name: Note that every step passed
+        id: passed
+        shell: bash
+        run: echo value=true >> "$GITHUB_OUTPUT"
+
+  # macOS arm64 runners are sometimes not handed out at all ("The job was not acquired by Runner
+  # of type hosted"). The job is then cancelled with no step run.
+  package-macos-arm64:
+    name: ${{ matrix.target }}
+    needs: prepare-candidate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    outputs: *macos_outputs
+    strategy:
+      matrix:
+        include:
+          - target: macosarm64
+            runner: macos-15
+            architecture: arm64
+            rust_target: aarch64-apple-darwin
+    steps: *macos_steps
+
+  # Only for a job that never started: a build or test that failed is not tried again. It asks
+  # for another image, which is another pool of machines.
+  package-macos-arm64-again:
+    name: ${{ matrix.target }} (second runner)
+    needs: [prepare-candidate, package-macos-arm64]
+    if: >-
+      ${{ !cancelled() && needs.prepare-candidate.result == 'success'
+      && needs.package-macos-arm64.outputs.started != 'true' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    outputs: *macos_outputs
+    strategy:
+      matrix:
+        include:
+          - target: macosarm64
+            runner: macos-26
+            architecture: arm64
+            rust_target: aarch64-apple-darwin
+    steps: *macos_steps
 
   package-linux:
     name: ${{ matrix.target }}
@@ -478,3 +594,34 @@ jobs:
             build/CMakeCache.txt
           if-no-files-found: warn
           retention-days: 7
+
+  all-targets:
+    name: Every target passed
+    needs:
+      - package-macos
+      - package-macos-arm64
+      - package-macos-arm64-again
+      - package-linux
+      - package-windows
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      complete: ${{ steps.check.outputs.complete }}
+    steps:
+      - id: check
+        name: Require a passed build of every target
+        shell: bash
+        env:
+          MACOS_X64: ${{ needs.package-macos.result }}
+          MACOS_ARM64: ${{ needs.package-macos-arm64.outputs.passed }}
+          MACOS_ARM64_AGAIN: ${{ needs.package-macos-arm64-again.outputs.passed }}
+          LINUX: ${{ needs.package-linux.result }}
+          WINDOWS: ${{ needs.package-windows.result }}
+        run: |
+          set -euo pipefail
+          test "$MACOS_X64" = success
+          test "$LINUX" = success
+          test "$WINDOWS" = success
+          test "$MACOS_ARM64" = true || test "$MACOS_ARM64_AGAIN" = true
+          echo complete=true >> "$GITHUB_OUTPUT"

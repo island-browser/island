@@ -13,6 +13,7 @@ hosts. macOS has no module here — its bundle wiring is written inline in `src/
 | File | Description |
 |------|-------------|
 | `island_version.cmake` | `island_read_version()` parses the root `VERSION` file (SemVer, fatal on anything else) before `project()`; `island_add_version_target()` defines the INTERFACE target `island_version` with the generated `<island_version.h>` |
+| `glass_icon.cmake` | `island_compile_glass_icon()` compiles the Liquid Glass `Assets.car` with `actool` at configure time, retrying a crash in an empty folder; only a verified file comes out (`tests/package/test_glass_icon.py`) |
 | `island_version.h.in` | Template for `ISLAND_VERSION_STRING` / `_MAJOR` / `_MINOR` / `_PATCH` |
 | `local_page_html.cc.in` | Embeds each `src/main/pages/*.html` as a C++ string (`ISLAND_LOCAL_PAGE_SOURCES`) |
 

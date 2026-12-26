@@ -1,13 +1,16 @@
 #include "island_app.h"
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "backup.h"
 #include "browser_window.h"
+#include "certificate_policy.h"
 #include "data_paths.h"
 #include "dev_capture.h"
 #include "include/base/cef_bind.h"
@@ -93,6 +96,7 @@ CefRefPtr<CefBrowserProcessHandler> IslandApp::GetBrowserProcessHandler() { retu
 void IslandApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
 
+    ApplyCertificatePolicy(CefRequestContext::GetGlobalContext());
     if (browser_window_ == nullptr) {
         std::optional<CefRect> background_bounds;
         if (dev_display_.has_value()) {
@@ -123,6 +127,11 @@ void IslandApp::OnContextInitialized() {
             /*persist_session=*/!startup_options_.is_smoke_test(), background_bounds);
         browser_window_->SetNavigationObserver(navigation_observer_);
         browser_window_->SetChromeObserver(chrome_observer_);
+        // The smoke run stays deterministic: no rare icons there.
+        if (!startup_options_.is_smoke_test()) {
+            browser_window_->SetRareIconRoll(
+                [] { return static_cast<std::uint32_t>(std::random_device{}()); });
+        }
     }
 }
 
