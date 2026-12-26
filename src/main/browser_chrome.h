@@ -1258,6 +1258,12 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static std::string TabCloseAccessibleName(const TabStripEntrySnapshot& entry);
     // Inactive space pills show only an initial; the active one shows the name.
     [[nodiscard]] static std::string SpacePillLabel(const SpaceSwitcherEntrySnapshot& entry);
+    // Typed text stays in the field and is not in the model, so while the person edits, the field
+    // is rewritten only when the model's own text has changed since it was last projected.
+    [[nodiscard]] static bool AddressFieldNeedsText(std::string_view shown, std::string_view next,
+                                                    std::string_view projected, bool editing) {
+        return shown != next && !(editing && next == projected);
+    }
     // The label of one space segment. Native: the icon alone, else the name or initial by room.
     // Arc and Graphite show no text: the icon, or a dot drawn by ApplyCollectionTheme.
     [[nodiscard]] static std::string SpaceSegmentLabel(const SpaceSwitcherEntrySnapshot& entry,
@@ -1408,6 +1414,7 @@ class BrowserChrome final : public NavigationObserver {
     void HandleButtonPressed(ChromeViewId view_id);
     void HandleCollectionButtonPressed(CollectionButtonAction action, std::size_t index);
     void UpdateTabStripPreferredSize();
+    void RelayoutContent();
     // Bookmarks 0.9 collection builders. AddFavoriteSections appends the global strip and the
     // current space's favorite rows to tab_strip_ ahead of the tabs; AddCollapsedFavorites does
     // the same for the icon rail. Both read sidebar_collection_.
@@ -1562,6 +1569,7 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefImage> reload_icon_source_;
     CefRefPtr<CefTextfield> address_field_;
     bool start_surface_ = false;
+    std::string projected_address_text_;
     bool address_editing_ = false;
     CefRefPtr<CefLabelButton> validation_message_;
     CefRefPtr<CefPanel> tab_strip_;
