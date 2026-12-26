@@ -342,6 +342,8 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
   address controls). This is the intended toolbar-less rail for those looks, not a defect.
 - **Collapsed icon rail (native):** Cmd/Ctrl+B swaps the 286 DIP sidebar for a 52 DIP rail on the
   same `canvas` surface, never hiding the tabs. One 32 DIP square button per tab of the
+- **Hidden sidebar:** Cmd/Ctrl+S removes the sidebar in every look. The page takes its column, the
+  toolbar or the page card keeps clear of the traffic lights, and nothing reveals it on hover.
 active space (16 DIP favicon on its plate, globe fallback), pinned tabs first with a hairline
 between the groups; the active tab is the same soft `selected` fill as the selected row. A quiet "+" and the spaces (round dots; the active one wears a ring, so state is a
   shape and never color alone) sit at the bottom. The selected generic globe is white on its blue

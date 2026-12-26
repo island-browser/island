@@ -990,6 +990,8 @@ class BrowserWindow : public CefClient,
     // Cmd/Ctrl+B: flips the sidebar between the full 286 DIP rail and the 52 DIP icon rail,
     // and saves the choice in the preferences.
     void ToggleSidebar();
+    // Cmd/Ctrl+S: removes the sidebar from the window altogether, or brings it back.
+    void ToggleSidebarHidden();
     // Sets the persistent sidebar state (dev actions and the agent tool use this).
     void SetSidebarExpanded(bool expanded);
     // Developer-capture entry point (--island-dev-actions=appearance:<key>=<value> and
@@ -1616,6 +1618,9 @@ class BrowserWindow : public CefClient,
     void ApplySidebarState();
     void SetStartSurface(bool start);
     bool StartSidebarHidden() const;
+    // No sidebar on screen, by the person's choice or on the Native start page.
+    bool SidebarHidden() const;
+    void SetSidebarHidden(bool hidden);
     void SetStartSidebarVisible(bool visible);
     // Frameless window: the sidebar's top band and the canvas margin above the cards drag it.
     void ApplyDragRegions();

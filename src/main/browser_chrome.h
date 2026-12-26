@@ -956,11 +956,11 @@ class BrowserChrome final : public NavigationObserver {
         int bottom = 0;
     };
     [[nodiscard]] static CardInsets ContentInsets(DipRect root_bounds, const ChromeTokens& tokens,
-                                                  bool sidebar_expanded, bool agent_panel_open);
+                                                  bool sidebar_expanded, bool agent_panel_open, bool show_sidebar = true);
     [[nodiscard]] static CardInsets AgentPanelInsets(DipRect root_bounds,
                                                      const ChromeTokens& tokens,
                                                      bool sidebar_expanded,
-                                                     bool full_agent = false);
+                                                     bool full_agent = false, bool show_sidebar = true);
 
     // The window regions that drag the window in a frameless window: the sidebar's top band
     // (minus the navigation buttons) and the canvas margin above the page card.
@@ -972,7 +972,7 @@ class BrowserChrome final : public NavigationObserver {
                                                                       const ChromeTokens& tokens,
                                                                       bool sidebar_expanded,
                                                                       bool agent_panel_open,
-                                                                      bool full_agent = false);
+                                                                      bool full_agent = false, bool show_sidebar = true);
     // The fixed rail regions keep their Phase 2 shape; the collection regions
     // (kTabStrip, kSpaceSwitcher) are present but empty because Phase 3 U3
     // wires no real tab/space data yet. Per-entry structure is asserted
