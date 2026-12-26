@@ -10,7 +10,7 @@ Move-only tab model identified by `TabId`, holding the per-tab `CefBrowserView`/
 
 ### `space.{h,cc}`, `space_icon.h`
 
-Named, colored space with an optional validated Lucide icon id, ordered tabs, active selection, `SplitPairing`, and the space's `CefRequestContext`. `space_icon.h` owns `kSpaceIconChoices` (24 ids) and `SpaceIconPaletteCommands()`
+Named, colored space with an optional validated Lucide icon id, ordered tabs, active selection, `SplitPairing`, and the space's `CefRequestContext`. `space_icon.h` owns `kSpaceIconChoices` (24 ids; `rare_space_icons.h` holds the six rare ones) and `SpaceIconPaletteCommands()`
 
 ### `tab_sleep_policy.h`, `peek_state.h`
 
