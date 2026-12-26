@@ -45,10 +45,17 @@ class HistoryRecorder final {
         std::size_t max_entries = 50'000;
         std::size_t flush_every_ingests = 50;
         std::chrono::milliseconds flush_interval = std::chrono::seconds(60);
+        // Test seam, called on the worker thread as a rebuild of the saved history gets to each
+        // step: what is on disk then is what a kill at that moment would leave.
+        std::function<void(std::string_view)> on_rebuild_step;
+        // Test seam that stands in for deleting a merged backup, to make that fail.
+        std::function<void(const std::filesystem::path&)> remove_backup;
     };
 
     using QueryCallback = std::function<void(std::vector<HistoryResult>)>;
     using ClearCallback = std::function<void(bool)>;
+    // The visits, and whether older ones were left out by the limit.
+    using ListCallback = std::function<void(std::vector<HistoryResult>, bool)>;
 
     explicit HistoryRecorder(Options options);
     ~HistoryRecorder();
@@ -68,6 +75,13 @@ class HistoryRecorder final {
     void QueryAsync(std::string query, std::uint64_t query_now_ms, std::size_t max_results,
                     QueryCallback callback);
     void ClearAsync(ClearCallback callback = {});
+    // Visits newest first, at most `max_results`, for the History page. A run of visits to one
+    // address is listed once, at its latest. `filter` keeps the visits whose title or address
+    // holds every one of its words (ASCII case ignored); empty keeps all.
+    void ListAsync(std::string filter, std::size_t max_results, ListCallback callback);
+    // Deletes every visit to `url` from memory and from disk. The callback gets false when the
+    // saved history could not be rewritten.
+    void ForgetAsync(std::string url, ClearCallback callback = {});
     // The most visited sites, most visits first (then the latest visit). Visits are grouped by
     // normalized host before the limit applies; each site is represented by its latest page, and
     // `score` is the site's visit count. Feeds the start page's speed-dial tiles.

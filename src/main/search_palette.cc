@@ -13,6 +13,7 @@
 #include "include/views/cef_textfield_delegate.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
+#include "textfield_text.h"
 
 // allow: SIZE_OK - the CEF delegate callbacks must share one composition owner.
 namespace island {
@@ -219,7 +220,7 @@ void SearchPalette::Show() {
         return;
     }
     model_.Open();
-    query_field_->SetText("");
+    SetTextfieldText(query_field_, "");
     UpdateBounds();
     overlay_.get()->SetVisible(true);
     ProjectHighlight();

@@ -9,8 +9,13 @@ void SidebarState::SetExpanded(bool expanded) {
     transient_expanded_ = false;
 }
 
+void SidebarState::SetHidden(bool hidden) {
+    persistent_hidden_ = hidden;
+    transient_expanded_ = false;
+}
+
 bool SidebarState::BeginTransientExpand() {
-    if (expanded()) {
+    if (expanded() && !hidden()) {
         return false;
     }
     transient_expanded_ = true;

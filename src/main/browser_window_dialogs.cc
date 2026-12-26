@@ -40,12 +40,18 @@ bool BrowserWindow::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& o
                                const CefString& default_prompt_text,
                                CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message) {
     CEF_REQUIRE_UI_THREAD();
-    // A dialog of CEF's own on a page that is going away is not safe to destroy.
-    if (closing_) {
+    // Nobody could answer a dialog of a page that is not shown, and a dialog of CEF's own on a
+    // page that is going away is not safe to destroy.
+    if (closing_ ||
+        (browser != nullptr && retired_browser_ids_.contains(browser->GetIdentifier()))) {
         suppress_message = true;
         return false;
     }
     if (FindTabByBrowser(browser) == nullptr) {
+        // CEF shows its own, as for Peek: such a page is emptied before it is destroyed.
+        if (browser != nullptr) {
+            dialog_browser_ids_.insert(browser->GetIdentifier());
+        }
         return false;
     }
     PageDialog dialog;
