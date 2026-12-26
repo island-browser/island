@@ -56,6 +56,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Pages that failed to load are no longer added to the history.
 - "New tab" on the All tabs page could crash the browser, and "Open in new tab" on a bookmark
   could open an empty tab.
 - The address field and the palettes now clear when they should: after switching to a space on the
