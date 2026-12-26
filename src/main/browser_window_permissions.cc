@@ -130,12 +130,22 @@ void BrowserWindow::RequestMediaAccess(TabId tab, const std::string& page_url,
          .request = MediaRequest(requested),
          .tab_is_shown = shown != nullptr && shown->id() == tab && !show_internal_page_,
          .ask_again = FindTabById(tab)->asks_again() || FollowsAgent(),
-         .resolve = [callback, requested](bool allow) {
-             if (allow) {
-                 callback->Continue(requested);
-             } else {
+         .resolve = [callback, requested, system = system_media_](bool allow) {
+             if (!allow) {
                  callback->Cancel();
+                 return;
              }
+             // The system may still refuse, and a page told yes would wait for a device it
+             // never gets.
+             system((requested & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) != 0,
+                    (requested & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) != 0,
+                    [callback, requested](bool granted) {
+                        if (granted) {
+                            callback->Continue(requested);
+                        } else {
+                            callback->Cancel();
+                        }
+                    });
          }});
     // Only a new question shows the card: a refused request must not bring it back.
     if (permissions_->pending() && permissions_->pending()->number != waiting) {

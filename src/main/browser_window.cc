@@ -51,6 +51,7 @@
 #include "island_version.h"
 #include "link_open_policy.h"
 #if defined(__APPLE__)
+#include "macos/media_access_mac.h"
 #include "macos/keymap_menu_mac.h"
 #endif
 #include "native_handle.h"
@@ -5499,6 +5500,9 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     CEF_REQUIRE_UI_THREAD();
 
     window_ = window;
+#if defined(__APPLE__)
+    system_media_ = &WithSystemMedia;
+#endif
     const IconResources icon_resources = ResolveCurrentProcessIconResources(std::nullopt);
     std::error_code error;
     const std::filesystem::path icon_resource_root =

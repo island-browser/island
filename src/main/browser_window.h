@@ -1160,6 +1160,9 @@ class BrowserWindow : public CefClient,
     void RequestMediaAccess(TabId tab, const std::string& page_url,
                             const std::string& requesting_url, std::uint32_t requested,
                             CefRefPtr<CefMediaAccessCallback> callback);
+    using SystemMedia = std::function<void(bool camera, bool microphone,
+                                           std::function<void(bool)> done)>;
+    void SetSystemMediaForTest(SystemMedia system) { system_media_ = std::move(system); }
     // Answers question `number` if it still waits; no value closes it without saving.
     void AnswerPermission(std::uint64_t number, std::optional<bool> allow);
     [[nodiscard]] const PermissionPrompts& permissions() const noexcept { return *permissions_; }
@@ -1927,6 +1930,10 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<FindBarOverlay> find_overlay_;
     std::unique_ptr<PermissionPrompts> permissions_;
     std::unique_ptr<PermissionCardOverlay> permission_card_;
+    // The system's own permission, asked before a page is told yes. A window sets the real one.
+    SystemMedia system_media_ = [](bool, bool, const std::function<void(bool)>& done) {
+        done(true);
+    };
     std::optional<std::chrono::steady_clock::time_point> last_agent_action_;
     std::optional<TabId> find_tab_;
     // The ⌘/ cheatsheet card; its overlay exists only while it is shown.

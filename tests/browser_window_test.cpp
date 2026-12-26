@@ -596,6 +596,20 @@ TEST(BrowserWindowTest, GivenACameraRequestOnTheShownTabWhenAnsweredThenTheCallb
               std::vector<std::uint32_t>{CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE});
 }
 
+TEST(BrowserWindowTest, GivenTheSystemRefusesTheCameraWhenTheCardIsAllowedThenThePageIsRefused) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetSystemMediaForTest(
+        [](bool camera, bool microphone, const std::function<void(bool)>& done) {
+            EXPECT_TRUE(camera);
+            EXPECT_FALSE(microphone);
+            done(false);
+        });
+    CefRefPtr<FakeMediaCallback> callback = new FakeMediaCallback();
+    RequestCamera(*window, *window->shown_tab_id(), callback);
+    window->AnswerPermission(window->permissions().pending()->number, true);
+    EXPECT_EQ(callback->answers, std::vector<std::uint32_t>{0});
+}
+
 TEST(BrowserWindowTest, GivenAWaitingCameraRequestWhenAnotherTabIsShownThenItIsRefused) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     const TabId first = *window->shown_tab_id();
