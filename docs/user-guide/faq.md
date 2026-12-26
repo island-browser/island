@@ -46,6 +46,13 @@ The agent you run is a separate program. What you ask it, and the page content i
 agent's provider under its own terms. Island's [privacy page](https://island.impelix.space/privacy/)
 says what is sent and kept.
 
+## How do I report a security problem?
+
+Privately, with [GitHub's vulnerability report form](https://github.com/island-browser/island/security/advisories/new).
+Please do not open a public issue for it. The
+[security policy](https://github.com/island-browser/island/blob/main/SECURITY.md) says what to put
+in a report.
+
 ## How do I get updates?
 
 Island checks for them and you choose when to install. See

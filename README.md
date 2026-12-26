@@ -51,9 +51,10 @@ flowchart LR
   pages it opened, so you can check them.
 - Edit the report, keep earlier versions, or save it as Markdown.
 
-The agent is told not to purchase, post or delete, and to get your approval before a step that
-needs a sign-in. These are instructions, not a block. Island asks you before many such actions made
-through its browser tools, but [not before all of them](docs/user-guide/agent/agent-panel.md#what-confirmations-do-not-stop).
+A research only reads. Island refuses its own tools that type, press buttons, run scripts or
+otherwise change a site. The agent program's own tools are outside Island, and a plain link visit can
+still change something on a badly built site. See
+[what this covers](docs/user-guide/agent/research-and-plan.md#research-only-reads).
 
 ## An agent beside the page
 
@@ -136,7 +137,8 @@ download the new package from the release page. More in the
 | New tab, then Search, Ask Agent or Research | `⌘T` | `Ctrl+T` |
 | Show or hide the agent | `⌘J` | `Ctrl+J` |
 | Split view with the next tab | `⇧⌘S` | `Ctrl+Shift+S` |
-| Hide the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Fold the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Hide or show the sidebar | `⌘S` | `Ctrl+S` |
 | Reader view | `⌥⌘R` | `Ctrl+Alt+R` |
 | Shortcut cheatsheet | `⌘/` | `Ctrl+/` |
 
@@ -246,6 +248,11 @@ Build-time detail: [AGENTS.md](AGENTS.md), [docs/release-process.md](docs/releas
 - [DESIGN.md](DESIGN.md): why Island looks and behaves the way it does.
 - [docs/supported-platforms.md](docs/supported-platforms.md) and
   [docs/release-process.md](docs/release-process.md).
+
+## Security
+
+Found a security problem? Do not open a public issue. [SECURITY.md](SECURITY.md) says how to report
+it privately.
 
 ## Contributing
 

@@ -66,6 +66,7 @@ add_library(island_agent STATIC
     agent_task_queue.cc
     agent_transcript.cc
     browser_tools.cc
+    browser_tools_research.cc
     http_client.cc
     http_server.cc
     jsonrpc.cc
@@ -105,6 +106,7 @@ if(TARGET GTest::gtest_main)
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/agent_task_queue_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/agent_transcript_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/browser_tools_test.cpp"
+        "${ISLAND_AGENT_REPO_ROOT}/tests/agent/research_readonly_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/json_util_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/mcp_server_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/plan_edits_test.cpp"

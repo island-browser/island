@@ -171,7 +171,8 @@ std::vector<agent::AgentTabInfo> WindowAgentHost::ListTabs() {
                         .pinned = tab.pinned(),
                         .opened_by_agent = tab.opened_by_agent(),
                         .refusal = window_->IsAgentPrivilegedTab(index) ? PrivilegedTabError(index)
-                                                                        : std::string()});
+                                                                        : std::string(),
+                        .id = tab.id().value});
     }
     return tabs;
 }
@@ -179,6 +180,16 @@ std::vector<agent::AgentTabInfo> WindowAgentHost::ListTabs() {
 std::vector<std::string> WindowAgentHost::TrustedSites() { return window_->trusted_sites(); }
 
 std::string WindowAgentHost::RunningTaskId() { return window_->RunningPanelTaskId(); }
+
+std::uint64_t WindowAgentHost::ResearchRun() { return window_->ResearchReadOnlyRun(); }
+
+bool WindowAgentHost::ViewingAgentSpace() {
+    return window_->AgentSpaceIndex() == window_->active_space_index();
+}
+
+void WindowAgentHost::ResearchRefused(const std::string& message) {
+    window_->NoteResearchRefusal(message);
+}
 
 void WindowAgentHost::RequestConfirmation(agent::ConfirmationRequest request,
                                           std::function<void(agent::ConfirmationAnswer)> done) {

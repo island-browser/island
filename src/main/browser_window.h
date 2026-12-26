@@ -266,6 +266,12 @@ class BrowserWindow : public CefClient,
         bool research = false;
     };
     [[nodiscard]] std::size_t AgentSpaceIndex() const;
+    // The number of the Research whose read-only rule is on, or 0 (AgentBrowserHost::ResearchRun).
+    [[nodiscard]] std::uint64_t ResearchReadOnlyRun() const {
+        return research_read_only_ ? research_runs_ : 0;
+    }
+    // Says in the agent panel what that rule refused.
+    void NoteResearchRefusal(const std::string& message);
     [[nodiscard]] AgentTabLookup ResolveAgentTab(std::optional<std::size_t> index) const;
     // Island-owned tab documents are never agent targets. Refusal happens before navigation or a
     // DevTools call, so Settings cannot receive an agent-generated bridge message.
@@ -482,6 +488,7 @@ class BrowserWindow : public CefClient,
     }
     // Headless windows have no CEF task queue: scheduling records the task without posting it.
     void DisableUiTaskPostingForTest() { ui_tasks_enabled_for_test_ = false; }
+    void SetStartSurfaceForTest(bool start) { SetStartSurface(start); }
     // Real-gate seams: headless tests identify the tab represented by the content slot and drive
     // the same creation-age, generation and fallback callbacks production uses.
     void SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch);
@@ -989,6 +996,8 @@ class BrowserWindow : public CefClient,
     // Cmd/Ctrl+B: flips the sidebar between the full 286 DIP rail and the 52 DIP icon rail,
     // and saves the choice in the preferences.
     void ToggleSidebar();
+    // Cmd/Ctrl+S: removes the sidebar from the window altogether, or brings it back.
+    void ToggleSidebarHidden();
     // Sets the persistent sidebar state (dev actions and the agent tool use this).
     void SetSidebarExpanded(bool expanded);
     // Developer-capture entry point (--island-dev-actions=appearance:<key>=<value> and
@@ -1631,6 +1640,11 @@ class BrowserWindow : public CefClient,
     void ApplySidebarState();
     void SetStartSurface(bool start);
     bool StartSidebarHidden() const;
+    // No sidebar on screen, by the person's choice or on the Native start page.
+    bool SidebarHidden() const;
+    // The Native start page without a sidebar drags by its own wide band.
+    bool StartBandShown() const;
+    void SetSidebarHidden(bool hidden);
     void SetStartSidebarVisible(bool visible);
     // Frameless window: the sidebar's top band and the canvas margin above the cards drag it.
     void ApplyDragRegions();
@@ -1735,6 +1749,10 @@ class BrowserWindow : public CefClient,
     void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
+    // On from the moment a Research turn is sent until another kind of message goes to the agent,
+    // so a call that arrives after the run ended or was stopped is still held to the rule.
+    bool research_read_only_ = false;
+    std::uint64_t research_runs_ = 0;
     bool space_icon_picker_scheduled_ = false;
     bool ui_tasks_enabled_for_test_ = true;
     std::size_t space_icon_picker_shows_ = 0;

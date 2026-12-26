@@ -38,6 +38,7 @@ struct PrefsState {
     // Whether Cmd/Ctrl+B left the sidebar collapsed to the icon rail. Optional key (absent
     // means expanded); a transient expansion for address editing is never saved.
     bool sidebar_collapsed = false;
+    bool sidebar_hidden = false;
     // Independent of the width chosen for browsing.
     bool show_start_sidebar = false;
     // Keyboard shortcut overrides: {action id, binding} pairs that differ

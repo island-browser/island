@@ -30,7 +30,7 @@ Embedded HTML surfaces loaded as `data:` URLs. Settings and Start are ordinary t
 
 ### `pages/settings.html`
 
-Settings shell, loaded in one ordinary tab per window: a section list (`data-pane` items, `aria-current`) over one `<section id=...>` pane at a time, sidebar search over rows, version footer. `settings.appearance.base_look` decides whether Space colors and Sidebar tint show (hidden for Native). `ShowSettingsSection` and dev `settings:<section>` focus the existing tab and carry a `focus_seq` from `SettingsFocus` (`settings_focus.h`), so a repeated section opens again; the request remains pending until that tab's current document is ready. The tab is not session-restored; only a tab whose main frame is exactly `SettingsPageUrl()` may send Settings messages, and agent tools refuse it before navigation or DevTools calls.
+Settings shell, loaded in one ordinary tab per window: a section list (`data-pane` items, `aria-current`) over one `<section id=...>` pane at a time, laid out as a header row with search over rows; the version is on the About pane. `settings.appearance.base_look` decides whether Space colors and Sidebar tint show (hidden for Native). `ShowSettingsSection` and dev `settings:<section>` focus the existing tab and carry a `focus_seq` from `SettingsFocus` (`settings_focus.h`), so a repeated section opens again; the request remains pending until that tab's current document is ready. The tab is not session-restored; only a tab whose main frame is exactly `SettingsPageUrl()` may send Settings messages, and agent tools refuse it before navigation or DevTools calls.
 
 ### `keymap.{h,cc}`, `macos/keymap_menu_mac.{h,mm}`
 
@@ -140,7 +140,10 @@ Template cache of rasterized space icons keyed by id, size and color (`SpaceIcon
   scrollbars) through `CefRequestContext::SetChromeColorScheme`. `BrowserWindow::ApplyWebColorScheme`
   runs from `ApplyTheme` and `Space::SetWebColorScheme` stores the mode, so a context created later
   gets it too; System passes `CEF_COLOR_VARIANT_SYSTEM`. The setter compares the current mode first,
-  because the color-mode change notifies the theme path again.
+  because the color-mode change notifies the theme path again. The local pages (agent panel,
+  Settings and the rest) use the global context, so `ApplyGlobalWebColorScheme`
+  (`web_color_scheme.cc`) sets it as well: left on the system scheme, opening one of them turned the
+  tab pages and the window's text colors back to it.
 
 ## Native address field
 

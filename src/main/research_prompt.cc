@@ -112,8 +112,8 @@ std::string BuildResearchPrompt(std::string_view question) {
     const std::string space = ResearchSpaceName(question);
     std::string prompt;
     prompt += "You are doing a research task for the user inside the Island browser. ";
-    prompt += "Use the island-browser tools (browser_*, page_read, page_snapshot, page_click, ";
-    prompt += "page_type) to do it in the real browser.\n\nThe question:\n\"\"\"\n";
+    prompt += "Use the island-browser tools (browser_*, page_read, page_snapshot, page_scroll) ";
+    prompt += "to do it in the real browser.\n\nThe question:\n\"\"\"\n";
     prompt += asked;
     prompt += "\n\"\"\"\n\nPlan first. Before you open any page, send the research plan as a plan ";
     prompt +=
@@ -141,8 +141,12 @@ std::string BuildResearchPrompt(std::string_view question) {
     prompt += "sources (prefer primary sources, official documentation and reputable outlets) ";
     prompt += "with browser_open_tab, one tab each. Keep the tabs open: the user will review ";
     prompt += "them. Do not open pages unrelated to the question.\n";
-    prompt += "3. Read every source with page_read (use page_snapshot and page_click when the ";
-    prompt += "content is behind a control) and note the concrete claims it makes.\n";
+    prompt += "3. Read every source with page_read and note the concrete claims it makes. ";
+    prompt += "A research only reads: Island refuses typing, scripts, buttons and anything that ";
+    prompt += "changes a site. page_click follows plain links only, in tabs you opened. To ";
+    prompt += "search, open the results address or give browser_open_tab the search words. ";
+    prompt += "Do not close cookie banners; page_read reads what is under them. Name in the ";
+    prompt += "report what stayed unread.\n";
     prompt +=
         "If a page tool reports that a page has no live page, the person is probably viewing ";
     prompt += "another space: do not activate that page; leave the source unread, say so in the ";
@@ -152,8 +156,8 @@ std::string BuildResearchPrompt(std::string_view question) {
     prompt += "5. Do not ask the user questions. If the question is ambiguous, pick the most ";
     prompt += "likely reading and state that assumption in the report.\n";
     prompt += "Never purchase, post or delete anything on a site, and never type passwords or ";
-    prompt += "payment details. A step that needs a sign-in or one of those actions gets ";
-    prompt += "needs_you set, and the person decides before it runs.\n\n";
+    prompt += "payment details. A step that needs a sign-in gets needs_you set: the person signs ";
+    prompt += "in themselves, in the tab.\n\n";
     prompt += "Finish with ONE final message that contains only the report, between these two ";
     prompt += "marker lines (each on its own line, nothing else on it):\n";
     prompt += std::string(kReportBeginMarker) + "\n";

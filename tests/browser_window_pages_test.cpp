@@ -481,6 +481,22 @@ TEST(BrowserWindowPagesTest, RecordReplaceAndResetShortcutMessages) {
     EXPECT_EQ(window->keymap(), Keymap::Defaults());
 }
 
+TEST(BrowserWindowPagesTest, CmdBOnAHiddenSidebarBringsItBackWithoutChangingItsWidth) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->RunKeyAction(KeyAction::kHideSidebar);
+    EXPECT_EQ(window->chrome_snapshot().rail_bounds.width, 0);
+
+    window->RunKeyAction(KeyAction::kToggleSidebar);
+    EXPECT_GT(window->chrome_snapshot().rail_bounds.width, kCollapsedRailWidthDip);
+}
+
+TEST(BrowserWindowPagesTest, CmdBShowsTheSidebarTheNativeStartPageHides) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetStartSurfaceForTest(true);
+    window->RunKeyAction(KeyAction::kToggleSidebar);
+    EXPECT_GT(window->chrome_snapshot().rail_bounds.width, 0);
+}
+
 TEST(BrowserWindowPagesTest, SettingsPrivacyMessagesUpdateNativeBlockerPolicy) {
     CefRefPtr<BrowserWindow> window = BrowserWindow::CreateHeadlessForTest("");
     window->HandleSettingsMessageForTest(
@@ -1686,6 +1702,26 @@ TEST(BrowserWindowPagesTest, StartingResearchOpensAPinnedPlanTabAndSendsTheResea
     ASSERT_EQ(space.tab_count(), 1U);
     EXPECT_EQ(space.tabs()[0].startup_url(), std::string(kPlanUrl));
     EXPECT_TRUE(space.tabs()[0].pinned());
+}
+
+TEST(BrowserWindowPagesTest, TheReadOnlyRuleOutlastsAResearchUntilAnotherMessage) {
+    const ScopedAgentCommand command("true");  // pins the command; nothing is launched
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetPlanPageUrlForTest(std::string(kPlanUrl));
+    window->SetAgentSendForTest([](std::string) { return true; });
+    EXPECT_EQ(window->ResearchReadOnlyRun(), 0U);
+
+    ASSERT_EQ(window->StartResearch("why").code, BrowserWindow::ResearchStart::kStarted);
+    const std::uint64_t run = window->ResearchReadOnlyRun();
+    EXPECT_NE(run, 0U);
+    ResearchOutcome cancelled;
+    cancelled.kind = ResearchOutcome::Kind::kCancelled;
+    window->CompleteResearch(cancelled);
+    // A late call of that run is still held to the rule.
+    EXPECT_EQ(window->ResearchReadOnlyRun(), run);
+
+    ASSERT_TRUE(window->SubmitAgentPromptForTest("open my mail"));
+    EXPECT_EQ(window->ResearchReadOnlyRun(), 0U);
 }
 
 TEST(BrowserWindowPagesTest, APlanWithoutAReportWaitsForApprovalWithoutCompleting) {

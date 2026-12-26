@@ -16,7 +16,7 @@ application/compatibility manifests embedded in the executable.
 | `font_registry_win.cc` | Registers the bundled Geist faces via GDI |
 | `island_browser.exe.manifest` | Application manifest for the shipped executable |
 | `compatibility.manifest` | OS compatibility declarations merged into the app manifest |
-| `island.ico`, `island_browser.rc` | Generated multi-size icon and the resource script that embeds it in the exe (the Inno Setup script also installs it for shortcuts, because the sandboxed build ships CEF's icon-less bootstrap exe) |
+| `island.ico`, `island_browser.rc` | Generated multi-size icon and the resource script that embeds it in the exe (the Inno Setup script also installs it for shortcuts) |
 | `island_browser.iss` | Inno Setup script for the per-user `-setup.exe` that `scripts/installers.py` builds from the release `.zip` |
 
 ## For AI Agents
@@ -32,13 +32,9 @@ application/compatibility manifests embedded in the executable.
   `WIN32_LEAN_AND_MEAN` (see how `island_tests` sets them) so the `min`/`max` macros do not clobber
   `std::min`/`std::max`. `browser_chrome.h` also `#undef`s them defensively.
 - Windows support claims require native GitHub Actions evidence; there is no local build evidence.
-- Known gap (follow-up, not in the change that added the icon): the sandboxed release build (`USE_SANDBOX=ON`,
-  what `package.yml` and `ci.yml` build) ships CEF's icon-less `bootstrap.exe` as
-  `island_browser.exe`, so the exe has no icon in Explorer or on its taskbar button. The installer,
-  shortcuts and uninstall entry carry `island.ico`. The fix is a post-build step in the sandbox
-  branch of `cmake/platform/windows.cmake` that writes the icon into the copied `bootstrap.exe`
-  (`UpdateResource` or `rcedit`); it needs a Windows build to verify. Until then, `WM_SETICON` on
-  the main window would cover the taskbar only.
+- The sandboxed release build (`USE_SANDBOX=ON`, what `package.yml` and `ci.yml` build) ships CEF's
+  icon-less `bootstrap.exe` as `island_browser.exe`; `scripts/stamp_exe_icon.py` writes `island.ico`
+  into the copy after the build and fails the build when the icon cannot be read back.
 
 ### Testing Requirements
 

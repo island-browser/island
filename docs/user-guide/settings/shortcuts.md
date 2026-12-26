@@ -38,6 +38,7 @@ On Windows and Linux, Ctrl is the main modifier. The same list is on [Keyboard s
 | Command palette | ⌘K | Ctrl+K |
 | Search palette | ⇧⌘K | Ctrl+Shift+K |
 | Toggle sidebar | ⌘B | Ctrl+B |
+| Show or hide sidebar | ⌘S | Ctrl+S |
 | New tab | ⌘T | Ctrl+T |
 | Close tab | ⌘W | Ctrl+W |
 | Next tab | ⇧⌘] | Ctrl+Shift+] |

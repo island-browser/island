@@ -15,33 +15,59 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
+  icon rail. The choice is remembered.
+
+### Changed
+
+- Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
+- Certificate checks are strict in every space.
+
+### Added
+
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the
   installer, shortcuts and uninstall entry, Linux hicolor PNGs) and a designed macOS disk-image
   window: background picture, positioned icons, a volume icon and a "Drag Island to Applications" hint, built without a Finder
   session. The artwork is "Paper Relief"; `scripts/brand_icons.py install-concept` swaps it. A build
-  made with Xcode 26 also carries a layered Liquid Glass icon; the released app does not have it yet.
-  On Windows the released `island_browser.exe` itself has no icon, so Explorer and the taskbar
-  button show none; the installer, shortcuts and uninstall entry have it.
+  made with Xcode 26 also carries a layered Liquid Glass icon.
+  On Windows `island_browser.exe` carries it too.
 - On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
   site, and Escape brings them back.
 
 ### Changed
 
+- A research only reads. Island refuses its own tools that type, press buttons, run scripts or
+  otherwise change a site, follows plain links only, and changes pages only in the tabs the research
+  opened. The agent program's own tools are not covered, and a plain visit can still change
+  something on some sites.
 - The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is
   told, and that Island asks before many such actions but not all.
+- Scripts that only look at or prepare the page no longer count as a click by you, so the page
+  cannot open a window from them.
 
 ### Fixed
 
 - Closing a tab, closing a space or putting a tab to sleep now stops its page. Before, the page
   kept running unseen: its scripts, sound and memory stayed until you quit Island. A download that
   is still running finishes first.
+- New visits are recorded again after "Clear browsing history" fails.
+- A full history no longer rewrites its whole file on every visit.
+- Browsing history is no longer lost when Island is killed or the computer loses power while
+  starting. History left aside by such an interruption comes back at the next start (#217).
+- History search ignores case in Cyrillic, Greek, Armenian and accented Latin letters, not only in A to Z, and
+  treats "ё" and "е" as the same letter.
+- Searching a large history is several times faster.
+- A bookmark, history entry or address picked in the command palette, or opened from the Bookmarks page, now opens when the address field is not being edited (#208).
 - In Settings > Tabs, the site routing rows use the full width of the card, so their Remove
   buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first
   instead of stopping the download without a word.
 - A client connected through `island_mcp_bridge` keeps working after you restart Island.
+- With Light or Dark picked against the system's setting, opening the agent panel or another of
+  Island's own pages no longer turns web pages back to the system's colors or fades the text in the
+  sidebar and toolbar.
 - "Allow for this task" grants are cleared when a task ends, and the option appears only for the
   agent in Island's own panel.
 - A tab whose sound comes from a script or an embedded frame no longer goes to sleep while it
