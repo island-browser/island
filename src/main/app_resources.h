@@ -54,6 +54,8 @@ IconResources ResolveIconResources(
     ResourcePlatform platform, const std::filesystem::path& runtime_binary,
     const std::optional<std::filesystem::path>& development_repository_root);
 std::filesystem::path CurrentRuntimeBinaryPath();
+// Where the choosable app icons (app_icon.h) are staged beside the running program.
+std::filesystem::path CurrentProcessAppIconDirectory();
 IconResources ResolveCurrentProcessIconResources(
     const std::optional<std::filesystem::path>& development_repository_root);
 

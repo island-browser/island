@@ -106,6 +106,8 @@ function(island_stage_chrome_resources target destination)
         # Keep the Windows post-build command line bounded as the generated icon set grows.
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${ISLAND_ICON_RESOURCE_DIRECTORY}/png" "${destination}/icons/png"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/resources/brand/app-icons" "${destination}/icons/app"
         VERBATIM
     )
 endfunction()
@@ -216,6 +218,11 @@ set(ISLAND_MARKDOWN_JS "${CMAKE_SOURCE_DIR}/src/main/pages/markdown.js")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ISLAND_MARKDOWN_JS}")
 file(READ "${ISLAND_MARKDOWN_JS}" ISLAND_MARKDOWN_SOURCE)
 string(REGEX REPLACE "\n+$" "" ISLAND_MARKDOWN_SOURCE "${ISLAND_MARKDOWN_SOURCE}")
+# Settings carries the app icon previews inline for the same reason.
+set(ISLAND_ICON_PREVIEWS_JS "${CMAKE_SOURCE_DIR}/resources/brand/app-icon-previews.js")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ISLAND_ICON_PREVIEWS_JS}")
+file(READ "${ISLAND_ICON_PREVIEWS_JS}" ISLAND_ICON_PREVIEWS_SOURCE)
+string(REGEX REPLACE "\n+$" "" ISLAND_ICON_PREVIEWS_SOURCE "${ISLAND_ICON_PREVIEWS_SOURCE}")
 set(ISLAND_LOCAL_PAGE_SOURCES)
 foreach(_island_page IN ITEMS "pages/agent.html:AgentPageHtml" "pages/settings.html:SettingsPageHtml"
                               "pages/tab_overview.html:TabOverviewPageHtml"
@@ -233,6 +240,8 @@ foreach(_island_page IN ITEMS "pages/agent.html:AgentPageHtml" "pages/settings.h
     file(READ "${_island_page_html}" _island_page_text)
     string(REPLACE "  // @@ISLAND_MARKDOWN@@" "${ISLAND_MARKDOWN_SOURCE}" _island_page_text
                    "${_island_page_text}")
+    string(REPLACE "  // @@ISLAND_APP_ICON_PREVIEWS@@" "${ISLAND_ICON_PREVIEWS_SOURCE}"
+                   _island_page_text "${_island_page_text}")
     set(_island_page_built "${CMAKE_BINARY_DIR}/generated/pages/${ISLAND_PAGE_FILE}")
     set(_island_page_previous "")
     if(EXISTS "${_island_page_built}")

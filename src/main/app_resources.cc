@@ -179,6 +179,10 @@ std::filesystem::path CurrentRuntimeBinaryPath() {
 #endif
 }
 
+std::filesystem::path CurrentProcessAppIconDirectory() {
+    return PackagedIconDirectory(CurrentResourcePlatform(), CurrentRuntimeBinaryPath()) / "app";
+}
+
 IconResources ResolveCurrentProcessIconResources(
     const std::optional<std::filesystem::path>& development_repository_root) {
     return ResolveIconResources(CurrentResourcePlatform(), CurrentRuntimeBinaryPath(),
