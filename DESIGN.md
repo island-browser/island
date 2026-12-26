@@ -521,7 +521,8 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   there is no tile; later favorites are added from the command palette or the Bookmarks page.
 - Arc and Graphite spaces: the last row of the sidebar holds the space icons, centered, and New
   Space at the right. A space without an icon is a dot in its color; the selected one sits on a
-  rounded plate. The space's name is the tooltip and the tabs header.
+  rounded plate. The space's name is the tooltip and the tabs header. When the chips no longer
+  fit at 16 DIP, the row shows those around the active space and an arrow chip at either end.
 - Global strip: exactly `min(6, count)` icons then `+N`, never more. The "+" (add current page) is
   not in the strip: it trails the global header row (Arc and Graphite: only before the first tile). `ComputeGlobalStripLayout` fits the
   strip into the inner width (`rail_width − 2·spacing_3 − 10`): the plate shrinks from 28 toward

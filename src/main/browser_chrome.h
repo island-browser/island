@@ -870,28 +870,40 @@ class BrowserChrome final : public NavigationObserver {
                 .segment_dip = 24};
     }
     // Arc and Graphite's last row: the space chips, then New Space. A balancing cell at the left
-    // centers the chips while there is room; many spaces drop it and then shrink the chips.
+    // centers the chips while there is room; many spaces drop it, then shrink the chips, and past
+    // that the row shows the stretch of `shown` chips from `first` that holds the active space.
     struct ClassicSpaceRowMetrics {
         int chip_dip;
         int gap_dip;
         bool balanced;
+        int first;
+        int shown;
     };
     [[nodiscard]] static constexpr ClassicSpaceRowMetrics ClassicSpaceRow(int content_dip,
                                                                           int control_dip,
-                                                                          int count) {
+                                                                          int count,
+                                                                          int active = 0) {
         constexpr int kGapDip = 4;
         constexpr int kTightGapDip = 2;
         constexpr int kSmallestChipDip = 16;
         const int chips = count * control_dip + (count - 1) * kGapDip;
         if (chips <= content_dip - 2 * (control_dip + kGapDip)) {
-            return {control_dip, kGapDip, true};
+            return {control_dip, kGapDip, true, 0, count};
         }
         const int room = content_dip - (control_dip + kGapDip);
         if (chips <= room) {
-            return {control_dip, kGapDip, false};
+            return {control_dip, kGapDip, false, 0, count};
         }
         const int chip = (room - (count - 1) * kTightGapDip) / count;
-        return {chip < kSmallestChipDip ? kSmallestChipDip : chip, kTightGapDip, false};
+        if (chip >= kSmallestChipDip) {
+            return {chip, kTightGapDip, false, 0, count};
+        }
+        const int shown = (room + kTightGapDip) / (kSmallestChipDip + kTightGapDip);
+        // The active space stays in the middle until the window reaches either end.
+        int first = active - shown / 2;
+        first = first > count - shown ? count - shown : first;
+        first = first < 0 ? 0 : first;
+        return {kSmallestChipDip, kTightGapDip, false, first, shown};
     }
     // Arc and Graphite: a space is an icon or a dot, so the active one sits on a `selected`
     // plate; the others are the sidebar itself. Native segments use NativeSegmentColors instead.
@@ -1653,6 +1665,8 @@ class BrowserChrome final : public NavigationObserver {
         CefRefPtr<CefPanel> row;
         CefRefPtr<CefPanel> inner;
         CefRefPtr<CefLabelButton> name;
+        // An end chip of a row too long to show: an arrow toward the spaces beyond it.
+        bool more_marker = false;
     };
     std::vector<TabStripEntrySnapshot> tab_entries_;
     SidebarCollectionSnapshot sidebar_collection_;
