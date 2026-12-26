@@ -28,6 +28,9 @@ namespace search {
 [[nodiscard]] Expected<void, SearchError> WriteSegment(const MemTable& table,
                                                        const std::filesystem::path& segment_path);
 
+// Makes a rename into `segment_path`'s directory durable. Does nothing on Windows.
+void SyncDirectoryAfterRename(const std::filesystem::path& segment_path);
+
 }  // namespace search
 }  // namespace island
 
