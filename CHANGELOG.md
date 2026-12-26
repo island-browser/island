@@ -15,6 +15,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
+  from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
 - One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
   volcano, a message in a bottle or an octopus.
 - Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
@@ -22,6 +24,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Changed
 
+- macOS: the menu bar has File, Edit, View, History, Tab and Spaces menus in place of one long
+  Browser menu. The numbered-tab and alternate shortcuts still work without being listed.
 - Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
   space, and an arrow at either end leads to the rest.
 - Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
@@ -32,6 +36,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Print the page on screen (⌘P or Ctrl+P), or save it as a PDF from the command palette. On Linux,
+  Print saves a PDF.
+- A History page: visits by day with search, forget one address, or clear everything (#111).
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the
@@ -47,7 +54,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - A research only reads. Island refuses its own tools that type, press buttons, run scripts or
   otherwise change a site, follows plain links only, and changes pages only in the tabs the research
-  opened. The agent program's own tools are not covered, and a plain visit can still change
+  opened. Downloads from those tabs are cancelled, except most files you click
+  yourself. The agent program's own tools are not covered, and a plain visit can still change
   something on some sites.
 - The Plan tab no longer promises that the agent never buys or deletes. It says what the agent is
   told, and that Island asks before many such actions but not all.
@@ -63,6 +71,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - A command palette row no longer keeps the folder of the bookmark it showed before.
 - "Move Split Divider Left" and "Move Split Divider Right" change the width of the two halves again.
 - Pages that failed to load are no longer added to the history.
+- A page that fails to load no longer gives its error title to the previous page in the history.
 - "New tab" on the All tabs page could crash the browser, and "Open in new tab" on a bookmark
   could open an empty tab.
 - The address field and the palettes now clear when they should: after switching to a space on the
@@ -84,6 +93,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   buttons line up.
 - Quitting, closing the window or restarting for an update while a download is running asks first
   instead of stopping the download without a word.
+- Closing a tab or quitting asks first when a page says it has unsaved changes, and deleting a
+  space or signing it out asks before stopping its downloads or losing such changes.
 - A client connected through `island_mcp_bridge` keeps working after you restart Island.
 - With Light or Dark picked against the system's setting, opening the agent panel or another of
   Island's own pages no longer turns web pages back to the system's colors or fades the text in the

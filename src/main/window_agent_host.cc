@@ -240,6 +240,11 @@ agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
             "The agent's tab " + std::to_string(tab) +
             " is in a space the person is not viewing. Closing it is not allowed from here.");
     }
+    const TabId id = window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
+    if (window_->close_card_asking() || window_->BeingAskedToClose(id)) {
+        return agent::HostStatus::Error(
+            "Island is asking the person about closing. Try again after they answer.");
+    }
     return StatusFor(window_->CloseAgentTab(tab), "Could not close that tab.");
 }
 
@@ -342,6 +347,9 @@ void WindowAgentHost::DevToolsCall(std::optional<std::size_t> tab, std::string_v
         reply.error = NoLivePageText(lookup.research, tab);
         done(std::move(reply));
         return;
+    }
+    if (method.starts_with("Input.") || params.BoolOr("userGesture", false)) {
+        window_->NoteAgentInput(browser->GetIdentifier());
     }
     // A page behind the expanded conversation draws no frames, so a screenshot would never answer.
     if (method == "Page.captureScreenshot" && window_->PageBehindConversation(browser)) {

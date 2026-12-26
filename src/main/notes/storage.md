@@ -63,9 +63,17 @@ Preferences JSON (theme, history capture, agent provider + custom command with m
 - The global CEF context leaves cookie persistence off. macOS uses the mock keychain switch
   and Linux uses the basic password store.
 
-## Closing with a download running
+## Closing without losing work
 
-`download_guard.*` records running downloads; `browser_window_close.cc` asks on the close card
-before `CanClose` or `RestartToUpdate` goes on. A page that closed reports nothing more about its
-downloads, so those count until the file reaches the last known size or is gone; a partial file
-of unknown size counts until Island quits. A card that cannot be shown does not hold up the close.
+`download_guard.*` records running downloads and the space each runs in; `browser_window_close.cc`
+asks on the close card before `CanClose`, `RestartToUpdate`, a tab close, deleting a space or
+signing one out goes on. A page that closed reports nothing more about its downloads, so those
+count until the file reaches the last known size or is gone; a partial file of unknown size counts
+until Island quits. A card that cannot be shown does not hold up the close.
+
+Unsaved changes: CEF can only say by closing a browser, which cannot be taken back for the tabs
+that agreed when another refuses, so `unsaved_probe.*` dispatches `beforeunload` in each page
+through DevTools and reads whether a handler objected (none counts on a page never touched). A
+page that does not answer within 1 s does not hold up the close. Frames of another origin and
+handlers that require a trusted event are not asked. Peek's page, a tab the agent closes, a tab
+moved to another space and a removed favorite close without asking.

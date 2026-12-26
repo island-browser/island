@@ -28,11 +28,13 @@ bool BrowserWindow::OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource) {
     return view != nullptr && view->GetWindow() == nullptr;
 }
 
-// A retired page that asks to stay is not asked: its tab is already gone.
+// A retired page that asks to stay is not asked: its tab is already gone. Nor is any page once
+// Island is closing: the person has answered on the close card.
 bool BrowserWindow::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&, bool,
                                          CefRefPtr<CefJSDialogCallback> callback) {
     CEF_REQUIRE_UI_THREAD();
-    if (browser == nullptr || !retired_browser_ids_.contains(browser->GetIdentifier())) {
+    if (!closing_ &&
+        (browser == nullptr || !retired_browser_ids_.contains(browser->GetIdentifier()))) {
         return false;
     }
     callback->Continue(true, CefString());
@@ -76,6 +78,7 @@ void BrowserWindow::RetirePage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrows
         if (agent_host_ != nullptr) {
             agent_host_->OnBrowserClosed(browser);
         }
+        unsaved_bridge_.ForgetBrowser(browser);
     }
     const RetirePlan plan = PlanRetirement(dialog_browser_ids_.contains(id),
                                            keep_downloads && downloads_.Downloading(id), closing_);

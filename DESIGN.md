@@ -9,8 +9,8 @@
   Arc (per-space color as identity). Gradients are explicitly out.
 - Consumers: the native chrome (`src/main/design_tokens.cc`), the browser's internal pages
   (`src/main/pages/*.html`, which receive the live tokens from the native state), and the product
-  site, which lives in its own repository (`island-browser/island-site`) and checks its CSS variables
-  against the block below in CI.
+  site, which lives in its own repository (`island-browser/site`). The site has its own colors and
+  fonts, described in its own `DESIGN.md`; from the block below it takes only radii, spacing and motion.
 
 ## 1. Atmosphere & Identity
 
@@ -30,9 +30,9 @@ surface depicts a feature that does not exist in the build.
 The fenced `design-tokens` block below is the single machine-readable source of truth for the Island
 design contract. The tables in this section document it in human-readable form; the native runtime
 tokens (`src/main/design_tokens.cc`) and the drift tests (`tests/design/test_token_contract.py`,
-`tests/design_tokens_test.cpp`) must stay consistent with it, and the product site
-(`island-browser/site`) checks its own CSS variables against it. Any change to these values must
-update the block and pass the drift tests before it ships.
+`tests/design_tokens_test.cpp`) must stay consistent with it. The product site
+(`island-browser/site`) checks only its radii, spacing and motion against it. Any change to these
+values must update the block and pass the drift tests before it ships.
 Colors are opaque `#RRGGBB` hex; spacings, radii, and the rail width are DIP
 values.
 
@@ -268,7 +268,7 @@ every one of those surfaces (asserted for pure white/black spaces at every inten
 
 Primary is `Geist, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`; mono
 is `Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace`. The native chrome registers the
-vendored Geist files at startup; the product site self-hosts them. Headings are set tight
+vendored Geist files at startup. Headings are set tight
 (negative tracking), labels and metadata in uppercase Geist Mono at 11–12px with wide tracking,
 keys and code in Geist Mono.
 
@@ -550,13 +550,15 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 
 ### Close card
 
-Asks before closing stops a running download. A 320 by 96 DIP card centred 64 DIP from the top of
-the window, above the panes, on the palette panel surface. A title, one line, then `Cancel` and the
-confirming button (`Quit` or `Restart`) on the query-well surface. It never takes the keyboard:
-a click or a second close request (Cmd+Q) confirms, either one within 500 ms of the card appearing
-is ignored, a held Cmd+Q counts once, and Escape cancels. The card goes when no download is left.
-It has no time limit. Showing it
-ends page full screen, and a page is refused full screen while it is up.
+Asks before closing loses work: a running download, or a page with unsaved changes (closing a tab,
+quitting, restarting for an update, deleting a space, signing a space out). A 320 by 96 DIP card
+centred 64 DIP from the top of the window, above the panes, on the palette panel surface. A title,
+one line, then `Cancel` and the confirming button (`Close`, `Quit`, `Restart`, `Delete` or
+`Sign out`) on the query-well surface. It never takes the keyboard: a click or asking again
+(Cmd+Q to quit, Cmd+W for a tab) confirms, either one within 500 ms of the card appearing is
+ignored, a held key counts once on macOS, and Escape cancels. The card goes when nothing is left to lose.
+It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
+is up.
 
 ### Full-screen page and hint
 

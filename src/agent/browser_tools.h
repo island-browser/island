@@ -252,6 +252,12 @@ class BrowserToolbox {
     void Call(std::string_view name, const json::Value& arguments, ToolCallback done,
               AgentCaller caller = AgentCaller::kOutside);
 
+    // Whether a download must be cancelled: a Research's read-only rule is on and the tab is one
+    // of that Research's, or there is no tab to tell. A true answer also tells the person, naming
+    // the file, and the agent with its next result.
+    [[nodiscard]] bool CancelsResearchDownload(std::optional<std::uint64_t> tab_id,
+                                               std::string_view file);
+
     // Forgets the "Allow for this task" grants. A grant also lapses when its task ends.
     void ResetTaskGrants();
 
@@ -322,6 +328,9 @@ class BrowserToolbox {
     std::set<std::uint64_t> research_tabs_;    // ids of the tabs this run opened
     std::set<std::string> research_refused_;   // addresses refused in this run
     bool research_notified_ = false;
+    std::set<std::string> research_downloads_told_;  // the few files the person has heard about
+    bool research_downloads_more_ = false;           // and that there were more
+    bool research_download_unsaid_ = false;  // the agent, with its next result
     // (host, rule, scope): scope is the target origin for a foreign navigation, else empty.
     std::set<std::tuple<std::string, GateRule, std::string>> task_grants_;
     std::string grant_task_;  // the task the grants belong to
