@@ -55,6 +55,7 @@
 #endif
 #include "native_handle.h"
 #include "page_card.h"
+#include "rare_space_icons.h"
 #include "runtime_style.h"
 #include "search_provider.h"
 #include "session_store.h"
@@ -666,7 +667,6 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             DetachActiveTabObservers();
             space.SelectNextTab();
-            BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
             AttachActiveTabObservers();
             return;
         }
@@ -677,7 +677,6 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             DetachActiveTabObservers();
             space.SelectPreviousTab();
-            BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
             AttachActiveTabObservers();
             return;
         }
@@ -820,6 +819,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             // after spaces are removed and recreated.
             Space& created = AppendSpace("Space " + std::to_string(++created_space_count_));
             created.AppendTab(Tab{NextTabId()});
+            if (rare_icon_roll_) {
+                created.SetIconId(std::string(RareSpaceIconForRoll(rare_icon_roll_())));
+            }
             active_space_index_ = created_index;
             AttachActiveTabObservers();
             return;
@@ -1698,7 +1700,9 @@ json::Value BrowserWindow::ThemeJson() const {
         branch.Push(json::Value::String(CssColor(color)));
     }
     return json::Value::MakeObject()
-        .Set("bg", json::Value::String(CssColor(tokens.background)))
+        // Native's page grounds sit against the sidebar, so they take its surface.
+        .Set("bg", json::Value::String(CssColor(
+                       tokens.look == LookPreset::kNative ? tokens.canvas : tokens.background)))
         .Set("surface", json::Value::String(CssColor(tokens.surface)))
         .Set("surface_2", json::Value::String(CssColor(tokens.surface_secondary)))
         .Set("fill", json::Value::String(CssColor(tokens.fill)))
@@ -2368,7 +2372,12 @@ void BrowserWindow::HandleBookmarksMessage(const json::Value& message) {
             ScheduleLocalPagesRender();
             return;
         }
-        if (type == "bookmarks:open-new-tab") ExecuteCommand(BrowserCommand::kNewTab);
+        if (type == "bookmarks:open-new-tab") {
+            // The tab is created with the address: its browser does not exist yet to be told.
+            ClearInternalPage();
+            static_cast<void>(OpenNewTab(bookmark->url));
+            return;
+        }
         HideInternalPage();
         SubmitPaletteUrl(bookmark->url, address);
     } else {
@@ -3084,9 +3093,11 @@ void BrowserWindow::HandleOverviewMessage(const json::Value& message) {
         return;
     }
     if (type == "new_tab") {
-        if (SelectSpaceIndex(index("space"))) {
-            HideInternalPage();
-            ExecuteCommand(BrowserCommand::kNewTab);
+        if (const std::size_t space = index("space"); space < spaces_.size()) {
+            // One swap, straight to the new tab: putting the old page back first can detach a
+            // browser that is still starting.
+            ClearInternalPage();
+            AddTabInSpace(space, {}, TabPlacement::kEnd, false);
             if (chrome_ != nullptr) {
                 chrome_->BeginAddressEditing();
             }
@@ -3142,8 +3153,8 @@ bool BrowserWindow::CloseTabAt(std::size_t space_index, std::size_t tab) {
         RememberClosedTab(space.tabs()[tab]);
         std::optional<Tab> removed = space.RemoveTab(closed_id);
         ForgetPlanTabMapping(closed_id);
-        if (removed.has_value() && removed->browser() != nullptr) {
-            removed->browser()->GetHost()->CloseBrowser(true);
+        if (removed.has_value()) {
+            RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
         }
         UpdateChromeCollections();
     }
@@ -4424,7 +4435,6 @@ bool BrowserWindow::SelectActiveSpaceTabIndex(std::size_t index) {
     }
     DetachActiveTabObservers();
     space.SelectTabIndex(index);
-    BreakSplitIfSelectionLeftPair(space, space.active_tab_id());
     AttachActiveTabObservers();
     return true;
 }
@@ -4441,7 +4451,6 @@ void BrowserWindow::SelectTabWithOneAttach(std::size_t space, std::size_t tab) {
     DetachActiveTabObservers();
     active_space_index_ = space;
     target.SelectTabIndex(tab);
-    BreakSplitIfSelectionLeftPair(target, target.active_tab_id());
     AttachActiveTabObservers();
 }
 
@@ -4486,8 +4495,8 @@ bool BrowserWindow::CloseActiveSpaceTabIndex(std::size_t index) {
     const std::optional<Tab> removed = active_space().RemoveTab(closed_id);
     ForgetPlanTabMapping(closed_id);
     AttachActiveTabObservers();
-    if (removed.has_value() && removed->browser() != nullptr) {
-        removed->browser()->GetHost()->CloseBrowser(true);
+    if (removed.has_value()) {
+        RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
     }
     return true;
 }
@@ -4586,13 +4595,6 @@ bool BrowserWindow::SetSplitRatio(double ratio) {
         chrome_->SetSplitRatio(split_ratio_);
     }
     return true;
-}
-
-void BrowserWindow::BreakSplitIfSelectionLeftPair(Space& space, TabId selected) {
-    if (space.split().has_value() && space.split()->first != selected &&
-        space.split()->second != selected) {
-        space.ClearSplit();
-    }
 }
 
 void BrowserWindow::ToggleCollection(std::size_t index) {
@@ -5070,6 +5072,17 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
 
 CefRefPtr<CefContextMenuHandler> BrowserWindow::GetContextMenuHandler() { return this; }
 
+bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request, bool user_gesture,
+                                   bool is_redirect) {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser != nullptr && frame != nullptr && frame->IsMain() && request != nullptr) {
+        person_downloads_.Navigation(browser->GetIdentifier(), request->GetURL().ToString(),
+                                     user_gesture, is_redirect, std::chrono::steady_clock::now());
+    }
+    return false;
+}
+
 bool BrowserWindow::OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                                      const CefString& target_url,
                                      cef_window_open_disposition_t target_disposition,
@@ -5262,13 +5275,27 @@ void BrowserWindow::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     }
 }
 
-bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser>, const CefString&, const CefString&) {
+// Chromium asks this before a download exists, whatever started it. Refusing here is what stops
+// one; OnBeforeDownload cannot.
+bool BrowserWindow::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
+                                const CefString&) {
     CEF_REQUIRE_UI_THREAD();
-    return true;
+    if (browser == nullptr || agent_host_ == nullptr ||
+        person_downloads_.Take(browser->GetIdentifier(), url.ToString())) {
+        return true;
+    }
+    // A browser with no tab that is not the Peek card is a page on its way out, maybe a
+    // Research's: while the rule is on it saves nothing.
+    const Tab* tab = FindTabByBrowser(browser);
+    if (tab == nullptr && peek_ != nullptr && peek_->OwnsBrowser(browser)) {
+        return true;
+    }
+    return !agent_host_->toolbox().CancelsResearchDownload(
+        tab != nullptr ? std::optional<std::uint64_t>(tab->id().value) : std::nullopt,
+        DownloadName(url.ToString()));
 }
 
-// Alloy style cancels a download that nobody handles, so Island saves it
-// itself: straight into the Downloads folder, no dialog, never overwriting an
+// Island saves a download itself: straight into the Downloads folder, no dialog, never overwriting an
 // existing file (CEF does not de-duplicate names). With no known home
 // directory CEF's own default (suggested name in its temp directory) applies.
 bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
@@ -5304,10 +5331,17 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     if (agent_host_ != nullptr) {
         agent_host_->OnBrowserClosed(browser);
     }
+    if (browser != nullptr) {
+        person_downloads_.Forget(browser->GetIdentifier());
+    }
 
-    if (browser != nullptr && sleep_closing_browser_ids_.erase(browser->GetIdentifier()) > 0) {
-        // A tab put to sleep: its model entry already dropped the browser and the window stays
-        // up, even if this close lands after shutdown began.
+    if (browser != nullptr) {
+        dialog_browser_ids_.erase(browser->GetIdentifier());
+        awaiting_blank_ids_.erase(browser->GetIdentifier());
+    }
+    if (browser != nullptr && retired_browser_ids_.erase(browser->GetIdentifier()) > 0) {
+        // A tab closed or put to sleep: its model entry already dropped the browser and the
+        // window stays up, even if this close lands after shutdown began.
         return;
     }
 
@@ -5346,6 +5380,10 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
                                 TransitionType) {
     CEF_REQUIRE_UI_THREAD();
 
+    if (browser != nullptr && frame->IsMain()) {
+        ForgetDialog(browser->GetIdentifier());  // a new document cancels its dialogs
+    }
+
     Tab* owner = FindTabByBrowser(browser);
     if (closing_ || owner == nullptr || !frame->IsMain()) {
         return;
@@ -5379,8 +5417,10 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
         return;
     }
 
+    // Chromium's own error page finishes at the address that failed, which is not a visit.
+    const bool failed = owner->navigation_state().snapshot().load_phase == LoadPhase::kFailed;
     owner->navigation_state().OnLoadEnd(http_status_code);
-    if (history_ != nullptr && prefs_.remember_history) {
+    if (!failed && history_ != nullptr && prefs_.remember_history) {
         const NavigationSnapshot& navigation = owner->navigation_state().snapshot();
         // Island has no private-mode model yet. Keep the explicit parameter so
         // a future private tab cannot accidentally inherit history capture.
@@ -5647,6 +5687,9 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
     if (!closing_ && !MayStopDownloads(/*restart=*/false, [this] { RequestClose(); })) {
         return false;
     }
+    if (!closing_ && HoldCloseForDialogs()) {
+        return false;
+    }
 
     const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
     const auto closes_gracefully = [&shutdown](TabId id) {
@@ -5687,6 +5730,10 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
                 tab.browser()->GetHost()->CloseBrowser(true);
             }
         }
+        // Pages kept only for a download go now: closing was agreed to stop it.
+        pages_to_empty_.clear();
+        awaiting_blank_ids_.clear();
+        static_cast<void>(retired_pages_.TakeAll());
         // Virtual favorite tabs are not in a space, so they close here too.
         for (const auto& entry : virtual_tabs_) {
             if (entry.second.browser() != nullptr && !closes_gracefully(entry.second.id())) {
@@ -5931,9 +5978,7 @@ void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
         // The close paths walk the model's browsers, which this one is not part of: its tab was
         // closed or put to sleep while it was being created, or shutdown began. Left open it
         // would keep the process alive, so it closes here.
-        if (browser != nullptr) {
-            browser->GetHost()->CloseBrowser(true);
-        }
+        RetirePage(browser, browser_view, /*keep_downloads=*/true);
         SchedulePendingViewSwap();
         return;
     }
@@ -6079,7 +6124,13 @@ void BrowserWindow::UpdateDisplayedOrdinaryLayout() {
         displayed_tabs_.ClearOrdinary();
         return;
     }
-    const Space& space = active_space();
+    Space& space = active_space();
+    // A selection outside the pair ends the split, however it was made: a new tab, another tab,
+    // or a tab opened from a page.
+    if (space.split().has_value() && space.split()->first != space.active_tab_id() &&
+        space.split()->second != space.active_tab_id()) {
+        space.ClearSplit();
+    }
     std::optional<DisplayedSplit> split;
     if (space.split().has_value()) {
         split = DisplayedSplit{.first = space.split()->first, .second = space.split()->second};
@@ -6284,6 +6335,8 @@ void BrowserWindow::SetAttachedViews(std::vector<AttachedView> attached) {
     }
     attached_views_ = std::move(attached);
     displayed_tabs_.DidAttach(std::move(surfaces));
+    // A view just taken off the screen may be a retired page's.
+    ScheduleRetiredPageRelease();
     fallback_timer_generation_.reset();
     uncreated_fallback_generation_.reset();
 }
@@ -6589,9 +6642,11 @@ void BrowserWindow::UpdateChromeCollections() {
 void BrowserWindow::CloseSpaceBrowsers(Space& space) {
     CEF_REQUIRE_UI_THREAD();
     for (Tab& tab : space.tabs()) {
-        if (tab.browser() != nullptr) {
-            tab.browser()->GetHost()->CloseBrowser(true);
-        }
+        const CefRefPtr<CefBrowser> browser = tab.browser();
+        const CefRefPtr<CefBrowserView> view = tab.browser_view();
+        tab.SetBrowser(nullptr);
+        tab.SetBrowserView(nullptr);
+        RetirePage(browser, view, /*keep_downloads=*/true);
     }
     TombstoneWebData(space);
 }
@@ -6892,10 +6947,9 @@ void BrowserWindow::DropVirtualTab(const FavoriteTabKey& key) {
         return;
     }
     const CefRefPtr<CefBrowser> browser = found->second.browser();
+    const CefRefPtr<CefBrowserView> view = found->second.browser_view();
     virtual_tabs_.erase(found);
-    if (browser != nullptr) {
-        browser->GetHost()->CloseBrowser(true);
-    }
+    RetirePage(browser, view, /*keep_downloads=*/true);
 }
 
 Tab* BrowserWindow::FindVirtualTab(const FavoriteTabKey& key) noexcept {
@@ -7586,12 +7640,10 @@ bool BrowserWindow::SleepTab(TabId id, double scroll_x, double scroll_y) {
     // Order matters: OnBrowserDestroyed tears the chrome down for any browser it can still map
     // to a tab, so the tab forgets the browser and view before the close is requested.
     const CefRefPtr<CefBrowser> browser = tab->browser();
+    const CefRefPtr<CefBrowserView> view = tab->browser_view();
     tab->SetBrowser(nullptr);
     tab->SetBrowserView(nullptr);
-    if (browser != nullptr) {
-        sleep_closing_browser_ids_.insert(browser->GetIdentifier());
-        browser->GetHost()->CloseBrowser(true);
-    }
+    RetirePage(browser, view, /*keep_downloads=*/true);
     UpdateChromeCollections();
     return true;
 }
