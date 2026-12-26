@@ -61,6 +61,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - A command palette row no longer keeps the folder of the bookmark it showed before.
 - "Move Split Divider Left" and "Move Split Divider Right" change the width of the two halves again.
 - Pages that failed to load are no longer added to the history.
+- A page that fails to load no longer gives its error title to the previous page in the history.
 - "New tab" on the All tabs page could crash the browser, and "Open in new tab" on a bookmark
   could open an empty tab.
 - The address field and the palettes now clear when they should: after switching to a space on the
