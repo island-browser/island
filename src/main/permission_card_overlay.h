@@ -94,7 +94,7 @@ class PermissionCardOverlay final {
     [[nodiscard]] bool visible() const noexcept { return visible_; }
 
     static constexpr int kContentWidthDip = 320;
-    static constexpr int kContentHeightDip = 108;
+    static constexpr int kContentHeightDip = 114;
     static constexpr int kNoteHeightDip = 40;
     static constexpr int kAnchorInsetDip = 12;
 

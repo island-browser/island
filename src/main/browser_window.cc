@@ -5502,6 +5502,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window_ = window;
 #if defined(__APPLE__)
     system_media_ = &WithSystemMedia;
+    system_blocks_ = &SystemBlocksMedia;
 #endif
     const IconResources icon_resources = ResolveCurrentProcessIconResources(std::nullopt);
     std::error_code error;

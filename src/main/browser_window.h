@@ -1163,6 +1163,9 @@ class BrowserWindow : public CefClient,
     using SystemMedia = std::function<void(bool camera, bool microphone,
                                            std::function<void(bool)> done)>;
     void SetSystemMediaForTest(SystemMedia system) { system_media_ = std::move(system); }
+    void SetSystemBlocksForTest(std::function<bool(PermissionKind)> blocks) {
+        system_blocks_ = std::move(blocks);
+    }
     // Answers question `number` if it still waits; no value closes it without saving.
     void AnswerPermission(std::uint64_t number, std::optional<bool> allow);
     [[nodiscard]] const PermissionPrompts& permissions() const noexcept { return *permissions_; }
@@ -1934,6 +1937,8 @@ class BrowserWindow : public CefClient,
     SystemMedia system_media_ = [](bool, bool, const std::function<void(bool)>& done) {
         done(true);
     };
+    // Whether the system refuses Island the device. A window sets the real one.
+    std::function<bool(PermissionKind)> system_blocks_ = [](PermissionKind) { return false; };
     std::optional<std::chrono::steady_clock::time_point> last_agent_action_;
     std::optional<TabId> find_tab_;
     // The ⌘/ cheatsheet card; its overlay exists only while it is shown.

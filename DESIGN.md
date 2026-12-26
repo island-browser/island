@@ -612,8 +612,11 @@ the window margin on macOS, optional in Settings). No glass stacks, no glow, no 
   for half a second after a question appears, and again after the card moves.
 - Lines: the site (medium 13), what it wants (13, secondary text), and only when the system itself
   refuses the device, two 12 px secondary lines saying so. A long host keeps its end.
-- Buttons, right aligned: "Not now", "Block", "Allow". All three share the neutral `QueryWell` fill;
-  none is filled with `text` or `accent`.
+- 16 DIP inside, 16 DIP between the lines and the buttons. The card and its 8 DIP button corners are
+  rounded on macOS (12 DIP on the card) and square elsewhere.
+- Buttons: "Not now" alone at the left, its label aligned with the lines above, with no plate; "Block"
+  on the neutral `fill` and "Allow" on `accent` at the right.
+- When macOS blocks a device the site asks for, the card shows even if an Allow is saved.
 - Showing the card ends page full screen, and a page is refused full screen while it is up. The
   close card replaces it, and no new question starts while that card asks.
 

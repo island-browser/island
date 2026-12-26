@@ -163,12 +163,12 @@ void PermissionCardOverlay::BuildViews() {
     note_action_ = add_line("Geist, 12px");
 
     actions_delegate_ = new SurfaceDelegate(
-        this, CefSize(kContentWidthDip - 2 * kInsetDip, kButtonHeightDip + tokens_.spacing_2_dip));
+        this, CefSize(kContentWidthDip - 2 * kInsetDip, kButtonHeightDip + tokens_.spacing_4_dip));
     actions_ = CefPanel::CreatePanel(actions_delegate_);
     CefBoxLayoutSettings row;
     row.horizontal = static_cast<int>(true);
     row.between_child_spacing = tokens_.spacing_2_dip;
-    row.inside_border_insets = CefInsets(tokens_.spacing_2_dip, 0, 0, 0);
+    row.inside_border_insets = CefInsets(tokens_.spacing_4_dip, 0, 0, 0);
     CefRefPtr<CefBoxLayout> buttons = actions_->SetToBoxLayout(row);
     const auto add_button = [this](ChromeViewId id, const char* text, const char* name) {
         CefRefPtr<CefLabelButton> button =
@@ -184,6 +184,8 @@ void PermissionCardOverlay::BuildViews() {
         return button;
     };
     close_ = add_button(ChromeViewId::kPermissionCardNotNow, "Not now", "Not now");
+    // Its label starts where the lines above it start.
+    close_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
     // Leaving it for later stands apart from the two answers that are remembered.
     spacer_ = CefPanel::CreatePanel(nullptr);
     actions_->AddChildView(spacer_);
@@ -265,6 +267,8 @@ void PermissionCardOverlay::Round(const DipRect& card, const CefRect& overlay) {
     CardWindowStyle style{
         .overlay_width = overlay.width,
         .overlay_height = overlay.height,
+        .overlay_x = overlay.x,
+        .overlay_y = overlay.y,
         .x = card.x - overlay.x - OverlayCard::kHairlineDip,
         .y = card.y - overlay.y - OverlayCard::kHairlineDip,
         .width = card.width + 2 * OverlayCard::kHairlineDip,
@@ -313,7 +317,6 @@ void PermissionCardOverlay::Detach() {
 
 void PermissionCardOverlay::ApplyColors() {
     const ArgbColor surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_);
-    const ArgbColor well = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kQueryWell, tokens_);
     panel_->SetBackgroundColor(surface.argb);
     actions_->SetBackgroundColor(surface.argb);
     const auto paint_line = [&](const CefRefPtr<CefLabelButton>& line, ArgbColor color) {
@@ -328,7 +331,8 @@ void PermissionCardOverlay::ApplyColors() {
     spacer_->SetBackgroundColor(surface.argb);
     close_->SetBackgroundColor(surface.argb);
     close_->SetEnabledTextColors(tokens_.text_secondary.argb);
-    block_->SetBackgroundColor(well.argb);
+    // The address well is too close to the card in dark to read as a button.
+    block_->SetBackgroundColor(tokens_.fill.argb);
     block_->SetEnabledTextColors(tokens_.text.argb);
     allow_->SetBackgroundColor(tokens_.accent.argb);
     // accent_text is the accent used as text; on the accent itself the label is white, or black

@@ -282,9 +282,14 @@ void ApplyCornerPatches(const std::vector<void*>& handles, const std::vector<Cor
 void ApplyCardWindowStyle(void* handle, const CardWindowStyle& style) {
     NSView* owner = (__bridge NSView*)handle;
     NSWindow* overlay = nil;
+    const NSRect root =
+        [owner.window convertRectToScreen:[owner convertRect:owner.bounds toView:nil]];
     for (NSWindow* child in owner.window.childWindows) {
+        // Size alone could match another card, so the place counts too.
         if (child.isVisible && fabs(child.frame.size.width - style.overlay_width) <= 1 &&
-            fabs(child.frame.size.height - style.overlay_height) <= 1) {
+            fabs(child.frame.size.height - style.overlay_height) <= 1 &&
+            fabs(NSMinX(child.frame) - NSMinX(root) - style.overlay_x) <= 1 &&
+            fabs(NSMaxY(root) - NSMaxY(child.frame) - style.overlay_y) <= 1) {
             overlay = child;
         }
     }

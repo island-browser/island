@@ -662,6 +662,18 @@ bool ShowsCard(BrowserWindow& window) {
     return true;
 }
 
+TEST(BrowserWindowTest, GivenASavedAllowTheSystemRefusesThenTheCardShowsAgain) {
+    const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
+    window->SetSystemBlocksForTest(
+        [](PermissionKind kind) { return kind == PermissionKind::kMicrophone; });
+    // A device the page does not ask for does not matter.
+    EXPECT_FALSE(ShowsCard(*window));
+
+    window->SetSystemBlocksForTest(
+        [](PermissionKind kind) { return kind == PermissionKind::kCamera; });
+    EXPECT_TRUE(ShowsCard(*window));
+}
+
 TEST(BrowserWindowTest, GivenAnAgentActionLongAgoThenTheCardShowsUntilThePersonAnswers) {
     const CefRefPtr<BrowserWindow> window = MakeWindowWithSavedAllow();
     EXPECT_FALSE(ShowsCard(*window));

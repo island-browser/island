@@ -122,6 +122,11 @@ void BrowserWindow::RequestMediaAccess(TabId tab, const std::string& page_url,
     }
     const std::uint64_t waiting = permissions_->pending() ? permissions_->pending()->number : 0;
     const Tab* shown = ShownTab();
+    // A saved Allow the system refuses would fail without a word: the card says why instead.
+    const bool system_refuses = ((requested & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) != 0 &&
+                                 system_blocks_(PermissionKind::kCamera)) ||
+                                ((requested & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) != 0 &&
+                                 system_blocks_(PermissionKind::kMicrophone));
     permissions_->Submit(
         {.tab = tab,
          .space_key = *space_key,
@@ -129,7 +134,7 @@ void BrowserWindow::RequestMediaAccess(TabId tab, const std::string& page_url,
          .requesting_url = requesting_url,
          .request = MediaRequest(requested),
          .tab_is_shown = shown != nullptr && shown->id() == tab && !show_internal_page_,
-         .ask_again = FindTabById(tab)->asks_again() || FollowsAgent(),
+         .ask_again = FindTabById(tab)->asks_again() || FollowsAgent() || system_refuses,
          .resolve = [callback, requested, system = system_media_](bool allow) {
              if (!allow) {
                  callback->Cancel();
@@ -275,12 +280,8 @@ void BrowserWindow::ShowPermissionCard() {
         permission_card_ = std::make_unique<PermissionCardOverlay>(
             *this, window_, ResolvedTokens(ResolvedChromeTheme()));
     }
-    bool camera_blocked = false;
-    bool microphone_blocked = false;
-#if defined(__APPLE__)
-    camera_blocked = SystemBlocksMedia(PermissionKind::kCamera);
-    microphone_blocked = SystemBlocksMedia(PermissionKind::kMicrophone);
-#endif
+    const bool camera_blocked = system_blocks_(PermissionKind::kCamera);
+    const bool microphone_blocked = system_blocks_(PermissionKind::kMicrophone);
     permission_card_->Show(
         pending->number,
         MakePermissionCardText(pending->origin, pending->kinds, camera_blocked, microphone_blocked),

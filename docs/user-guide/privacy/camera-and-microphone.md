@@ -13,8 +13,9 @@ The buttons start working half a second after the card appears.
 
 - Only the tab on screen can ask.
 - Frames from other sites cannot ask, and screen sharing is not supported.
-- If macOS blocks the camera or microphone for Island, the card says so. Turn it on in System
-  Settings, under Privacy & Security.
+- The first time, macOS asks as well. If you refuse there, the site is refused.
+- If macOS blocks the camera or microphone for Island, the card says so, also for a site you already
+  allowed. Turn it on in System Settings, under Privacy & Security.
 
 ## Removing a saved answer
 

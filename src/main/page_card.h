@@ -60,6 +60,9 @@ inline void ApplyCornerPatches(const std::vector<void*>&, const std::vector<Corn
 struct CardWindowStyle {
     int overlay_width = 0;
     int overlay_height = 0;
+    // Where the overlay sits, from the top left of the window content.
+    int overlay_x = 0;
+    int overlay_y = 0;
     int x = 0;
     int y = 0;
     int width = 0;
