@@ -5365,8 +5365,10 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
         return;
     }
 
+    // Chromium's own error page finishes at the address that failed, which is not a visit.
+    const bool failed = owner->navigation_state().snapshot().load_phase == LoadPhase::kFailed;
     owner->navigation_state().OnLoadEnd(http_status_code);
-    if (history_ != nullptr && prefs_.remember_history) {
+    if (!failed && history_ != nullptr && prefs_.remember_history) {
         const NavigationSnapshot& navigation = owner->navigation_state().snapshot();
         // Island has no private-mode model yet. Keep the explicit parameter so
         // a future private tab cannot accidentally inherit history capture.
