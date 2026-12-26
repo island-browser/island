@@ -138,12 +138,15 @@ void BrowserWindow::HandleHistoryMessage(const json::Value& message) {
         if (!address.is_valid()) {
             return;
         }
-        HideInternalPage();
         if (type == "open-new-tab") {
-            // The tab starts on the address: its browser may not exist yet to be told to load.
+            // One view swap, to the new tab: hiding the page first would attach the old tab and
+            // drop it again in the same task, which crashes CEF. The tab starts on the address,
+            // as its browser may not exist yet to be told to load.
+            ClearInternalPage();
             static_cast<void>(OpenNewTab(address_text));
             return;
         }
+        HideInternalPage();
         SubmitPaletteUrl(address_text, address);
     }
 }
