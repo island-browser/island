@@ -809,7 +809,9 @@ class SettingsPage(unittest.TestCase):
                 self.assertIn(f'<section id="{pane}">', html)
         # The selected item is announced with aria-current, set by the script.
         self.assertIn('setAttribute("aria-current", "page")', html)
-        # Up and Down move through the list like a native source list.
+        # The arrow keys move through the section row.
+        self.assertIn('"ArrowLeft"', html)
+        self.assertIn('"ArrowRight"', html)
         self.assertIn('"ArrowDown"', html)
         self.assertIn('"ArrowUp"', html)
         self.assertIn('<input id="settings-search" type="search"', html)

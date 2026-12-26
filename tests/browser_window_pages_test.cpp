@@ -497,6 +497,22 @@ TEST(BrowserWindowPagesTest, RecordReplaceAndResetShortcutMessages) {
     EXPECT_EQ(window->keymap(), Keymap::Defaults());
 }
 
+TEST(BrowserWindowPagesTest, CmdBOnAHiddenSidebarBringsItBackWithoutChangingItsWidth) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->RunKeyAction(KeyAction::kHideSidebar);
+    EXPECT_EQ(window->chrome_snapshot().rail_bounds.width, 0);
+
+    window->RunKeyAction(KeyAction::kToggleSidebar);
+    EXPECT_GT(window->chrome_snapshot().rail_bounds.width, kCollapsedRailWidthDip);
+}
+
+TEST(BrowserWindowPagesTest, CmdBShowsTheSidebarTheNativeStartPageHides) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetStartSurfaceForTest(true);
+    window->RunKeyAction(KeyAction::kToggleSidebar);
+    EXPECT_GT(window->chrome_snapshot().rail_bounds.width, 0);
+}
+
 TEST(BrowserWindowPagesTest, SettingsPrivacyMessagesUpdateNativeBlockerPolicy) {
     CefRefPtr<BrowserWindow> window = BrowserWindow::CreateHeadlessForTest("");
     window->HandleSettingsMessageForTest(

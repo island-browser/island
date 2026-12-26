@@ -783,7 +783,7 @@ ChromeGeometrySnapshot BrowserChrome::LayoutForBounds(DipRect root_bounds,
         }
     }
     const CardInsets insets =
-        ContentInsets(root_bounds, tokens, sidebar_expanded, agent_panel_open);
+        ContentInsets(root_bounds, tokens, sidebar_expanded, agent_panel_open, show_sidebar);
     // The insets shrink the content region and are clamped so the card never inverts on very
     // narrow windows.
     const int left = std::min(insets.left, columns.content.width / 2);
@@ -810,18 +810,21 @@ ChromeGeometrySnapshot BrowserChrome::LayoutForBounds(DipRect root_bounds,
 BrowserChrome::CardInsets BrowserChrome::ContentInsets(DipRect root_bounds,
                                                        const ChromeTokens& tokens,
                                                        bool sidebar_expanded,
-                                                       bool agent_panel_open) {
+                                                       bool agent_panel_open, bool show_sidebar) {
     if (tokens.look == LookPreset::kNative) {
         return {};
     }
     const LayoutColumns columns =
-        ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open);
+        ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open, show_sidebar);
     const int inset = tokens.card_inset_dip;
     CardInsets insets{.left = inset,
                       .top = TopInsetFor(tokens, columns.content.x - root_bounds.x, inset),
                       .right = inset,
                       .bottom = inset};
     // Flush with the sidebar: the sidebar is the card's neighbor on that side.
+    if (!show_sidebar) {
+        return insets;
+    }
     if (tokens.sidebar_side == SidebarSide::kRight) {
         insets.right = 0;
     } else {
@@ -832,11 +835,13 @@ BrowserChrome::CardInsets BrowserChrome::ContentInsets(DipRect root_bounds,
 
 BrowserChrome::CardInsets BrowserChrome::AgentPanelInsets(DipRect root_bounds,
                                                           const ChromeTokens& tokens,
-                                                          bool sidebar_expanded, bool full_agent) {
+                                                          bool sidebar_expanded, bool full_agent,
+                                                          bool show_sidebar) {
     if (tokens.look == LookPreset::kNative) {
         return {};
     }
-    LayoutColumns columns = ComputeColumns(root_bounds, tokens, sidebar_expanded, true);
+    LayoutColumns columns =
+        ComputeColumns(root_bounds, tokens, sidebar_expanded, true, show_sidebar);
     if (full_agent) columns.agent.x = std::min(columns.agent.x, columns.content.x);
     const int inset = tokens.card_inset_dip;
     // The panel keeps an inset on the window edge only; the page card's own inset separates the
@@ -855,12 +860,13 @@ BrowserChrome::CardInsets BrowserChrome::AgentPanelInsets(DipRect root_bounds,
 
 std::vector<BrowserChrome::DragRegion> BrowserChrome::DragRegionsForBounds(
     DipRect root_bounds, const ChromeTokens& tokens, bool sidebar_expanded, bool agent_panel_open,
-    bool full_agent) {
+    bool full_agent, bool show_sidebar) {
     std::vector<DragRegion> regions;
     if (tokens.titlebar_band_dip <= 0) {
         return regions;
     }
-    LayoutColumns columns = ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open);
+    LayoutColumns columns =
+        ComputeColumns(root_bounds, tokens, sidebar_expanded, agent_panel_open, show_sidebar);
     const bool full = agent_panel_open && full_agent;
     if (full) {
         columns.agent.x = std::min(columns.agent.x, columns.content.x);
@@ -872,7 +878,7 @@ std::vector<BrowserChrome::DragRegion> BrowserChrome::DragRegionsForBounds(
         {{.x = columns.rail.x, .y = 0, .width = columns.rail.width, .height = band}, true});
     // The canvas margin above each card drags too.
     const CardInsets content =
-        ContentInsets(root_bounds, tokens, sidebar_expanded, agent_panel_open);
+        ContentInsets(root_bounds, tokens, sidebar_expanded, agent_panel_open, show_sidebar);
     if (!full) {
         regions.push_back({{.x = columns.content.x,
                             .y = 0,
@@ -881,12 +887,23 @@ std::vector<BrowserChrome::DragRegion> BrowserChrome::DragRegionsForBounds(
                            true});
     }
     if (columns.agent.width > 0) {
-        const CardInsets agent = AgentPanelInsets(root_bounds, tokens, sidebar_expanded, full);
+        const CardInsets agent =
+            AgentPanelInsets(root_bounds, tokens, sidebar_expanded, full, show_sidebar);
         regions.push_back(
             {{.x = columns.agent.x, .y = 0, .width = columns.agent.width, .height = agent.top},
              true});
     }
-    if (sidebar_expanded) {
+    // Native has no drag band of its own: without the sidebar, the strip the toolbar keeps
+    // free for the traffic lights is what moves the window.
+    if (!show_sidebar && tokens.look == LookPreset::kNative) {
+        regions.push_back({{.x = root_bounds.x,
+                            .y = 0,
+                            // The full-window agent has its own button past 78 DIP.
+                            .width = full ? 78 : TrafficLightClearDip(),
+                            .height = NativeToolbarHeightDip()},
+                           true});
+    }
+    if (show_sidebar && sidebar_expanded) {
         // The navigation buttons stay clickable: carve them out of the band.
         const int lead =
             tokens.sidebar_side == SidebarSide::kLeft ? BrowserChrome::NavigationLeadDip() : 0;
@@ -1765,7 +1782,8 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     browser_content_ = CefPanel::CreatePanel(browser_content_delegate_);
     browser_content_->SetID(static_cast<int>(ChromeViewId::kBrowserContent));
     browser_content_layout_ = browser_content_->SetToBoxLayout(FloatingCanvasLayout(ContentInsets(
-        {.x = 0, .y = 0, .width = 1200, .height = 800}, tokens_, sidebar_expanded_, false)));
+        {.x = 0, .y = 0, .width = 1200, .height = 800}, tokens_, sidebar_expanded_, false,
+        rail_visible_)));
     browser_view_->SetID(static_cast<int>(ChromeViewId::kBrowserView));
     browser_content_->AddChildView(browser_view_);
     browser_content_layout_->SetFlexForView(browser_view_, 1);
@@ -1778,7 +1796,8 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     agent_panel_->SetID(static_cast<int>(ChromeViewId::kAgentPanel));
     {
         const CardInsets insets = AgentPanelInsets({.x = 0, .y = 0, .width = 1200, .height = 800},
-                                                   tokens_, sidebar_expanded_);
+                                                   tokens_, sidebar_expanded_, false,
+                                                   rail_visible_);
         CefBoxLayoutSettings settings;
         settings.horizontal = static_cast<int>(true);
         settings.inside_border_insets =
@@ -3568,8 +3587,10 @@ void BrowserChrome::ApplyLayoutTokens() {
         bounds = CefRect(0, 0, 1200, 800);
     }
     const DipRect root = {.x = 0, .y = 0, .width = bounds.width, .height = bounds.height};
-    const CardInsets content = ContentInsets(root, tokens_, sidebar_expanded_, agent_panel_open_);
-    const CardInsets agent = AgentPanelInsets(root, tokens_, sidebar_expanded_, full_agent_);
+    const CardInsets content =
+        ContentInsets(root, tokens_, sidebar_expanded_, agent_panel_open_, rail_visible_);
+    const CardInsets agent =
+        AgentPanelInsets(root, tokens_, sidebar_expanded_, full_agent_, rail_visible_);
     const std::string key = std::to_string(tokens_.titlebar_band_dip) + "/" +
                             std::to_string(static_cast<int>(tokens_.sidebar_side)) + "/" +
                             std::to_string(tokens_.control_height_dip) + "/" +
@@ -4503,7 +4524,8 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
     }
     // Native keeps the address field in the content column, which the expanded view hides.
     const WindowRect address =
-        tokens_.look == LookPreset::kNative && (full_agent_ || !toolbar_->IsVisible())
+        (tokens_.look == LookPreset::kNative && (full_agent_ || !toolbar_->IsVisible())) ||
+                (tokens_.look != LookPreset::kNative && !rail_visible_)
             ? WindowRect{}
             : InWindow(address_row_);
     if (const std::optional<CornerPatch> patch = AddressCornerPatch(
