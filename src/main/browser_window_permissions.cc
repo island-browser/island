@@ -266,7 +266,8 @@ bool BrowserWindow::FollowsAgent() const {
 
 void BrowserWindow::ShowPermissionCard() {
     const auto& pending = permissions_->pending();
-    if (!pending) {
+    if (!MayShowPermissionCard(pending.has_value(), DialogBrowserToShow().has_value(),
+                               close_card_asking())) {
         return;
     }
     // The card needs the chrome back: a page in full screen would hide it.

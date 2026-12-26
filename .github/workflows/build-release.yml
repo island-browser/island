@@ -1,7 +1,8 @@
 name: Build and publish unsigned releases
 
-# On every push to main that changes what ships, build, test, and package all six
-# targets (package.yml), then publish GitHub releases. Everything published here is
+# On a push to main that changes VERSION, and on dispatch, build, test, and package all six
+# targets (package.yml), then publish GitHub releases. Other merges build nothing, to save
+# GitHub Actions minutes. Everything published here is
 # unsigned: release.yml stays the only path to a signed, stable release, and it is
 # blocked until signing and notarization exist. Publishing needs all six targets to
 # succeed. After a publish, `notify-site` asks the site to rebuild through an optional
@@ -15,7 +16,7 @@ name: Build and publish unsigned releases
 #   (unsigned)", body = that version's CHANGELOG.md section. Never replaced
 #   afterwards.
 # - `nightly`: one rolling prerelease, deleted and recreated on every successful
-#   build so its tag moves to the built commit. It only moves forward along main.
+#   run of this workflow so its tag moves to the built commit. It only moves forward along main.
 #   It is never marked latest.
 # - Package version: <VERSION> for a build that creates v<VERSION>; otherwise
 #   <VERSION>-nightly.<run number>. Each release carries the six archives
@@ -28,21 +29,7 @@ on:
     branches:
       - main
     paths:
-      - src/**
-      - cmake/**
-      - CMakeLists.txt
-      - deps/**
-      - resources/**
-      - tests/**
       - VERSION
-      - scripts/deps.py
-      - scripts/package.py
-      - scripts/package_resources.py
-      - scripts/release_assets.py
-      - scripts/installers.py
-      - scripts/stamp_exe_icon.py
-      - .github/workflows/build-release.yml
-      - .github/workflows/package.yml
   workflow_dispatch:
     inputs:
       commit:
@@ -139,7 +126,7 @@ jobs:
   build:
     name: Package
     needs: resolve
-    # Nightly builds share one group. The running one is finished, and of the pushes that
+    # Nightly builds share one group. The running one is finished, and of the runs that
     # arrive meanwhile only the newest waits its turn. A build that creates v<VERSION> gets its
     # own group.
     concurrency:

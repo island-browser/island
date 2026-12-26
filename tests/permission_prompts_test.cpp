@@ -118,6 +118,13 @@ TEST(PermissionPressTest, AnIgnoredPressStartsTheDelayAgain) {
     EXPECT_TRUE(gate.Press(shown + milliseconds(1400)));
 }
 
+TEST(PermissionCardOrderTest, ACameraRequestWaitsUnderEveryOtherCard) {
+    EXPECT_TRUE(MayShowPermissionCard(true, false, false));
+    EXPECT_FALSE(MayShowPermissionCard(true, true, false));
+    EXPECT_FALSE(MayShowPermissionCard(true, false, true));
+    EXPECT_FALSE(MayShowPermissionCard(false, false, false));
+}
+
 TEST(PermissionPressTest, AMovedCardStartsTheDelayAgain) {
     using std::chrono::milliseconds;
     const std::chrono::steady_clock::time_point shown{};

@@ -4,7 +4,7 @@ Tabs hold pages. Spaces hold tabs. Use a space for each area of your life or wor
 
 ## Open, close and switch tabs
 
-* To open a new tab, press ⌘T (Ctrl+T), or choose **New Tab** from the Browser menu (macOS) or the command palette.
+* To open a new tab, press ⌘T (Ctrl+T), or choose **New Tab** from the File menu (macOS) or the command palette.
 * To close the current tab, press ⌘W (Ctrl+W).
 * To bring back a closed tab, press ⇧⌘T (Ctrl+Shift+T).
 * To go to the next or previous tab, press ⇧⌘] or ⇧⌘[ (Ctrl+Shift+] or Ctrl+Shift+[). Ctrl+Tab and Ctrl+Shift+Tab work too.
@@ -93,7 +93,7 @@ Each card also shows how many requests were blocked on that tab.
 
 ## Create and switch spaces
 
-* To create a space, press ⌥⌘N (Ctrl+Alt+N), or click **+** in the space switcher. On macOS, you can also use **Browser > New Space**.
+* To create a space, press ⌥⌘N (Ctrl+Alt+N), or click **+** in the space switcher. On macOS, you can also use **Spaces > New Space**.
 * To go to the next or previous space, press ⌥⌘↓ or ⌥⌘↑ (Ctrl+Alt+Down or Ctrl+Alt+Up).
 * To switch directly, click a space in the switcher at the bottom of the sidebar.
 
@@ -101,11 +101,11 @@ In the Native look, the switcher is a segmented control with one segment per spa
 
 ## Rename, reorder and close a space
 
-* To rename the active space, press F2. On macOS, you can also use **Browser > Rename Space…**. Type the new name and press Enter. Esc cancels.
-* To move the active space, use **Browser > Move Space Left** or **Move Space Right** (macOS only).
-* To delete a space, use **Delete space** in its menu or **Browser > Close Space** on macOS. Confirm to remove its tabs and sign-ins. Closing its last tab leaves the space open on a fresh start page.
+* To rename the active space, press F2. On macOS, you can also use **Spaces > Rename Space…**. Type the new name and press Enter. Esc cancels.
+* To move the active space, use **Spaces > Move Space Left** or **Move Space Right** (macOS only).
+* To delete a space, use **Delete space** in its menu or **Spaces > Close Space** on macOS. Confirm to remove its tabs and sign-ins. Closing its last tab leaves the space open on a fresh start page.
 * To give the active space an icon, open the command palette (⌘K / Ctrl+K) and choose **Change
-  space icon…**, or use **Browser > Icon** on macOS. Choose **None** to remove it.
+  space icon…**, or use **Spaces > Icon** on macOS. Choose **None** to remove it.
 * Once in a while a space you create arrives with a rare icon: an island, a lighthouse, a whale, a volcano,
   a message in a bottle or an octopus. The chance is one in ten. These icons are not in the list, so
   changing the icon gives the rare one up.
@@ -146,3 +146,11 @@ pressing Cmd+Q again when quitting, or the Close tab keys again when closing a t
 Island does not ask for the page in Peek, when the agent closes a tab, when you move a tab to
 another space or remove an open favorite, or when a page does not answer within a second. A page
 in a frame from another site is not asked either.
+
+## Messages from a page
+
+A page can show a message, ask a yes or no question, or ask you to type an answer. Island shows it in a card under the toolbar, headed with the site that is asking. The card belongs to its tab: you can switch tabs or close the tab while it is there. Press Esc to say no. The buttons of an alert or a yes-or-no question are clicked with the mouse. If the same page keeps asking, choose **Stop this page’s dialogs**; that holds until you close the tab.
+
+Island also asks before you leave or reload a page with unsaved changes.
+
+If a site's certificate is not valid, Island does not open the site and shows **Connection is not private** with the reason. There is no way to continue past it.

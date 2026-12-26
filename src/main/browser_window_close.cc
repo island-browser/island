@@ -257,12 +257,18 @@ void BrowserWindow::BringForwardForCloseCard() {
 }
 
 bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
+    // The question takes the notice's place until it is answered.
+    notice_.reset();
+    // The address list would lie over the card.
+    static_cast<void>(CloseAddressSuggestions());
     // The question is about the browser, not the page: it needs the window back.
     if (page_fullscreen_.tab().has_value()) {
         EndPageFullscreen();
     }
     // Only one question at a time: the camera card goes unanswered.
     DropPermissionPrompt();
+    // A page's own card waits while this one asks, and returns once it is answered.
+    RefreshPageDialog();
     const std::optional<KeyBinding> close_tab = keymap_.Binding(KeyAction::kCloseTab);
 #if defined(__APPLE__)
     constexpr bool kMac = true;
@@ -303,6 +309,8 @@ void BrowserWindow::EndCloseQuestion() {
     if (close_card_ != nullptr) {
         close_card_->Hide();
     }
+    RefreshPageDialog();
+    RefreshNotice();
 }
 
 void BrowserWindow::OnCloseCardAnswered(bool close) {

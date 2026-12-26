@@ -72,6 +72,13 @@ class PermissionPressGate {
     DipRect placed_{};
 };
 
+// One question on screen at a time: the close card goes first, then the page's own message. A
+// camera request waits unanswered underneath and its card appears afterwards.
+[[nodiscard]] constexpr bool MayShowPermissionCard(bool request_waits, bool page_card,
+                                                   bool close_card) noexcept {
+    return request_waits && !page_card && !close_card;
+}
+
 // The camera and microphone question, at the top left of the page under the address field. It
 // cannot be activated, so it never takes the keyboard and keys cannot answer it. Like every Island
 // overlay it exists only while shown (see overlay_lifetime.h).

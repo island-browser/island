@@ -57,11 +57,6 @@ class IconResourcesTests(unittest.TestCase):
             stamp_exe_icon.retrying(always_held, sleep=lambda _: None)
         self.assertEqual(len(calls), stamp_exe_icon.ATTEMPTS)
 
-    def test_a_change_of_the_script_builds_a_nightly(self) -> None:
-        workflow = (REPOSITORY / ".github" / "workflows" / "build-release.yml").read_text(
-            encoding="utf-8")
-        self.assertIn("scripts/stamp_exe_icon.py", workflow)
-
     def test_the_sandbox_build_stamps_the_copied_bootstrap(self) -> None:
         cmake = (REPOSITORY / "cmake" / "platform" / "windows.cmake").read_text(encoding="utf-8")
         copied = cmake.index('"${CEF_BINARY_DIR}/bootstrap.exe"')

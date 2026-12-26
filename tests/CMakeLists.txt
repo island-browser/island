@@ -17,10 +17,13 @@ include(GoogleTest)
 
 add_executable(island_tests
     download_guard_test.cpp
+    page_dialog_test.cpp
+    pdf_save_test.cpp
     retired_pages_test.cpp
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
+    address_suggestions_test.cpp
     address_policy_test.cpp
     local_page_test.cpp
     bookmark_import_test.cpp
@@ -89,6 +92,7 @@ add_executable(island_tests
     window_agent_host_test.cpp
 
     "${CMAKE_SOURCE_DIR}/src/main/address_bar_model.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/address_suggestions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_input.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/agent_context.cc"
@@ -106,15 +110,19 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_session.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_workflows.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_print.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/notice_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_routing.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_suggest.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_research.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_content_blocker.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_update_fetcher.cc"
     "${CMAKE_SOURCE_DIR}/src/main/command_palette.cc"
     "${CMAKE_SOURCE_DIR}/src/main/command_palette_view.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/suggestion_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/content_blocker.cc"
     "${CMAKE_SOURCE_DIR}/src/main/content_blocker_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/data_paths.cc"
@@ -126,6 +134,10 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/download_guard.cc"
     "${CMAKE_SOURCE_DIR}/src/main/unsaved_probe.cc"
     "${CMAKE_SOURCE_DIR}/src/main/close_card_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_dialogs.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/cert_error_page.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/page_dialog.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/page_dialog_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_close.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_retire.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
