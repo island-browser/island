@@ -45,6 +45,7 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     [[nodiscard]] bool CanStopLoadingWithEscape() const;
     void RunEscapeShortcut();
     [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
+    [[nodiscard]] bool CloseCardAsking() const;
     [[nodiscard]] void* WindowViewHandle() const;
     void BeginAddressEditing();
     void ShowSearchPalette();
@@ -101,6 +102,7 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     void ToggleAgentPanel();
     void OpenSettings();
     void OpenBookmarksPage();
+    void OpenHistoryPage();
     void OpenSettingsSection(const std::string& section);
     void ToggleTabOverview();
     void BeginSpaceRenaming();

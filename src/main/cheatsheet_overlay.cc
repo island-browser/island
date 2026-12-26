@@ -174,8 +174,9 @@ void CheatsheetOverlay::Apply(OverlayStep step) {
                 overlay_.get()->SetVisible(false);
                 if (void* handle = NativeHandlePointer(window_->GetWindowHandle()); handle != nullptr) {
                     mouse_monitor_ = std::make_unique<MouseDownMonitor>(
-                        handle,
-                        [this](bool in_view, CefPoint point) { HandleMouseDown(in_view, point); });
+                        handle, [this](bool in_view, CefPoint point, bool) {
+                            HandleMouseDown(in_view, point);
+                        });
                 }
             }
             return;

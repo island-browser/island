@@ -115,6 +115,7 @@ void BrowserWindow::ToggleCheatsheet() {
         cheatsheet_ = std::make_unique<CheatsheetOverlay>(
             *this, window_, ResolvedTokens(ResolvedChromeTheme()), icon_resource_root_);
     }
+    static_cast<void>(CloseAddressSuggestions());
     const bool was_open = cheatsheet_->visible();
     cheatsheet_->Toggle(CheatsheetRows(keymap_), FindAnchorBounds());
     if (was_open) {

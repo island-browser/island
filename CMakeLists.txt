@@ -74,9 +74,9 @@ endif()
 
 file(READ "${ISLAND_ICON_MANIFEST}" _island_icon_manifest_json)
 string(JSON _island_icon_output_count LENGTH "${_island_icon_manifest_json}" outputs)
-if(NOT _island_icon_output_count EQUAL 888)
+if(NOT _island_icon_output_count EQUAL 1032)
     message(FATAL_ERROR
-        "Island icon manifest must declare exactly 888 PNG resources; found ${_island_icon_output_count}.\n"
+        "Island icon manifest must declare exactly 1032 PNG resources; found ${_island_icon_output_count}.\n"
         "Run tools/icon_pipeline/run.sh verify to diagnose committed icon resources.")
 endif()
 
@@ -227,6 +227,7 @@ set(ISLAND_LOCAL_PAGE_SOURCES)
 foreach(_island_page IN ITEMS "pages/agent.html:AgentPageHtml" "pages/settings.html:SettingsPageHtml"
                               "pages/tab_overview.html:TabOverviewPageHtml"
                               "pages/bookmarks.html:BookmarksPageHtml"
+                              "pages/history.html:HistoryPageHtml"
                               "pages/start.html:StartPageHtml"
                               "pages/report.html:ReportPageHtml"
                               "pages/plan.html:PlanPageHtml"

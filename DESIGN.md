@@ -9,8 +9,8 @@
   Arc (per-space color as identity). Gradients are explicitly out.
 - Consumers: the native chrome (`src/main/design_tokens.cc`), the browser's internal pages
   (`src/main/pages/*.html`, which receive the live tokens from the native state), and the product
-  site, which lives in its own repository (`island-browser/island-site`) and checks its CSS variables
-  against the block below in CI.
+  site, which lives in its own repository (`island-browser/site`). The site has its own colors and
+  fonts, described in its own `DESIGN.md`; from the block below it takes only radii, spacing and motion.
 
 ## 1. Atmosphere & Identity
 
@@ -30,9 +30,9 @@ surface depicts a feature that does not exist in the build.
 The fenced `design-tokens` block below is the single machine-readable source of truth for the Island
 design contract. The tables in this section document it in human-readable form; the native runtime
 tokens (`src/main/design_tokens.cc`) and the drift tests (`tests/design/test_token_contract.py`,
-`tests/design_tokens_test.cpp`) must stay consistent with it, and the product site
-(`island-browser/site`) checks its own CSS variables against it. Any change to these values must
-update the block and pass the drift tests before it ships.
+`tests/design_tokens_test.cpp`) must stay consistent with it. The product site
+(`island-browser/site`) checks only its radii, spacing and motion against it. Any change to these
+values must update the block and pass the drift tests before it ships.
 Colors are opaque `#RRGGBB` hex; spacings, radii, and the rail width are DIP
 values.
 
@@ -268,7 +268,7 @@ every one of those surfaces (asserted for pure white/black spaces at every inten
 
 Primary is `Geist, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`; mono
 is `Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace`. The native chrome registers the
-vendored Geist files at startup; the product site self-hosts them. Headings are set tight
+vendored Geist files at startup. Headings are set tight
 (negative tracking), labels and metadata in uppercase Geist Mono at 11–12px with wide tracking,
 keys and code in Geist Mono.
 
@@ -298,12 +298,14 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
   (`CefWindow::SetDraggableRegions`, `BrowserChrome::DragRegionsForBounds`). With the sidebar on
   the right, or collapsed to the 52 DIP rail, the lights sit over the page column, so the page
   card starts below the band. Windows/Linux keep the platform frame.
+- **Native surface:** the sidebar and the toolbar are one surface, `canvas` = `surface_secondary`,
+  in light and dark. Native local pages take it as their `--bg`, so no step shows beside the sidebar.
 - **Sidebar (native):** one `canvas` surface (the space color, tinted by the intensity setting)
   shared with the window margin. Controls are ghost by default at one control height (32 DIP,
   26 compact) and 16px icons on a 4/8/12 DIP rhythm: back/forward, then the address as one soft
   `well` pill (the outline turns `--accent` while the field has focus), then the tab list — rows
   on the canvas, the selected tab a soft `selected` fill, the hovered one `hover`, no outline — and
-  a footer with a quiet space chip and icon buttons. A "+ New tab" row follows the last
+  a footer with icon buttons over a row of space icons (Native: the segment track). A "+ New tab" row follows the last
   tab row in every look (0.11; it sat under the tabs header in 0.9 and 0.10). Its glyph shares the
   favicon column and its label starts at the tab titles' x. It is a row of the tab list (the same height and neutral
   `hover` plate as a tab row, no accent) and opens a tab exactly like ⌘T. Its keyboard focus ring
@@ -509,13 +511,22 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 
 ### Sidebar favorites (Bookmarks 0.9)
 
-- Order: global strip, `<Space> · Favorites` rows (Graphite: "Favorites"), the tabs header, tab
-  rows, fixed footer. The tabs header sits before the first tab row (pinned or not) in Native; Arc
-  and Graphite show a small "Tabs" label only when favorites come first. No header trails an empty
-  list. The collapsed rail uses the same order with 32 DIP icon buttons and one hairline after the
-  globals.
+- Order: global strip, space favorite rows, the tabs header, tab rows, fixed footer. Native heads
+  the space favorites `<Space> · Favorites` and the tabs "Tabs". Arc and Graphite head them
+  `<Space> · Favorites` (Graphite: "Favorites") and the tabs with the space's icon and name. No
+  header trails an empty list. The collapsed rail uses the same order with 32 DIP icon buttons and
+  one hairline after the globals.
+- Arc and Graphite tiles: the global strip is a row of equal-width tiles, 44 DIP high with a 10 DIP
+  radius, filled at rest. The header row with "+" (Arc "Favorites", Graphite "Global") shows only while
+  there is no tile; later favorites are added from the command palette or the Bookmarks page.
+- Rare space icons: one in ten spaces the person creates gets one of six icons drawn for Island on the same 24px
+  grid and 2px stroke as the Lucide set. The picker does not offer them.
+- Arc and Graphite spaces: the last row of the sidebar holds the space icons, centered, and New
+  Space at the right. A space without an icon is a dot in its color; the selected one sits on a
+  rounded plate. The space's name is the tooltip and the tabs header. When the chips no longer
+  fit at 16 DIP, the row shows those around the active space and an arrow chip at either end.
 - Global strip: exactly `min(6, count)` icons then `+N`, never more. The "+" (add current page) is
-  not in the strip: it trails the "Global favorites" header row. `ComputeGlobalStripLayout` fits the
+  not in the strip: it trails the global header row (Arc and Graphite: only before the first tile). `ComputeGlobalStripLayout` fits the
   strip into the inner width (`rail_width − 2·spacing_3 − 10`): the plate shrinks from 28 toward
   24 DIP and the gap from 4 toward 2 DIP. Native 248 (inner 214) shows six icons with a 28-DIP plate
   and a 3-DIP gap. Arc/Graphite 286 (inner 252) keep 28/4. Native compact (200, inner 166) cannot
@@ -538,13 +549,15 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 
 ### Close card
 
-Asks before closing stops a running download. A 320 by 96 DIP card centred 64 DIP from the top of
-the window, above the panes, on the palette panel surface. A title, one line, then `Cancel` and the
-confirming button (`Quit` or `Restart`) on the query-well surface. It never takes the keyboard:
-a click or a second close request (Cmd+Q) confirms, either one within 500 ms of the card appearing
-is ignored, a held Cmd+Q counts once, and Escape cancels. The card goes when no download is left.
-It has no time limit. Showing it
-ends page full screen, and a page is refused full screen while it is up.
+Asks before closing loses work: a running download, or a page with unsaved changes (closing a tab,
+quitting, restarting for an update, deleting a space, signing a space out). A 320 by 96 DIP card
+centred 64 DIP from the top of the window, above the panes, on the palette panel surface. A title,
+one line, then `Cancel` and the confirming button (`Close`, `Quit`, `Restart`, `Delete` or
+`Sign out`) on the query-well surface. It never takes the keyboard: a click or asking again
+(Cmd+Q to quit, Cmd+W for a tab) confirms, either one within 500 ms of the card appearing is
+ignored, a held key counts once on macOS, and Escape cancels. The card goes when nothing is left to lose.
+It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
+is up.
 
 ### App icon picker
 

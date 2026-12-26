@@ -55,7 +55,9 @@ void NavigationState::OnTitleChange(std::string page_title) {
 }
 
 void NavigationState::OnLoadEnd(int http_status) {
-    if (snapshot_.load_phase == LoadPhase::kClosed) {
+    // Chromium's error page finishes loading too. The failure stands until the next load starts,
+    // because that page's title arrives while the address is still the previous page's.
+    if (snapshot_.load_phase == LoadPhase::kClosed || snapshot_.load_phase == LoadPhase::kFailed) {
         return;
     }
 

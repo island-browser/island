@@ -854,8 +854,8 @@ void BrowserWindow::RemoveStalePlanTabAt(std::size_t space_index, std::size_t ta
     if (active_tab) {
         AttachActiveTabObservers();
     }
-    if (removed.has_value() && removed->browser() != nullptr) {
-        removed->browser()->GetHost()->CloseBrowser(true);
+    if (removed.has_value()) {
+        RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
     }
     UpdateChromeCollections();
 }

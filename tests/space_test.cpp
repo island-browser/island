@@ -4,12 +4,14 @@
 
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "design_tokens.h"
+#include "space_icon.h"
 #include "tab.h"
 #include "tab_id.h"
 
@@ -707,6 +709,30 @@ TEST(Space, NormalizeGroupsDropsAnUnknownParent) {
     space.NormalizeGroups();
 
     EXPECT_FALSE(space.tabs()[1].group_parent().has_value());
+}
+
+TEST(RareSpaceIcons, OneRollInTheStatedNumberGivesOneAndEveryDrawingCanDrop) {
+    std::set<std::string_view> dropped;
+    constexpr std::uint32_t kRolls = kRareSpaceIconOneIn * kRareSpaceIconIds.size();
+    std::size_t hits = 0;
+    for (std::uint32_t roll = 0; roll < kRolls; ++roll) {
+        const std::string_view icon = RareSpaceIconForRoll(roll);
+        if (!icon.empty()) {
+            ++hits;
+            dropped.insert(icon);
+            EXPECT_EQ(NormalizeSpaceIconId(icon), icon);
+        }
+    }
+    EXPECT_EQ(hits, kRareSpaceIconIds.size());
+    EXPECT_EQ(dropped.size(), kRareSpaceIconIds.size());
+}
+
+TEST(RareSpaceIcons, ThePickerDoesNotOfferThem) {
+    for (const SpaceIconChoice& choice : kSpaceIconChoices) {
+        for (const std::string_view rare : kRareSpaceIconIds) {
+            EXPECT_NE(choice.id, rare);
+        }
+    }
 }
 
 }  // namespace

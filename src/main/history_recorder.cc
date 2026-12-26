@@ -577,6 +577,66 @@ std::vector<HistoryResult> MostVisited(const HistoryRecorder::WorkerState& state
     return results;
 }
 
+std::pair<std::vector<HistoryResult>, bool> ListVisits(const HistoryRecorder::WorkerState& state,
+                                                       std::string_view filter,
+                                                       std::size_t max_results) {
+    const std::string lowered = LowerAscii(filter);
+    std::vector<std::string_view> words;
+    for (std::string_view rest = lowered; !rest.empty();) {
+        const std::size_t end = std::min(rest.find(' '), rest.size());
+        if (end > 0) {
+            words.push_back(rest.substr(0, end));
+        }
+        rest.remove_prefix(std::min(end + 1, rest.size()));
+    }
+
+    std::vector<HistoryResult> results;
+    const std::string* previous_url = nullptr;
+    for (auto visit = state.visits.rbegin(); visit != state.visits.rend(); ++visit) {
+        const bool repeat = previous_url != nullptr && *previous_url == visit->url;
+        previous_url = &visit->url;
+        if (repeat) {
+            continue;
+        }
+        if (!words.empty()) {
+            const std::string text = LowerAscii(visit->title + ' ' + visit->url);
+            if (!std::all_of(words.begin(), words.end(), [&text](std::string_view word) {
+                    return text.find(word) != std::string::npos;
+                })) {
+                continue;
+            }
+        }
+        if (results.size() == max_results) {
+            return {std::move(results), true};
+        }
+        results.push_back(
+            {.url = visit->url, .title = visit->title, .visited_at_ms = visit->visited_at_ms});
+    }
+    return {std::move(results), false};
+}
+
+bool ForgetUrl(const HistoryRecorder::Options& options, HistoryRecorder::WorkerState& state,
+               const std::string& url) {
+    if (state.index == nullptr) {
+        return false;
+    }
+    // A backup still on disk may hold the address, so forgetting is not done while one is there.
+    std::filesystem::path backup = options.segment_path;
+    backup += ".rebuild-backup";
+    std::error_code error;
+    const auto erased = std::erase_if(
+        state.visits, [&url](const HistoryRecorder::Visit& visit) { return visit.url == url; });
+    // The file may hold more than the visits, such as entries the limit has just pushed out, so
+    // an address that is not among them is only gone once the file holds nothing else.
+    if (erased == 0 && state.physical_documents == state.visits.size()) {
+        return !std::filesystem::exists(backup, error) && !error;
+    }
+    // The index cannot delete one document, so it is written again without these. A rebuild
+    // that fell back to the old segment holds more documents than there are visits.
+    return RebuildIndex(options, state) && state.physical_documents == state.visits.size() &&
+           !std::filesystem::exists(backup, error) && !error;
+}
+
 bool ClearHistory(const HistoryRecorder::Options& options, HistoryRecorder::WorkerState& state) {
     state.index.reset();
     state.visits.clear();
@@ -749,6 +809,27 @@ void HistoryRecorder::ClearAsync(ClearCallback callback) {
             callback(cleared);
         }
     }));
+}
+
+void HistoryRecorder::ListAsync(std::string filter, std::size_t max_results,
+                                ListCallback callback) {
+    static_cast<void>(Enqueue([filter = std::move(filter), max_results,
+                               callback = std::move(callback)](WorkerState& state) mutable {
+        auto [results, more] = ListVisits(state, filter, max_results);
+        if (callback) {
+            callback(std::move(results), more);
+        }
+    }));
+}
+
+void HistoryRecorder::ForgetAsync(std::string url, ClearCallback callback) {
+    static_cast<void>(Enqueue(
+        [this, url = std::move(url), callback = std::move(callback)](WorkerState& state) mutable {
+            const bool forgotten = ForgetUrl(options_, state, url);
+            if (callback) {
+                callback(forgotten);
+            }
+        }));
 }
 
 void HistoryRecorder::BeginShutdown() {
