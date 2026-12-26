@@ -57,6 +57,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 ### Fixed
 
 - A command palette row no longer keeps the folder of the bookmark it showed before.
+- "New tab" on the All tabs page could crash the browser, and "Open in new tab" on a bookmark
+  could open an empty tab.
 - The address field and the palettes now clear when they should: after switching to a space on the
   start page the field no longer keeps the previous page's address.
 - A new tab opened while split view is on now shows: opening it ends the split, as selecting any
