@@ -32,6 +32,7 @@
 #include "include/views/cef_window.h"
 #include "json_util.h"
 #include "navigation_state.h"
+#include "rare_space_icons.h"
 #include "row_raster.h"
 #include "runtime_style.h"
 #include "space.h"
@@ -758,6 +759,20 @@ TEST(BrowserWindowTest, ClosingLastTabKeepsSpaceFavorites) {
     window->ExecuteCommand(BrowserCommand::kCloseTab);
     EXPECT_EQ(window->active_space_id(), id);
     EXPECT_EQ(window->bookmarks().state().space_favorite_ids.at(id.value).size(), 1U);
+}
+
+TEST(BrowserWindowTest, GivenALuckyRollThenANewSpaceGetsARareIconAndOtherwiseNone) {
+    const auto window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    EXPECT_TRUE(window->FindSpace(window->active_space_id())->icon_id().empty());
+
+    window->SetRareIconRoll([] { return 2 * kRareSpaceIconOneIn; });
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    EXPECT_EQ(window->FindSpace(window->active_space_id())->icon_id(), kRareSpaceIconIds[2]);
+
+    window->SetRareIconRoll([] { return 1U; });
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    EXPECT_TRUE(window->FindSpace(window->active_space_id())->icon_id().empty());
 }
 
 TEST(BrowserWindowTest, CloseSpaceCommandRequiresConfirmation) {

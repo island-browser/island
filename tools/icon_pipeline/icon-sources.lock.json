@@ -55,7 +55,13 @@
     {"name": "bug", "upstream_path": "icons/bug.svg", "source": "resources/island/icons/source/bug.svg", "sha256": "c4fddf0d43b4c4f0b8fc52eb8810173c8d8bd25618034a70f162d85e8189d69d"},
     {"name": "rocket", "upstream_path": "icons/rocket.svg", "source": "resources/island/icons/source/rocket.svg", "sha256": "2b7887d9a5623f2e5e4a5d32716f93829d61b458e03b6eae33a6df648b9eb855"},
     {"name": "leaf", "upstream_path": "icons/leaf.svg", "source": "resources/island/icons/source/leaf.svg", "sha256": "a6cd15ecfaed579da29311eedc19302209e82515be83bfeca114183b0318a56f"},
-    {"name": "folder", "upstream_path": "icons/folder.svg", "source": "resources/island/icons/source/folder.svg", "sha256": "f0d92b94b797a8ab7d4c4ae33c3236c47f64068351b4e14bdb5014ee42898a39"}
+    {"name": "folder", "upstream_path": "icons/folder.svg", "source": "resources/island/icons/source/folder.svg", "sha256": "f0d92b94b797a8ab7d4c4ae33c3236c47f64068351b4e14bdb5014ee42898a39"},
+    {"name": "rare-island", "upstream_path": "original", "source": "resources/island/icons/source/rare-island.svg", "sha256": "2bcc1ba8e78f9ebc60d50654ef7f862e9acfe34d88fb3153f9b11ed705be989d"},
+    {"name": "rare-lighthouse", "upstream_path": "original", "source": "resources/island/icons/source/rare-lighthouse.svg", "sha256": "c542e9eb03f7e434a1516e667fbfe93c4a13cd8e4aacc9487790be8293ae9307"},
+    {"name": "rare-whale", "upstream_path": "original", "source": "resources/island/icons/source/rare-whale.svg", "sha256": "6469343a2cc00db59cdef8569a61fca02819f928d7734eaf2b0dabad0932a501"},
+    {"name": "rare-volcano", "upstream_path": "original", "source": "resources/island/icons/source/rare-volcano.svg", "sha256": "cb7a873b4656a81ce34e4dca85b093758456043e3957eb48cb93b972287a262c"},
+    {"name": "rare-bottle", "upstream_path": "original", "source": "resources/island/icons/source/rare-bottle.svg", "sha256": "f2c58b441fd1097d1654a2b624cbab1a8a7ca89ce8fd52a1a68c31b356909d2b"},
+    {"name": "rare-octopus", "upstream_path": "original", "source": "resources/island/icons/source/rare-octopus.svg", "sha256": "2691ec4e32be1a58c3bf9660d2ac6e8cbc03633fe55734d4d7cbb646f8c73efc"}
   ],
   "dips": [13, 15, 16, 17],
   "scales": [1, 2],

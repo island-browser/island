@@ -15,12 +15,20 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
+  volcano, a message in a bottle or an octopus.
 - Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
   icon rail. The choice is remembered.
 
 ### Changed
 
+- Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
+  space, and an arrow at either end leads to the rest.
+- Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
+- Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
+  and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
 - Certificate checks are strict in every space.
+- In the Native look the sidebar and the toolbar are one colour, with no seam between them.
 
 ### Added
 
@@ -49,6 +57,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 ### Fixed
 
 - Pages that failed to load are no longer added to the history.
+- Closing a tab, closing a space or putting a tab to sleep now stops its page. Before, the page
+  kept running unseen: its scripts, sound and memory stayed until you quit Island. A download that
+  is still running finishes first.
 - New visits are recorded again after "Clear browsing history" fails.
 - A full history no longer rewrites its whole file on every visit.
 - Browsing history is no longer lost when Island is killed or the computer loses power while

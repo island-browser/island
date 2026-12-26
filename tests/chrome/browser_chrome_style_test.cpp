@@ -204,19 +204,71 @@ TEST(BrowserChromeGraphiteTest, SelectedRowIsASoftFillWithNoOutline) {
     }
 }
 
-// The space chip is deliberately quiet: no box, no edge, only the label weight/color.
-TEST(BrowserChromeGraphiteTest, SpaceChipsHaveNoFillOrEdgeAndTheActiveLabelTakesText) {
+// An icon or a dot carries no name, so the active space sits on a plate; the others are bare.
+TEST(BrowserChromeGraphiteTest, OnlyTheActiveSpaceChipHasAPlate) {
     for (const ChromeTokens& tokens : AllTokenSets()) {
         const BrowserChrome::EntryColors active = BrowserChrome::SpaceChipColors(tokens, true);
         const BrowserChrome::EntryColors idle = BrowserChrome::SpaceChipColors(tokens, false);
-        EXPECT_EQ(active.fill, tokens.canvas);
-        EXPECT_EQ(active.outline, tokens.canvas);
+        EXPECT_EQ(active.fill, tokens.selected);
+        EXPECT_EQ(active.outline, tokens.selected);
+        if (tokens.look != LookPreset::kNative) {
+            EXPECT_NE(active.fill, idle.fill);
+        }
         EXPECT_EQ(idle.fill, tokens.canvas);
         EXPECT_EQ(active.title, tokens.text);
         EXPECT_EQ(idle.title, tokens.text_secondary);
         EXPECT_GE(ContrastRatio(active.title, active.fill), 4.5);
         EXPECT_GE(ContrastRatio(idle.title, idle.fill), 4.5);
     }
+}
+
+TEST(BrowserChromeGraphiteTest, SpaceRowCentersFewSpacesThenShrinksManyWithoutClipping) {
+    for (const int count : {1, 2, 3, 4, 5, 6, 8, 11}) {
+        for (const auto& [content, control] : {std::pair{236, 36}, std::pair{252, 28}}) {
+            const auto row = BrowserChrome::ClassicSpaceRow(content, control, count);
+            const int chips = count * row.chip_dip + (count - 1) * row.gap_dip;
+            const int taken = (row.balanced ? 2 : 1) * (control + 4);
+            EXPECT_LE(chips + taken, content) << count << " spaces at " << control;
+        }
+    }
+    EXPECT_TRUE(BrowserChrome::ClassicSpaceRow(252, 36, 3).balanced);
+    EXPECT_FALSE(BrowserChrome::ClassicSpaceRow(252, 36, 5).balanced);
+}
+
+TEST(BrowserChromeGraphiteTest, TooManySpacesShowAStretchThatHoldsTheActiveOne) {
+    // Comfortable and compact density.
+    for (const auto& [content, control] : {std::pair{236, 36}, std::pair{252, 28}}) {
+        for (const int count : {12, 13, 26, 60}) {
+            for (int active = 0; active < count; ++active) {
+                const auto row = BrowserChrome::ClassicSpaceRow(content, control, count, active);
+                EXPECT_LE(row.shown * row.chip_dip + (row.shown - 1) * row.gap_dip,
+                          content - (control + 4));
+                EXPECT_GE(row.first, 0);
+                EXPECT_LE(row.first + row.shown, count);
+                // Never under an arrow: an end chip is active only at the true end of the list.
+                const int slot = active - row.first;
+                EXPECT_TRUE(slot > 0 || active == 0) << count << " " << active;
+                EXPECT_TRUE(slot < row.shown - 1 || active == count - 1) << count << " " << active;
+            }
+        }
+    }
+}
+
+TEST(BrowserChromeGraphiteTest, EverySpaceCanBeReachedByPickingTheEndChips) {
+    const int count = 40;
+    int active = 0;
+    for (int step = 0; step < count && active < count - 1; ++step) {
+        const auto row = BrowserChrome::ClassicSpaceRow(236, 36, count, active);
+        ASSERT_GT(row.first + row.shown - 1, active);
+        active = row.first + row.shown - 1;
+    }
+    EXPECT_EQ(active, count - 1);
+    for (int step = 0; step < count && active > 0; ++step) {
+        const auto row = BrowserChrome::ClassicSpaceRow(236, 36, count, active);
+        ASSERT_LT(row.first, active);
+        active = row.first;
+    }
+    EXPECT_EQ(active, 0);
 }
 
 TEST(BrowserChromeGraphiteTest, InactiveRowsAreTheSidebarItselfWithNoEdge) {
