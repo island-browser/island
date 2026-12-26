@@ -49,6 +49,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A blank second icon no longer appears in the macOS Dock while a helper process works.
 - New visits are recorded again after "Clear browsing history" fails.
 - A full history no longer rewrites its whole file on every visit.
 - Browsing history is no longer lost when Island is killed or the computer loses power while
