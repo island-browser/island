@@ -1267,6 +1267,22 @@ TEST(BrowserWindowTest, GivenASplitPairWhenTheSelectionLeavesThePairThenTheSplit
     EXPECT_FALSE(space.split().has_value());
 }
 
+TEST(BrowserWindowTest, GivenASplitPairWhenANewTabOpensThenTheNewTabIsShownAlone) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    AppendTabs(*window, 1);
+    window->ExecuteCommand(BrowserCommand::kToggleSplit);
+    const Space& space = ActiveSpace(*window);
+    ASSERT_TRUE(space.split().has_value());
+
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+
+    EXPECT_FALSE(space.split().has_value());
+    const auto panes = window->ShownPanesForTest();
+    ASSERT_TRUE(panes.has_value());
+    EXPECT_EQ(panes->first, window->active_tab_id());
+    EXPECT_FALSE(panes->second.has_value());
+}
+
 TEST(BrowserWindowTest, GivenSpacesWhenSwitchedThenEachKeepsItsOwnSplitPairing) {
     const CefRefPtr<BrowserWindow> window = MakeWindow();
     AppendTabs(*window, 1);
