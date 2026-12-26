@@ -2,7 +2,6 @@
 // base classes define inline methods taking CefRefPtr<CefWindow> by value, and
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
-#include "rare_space_icons.h"
 #include "browser_window.h"
 #include "window_agent_host.h"
 
@@ -33,6 +32,7 @@
 #include "include/views/cef_window.h"
 #include "json_util.h"
 #include "navigation_state.h"
+#include "rare_space_icons.h"
 #include "row_raster.h"
 #include "runtime_style.h"
 #include "space.h"

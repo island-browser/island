@@ -19,7 +19,7 @@ The Island resource root as it appears at runtime. The build stages this tree in
 | `icons/png/` | 1032 generated PNGs (43 icons x 3 tones x 4 sizes x 2 scales), named `<icon>-<role>-<size>@<scale>x.png` |
 
 No `AGENTS.md` is generated below this level — `icons/png/` is machine-generated output and
-`icons/source/` holds only vendored SVGs.
+`icons/source/` holds the vendored SVGs and Island's own rare space icons.
 
 ## For AI Agents
 

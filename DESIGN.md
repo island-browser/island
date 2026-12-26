@@ -519,7 +519,7 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 - Arc and Graphite tiles: the global strip is a row of equal-width tiles, 44 DIP high with a 10 DIP
   radius, filled at rest. The header row with "+" (Arc "Favorites", Graphite "Global") shows only while
   there is no tile; later favorites are added from the command palette or the Bookmarks page.
-- Rare space icons: one new space in ten gets one of six icons drawn for Island on the same 24px
+- Rare space icons: one in ten spaces the person creates gets one of six icons drawn for Island on the same 24px
   grid and 2px stroke as the Lucide set. The picker does not offer them.
 - Arc and Graphite spaces: the last row of the sidebar holds the space icons, centered, and New
   Space at the right. A space without an icon is a dot in its color; the selected one sits on a
