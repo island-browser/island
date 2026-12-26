@@ -92,8 +92,8 @@ These open a window: `island_browser.app`, also with `--island-smoke-test` or
 ## Release
 
 - Change the version only with `python3 scripts/version.py bump <part>`, in a pull request.
-- Merging an app change to `main` builds six targets and publishes an unsigned nightly. A new
-  `VERSION` also publishes a release. Combine stacked release branches and merge them once.
+- Only a new `VERSION` on `main` builds the six targets and publishes a release and the nightly.
+  Other merges build nothing. To build `main` in between, dispatch `build-release.yml` (when asked).
 - A published version is never replaced. A later fix needs a new patch version.
 - A stable release is blocked until signing and notarization work.
 
