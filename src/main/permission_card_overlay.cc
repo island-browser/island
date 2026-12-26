@@ -11,6 +11,7 @@
 #include "include/views/cef_panel_delegate.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
+#include "page_card.h"
 #include "search_palette_model.h"
 
 namespace island {
@@ -18,10 +19,11 @@ namespace {
 
 // The end of a host names its owner, so a long one loses its start.
 constexpr std::size_t kMaxSiteBytes = 40;
-constexpr int kInsetDip = 12;
+constexpr int kInsetDip = 16;
 constexpr int kLineHeightDip = 18;
-constexpr int kButtonHeightDip = 28;
-constexpr int kButtonWidthDip = 76;
+constexpr int kButtonHeightDip = 30;
+constexpr int kButtonWidthDip = 80;
+constexpr int kButtonRadiusDip = 8;
 
 }  // namespace
 
@@ -167,8 +169,7 @@ void PermissionCardOverlay::BuildViews() {
     row.horizontal = static_cast<int>(true);
     row.between_child_spacing = tokens_.spacing_2_dip;
     row.inside_border_insets = CefInsets(tokens_.spacing_2_dip, 0, 0, 0);
-    row.main_axis_alignment = CEF_AXIS_ALIGNMENT_END;
-    actions_->SetToBoxLayout(row);
+    CefRefPtr<CefBoxLayout> buttons = actions_->SetToBoxLayout(row);
     const auto add_button = [this](ChromeViewId id, const char* text, const char* name) {
         CefRefPtr<CefLabelButton> button =
             CefLabelButton::CreateLabelButton(button_delegate_, text);
@@ -183,6 +184,10 @@ void PermissionCardOverlay::BuildViews() {
         return button;
     };
     close_ = add_button(ChromeViewId::kPermissionCardNotNow, "Not now", "Not now");
+    // Leaving it for later stands apart from the two answers that are remembered.
+    spacer_ = CefPanel::CreatePanel(nullptr);
+    actions_->AddChildView(spacer_);
+    buttons->SetFlexForView(spacer_, 1);
     block_ = add_button(ChromeViewId::kPermissionCardBlock, "Block", "Block this site");
     allow_ = add_button(ChromeViewId::kPermissionCardAllow, "Allow", "Allow this site");
     panel_->AddChildView(actions_);
@@ -222,6 +227,7 @@ void PermissionCardOverlay::Show(std::uint64_t number, const PermissionCardText&
     UpdateBounds(anchor);
     overlay_.get()->SetVisible(true);
     visible_ = true;
+    UpdateBounds(anchor);  // again: only a shown overlay can be rounded
 }
 
 void PermissionCardOverlay::Hide() {
@@ -244,8 +250,37 @@ void PermissionCardOverlay::UpdateBounds(const CefRect& anchor) {
         {.x = anchor.x, .y = anchor.y, .width = anchor.width, .height = anchor.height}, has_note_);
     gate_.Place(card, std::chrono::steady_clock::now());
     card_.SetContentSize(card.width, card.height);
-    overlay_.get()->SetBounds(
-        OverlayCard::OverlayBoundsForContent(CefRect(card.x, card.y, card.width, card.height)));
+    const CefRect bounds =
+        OverlayCard::OverlayBoundsForContent(CefRect(card.x, card.y, card.width, card.height));
+    overlay_.get()->SetBounds(bounds);
+    card_place_ = card;
+    overlay_place_ = bounds;
+    Round(card, bounds);
+}
+
+void PermissionCardOverlay::Round(const DipRect& card, const CefRect& overlay) {
+    overlay_root_->Layout();
+    panel_->Layout();
+    actions_->Layout();
+    CardWindowStyle style{
+        .overlay_width = overlay.width,
+        .overlay_height = overlay.height,
+        .x = card.x - overlay.x - OverlayCard::kHairlineDip,
+        .y = card.y - overlay.y - OverlayCard::kHairlineDip,
+        .width = card.width + 2 * OverlayCard::kHairlineDip,
+        .height = card.height + 2 * OverlayCard::kHairlineDip,
+        .surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_),
+        .border = tokens_.border};
+    const CefRect row = actions_->GetBounds();
+    for (const CefRefPtr<CefLabelButton>& button : {close_, block_, allow_}) {
+        const CefRect place = button->GetBounds();
+        style.buttons.push_back({.x = row.x + place.x + OverlayCard::kHairlineDip,
+                                 .y = row.y + place.y + OverlayCard::kHairlineDip,
+                                 .width = place.width,
+                                 .height = place.height,
+                                 .radius = kButtonRadiusDip});
+    }
+    ApplyCardWindowStyle(reinterpret_cast<void*>(window_->GetWindowHandle()), style);
 }
 
 void PermissionCardOverlay::ApplyTheme(ChromeTokens tokens) {
@@ -256,6 +291,9 @@ void PermissionCardOverlay::ApplyTheme(ChromeTokens tokens) {
     tokens_ = tokens;
     card_.Apply(tokens_);
     ApplyColors();
+    if (visible_) {
+        Round(card_place_, overlay_place_);
+    }
 }
 
 void PermissionCardOverlay::Detach() {
@@ -287,10 +325,19 @@ void PermissionCardOverlay::ApplyColors() {
     paint_line(wants_, tokens_.text_secondary);
     paint_line(note_, tokens_.text_secondary);
     paint_line(note_action_, tokens_.text_secondary);
-    for (const CefRefPtr<CefLabelButton>& button : {close_, block_, allow_}) {
-        button->SetBackgroundColor(well.argb);
-        button->SetEnabledTextColors(tokens_.text.argb);
-    }
+    spacer_->SetBackgroundColor(surface.argb);
+    close_->SetBackgroundColor(surface.argb);
+    close_->SetEnabledTextColors(tokens_.text_secondary.argb);
+    block_->SetBackgroundColor(well.argb);
+    block_->SetEnabledTextColors(tokens_.text.argb);
+    allow_->SetBackgroundColor(tokens_.accent.argb);
+    // accent_text is the accent used as text; on the accent itself the label is white, or black
+    // on a light accent.
+    const std::uint32_t accent = tokens_.accent.argb;
+    const std::uint32_t luma =
+        (((accent >> 16) & 0xFF) * 2126 + ((accent >> 8) & 0xFF) * 7152 + (accent & 0xFF) * 722) /
+        10000;
+    allow_->SetEnabledTextColors(luma < 160 ? 0xFFFFFFFFU : 0xFF000000U);
 }
 
 }  // namespace island

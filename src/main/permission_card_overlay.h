@@ -94,7 +94,7 @@ class PermissionCardOverlay final {
     [[nodiscard]] bool visible() const noexcept { return visible_; }
 
     static constexpr int kContentWidthDip = 320;
-    static constexpr int kContentHeightDip = 96;
+    static constexpr int kContentHeightDip = 108;
     static constexpr int kNoteHeightDip = 40;
     static constexpr int kAnchorInsetDip = 12;
 
@@ -106,6 +106,8 @@ class PermissionCardOverlay final {
 
     void BuildViews();
     void ApplyColors();
+    // Rounds the shown overlay, which the toolkit draws square.
+    void Round(const DipRect& card, const CefRect& overlay);
 
     PermissionCardHost* host_;
     CefRefPtr<CefWindow> window_;
@@ -113,6 +115,9 @@ class PermissionCardOverlay final {
     OverlayCard card_;
     CefRefPtr<CefPanel> panel_;
     CefRefPtr<CefPanel> actions_;
+    CefRefPtr<CefPanel> spacer_;
+    DipRect card_place_{};
+    CefRect overlay_place_;
     CefRefPtr<CefPanel> overlay_root_;
     CefRefPtr<CefLabelButton> site_;
     CefRefPtr<CefLabelButton> wants_;

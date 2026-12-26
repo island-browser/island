@@ -55,6 +55,29 @@ inline void ApplyCornerPatches(const std::vector<void*>&, const std::vector<Corn
                                ArgbColor) {}
 #endif
 
+// A card shown as an overlay, rounded by the platform. The card is at (x, y, width, height)
+// inside an overlay of overlay_width by overlay_height; `buttons` are relative to the card.
+struct CardWindowStyle {
+    int overlay_width = 0;
+    int overlay_height = 0;
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    int radius = 12;
+    ArgbColor surface;
+    ArgbColor border;
+    std::vector<CornerPatch> buttons;
+};
+
+#if defined(__APPLE__)
+// Rounds the card's overlay window and its buttons; the system draws its shadow. `handle` is the
+// CefWindowHandle of the window that owns the overlay.
+void ApplyCardWindowStyle(void* handle, const CardWindowStyle& style);
+#else
+inline void ApplyCardWindowStyle(void*, const CardWindowStyle&) {}
+#endif
+
 }  // namespace island
 
 #endif  // ISLAND_PAGE_CARD_H_
