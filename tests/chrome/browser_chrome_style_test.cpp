@@ -283,15 +283,9 @@ TEST(BrowserChromeAddressTest, AStartPageClearsTheFieldButNeverATypedDraft) {
     EXPECT_TRUE(BrowserChrome::AddressFieldNeedsText("exa", "", "", false));
 }
 
-TEST(BrowserChromeSidebarTest, ATabListThatScrollsLeavesRoomForItsScrollbar) {
-    // A short list, or one that fits exactly, keeps the whole width.
-    EXPECT_EQ(BrowserChrome::TabListContentWidthDip(270, 300, 600, 15), 270);
-    EXPECT_EQ(BrowserChrome::TabListContentWidthDip(270, 600, 600, 15), 270);
-    // A long list is narrowed by a bar that takes room, and not by an overlay one.
-    EXPECT_EQ(BrowserChrome::TabListContentWidthDip(270, 900, 600, 15), 255);
-    EXPECT_EQ(BrowserChrome::TabListContentWidthDip(270, 900, 600, 0), 270);
-    // Before the first layout there is no viewport to overflow.
-    EXPECT_EQ(BrowserChrome::TabListContentWidthDip(270, 900, 0, 15), 270);
+TEST(BrowserChromeSidebarTest, TheTabListLeavesRoomForAScrollbarThatTakesSome) {
+    // The legacy macOS scrollbar is 15 DIP wide; with less room a long list scrolls sideways too.
+    EXPECT_GE(BrowserChrome::TabListScrollGutterDip(), 15);
 }
 
 TEST(BrowserChromeGraphiteTest, InactiveRowsAreTheSidebarItselfWithNoEdge) {

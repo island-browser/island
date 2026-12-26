@@ -11,12 +11,12 @@
 namespace island {
 namespace {
 
-// The inner width of each look's sidebar: rail width less the 12-DIP side gutters and the 10-DIP
-// scroll gutter (BrowserChrome::TabListScrollGutterDip). Native comfortable 248, Native compact
-// 200, Arc and Graphite 286.
-constexpr int kNativeComfortableStrip = 248 - 2 * 12 - 10;
-constexpr int kNativeCompactStrip = 200 - 2 * 12 - 10;
-constexpr int kArcStrip = 286 - 2 * 12 - 10;
+// The inner width of each look's sidebar: rail width less the side gutters (16 DIP comfortable, 8
+// compact) and the 15-DIP scroll gutter (BrowserChrome::TabListScrollGutterDip). Native
+// comfortable 248, Native compact 200, Arc and Graphite 286.
+constexpr int kNativeComfortableStrip = 248 - 2 * 16 - 15;
+constexpr int kNativeCompactStrip = 200 - 2 * 8 - 15;
+constexpr int kArcStrip = 286 - 2 * 16 - 15;
 
 TEST(GlobalStrip, GivenSixOrFewerFavoritesThenAllIconsShowAndNoMoreControl) {
     const GlobalStripLayout layout = ComputeGlobalStripLayout(6, kNativeComfortableStrip);
@@ -38,19 +38,25 @@ TEST(GlobalStrip, GivenEightFavoritesThenSixIconsShowAndPlusTwoFollows) {
 TEST(GlobalStrip, GivenALookWithRoomThenThePlateStaysAt28AndTheGapAt4) {
     const GlobalStripLayout layout = ComputeGlobalStripLayout(8, kArcStrip);
 
-    // 6 icons + "+2" = 7 controls: 7 * 28 + 6 * 4 = 220 <= 252.
+    // 6 icons + "+2" = 7 controls: 7 * 28 + 6 * 4 = 220 <= 239.
     EXPECT_EQ(layout.plate_dip, 28);
     EXPECT_EQ(layout.gap_dip, 4);
 }
 
-TEST(GlobalStrip, GivenNativeComfortableThenTheGapShrinksBeforeTheIconCountDrops) {
-    const GlobalStripLayout layout = ComputeGlobalStripLayout(8, kNativeComfortableStrip);
-
+TEST(GlobalStrip, GivenATightWidthThenTheGapShrinksBeforeTheIconCountDrops) {
     // 7 controls at a 28-DIP plate need 7 * 28 + 6 * 3 = 214 DIP: the gap gives way, the plate
     // holds, and the icon count is unchanged.
+    const GlobalStripLayout layout = ComputeGlobalStripLayout(8, 214);
+
     EXPECT_EQ(layout.icons, 6u);
     EXPECT_EQ(layout.plate_dip, 28);
     EXPECT_EQ(layout.gap_dip, 3);
+}
+
+TEST(GlobalStrip, GivenNativeComfortableThenSixIconsAndPlusStillFitBesideTheScrollbar) {
+    const GlobalStripLayout layout = ComputeGlobalStripLayout(8, kNativeComfortableStrip);
+
+    EXPECT_EQ(layout.icons, 6u);
     EXPECT_LE(7 * layout.plate_dip + 6 * layout.gap_dip, kNativeComfortableStrip);
 }
 
@@ -68,7 +74,7 @@ TEST(GlobalStrip, GivenAnyFitThenThePlateAndGapStayWithinTheirFloorsAndCeilings)
 
 TEST(GlobalStrip, GivenNativeCompactThenTheSixPlusNFloorsDoNotFitAndFewerIconsShow) {
     // Open decision (see REPORT): 6 icons + "+N" need 7 * 24 + 6 * 2 = 180 DIP at the floors,
-    // and Native compact has 166. The strip keeps the floors and shows the largest count that
+    // and Native compact has 169. The strip keeps the floors and shows the largest count that
     // fits, 5 icons + "+3".
     const GlobalStripLayout layout = ComputeGlobalStripLayout(8, kNativeCompactStrip);
 

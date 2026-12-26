@@ -992,13 +992,21 @@ class BrowserChrome::SurfacePanelDelegate final : public CefPanelDelegate {
     }
 
     void SetPreferredSize(CefSize size) { preferred_size_ = size; }
-    // Runs after the view's height changes, outside the layout that changed it.
-    void SetHeightChanged(void (BrowserChrome::*handler)()) { height_changed_ = handler; }
-    void OnLayoutChanged(CefRefPtr<CefView>, const CefRect& bounds) override {
-        if (height_changed_ == nullptr || bounds.height == height_) {
+    // For a scroll view: runs after its height or its scrollbar's width changes, outside the
+    // layout that changed it.
+    void SetViewportChanged(void (BrowserChrome::*handler)()) { viewport_changed_ = handler; }
+    void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& bounds) override {
+        CefRefPtr<CefScrollView> scroll =
+            viewport_changed_ == nullptr ? nullptr : view->AsScrollView();
+        if (scroll == nullptr) {
+            return;
+        }
+        const int bar = scroll->GetVerticalScrollbarWidth();
+        if (bounds.height == height_ && bar == bar_) {
             return;
         }
         height_ = bounds.height;
+        bar_ = bar;
         CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&SurfacePanelDelegate::Notify,
                                                                 CefRefPtr(this))));
     }
@@ -1019,13 +1027,14 @@ class BrowserChrome::SurfacePanelDelegate final : public CefPanelDelegate {
 
   private:
     void Notify() {
-        if (chrome_ != nullptr && height_changed_ != nullptr) {
-            (chrome_->*height_changed_)();
+        if (chrome_ != nullptr && viewport_changed_ != nullptr) {
+            (chrome_->*viewport_changed_)();
         }
     }
 
-    void (BrowserChrome::*height_changed_)() = nullptr;
+    void (BrowserChrome::*viewport_changed_)() = nullptr;
     int height_ = 0;
+    int bar_ = 0;
     BrowserChrome* chrome_;
     BrowserChrome::SurfaceSlot slot_;
     CefSize preferred_size_;
@@ -1537,7 +1546,7 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     CefRefPtr<SurfacePanelDelegate> tab_list_scroll_delegate =
         new SurfacePanelDelegate(this, SurfaceSlot::kRail, CefSize(0, 0), CefSize(0, 0));
     surface_delegates_.push_back(tab_list_scroll_delegate);
-    tab_list_scroll_delegate->SetHeightChanged(&BrowserChrome::UpdateTabStripPreferredSize);
+    tab_list_scroll_delegate->SetViewportChanged(&BrowserChrome::OnTabListViewportChanged);
     CefRefPtr<CefScrollView> tab_list_scroll =
         CefScrollView::CreateScrollView(tab_list_scroll_delegate);
     tab_list_scroll->SetContentView(tab_strip_);
@@ -1781,6 +1790,7 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     CefRefPtr<SurfacePanelDelegate> collapsed_scroll_delegate =
         new SurfacePanelDelegate(this, SurfaceSlot::kRail, CefSize(0, 0), CefSize(0, 0));
     surface_delegates_.push_back(collapsed_scroll_delegate);
+    collapsed_scroll_delegate->SetViewportChanged(&BrowserChrome::OnTabListViewportChanged);
     CefRefPtr<CefScrollView> collapsed_scroll =
         CefScrollView::CreateScrollView(collapsed_scroll_delegate);
     collapsed_scroll->SetContentView(collapsed_tab_list_);
@@ -2332,11 +2342,7 @@ void BrowserChrome::UpdateTabStripPreferredSize() {
                        kickers * GroupedTabKickerHeightDip() + favorite_block_height_dip_ +
                        new_tab_rows * (RowHeight() + 2 * kNewTabFocusInsetDip) +
                        std::max(0, children - 1) * spacing;
-    const int width = tab_list_scroll_ == nullptr
-                          ? GlobalStripWidthDip(tokens_)
-                          : TabListContentWidthDip(GlobalStripWidthDip(tokens_), height,
-                                                   tab_list_scroll_->GetBounds().height,
-                                                   tab_list_scroll_->GetVerticalScrollbarWidth());
+    const int width = GlobalStripWidthDip(tokens_);
     if (tab_strip_delegate_ != nullptr) {
         tab_strip_delegate_->SetPreferredSize(CefSize(width, height));
     }
@@ -3056,6 +3062,18 @@ void BrowserChrome::RebuildCollapsedTabs() {
     collapsed_new_tab_hovered_ = false;
     collapsed_new_tab_button_ = AddCollapsedNewTab();
     UpdateCollapsedTabListSize();
+}
+
+void BrowserChrome::OnTabListViewportChanged() {
+    CEF_REQUIRE_UI_THREAD();
+    UpdateTabStripPreferredSize();
+    UpdateCollapsedTabListSize();
+    for (const CefRefPtr<CefView>& view : {CefRefPtr<CefView>(tab_list_scroll_.get()), collapsed_tab_scroll_}) {
+        if (view != nullptr) {
+            view->InvalidateLayout();
+        }
+    }
+    PushCornerPatches();
 }
 
 void BrowserChrome::UpdateCollapsedTabListSize() {

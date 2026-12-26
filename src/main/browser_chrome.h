@@ -1259,15 +1259,6 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static std::string TabCloseAccessibleName(const TabStripEntrySnapshot& entry);
     // Inactive space pills show only an initial; the active one shows the name.
     [[nodiscard]] static std::string SpacePillLabel(const SpaceSwitcherEntrySnapshot& entry);
-    // A scrollbar that takes room narrows the viewport, so a list as wide as before would also
-    // scroll sideways, with a second bar and a black corner. |scrollbar_dip| is 0 for the
-    // overlay scrollbars that take none.
-    [[nodiscard]] static constexpr int TabListContentWidthDip(int full_dip, int content_height_dip,
-                                                              int viewport_height_dip,
-                                                              int scrollbar_dip) {
-        const bool scrolls = viewport_height_dip > 0 && content_height_dip > viewport_height_dip;
-        return scrolls ? full_dip - scrollbar_dip : full_dip;
-    }
     // Typed text stays in the field and is not in the model, so while the person edits, the field
     // is rewritten only when the model's own text has changed since it was last projected.
     [[nodiscard]] static bool AddressFieldNeedsText(std::string_view shown, std::string_view next,
@@ -1342,10 +1333,10 @@ class BrowserChrome final : public NavigationObserver {
     // so tab rows, space chips, footer buttons, and the address pill align.
     [[nodiscard]] static constexpr int TabRowHeightDip() { return 32; }
     [[nodiscard]] static constexpr int SpacePillHeightDip() { return 32; }
-    // The tab list scrolls inside the rail; its rows stop short of the rail's
-    // right inset by this gutter so a classic scrollbar never forces a
-    // horizontal one.
-    [[nodiscard]] static constexpr int TabListScrollGutterDip() { return 10; }
+    // The tab list scrolls inside the rail; its rows stop short of the rail's right inset by
+    // this gutter, the width of a macOS scrollbar that takes room, so such a bar never forces
+    // a horizontal one.
+    [[nodiscard]] static constexpr int TabListScrollGutterDip() { return 15; }
     // The global header row (label plus "+") is one plate tall, so the add control fits its row.
     [[nodiscard]] static constexpr int GlobalHeaderRowHeightDip() { return 24; }
     // The width the global strip and the header row share: the sidebar's inner width.
@@ -1444,6 +1435,9 @@ class BrowserChrome final : public NavigationObserver {
     void RebuildCollapsedTabs();
     void RebuildCollapsedSpaces();
     void UpdateCollapsedTabListSize();
+    // A scroll view that fits grows its content to the viewport and the size stays, so a shorter
+    // window or a bar that starts taking room would scroll sideways. Both lists are sized again.
+    void OnTabListViewportChanged();
     void ApplyRailButtonTheme();
     bool HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event);
     void HandleAddressUserAction(CefRefPtr<CefTextfield> textfield);
