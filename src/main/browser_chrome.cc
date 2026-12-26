@@ -992,6 +992,16 @@ class BrowserChrome::SurfacePanelDelegate final : public CefPanelDelegate {
     }
 
     void SetPreferredSize(CefSize size) { preferred_size_ = size; }
+    // Runs after the view's height changes, outside the layout that changed it.
+    void SetHeightChanged(void (BrowserChrome::*handler)()) { height_changed_ = handler; }
+    void OnLayoutChanged(CefRefPtr<CefView>, const CefRect& bounds) override {
+        if (height_changed_ == nullptr || bounds.height == height_) {
+            return;
+        }
+        height_ = bounds.height;
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&SurfacePanelDelegate::Notify,
+                                                                CefRefPtr(this))));
+    }
     // Pins a row's height in the box layout; a zero width means unbounded.
     void SetMinimumSize(CefSize size) { minimum_size_ = size; }
     void SetMaximumSize(CefSize size) { maximum_size_ = size; }
@@ -1008,6 +1018,14 @@ class BrowserChrome::SurfacePanelDelegate final : public CefPanelDelegate {
     }
 
   private:
+    void Notify() {
+        if (chrome_ != nullptr && height_changed_ != nullptr) {
+            (chrome_->*height_changed_)();
+        }
+    }
+
+    void (BrowserChrome::*height_changed_)() = nullptr;
+    int height_ = 0;
     BrowserChrome* chrome_;
     BrowserChrome::SurfaceSlot slot_;
     CefSize preferred_size_;
@@ -1519,6 +1537,7 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     CefRefPtr<SurfacePanelDelegate> tab_list_scroll_delegate =
         new SurfacePanelDelegate(this, SurfaceSlot::kRail, CefSize(0, 0), CefSize(0, 0));
     surface_delegates_.push_back(tab_list_scroll_delegate);
+    tab_list_scroll_delegate->SetHeightChanged(&BrowserChrome::UpdateTabStripPreferredSize);
     CefRefPtr<CefScrollView> tab_list_scroll =
         CefScrollView::CreateScrollView(tab_list_scroll_delegate);
     tab_list_scroll->SetContentView(tab_strip_);
@@ -2313,7 +2332,11 @@ void BrowserChrome::UpdateTabStripPreferredSize() {
                        kickers * GroupedTabKickerHeightDip() + favorite_block_height_dip_ +
                        new_tab_rows * (RowHeight() + 2 * kNewTabFocusInsetDip) +
                        std::max(0, children - 1) * spacing;
-    const int width = GlobalStripWidthDip(tokens_);
+    const int width = tab_list_scroll_ == nullptr
+                          ? GlobalStripWidthDip(tokens_)
+                          : TabListContentWidthDip(GlobalStripWidthDip(tokens_), height,
+                                                   tab_list_scroll_->GetBounds().height,
+                                                   tab_list_scroll_->GetVerticalScrollbarWidth());
     if (tab_strip_delegate_ != nullptr) {
         tab_strip_delegate_->SetPreferredSize(CefSize(width, height));
     }

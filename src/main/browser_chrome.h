@@ -32,6 +32,7 @@
 #include "design_tokens.h"
 #include "icon_catalog.h"
 #include "include/cef_image.h"
+#include "include/views/cef_scroll_view.h"
 #include "navigation_state.h"
 #include "overlay_card.h"
 #include "page_card.h"
@@ -1258,6 +1259,15 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static std::string TabCloseAccessibleName(const TabStripEntrySnapshot& entry);
     // Inactive space pills show only an initial; the active one shows the name.
     [[nodiscard]] static std::string SpacePillLabel(const SpaceSwitcherEntrySnapshot& entry);
+    // A scrollbar that takes room narrows the viewport, so a list as wide as before would also
+    // scroll sideways, with a second bar and a black corner. |scrollbar_dip| is 0 for the
+    // overlay scrollbars that take none.
+    [[nodiscard]] static constexpr int TabListContentWidthDip(int full_dip, int content_height_dip,
+                                                              int viewport_height_dip,
+                                                              int scrollbar_dip) {
+        const bool scrolls = viewport_height_dip > 0 && content_height_dip > viewport_height_dip;
+        return scrolls ? full_dip - scrollbar_dip : full_dip;
+    }
     // Typed text stays in the field and is not in the model, so while the person edits, the field
     // is rewritten only when the model's own text has changed since it was last projected.
     [[nodiscard]] static bool AddressFieldNeedsText(std::string_view shown, std::string_view next,
@@ -1616,7 +1626,7 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefPanel> collapsed_divider_;
     CefRefPtr<CefPanel> collapsed_space_list_;
     CefRefPtr<SurfacePanelDelegate> tab_strip_delegate_;
-    CefRefPtr<CefView> tab_list_scroll_;
+    CefRefPtr<CefScrollView> tab_list_scroll_;
     CefRefPtr<CefPanel> space_switcher_;
     CefRefPtr<CefPanel> rail_footer_;
     CefRefPtr<SurfacePanelDelegate> rail_footer_delegate_;
