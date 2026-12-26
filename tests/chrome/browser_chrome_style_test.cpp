@@ -235,6 +235,32 @@ TEST(BrowserChromeGraphiteTest, SpaceRowCentersFewSpacesThenShrinksManyWithoutCl
     EXPECT_FALSE(BrowserChrome::ClassicSpaceRow(252, 36, 5).balanced);
 }
 
+TEST(BrowserChromeGraphiteTest, TooManySpacesShowAStretchThatHoldsTheActiveOne) {
+    for (const int count : {13, 26, 60}) {
+        for (int active = 0; active < count; ++active) {
+            const auto row = BrowserChrome::ClassicSpaceRow(252, 36, count, active);
+            EXPECT_LE(row.shown * row.chip_dip + (row.shown - 1) * row.gap_dip, 252 - 40);
+            EXPECT_GE(row.first, 0);
+            EXPECT_LE(row.first + row.shown, count);
+            // Never under an arrow: an end chip is active only at the true end of the list.
+            const int slot = active - row.first;
+            EXPECT_TRUE(slot > 0 || active == 0) << count << " " << active;
+            EXPECT_TRUE(slot < row.shown - 1 || active == count - 1) << count << " " << active;
+        }
+    }
+}
+
+TEST(BrowserChromeGraphiteTest, EverySpaceCanBeReachedByPickingTheEndChips) {
+    const int count = 40;
+    int active = 0;
+    for (int step = 0; step < count && active < count - 1; ++step) {
+        const auto row = BrowserChrome::ClassicSpaceRow(252, 36, count, active);
+        ASSERT_GT(row.first + row.shown - 1, active);
+        active = row.first + row.shown - 1;
+    }
+    EXPECT_EQ(active, count - 1);
+}
+
 TEST(BrowserChromeGraphiteTest, InactiveRowsAreTheSidebarItselfWithNoEdge) {
     for (const ChromeTokens& tokens : AllTokenSets()) {
         const BrowserChrome::EntryColors idle =

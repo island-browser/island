@@ -3097,8 +3097,12 @@ void BrowserChrome::SetSpaceSwitcherEntries(
     const int pill_height = native ? switcher.segment_dip : RowHeight();
     ClassicSpaceRowMetrics classic{};
     if (!native && !entries.empty()) {
+        int active = 0;
+        for (std::size_t index = 0; index < entries.size(); ++index) {
+            if (entries[index].active) active = static_cast<int>(index);
+        }
         classic = ClassicSpaceRow(GlobalStripContentWidthDip(tokens_), tokens_.control_height_dip,
-                                  static_cast<int>(entries.size()));
+                                  static_cast<int>(entries.size()), active);
         const int control = tokens_.control_height_dip;
         switcher_balance_delegate_->SetPreferredSize(CefSize(control, control));
         switcher_balance_->SetVisible(classic.balanced);
@@ -3155,6 +3159,19 @@ void BrowserChrome::SetSpaceSwitcherEntries(
             // A label button's own side insets would crop the icon of a shrunk chip.
             views.name->SetInsets(CefInsets());
             views.name->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+        }
+        if (!native) {
+            const int position = static_cast<int>(index);
+            const int end = classic.first + classic.shown;
+            views.row->SetVisible(position >= classic.first && position < end);
+            const bool before = classic.first > 0 && position == classic.first;
+            const bool after =
+                end < static_cast<int>(entries.size()) && position == end - 1;
+            if ((before || after) && !entry.active) {
+                views.more_marker = true;
+                views.name->SetText(before ? "\u2039" : "\u203a");
+                views.name->SetTooltipText("More spaces: " + entry.name);
+            }
         }
         views.inner->AddChildView(views.name);
         // Native labels fill their segment so the selected surface covers the whole cell.
@@ -4405,7 +4422,9 @@ void BrowserChrome::ApplyCollectionTheme() {
         views.inner->SetBackgroundColor(colors.fill.argb);
         views.name->SetBackgroundColor(colors.fill.argb);
         views.name->SetEnabledTextColors(colors.title.argb);
-        if (!entry.icon_id.empty()) {
+        if (views.more_marker) {
+            SetAllStateImages(views.name, nullptr);
+        } else if (!entry.icon_id.empty()) {
             const ArgbColor icon_color =
                 tokens_.look == LookPreset::kNative ? colors.title : entry.color;
             const std::optional<CefRefPtr<CefImage>> icon = icon_catalog_.LoadSpaceIcon(
