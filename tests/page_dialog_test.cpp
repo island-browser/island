@@ -174,4 +174,19 @@ TEST(CertificateErrorPageTest, NamesTheSiteAndOffersNoWayPast) {
 }
 
 }  // namespace
+TEST(PageDialogsTest, KnowsWhetherAnyQuestionIsUnanswered) {
+    PageDialogs dialogs;
+    EXPECT_FALSE(dialogs.any());
+    ASSERT_TRUE(dialogs.Ask(1, {}, nullptr));
+    EXPECT_TRUE(dialogs.any());
+    dialogs.Drop(1);
+    EXPECT_FALSE(dialogs.any());
+}
+
+TEST(PageDialogsTest, ShortcutsSkipAWaitingPageButNotIslandsOwnFields) {
+    EXPECT_TRUE(ShortcutsSkipPage(/*question_open=*/true, /*page_or_nothing_focused=*/true));
+    EXPECT_FALSE(ShortcutsSkipPage(true, /*page_or_nothing_focused=*/false));
+    EXPECT_FALSE(ShortcutsSkipPage(/*question_open=*/false, true));
+}
+
 }  // namespace island

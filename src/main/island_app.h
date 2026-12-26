@@ -46,6 +46,7 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     void RunEscapeShortcut();
     [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
     [[nodiscard]] bool EscapeAnswersPageDialog() const;
+    [[nodiscard]] bool ShortcutsSkipPage() const;
     [[nodiscard]] bool CloseCardAsking() const;
     [[nodiscard]] void* WindowViewHandle() const;
     void BeginAddressEditing();

@@ -150,7 +150,20 @@ bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
     return MayTakeKeyboard(focused != nullptr, asking_page_focused);
 }
 
+bool BrowserWindow::ShortcutsSkipPage() {
+    if (window_ == nullptr) {
+        return false;
+    }
+    const CefRefPtr<CefView> focused = window_->GetFocusedView();
+    return island::ShortcutsSkipPage(page_dialogs_.any(),
+                                     focused == nullptr || focused->AsBrowserView() != nullptr);
+}
+
 bool BrowserWindow::EscapeAnswersPageDialog() {
+    // The close card hides the page's card, and Escape would go to the waiting page.
+    if (close_card_asking()) {
+        return ShortcutsSkipPage();
+    }
     const std::optional<int> browser = DialogBrowserToShow();
     // A page waiting on its own question never hands the key on to the menu.
     return browser.has_value() && window_ != nullptr && MayPromptTakeKeyboard(*browser);
