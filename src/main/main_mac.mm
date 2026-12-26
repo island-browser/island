@@ -113,6 +113,7 @@
 - (void)togglePinTab:(id)sender;
 - (void)openSettings:(id)sender;
 - (void)openBookmarks:(id)sender;
+- (void)openHistory:(id)sender;
 - (void)openTabOverview:(id)sender;
 - (void)showCheatsheet:(id)sender;
 - (void)newTab:(id)sender;
@@ -284,6 +285,12 @@
 - (void)openBookmarks:(id)sender {
     if (app_ != nullptr) {
         app_->OpenBookmarksPage();
+    }
+}
+
+- (void)openHistory:(id)sender {
+    if (app_ != nullptr) {
+        app_->OpenHistoryPage();
     }
 }
 
@@ -839,6 +846,10 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
         AddBrowserMenuItem(browser_menu, menu_actions, @"Search", @selector(openSearchPalette:),
                            @"k", NSEventModifierFlagCommand | NSEventModifierFlagShift, 0);
     [browser_menu addItem:toggle_sidebar_menu_item];
+    NSMutableArray<NSMenuItem*>* keymap_items = [NSMutableArray array];
+    [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions,
+                                                 @"Show or Hide Sidebar",
+                                                 island::KeyAction::kHideSidebar, keymap)];
     NSMenuItem* toggle_agent_menu_item =
         AddBrowserMenuItem(browser_menu, menu_actions, @"Toggle Agent",
                            @selector(toggleAgentPanel:), @"j", NSEventModifierFlagCommand, 0);
@@ -848,10 +859,12 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     NSMenuItem* tab_overview_menu_item =
         AddBrowserMenuItem(browser_menu, menu_actions, @"All Tabs", @selector(openTabOverview:),
                            @"a", NSEventModifierFlagCommand | NSEventModifierFlagShift, 0);
+    NSMenuItem* history_menu_item = AddBrowserMenuItem(browser_menu, menu_actions, @"History",
+                                                       @selector(openHistory:), @"", 0, 0);
+    [history_menu_item release];
     [browser_menu addItem:[NSMenuItem separatorItem]];
     // Phase 4 shortcuts: closed-tab reopen, reload and stop, zoom, spaces, and
     // the alternate tab keys. Each follows the keymap via ApplyKeyBinding.
-    NSMutableArray<NSMenuItem*>* keymap_items = [NSMutableArray array];
     // Find in page and Reader view: the bindings follow the keymap like every item below.
     [keymap_items addObject:AddKeyActionMenuItem(browser_menu, menu_actions, @"Find in Page…",
                                                  island::KeyAction::kFindInPage, keymap)];

@@ -75,9 +75,10 @@ ArgbColor NeutralSegmentSelected(ChromeTheme theme) {
 }
 
 ChromeTokens CompleteNativeTokens(ChromeTokens tokens, ChromeTheme theme) {
-    tokens.canvas = tokens.background;
+    // One surface for the sidebar and the toolbar, so no seam shows where they meet.
+    tokens.canvas = tokens.surface_secondary;
     tokens.selected = tokens.selection;
-    tokens.hover = MixColor(tokens.background, tokens.fill, 0.6);
+    tokens.hover = MixColor(tokens.canvas, tokens.fill, 0.6);
     tokens.well = tokens.fill;
     tokens.plate = tokens.surface;
     tokens.segment_selected = NeutralSegmentSelected(theme);

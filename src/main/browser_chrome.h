@@ -879,9 +879,44 @@ class BrowserChrome final : public NavigationObserver {
                 .track_inset_dip = 2,
                 .segment_dip = 24};
     }
-    // Space chips stay quiet: no fill and no outline (the dot, and the full name on the
-    // active chip, carry the state); the active chip's label takes --text. Native segments
-    // use NativeSegmentColors instead.
+    // Arc and Graphite's last row: the space chips, then New Space. A balancing cell at the left
+    // centers the chips while there is room; many spaces drop it, then shrink the chips, and past
+    // that the row shows the stretch of `shown` chips from `first` that holds the active space.
+    struct ClassicSpaceRowMetrics {
+        int chip_dip;
+        int gap_dip;
+        bool balanced;
+        int first;
+        int shown;
+    };
+    [[nodiscard]] static constexpr ClassicSpaceRowMetrics ClassicSpaceRow(int content_dip,
+                                                                          int control_dip,
+                                                                          int count,
+                                                                          int active = 0) {
+        constexpr int kGapDip = 4;
+        constexpr int kTightGapDip = 2;
+        constexpr int kSmallestChipDip = 16;
+        const int chips = count * control_dip + (count - 1) * kGapDip;
+        if (chips <= content_dip - 2 * (control_dip + kGapDip)) {
+            return {control_dip, kGapDip, true, 0, count};
+        }
+        const int room = content_dip - (control_dip + kGapDip);
+        if (chips <= room) {
+            return {control_dip, kGapDip, false, 0, count};
+        }
+        const int chip = (room - (count - 1) * kTightGapDip) / count;
+        if (chip >= kSmallestChipDip) {
+            return {chip, kTightGapDip, false, 0, count};
+        }
+        const int shown = (room + kTightGapDip) / (kSmallestChipDip + kTightGapDip);
+        // The active space stays in the middle until the window reaches either end.
+        int first = active - shown / 2;
+        first = first > count - shown ? count - shown : first;
+        first = first < 0 ? 0 : first;
+        return {kSmallestChipDip, kTightGapDip, false, first, shown};
+    }
+    // Arc and Graphite: a space is an icon or a dot, so the active one sits on a `selected`
+    // plate; the others are the sidebar itself. Native segments use NativeSegmentColors instead.
     [[nodiscard]] static EntryColors SpaceChipColors(const ChromeTokens& tokens, bool active) {
         const ArgbColor rail = tokens.canvas;
         if (tokens.look == LookPreset::kNative) {
@@ -893,9 +928,10 @@ class BrowserChrome final : public NavigationObserver {
                 .trailing = tokens.text_secondary,
             };
         }
+        const ArgbColor plate = active ? tokens.selected : rail;
         return {
-            .outline = rail,
-            .fill = rail,
+            .outline = plate,
+            .fill = plate,
             .title = active ? tokens.text : tokens.text_secondary,
             .trailing = tokens.text_secondary,
         };
@@ -966,11 +1002,13 @@ class BrowserChrome final : public NavigationObserver {
         int bottom = 0;
     };
     [[nodiscard]] static CardInsets ContentInsets(DipRect root_bounds, const ChromeTokens& tokens,
-                                                  bool sidebar_expanded, bool agent_panel_open);
+                                                  bool sidebar_expanded, bool agent_panel_open,
+                                                  bool show_sidebar = true);
     [[nodiscard]] static CardInsets AgentPanelInsets(DipRect root_bounds,
                                                      const ChromeTokens& tokens,
                                                      bool sidebar_expanded,
-                                                     bool full_agent = false);
+                                                     bool full_agent = false,
+                                                     bool show_sidebar = true);
 
     // The window regions that drag the window in a frameless window: the sidebar's top band
     // (minus the navigation buttons) and the canvas margin above the page card.
@@ -982,7 +1020,8 @@ class BrowserChrome final : public NavigationObserver {
                                                                       const ChromeTokens& tokens,
                                                                       bool sidebar_expanded,
                                                                       bool agent_panel_open,
-                                                                      bool full_agent = false);
+                                                                      bool full_agent = false,
+                                                                      bool show_sidebar = true);
     // The fixed rail regions keep their Phase 2 shape; the collection regions
     // (kTabStrip, kSpaceSwitcher) are present but empty because Phase 3 U3
     // wires no real tab/space data yet. Per-entry structure is asserted
@@ -1025,11 +1064,12 @@ class BrowserChrome final : public NavigationObserver {
                                         {ChromeViewId::kRailAgentMeta, {}},
                                         {ChromeViewId::kRailAgentKeycap, {}}}}}});
         } else {
-            rail_children.push_back({ChromeViewId::kSpaceSwitcher, {}});
             rail_children.push_back({ChromeViewId::kRailFooter,
                                      {{ChromeViewId::kRailAgentButton, {}},
                                       {ChromeViewId::kRailTabsButton, {}},
-                                      {ChromeViewId::kRailSettingsButton, {}},
+                                      {ChromeViewId::kRailSettingsButton, {}}}});
+            rail_children.push_back({ChromeViewId::kRailSwitcherRow,
+                                     {{ChromeViewId::kSpaceSwitcher, {}},
                                       {ChromeViewId::kRailNewSpaceButton, {}}}});
         }
         rail_children.push_back({ChromeViewId::kActivePage,
@@ -1065,7 +1105,7 @@ class BrowserChrome final : public NavigationObserver {
         const std::vector<FavoriteEntrySnapshot>& globals = collection.global_favorites;
         const std::vector<FavoriteEntrySnapshot>& space_favorites = collection.space_favorites;
         std::vector<ChromeViewTreeNode> children;
-        if (GlobalHeaderRowVisible(layout, add_visible)) {
+        if (GlobalHeaderRowVisible(layout, add_visible, look)) {
             ChromeViewTreeNode row = {ChromeViewId::kGlobalFavoritesHeaderRow,
                                       {{ChromeViewId::kGlobalFavoritesHeader, {}}}};
             if (add_visible) {
@@ -1185,7 +1225,6 @@ class BrowserChrome final : public NavigationObserver {
         const std::vector<TabStripEntrySnapshot>& tabs,
         const std::vector<SpaceSwitcherEntrySnapshot>& spaces, LookPreset look = LookPreset::kArc) {
         ChromeViewTreeNode tree = ViewTreeContract(look);
-        const bool native = look == LookPreset::kNative;
         // Native nests the switcher inside the footer's switcher row, so it is found by id
         // anywhere in the tree rather than only among the rail's direct children.
         const auto find = [](ChromeViewTreeNode& node, ChromeViewId id,
@@ -1209,12 +1248,7 @@ class BrowserChrome final : public NavigationObserver {
             switcher != nullptr) {
             switcher->children.reserve(spaces.size());
             for (std::size_t i = 0; i < spaces.size(); ++i) {
-                // Arc/Graphite keep the color square only when no icon was chosen. Native never
-                // shows space color.
                 ChromeViewTreeNode segment = {ChromeViewId::kSpaceSwitcherEntry, {}};
-                if (!native && spaces[i].icon_id.empty()) {
-                    segment.children.push_back({ChromeViewId::kSpaceSwitcherEntryColorMark, {}});
-                }
                 segment.children.push_back({ChromeViewId::kSpaceSwitcherEntryName, {}});
                 switcher->children.push_back(std::move(segment));
             }
@@ -1234,11 +1268,16 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static std::string TabCloseAccessibleName(const TabStripEntrySnapshot& entry);
     // Inactive space pills show only an initial; the active one shows the name.
     [[nodiscard]] static std::string SpacePillLabel(const SpaceSwitcherEntrySnapshot& entry);
+    // Typed text stays in the field and is not in the model, so while the person edits, the field
+    // is rewritten only when the model's own text has changed since it was last projected.
+    [[nodiscard]] static bool AddressFieldNeedsText(std::string_view shown, std::string_view next,
+                                                    std::string_view projected, bool editing) {
+        return shown != next && !(editing && next == projected);
+    }
     // The label of one space segment. Native: the icon alone, else the name or initial by room.
-    // Arc and Graphite: the name when `chip_names_fit`, else the icon alone or the initial.
+    // Arc and Graphite show no text: the icon, or a dot drawn by ApplyCollectionTheme.
     [[nodiscard]] static std::string SpaceSegmentLabel(const SpaceSwitcherEntrySnapshot& entry,
-                                                       std::size_t space_count, LookPreset look,
-                                                       bool chip_names_fit = false);
+                                                       std::size_t space_count, LookPreset look);
     [[nodiscard]] static std::string SpaceEntryAccessibleName(
         const SpaceSwitcherEntrySnapshot& entry);
 
@@ -1385,6 +1424,7 @@ class BrowserChrome final : public NavigationObserver {
     void HandleButtonPressed(ChromeViewId view_id);
     void HandleCollectionButtonPressed(CollectionButtonAction action, std::size_t index);
     void UpdateTabStripPreferredSize();
+    void RelayoutContent();
     // Bookmarks 0.9 collection builders. AddFavoriteSections appends the global strip and the
     // current space's favorite rows to tab_strip_ ahead of the tabs; AddCollapsedFavorites does
     // the same for the icon rail. Both read sidebar_collection_.
@@ -1392,6 +1432,9 @@ class BrowserChrome final : public NavigationObserver {
     void AddCollapsedFavorites();
     // Re-asserts the fill of every favorite plate and row (displayed, hovered, or neutral).
     void ApplyFavoriteVisuals();
+    [[nodiscard]] bool IsFavoriteTile(const CefRefPtr<CefButton>& button) const;
+    [[nodiscard]] ArgbColor FavoriteSurfaceColor(const CefRefPtr<CefButton>& button,
+                                                 bool displayed) const;
     // Re-asserts the favorites' text and glyph ink from FavoriteInkPlan; theme path only.
     void ApplyFavoriteInk();
     // Every favorite plate (strip icons, the "+N"/"+" controls, space rows, rail icons) with
@@ -1418,6 +1461,8 @@ class BrowserChrome final : public NavigationObserver {
     void RecordRelayout();
     // The row/control heights follow the density token; rebuilds the rows when it changes.
     void ApplyDensity();
+    // Arc and Graphite: balance, centered space icons, New Space.
+    void ArrangeClassicSwitcherRow();
     void ApplyLookStructure();
     // FontListForTokens for the current tokens.
     [[nodiscard]] std::string FontList(int size_px, ChromeFontWeight weight) const;
@@ -1525,6 +1570,8 @@ class BrowserChrome final : public NavigationObserver {
     AddressIndicators address_indicators_;
     CefRefPtr<CefLabelButton> share_button_;
     CefRefPtr<CefPanel> switcher_row_;
+    CefRefPtr<CefPanel> switcher_balance_;
+    CefRefPtr<SurfacePanelDelegate> switcher_balance_delegate_;
     bool reader_available_ = false;
     bool reader_active_ = false;
     CefRefPtr<CefLabelButton> address_location_icon_;
@@ -1532,6 +1579,7 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefImage> reload_icon_source_;
     CefRefPtr<CefTextfield> address_field_;
     bool start_surface_ = false;
+    std::string projected_address_text_;
     bool address_editing_ = false;
     CefRefPtr<CefLabelButton> validation_message_;
     CefRefPtr<CefPanel> tab_strip_;
@@ -1634,8 +1682,9 @@ class BrowserChrome final : public NavigationObserver {
     struct SpaceEntryViews {
         CefRefPtr<CefPanel> row;
         CefRefPtr<CefPanel> inner;
-        CefRefPtr<CefPanel> color_mark;
         CefRefPtr<CefLabelButton> name;
+        // An end chip of a row too long to show: an arrow toward the spaces beyond it.
+        bool more_marker = false;
     };
     std::vector<TabStripEntrySnapshot> tab_entries_;
     SidebarCollectionSnapshot sidebar_collection_;

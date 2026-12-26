@@ -378,4 +378,32 @@ TEST(RowRasterTest, GivenAGlyphThenItCompositesOverTheFill) {
 }
 
 }  // namespace
+TEST(AppearanceLayoutTest, GivenAHiddenSidebarThenTheCardIsInsetOnBothSidesBelowTheLights) {
+    ChromeTokens t = ChromeTokens::ForTheme(ChromeTheme::kLight);
+    t.look = LookPreset::kArc;
+    t.card_inset_dip = 8;
+    t.titlebar_band_dip = 38;
+    const ChromeGeometrySnapshot g =
+        BrowserChrome::LayoutForBounds(kWindow, t, true, false, true, /*show_sidebar=*/false);
+    EXPECT_EQ(g.rail_bounds.width, 0);
+    EXPECT_EQ(g.browser_view_bounds.x, 8);
+    EXPECT_EQ(g.browser_view_bounds.y, 38);
+    EXPECT_EQ(g.browser_view_bounds.width, kWindow.width - 16);
+}
+
+TEST(AppearanceLayoutTest, GivenAHiddenSidebarInTheNativeLookThenTheLightsStripDragsTheWindow) {
+    ChromeTokens t = ChromeTokens::ForTheme(ChromeTheme::kLight);
+    t.look = LookPreset::kNative;
+    t.titlebar_band_dip = 38;
+    const auto regions = BrowserChrome::DragRegionsForBounds(kWindow, t, true, false, false,
+                                                             /*show_sidebar=*/false);
+    bool found = false;
+    for (const auto& region : regions) {
+        found |= region.draggable && region.bounds.x == 0 &&
+                 region.bounds.width == BrowserChrome::TrafficLightClearDip() &&
+                 region.bounds.height > 0;
+    }
+    EXPECT_TRUE(found);
+}
+
 }  // namespace island

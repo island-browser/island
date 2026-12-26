@@ -8,6 +8,17 @@ Island remembers the pages you visit and searches them from the command palette.
 2. Type the start of a word from a page's title or address. `git` finds `github`, but `hub` does not.
 3. Pick a result under **History**.
 
+## The History page
+
+Choose **History** in the macOS menu bar, or run **History** from the command palette. The page lists your visits by day, newest first.
+
+* Type in the search box to keep the visits whose title or address contains every word.
+* Click a visit to open it. ⌘click (Ctrl+click) opens it in a new tab.
+* **Forget** deletes every saved visit to that address.
+* **Clear all history** asks first, then deletes everything.
+
+History is one list for all spaces. The agent cannot read the History page or your history. Backups you made earlier, and the copy Island keeps after a restore, still contain what you delete. So does a damaged history file that Island set aside; **Clear all history** removes that file, **Forget** does not.
+
 ## What is recorded
 
 * The address and title of each `http` and `https` page that loads in a tab.

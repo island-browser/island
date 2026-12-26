@@ -5,6 +5,8 @@
 #include <string>
 #include <string_view>
 
+#include "rare_space_icons.h"
+
 namespace island {
 
 struct SpaceIconChoice {
@@ -42,6 +44,11 @@ inline constexpr std::array<SpaceIconChoice, 24> kSpaceIconChoices = {{
 [[nodiscard]] inline bool IsKnownSpaceIconId(std::string_view id) noexcept {
     for (const SpaceIconChoice& choice : kSpaceIconChoices) {
         if (choice.id == id) {
+            return true;
+        }
+    }
+    for (const std::string_view rare : kRareSpaceIconIds) {
+        if (rare == id) {
             return true;
         }
     }

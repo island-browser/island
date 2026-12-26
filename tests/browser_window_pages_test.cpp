@@ -234,6 +234,47 @@ TEST(BrowserWindowPagesTest, BookmarksDispatcherHandlesLibraryActionsAndTransien
     EXPECT_TRUE(rejected_import->FindMember("page_status")->IsNull());
 }
 
+TEST(BrowserWindowPagesTest, OpeningABookmarkInANewTabStartsTheTabOnItsAddress) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    const BookmarkResult added =
+        window->AddFavoriteByUrl(std::nullopt, "Docs", "https://docs.test/");
+    ASSERT_TRUE(added.ok());
+    const std::size_t tabs_before = window->spaces()[0].tab_count();
+    const std::size_t attaches_before = window->AttachCountForTest();
+
+    window->OnLocalPageMessage(LocalPageKind::kBookmarks,
+                               *json::Parse("{\"type\":\"bookmarks:open-new-tab\",\"id\":" +
+                                            std::to_string(added.id) + "}"));
+
+    EXPECT_EQ(window->AttachCountForTest() - attaches_before, 1U);
+    ASSERT_EQ(window->spaces()[0].tab_count(), tabs_before + 1);
+    EXPECT_EQ(window->TabStartupUrlForTest(window->active_tab_id()), "https://docs.test/");
+}
+
+TEST(BrowserWindowPagesTest, ANewTabFromAllTabsInAnotherSpaceTakesOneAttach) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ExecuteCommand(BrowserCommand::kNewSpace);
+    ASSERT_EQ(window->active_space_index(), 1U);
+    const std::size_t attaches_before = window->AttachCountForTest();
+
+    window->OnLocalPageMessage(LocalPageKind::kTabOverview,
+                               *json::Parse(R"({"type":"new_tab","space":0})"));
+
+    EXPECT_EQ(window->AttachCountForTest() - attaches_before, 1U);
+    EXPECT_EQ(window->active_space_index(), 0U);
+}
+
+TEST(BrowserWindowPagesTest, ANewTabFromAllTabsInTheShownSpaceTakesOneViewSwap) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ToggleInternalPageForSwapTest(LocalPageKind::kTabOverview);
+    const std::size_t swaps_before = window->ViewSwapCountForTest();
+
+    window->OnLocalPageMessage(LocalPageKind::kTabOverview,
+                               *json::Parse(R"({"type":"new_tab","space":0})"));
+
+    EXPECT_EQ(window->ViewSwapCountForTest() - swaps_before, 1U);
+}
+
 TEST(BrowserWindowPagesTest, BookmarkPageClearsTransientFeedbackAndKeepsRetryableSaveFailures) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     const auto send = [&window](std::string_view text) {
@@ -356,7 +397,7 @@ TEST(BrowserWindowPagesTest, NativeLightThemeJsonExposesPageTokens) {
     const Value* theme = state->FindMember("theme");
     ASSERT_NE(theme, nullptr);
     const std::pair<std::string_view, std::string_view> expected[] = {
-        {"bg", "#ebebef"},
+        {"bg", "#f6f6f8"},
         {"surface", "#ffffff"},
         {"surface_2", "#f6f6f8"},
         {"fill", "#e8e8ed"},
@@ -375,7 +416,7 @@ TEST(BrowserWindowPagesTest, NativeLightThemeJsonExposesPageTokens) {
         {"success", "#248a3d"},
         {"danger", "#d70015"},
         {"segment_selected", "#e3e3e8"},
-        {"canvas", "#ebebef"},
+        {"canvas", "#f6f6f8"},
     };
     for (const auto& [key, value] : expected) {
         EXPECT_EQ(theme->StringOr(key, ""), value) << key;
@@ -479,6 +520,22 @@ TEST(BrowserWindowPagesTest, RecordReplaceAndResetShortcutMessages) {
 
     window->HandleSettingsMessageForTest(*json::Parse(R"({"type":"reset_shortcuts"})"));
     EXPECT_EQ(window->keymap(), Keymap::Defaults());
+}
+
+TEST(BrowserWindowPagesTest, CmdBOnAHiddenSidebarBringsItBackWithoutChangingItsWidth) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->RunKeyAction(KeyAction::kHideSidebar);
+    EXPECT_EQ(window->chrome_snapshot().rail_bounds.width, 0);
+
+    window->RunKeyAction(KeyAction::kToggleSidebar);
+    EXPECT_GT(window->chrome_snapshot().rail_bounds.width, kCollapsedRailWidthDip);
+}
+
+TEST(BrowserWindowPagesTest, CmdBShowsTheSidebarTheNativeStartPageHides) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetStartSurfaceForTest(true);
+    window->RunKeyAction(KeyAction::kToggleSidebar);
+    EXPECT_GT(window->chrome_snapshot().rail_bounds.width, 0);
 }
 
 TEST(BrowserWindowPagesTest, SettingsPrivacyMessagesUpdateNativeBlockerPolicy) {
@@ -3971,6 +4028,47 @@ TEST(BrowserWindowPagesTest, ExportMessageWritesTheChosenFormat) {
     SendReport(*window, prose_id, R"({"type":"export","format":"csv"})");
     EXPECT_FALSE(std::filesystem::exists(target));
     RemoveIfPresent(target);
+}
+
+TEST(BrowserWindowPagesTest, HistoryForgetsOnlyAnAddressThePageWasGiven) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetAddressValidatorForTest(
+        [](std::string_view text) { return ValidatedAddress{.url = std::string(text)}; });
+    EXPECT_EQ(LocalPage::DisplayUrl(LocalPageKind::kHistory), "island://history");
+    window->ApplyHistoryList(0, {{.url = "https://a.test/x", .title = "A", .visited_at_ms = 7}},
+                             true);
+    const std::optional<Value> state = json::Parse(window->HistoryStateJson());
+    ASSERT_TRUE(state.has_value());
+    EXPECT_EQ(state->FindMember("entries")->array_val.size(), 1U);
+    EXPECT_TRUE(state->FindMember("has_more")->bool_val);
+    // An address the page never received is ignored, and so is opening it.
+    const std::string before = window->address_bar_snapshot().display_text;
+    window->OnLocalPageMessage(LocalPageKind::kHistory,
+                               Value::MakeObject()
+                                   .Set("type", Value::String("open"))
+                                   .Set("url", Value::String("https://other.test/")));
+    EXPECT_EQ(window->address_bar_snapshot().display_text, before);
+    window->OnLocalPageMessage(LocalPageKind::kHistory,
+                               Value::MakeObject()
+                                   .Set("type", Value::String("open"))
+                                   .Set("url", Value::String("https://a.test/x")));
+    EXPECT_NE(window->address_bar_snapshot().display_text, before);
+}
+
+TEST(BrowserWindowPagesTest, OpeningHistoryAgainAsksForTheListAgain) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->OpenHistoryPage();
+    window->ToggleInternalPageForSwapTest(LocalPageKind::kHistory);  // shown
+    window->ToggleInternalPageForSwapTest(LocalPageKind::kHistory);  // hidden again
+    const std::uint64_t before = window->HistoryRequestForTest();
+    const std::optional<Value> first = json::Parse(window->HistoryStateJson());
+
+    window->OpenHistoryPage();
+
+    EXPECT_GT(window->HistoryRequestForTest(), before);
+    const std::optional<Value> second = json::Parse(window->HistoryStateJson());
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    EXPECT_GT(second->FindMember("opened")->int_val, first->FindMember("opened")->int_val);
 }
 
 }  // namespace

@@ -137,7 +137,8 @@ download the new package from the release page. More in the
 | New tab, then Search, Ask Agent or Research | `⌘T` | `Ctrl+T` |
 | Show or hide the agent | `⌘J` | `Ctrl+J` |
 | Split view with the next tab | `⇧⌘S` | `Ctrl+Shift+S` |
-| Hide the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Fold the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Hide or show the sidebar | `⌘S` | `Ctrl+S` |
 | Reader view | `⌥⌘R` | `Ctrl+Alt+R` |
 | Shortcut cheatsheet | `⌘/` | `Ctrl+/` |
 
