@@ -4964,7 +4964,9 @@ void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString
 
     const std::string page_title = title.ToString();
     owner->navigation_state().OnTitleChange(page_title);
-    if (history_ != nullptr && prefs_.remember_history) {
+    // An error page's title belongs to no visit.
+    if (history_ != nullptr && prefs_.remember_history &&
+        owner->navigation_state().snapshot().load_phase != LoadPhase::kFailed) {
         static_cast<void>(
             history_->UpdateTitle(owner->navigation_state().snapshot().url, page_title));
     }
