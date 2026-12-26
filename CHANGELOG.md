@@ -48,6 +48,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A tab opened over a web page, Settings among them, filled only a sliver of the window until you
+  switched tabs.
 - New visits are recorded again after "Clear browsing history" fails.
 - A full history no longer rewrites its whole file on every visit.
 - Browsing history is no longer lost when Island is killed or the computer loses power while
