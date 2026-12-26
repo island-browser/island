@@ -9,6 +9,13 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero.png" alt="The Island window: a sidebar with three tabs beside an article">
+  </picture>
+</p>
+
 Island is a web browser for macOS, Windows and Linux, written in C++20 on the Chromium Embedded
 Framework. You can use it as an everyday browser without any AI. If you already use a coding
 agent such as Claude Code or Codex, Island can run it in a side panel and let it work with your
@@ -21,6 +28,8 @@ tabs, or have it research a question while you watch.
 The [website](https://island.impelix.space/) walks through the interface.
 
 ## Research with a plan you approve
+
+![Research plan: steps in three branches, waiting for approval](docs/images/plan.png)
 
 Pick **Research** on a new tab and ask a question. The agent is told to propose a plan before it
 opens any page.
@@ -42,11 +51,14 @@ flowchart LR
   pages it opened, so you can check them.
 - Edit the report, keep earlier versions, or save it as Markdown.
 
-The agent is told not to purchase, post or delete, and to get your approval before a step that
-needs a sign-in. These are instructions, not a block. Island asks you before many such actions made
-through its browser tools, but [not before all of them](docs/user-guide/agent/agent-panel.md#what-confirmations-do-not-stop).
+A research only reads. Island refuses its own tools that type, press buttons, run scripts or
+otherwise change a site. The agent program's own tools are outside Island, and a plain link visit can
+still change something on a badly built site. See
+[what this covers](docs/user-guide/agent/research-and-plan.md#research-only-reads).
 
 ## An agent beside the page
+
+![The agent panel beside an article, with a sample question about it and the answer](docs/images/agent.png)
 
 Press `⌘J` (`Ctrl+J`) to open the panel. Island does not include a model. It starts an agent program on your
 computer: **Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code, Goose** or any command that speaks
@@ -125,7 +137,8 @@ download the new package from the release page. More in the
 | New tab, then Search, Ask Agent or Research | `⌘T` | `Ctrl+T` |
 | Show or hide the agent | `⌘J` | `Ctrl+J` |
 | Split view with the next tab | `⇧⌘S` | `Ctrl+Shift+S` |
-| Hide the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Fold the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Hide or show the sidebar | `⌘S` | `Ctrl+S` |
 | Reader view | `⌥⌘R` | `Ctrl+Alt+R` |
 | Shortcut cheatsheet | `⌘/` | `Ctrl+/` |
 
@@ -235,6 +248,11 @@ Build-time detail: [AGENTS.md](AGENTS.md), [docs/release-process.md](docs/releas
 - [DESIGN.md](DESIGN.md): why Island looks and behaves the way it does.
 - [docs/supported-platforms.md](docs/supported-platforms.md) and
   [docs/release-process.md](docs/release-process.md).
+
+## Security
+
+Found a security problem? Do not open a public issue. [SECURITY.md](SECURITY.md) says how to report
+it privately.
 
 ## Contributing
 

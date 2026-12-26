@@ -165,6 +165,7 @@ TEST(PrefsStoreTest, GivenAgentSettingsWhenSavedThenTheyRoundTripAndStayOptional
     state.agent_command = "npx -y \"my agent\" --acp";
     state.agent_panel_open = true;
     state.sidebar_collapsed = true;
+    state.sidebar_hidden = true;
     state.keybindings = {{"new_tab", "Mod+Shift+T"}, {"close_tab", ""}};
     const std::filesystem::path path = TempPath("agent.json");
     ASSERT_EQ(PrefsStore::Save(path, state), PrefsError::kNone);

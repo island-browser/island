@@ -200,6 +200,7 @@ bool AgentSession::SwitchAgent(AgentSessionConfig config) {
 
 AcpState AgentSession::state() const noexcept {
     if (client_ != nullptr) return client_->state();
+    if (dev_ready_) return AcpState::kReady;
     return error_.empty() ? AcpState::kIdle : AcpState::kFailed;
 }
 
@@ -297,6 +298,16 @@ void AgentSession::AddDevUserPrompt(std::string text, std::string context) {
 
 void AgentSession::ApplyDevEvent(const AcpEvent& event) {
     transcript_.Apply(event);
+    Changed();
+}
+
+void AgentSession::AddNotice(std::string text) {
+    transcript_.AddNotice(std::move(text));
+    Changed();
+}
+
+void AgentSession::SetDevReady() {
+    dev_ready_ = true;
     Changed();
 }
 

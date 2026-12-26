@@ -15,8 +15,6 @@
 #include <utility>
 #include <vector>
 
-#include "close_card_overlay.h"
-#include "download_guard.h"
 #include "active_tab_provider.h"
 #include "address_indicators.h"
 #include "address_input.h"
@@ -36,15 +34,21 @@
 #include "cheatsheet_overlay.h"
 #include "chrome_snapshot.h"
 #include "clipboard.h"
+#include "close_card_overlay.h"
+#include "close_question.h"
 #include "collect_prompt.h"
 #include "command_palette.h"
 #include "command_palette_view.h"
+#include "devtools_bridge.h"
 #include "displayed_tab.h"
+#include "download_guard.h"
 #include "favorite_tabs.h"
 #include "find_bar_model.h"
 #include "find_bar_overlay.h"
 #include "history_recorder.h"
 #include "include/cef_client.h"
+#include "include/cef_focus_handler.h"
+#include "include/cef_jsdialog_handler.h"
 #include "include/cef_keyboard_handler.h"
 #include "include/cef_permission_handler.h"
 #include "include/cef_request_handler.h"
@@ -60,6 +64,7 @@
 #include "peek_overlay.h"
 #include "permission_card_overlay.h"
 #include "permission_prompts.h"
+#include "person_download.h"
 #include "plan_edits.h"
 #include "plan_graph.h"
 #include "prefs_store.h"
@@ -67,6 +72,7 @@
 #include "reader_mode.h"
 #include "report_store.h"
 #include "research_prompt.h"
+#include "retired_pages.h"
 #include "search_engine.h"
 #include "search_palette.h"
 #include "session_save_scheduler.h"
@@ -79,6 +85,7 @@
 #include "start_tiles.h"
 #include "tab.h"
 #include "tab_sleep_policy.h"
+#include "unsaved_probe.h"
 #include "updater.h"
 #include "welcome_flow.h"
 
@@ -149,6 +156,8 @@ class BrowserWindow : public CefClient,
                       public CloseCardHost,
                       public CefAudioHandler,
                       public CefFindHandler,
+                      public CefFocusHandler,
+                      public CefJSDialogHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler,
@@ -198,6 +207,10 @@ class BrowserWindow : public CefClient,
     // Renames the space at |space_index|; an empty name is rejected.
     [[nodiscard]] bool RenameSpace(std::size_t space_index, std::string name);
     bool ResetSpaceWebData(std::size_t space_index);
+    // Signs a space out after asking about work that would be lost. False when it failed.
+    bool SignOutSpace(SpaceId id);
+    [[nodiscard]] std::vector<TabId> TabsLostBySigningOut(SpaceId id);
+    [[nodiscard]] std::uint64_t DownloadSpace(CefRefPtr<CefBrowser> browser);
     [[nodiscard]] bool SetSpaceIcon(std::size_t space_index, std::string icon_id);
     // Moves the space at |from_index| to |to_index|; the active space follows.
     [[nodiscard]] bool MoveSpace(std::size_t from_index, std::size_t to_index);
@@ -266,6 +279,16 @@ class BrowserWindow : public CefClient,
         bool research = false;
     };
     [[nodiscard]] std::size_t AgentSpaceIndex() const;
+    // The number of the Research whose read-only rule is on, or 0 (AgentBrowserHost::ResearchRun).
+    [[nodiscard]] std::uint64_t ResearchReadOnlyRun() const {
+        return research_read_only_ ? research_runs_ : 0;
+    }
+    // Says in the agent panel what that rule refused.
+    void NoteResearchRefusal(const std::string& message);
+    // The agent is about to send input or a user gesture to this browser.
+    void NoteAgentInput(int browser) {
+        person_downloads_.AgentInput(browser, std::chrono::steady_clock::now());
+    }
     [[nodiscard]] AgentTabLookup ResolveAgentTab(std::optional<std::size_t> index) const;
     // Island-owned tab documents are never agent targets. Refusal happens before navigation or a
     // DevTools call, so Settings cannot receive an agent-generated bridge message.
@@ -321,6 +344,11 @@ class BrowserWindow : public CefClient,
     // The data: URL of Island's own start page, which a tab with no startup
     // URL loads. Computed on first use (it needs CEF's base64 encoder).
     [[nodiscard]] const std::string& StartPageUrl() const;
+    // As if the person agreed to quit and the close now waits for a page's dialog.
+    void SetCloseWaitingForDialogForTest() {
+        close_waits_for_dialogs_ = true;
+        awaiting_blank_ids_.insert(1);
+    }
     void SetStartPageUrlForTest(std::string url) { start_page_url_ = std::move(url); }
     // Settings is an ordinary tab whose bridge accepts only this exact generated document.
     // It is deliberately excluded from session restore.
@@ -482,6 +510,7 @@ class BrowserWindow : public CefClient,
     }
     // Headless windows have no CEF task queue: scheduling records the task without posting it.
     void DisableUiTaskPostingForTest() { ui_tasks_enabled_for_test_ = false; }
+    void SetStartSurfaceForTest(bool start) { SetStartSurface(start); }
     // Real-gate seams: headless tests identify the tab represented by the content slot and drive
     // the same creation-age, generation and fallback callbacks production uses.
     void SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch);
@@ -503,6 +532,7 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::size_t ChromeRelayoutCountForDev() const noexcept;
     // Test seams: the plan page URL, the agent send path (research and plan turns go through
     // it instead of the agent session), and the plan shown without an agent turn.
+    [[nodiscard]] std::uint64_t HistoryRequestForTest() const noexcept { return history_request_; }
     void SetPlanPageUrlForTest(std::string url) { plan_page_url_ = std::move(url); }
     // Makes a tab the agent's most recent page, as if the agent had opened it.
     void TargetAgentPageForTest(std::size_t space, std::size_t tab) {
@@ -562,6 +592,9 @@ class BrowserWindow : public CefClient,
     // Dev capture (`agent_fixture:thread`): a sample transcript (a user message, three tool rows,
     // a Markdown reply) and one queued message, nothing sent.
     void ShowThreadFixtureForDev();
+    // Dev capture (`agent_fixture:article`): one finished question about the open tab, with a
+    // sample answer about tides. It is the agent panel picture in the README.
+    void ShowArticleFixtureForDev();
     // Dev capture (`report_fixture:collection`): a collection Report tab with its Export menu open.
     void ShowCollectionReportFixtureForDev();
     // Queues a collection of the web tabs the sheet showed, for `what` (blank or no web tab:
@@ -684,6 +717,12 @@ class BrowserWindow : public CefClient,
     void OpenSettings() override;
     // Shows the managed bookmark library. Repeated requests keep its one local page focused.
     void OpenBookmarksPage();
+    // The History page (browser_window_history.cc).
+    void OpenHistoryPage();
+    [[nodiscard]] std::string HistoryStateJson() const;
+    void HandleHistoryMessage(const json::Value& message);
+    void ApplyHistoryList(std::uint64_t request, std::vector<HistoryResult> visits, bool more);
+    [[nodiscard]] HistoryRecorder* HistoryForTest() const noexcept { return history_.get(); }
     // Opens Settings on one section (the Settings page names: appearance, shortcuts, ...).
     void OpenSettingsSection(std::string section);
     void OpenBlockerSettings() override;
@@ -731,9 +770,25 @@ class BrowserWindow : public CefClient,
     // variant also needs no overlay (palettes, Settings, address editing).
     [[nodiscard]] bool CanStopLoading() const;
     [[nodiscard]] bool CanStopLoadingWithEscape() const;
-    // False, with the card shown, while closing would stop a download the person has not agreed
-    // to lose. `proceed` runs when they agree.
+    // False, with the card shown or the pages still being asked, while closing would lose work
+    // the person has not agreed to lose. `question.proceed` then runs when nothing is at stake or
+    // they agree.
+    [[nodiscard]] bool MayClose(CloseQuestion question);
+    // MayClose for quitting or restarting.
     [[nodiscard]] bool MayStopDownloads(bool restart, std::function<void()> proceed);
+    // The person closes a tab: ask first when its page has unsaved changes.
+    void AskThenCloseTab(TabId id);
+    void OnUnsavedAnswer(int probe, bool unsaved);
+    // Ends the wait for a probe's silent pages.
+    void FinishUnsavedProbe(int probe);
+    // Tests have no pages: keeps `answer` and returns true to stand for a live page.
+    void SetUnsavedProbeForTest(
+        std::function<bool(TabId, std::function<void(bool)> answer)> probe) {
+        unsaved_probe_for_test_ = std::move(probe);
+    }
+    // True while `tab`'s page is being asked about unsaved changes.
+    [[nodiscard]] bool BeingAskedToClose(TabId tab) const;
+    [[nodiscard]] const CloseCardText& close_card_text() const noexcept { return close_card_text_; }
     // A press on the card. Answers in a posted task: answering hides the card that owns it.
     void OnCloseCardAnswered(bool close) override;
     void AnswerCloseCard(bool close);
@@ -741,7 +796,7 @@ class BrowserWindow : public CefClient,
     void SetCloseCardShownForTest(bool shown) { close_card_shown_for_test_ = shown; }
     void RefreshCloseQuestionForTest() { RefreshCloseQuestion(); }
     [[nodiscard]] int CloseCardFrontedForTest() const noexcept { return close_card_fronted_; }
-    [[nodiscard]] bool close_card_asking() const noexcept { return proceed_after_card_ != nullptr; }
+    [[nodiscard]] bool close_card_asking() const noexcept { return question_.has_value(); }
     [[nodiscard]] DownloadGuard& download_guard() noexcept { return downloads_; }
     // Closed-tab stack depth, for tests.
     [[nodiscard]] std::size_t closed_tab_count() const noexcept { return closed_tab_urls_.size(); }
@@ -751,6 +806,11 @@ class BrowserWindow : public CefClient,
     void SetClipboardWriterForTest(ClipboardWriter writer) {
         clipboard_writer_ = std::move(writer);
     }
+
+    // The random source that decides whether a new space gets a rare icon (rare_space_icons.h).
+    // None, the default, never gives one; the app sets a real one.
+    using RareIconRoll = std::function<std::uint32_t()>;
+    void SetRareIconRoll(RareIconRoll roll) { rare_icon_roll_ = std::move(roll); }
 
     // In-browser updates (Settings > Updates). CheckForUpdates starts a
     // GitHub Releases check unless ISLAND_DISABLE_UPDATES is set; the
@@ -986,6 +1046,8 @@ class BrowserWindow : public CefClient,
     // Cmd/Ctrl+B: flips the sidebar between the full 286 DIP rail and the 52 DIP icon rail,
     // and saves the choice in the preferences.
     void ToggleSidebar();
+    // Cmd/Ctrl+S: removes the sidebar from the window altogether, or brings it back.
+    void ToggleSidebarHidden();
     // Sets the persistent sidebar state (dev actions and the agent tool use this).
     void SetSidebarExpanded(bool expanded);
     // Developer-capture entry point (--island-dev-actions=appearance:<key>=<value> and
@@ -1070,6 +1132,10 @@ class BrowserWindow : public CefClient,
     // Page full screen (browser_window_fullscreen.cc).
     void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
     CefRefPtr<CefRequestHandler> PeekRequestHandler() override { return this; }
+    CefRefPtr<CefJSDialogHandler> PeekJSDialogHandler() override { return this; }
+    CefRefPtr<CefLoadHandler> PeekLoadHandler() override { return this; }
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
+                                   int error_code, const CefString& error_string) override;
     CefRefPtr<CefFindHandler> GetFindHandler() override;
     CefRefPtr<CefPermissionHandler> GetPermissionHandler() override;
     bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -1078,8 +1144,6 @@ class BrowserWindow : public CefClient,
                                         CefRefPtr<CefMediaAccessCallback> callback) override;
     void OnPermissionChosen(std::uint64_t number, bool allow) override;
     void OnPermissionCardClosed(std::uint64_t number) override;
-    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
-                                   int error_code, const CefString& error_string) override;
     // The agent used `tab`, or changed which tabs are on screen.
     void NoteAgentAction(std::optional<TabId> tab);
     void NoteAgentViewChange();
@@ -1099,6 +1163,18 @@ class BrowserWindow : public CefClient,
     // Answers question `number` if it still waits; no value closes it without saving.
     void AnswerPermission(std::uint64_t number, std::optional<bool> allow);
     [[nodiscard]] const PermissionPrompts& permissions() const noexcept { return *permissions_; }
+    CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+    // Cancels CEF's focus request for a page that is retired or not in the window: CEF asks for
+    // focus after a navigation and crashes on a view that has no window.
+    bool OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource source) override;
+    // For retired pages only; every other dialog keeps CEF's own handling.
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString& message_text,
+                              bool is_reload, CefRefPtr<CefJSDialogCallback> callback) override;
+    bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                    JSDialogType dialog_type, const CefString& message_text,
+                    const CefString& default_prompt_text, CefRefPtr<CefJSDialogCallback> callback,
+                    bool& suppress_message) override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
     void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
                       const CefRect& selection_rect, int active_match_ordinal,
@@ -1249,9 +1325,6 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefRequestContext> ReadyActiveSpaceContext();
     void OnSpaceContextReady(CefRefPtr<CefRequestContext> context);
     bool EnsureTabBrowserView(Tab& tab);
-    // Selecting a tab outside the current split pairing tears the split down,
-    // so the attached views always include the active tab's view.
-    void BreakSplitIfSelectionLeftPair(Space& space, TabId selected);
     // The theme the window should run in right now: the stored preference when
     // it forces a theme, else the OS theme classified from the window.
     [[nodiscard]] ChromeTheme ResolvedChromeTheme() const;
@@ -1656,6 +1729,11 @@ class BrowserWindow : public CefClient,
     void ApplySidebarState();
     void SetStartSurface(bool start);
     bool StartSidebarHidden() const;
+    // No sidebar on screen, by the person's choice or on the Native start page.
+    bool SidebarHidden() const;
+    // The Native start page without a sidebar drags by its own wide band.
+    bool StartBandShown() const;
+    void SetSidebarHidden(bool hidden);
     void SetStartSidebarVisible(bool visible);
     // Frameless window: the sidebar's top band and the canvas margin above the cards drag it.
     void ApplyDragRegions();
@@ -1760,6 +1838,12 @@ class BrowserWindow : public CefClient,
     void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
+    // On from the moment a Research turn is sent until another kind of message goes to the agent,
+    // so a call that arrives after the run ended or was stopped is still held to the rule.
+    bool research_read_only_ = false;
+    std::uint64_t research_runs_ = 0;
+    // Which downloads from a research tab are the person's own.
+    PersonDownload person_downloads_;
     bool space_icon_picker_scheduled_ = false;
     bool ui_tasks_enabled_for_test_ = true;
     std::size_t space_icon_picker_shows_ = 0;
@@ -1821,9 +1905,21 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<PeekOverlay> peek_;
     TabSleepPolicy sleep_policy_;
     std::unordered_map<std::string, SleepProbe> sleep_probes_;
-    // Identifiers of browsers closed on purpose for tab sleep: their OnBeforeClose is neither
-    // a tab teardown nor, during shutdown, the window's final close.
-    std::unordered_set<int> sleep_closing_browser_ids_;
+    // Identifiers of browsers given up on purpose: their OnBeforeClose is neither a tab teardown
+    // nor, during shutdown, the window's final close.
+    std::unordered_set<int> retired_browser_ids_;
+    RetiredPages<CefRefPtr<CefBrowserView>> retired_pages_;
+    // Retired pages that still show their document and must not.
+    std::vector<CefRefPtr<CefBrowser>> pages_to_empty_;
+    // Destroying a browser with a JavaScript dialog crashes CEF, and CEF does not say when its own
+    // dialog closes. A page that has shown one is emptied first (a navigation closes the dialog)
+    // and kept until it has a new document.
+    std::unordered_set<int> dialog_browser_ids_;
+    std::unordered_set<int> awaiting_blank_ids_;
+    // Quitting waits this long for those pages before it destroys them anyway.
+    static constexpr int kDialogCloseWaitMs = 2000;
+    bool close_waits_for_dialogs_ = false;
+    bool close_dialog_deadline_passed_ = false;
     bool sleep_tick_scheduled_ = false;
     // Find in page (browser_window_find_reader.cc). The bar belongs to one tab: switching tabs
     // closes it.
@@ -1913,6 +2009,8 @@ class BrowserWindow : public CefClient,
     std::optional<std::string> bookmark_notice_;
     // Transient page feedback (such as an unsupported saved URL or import outcome). It never
     // replaces the durable mutation status above, because that status may carry Retry.
+    void RequestHistoryList();
+    void FinishHistoryDeletion(bool ok, std::string done);
     struct BookmarksPageStatus {
         std::string kind;
         std::string message;
@@ -1932,6 +2030,18 @@ class BrowserWindow : public CefClient,
     ProjectRuns project_runs_;
     std::string overview_project_;
     std::string focus_task_;
+    std::unique_ptr<LocalPage> history_page_;
+    // What the History page shows. `history_request_` drops answers for an older search.
+    std::string history_query_;
+    std::size_t history_limit_ = 0;
+    std::uint64_t history_request_ = 0;
+    // Tells the kept page that it was opened anew.
+    std::uint64_t history_openings_ = 0;
+    std::vector<HistoryResult> history_entries_;
+    bool history_has_more_ = false;
+    bool history_loading_ = false;
+    std::string history_message_;
+    bool history_message_is_error_ = false;
     std::unique_ptr<LocalPage> bookmarks_page_;
     std::optional<LocalPageKind> internal_page_;
     // Set while an overview action mutates tabs, so the re-attach that
@@ -1992,6 +2102,7 @@ class BrowserWindow : public CefClient,
     // The address, and whether the tab asked again before using a saved Allow.
     std::vector<std::pair<std::string, bool>> closed_tab_urls_;
     ClipboardWriter clipboard_writer_ = CopyTextToClipboard;
+    RareIconRoll rare_icon_roll_;
     std::optional<std::filesystem::path> export_path_for_test_;
     // Bumped to open the Collect sheet (the page opens it when the number changes).
     std::uint64_t collect_sheet_seq_ = 0;
@@ -2011,13 +2122,46 @@ class BrowserWindow : public CefClient,
     DownloadGuard downloads_;
     // The pages that started downloads, to notice the ones that have since closed (Peek too).
     std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
+    // Destroys a page its tab no longer holds. With `keep_downloads`, a page with a running
+    // download is emptied and muted, and goes when the download is over.
+    void RetirePage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view,
+                    bool keep_downloads);
+    void ScheduleRetiredPageRelease();
+    void ReleaseRetiredPages();
+    // The browser has a new document or no renderer, so no dialog of the old one is left.
+    void ForgetDialog(int browser_id);
+    [[nodiscard]] bool HoldCloseForDialogs();
+    [[nodiscard]] bool IsInWindow(const CefRefPtr<CefBrowserView>& view) const;
+    [[nodiscard]] bool AwaitsBlank(const CefRefPtr<CefBrowserView>& view) const;
+    void RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view) override;
     std::unique_ptr<CloseCardOverlay> close_card_;
     // Set while the card waits for its answer.
-    std::function<void()> proceed_after_card_;
-    bool stop_downloads_agreed_ = false;
+    std::optional<CloseQuestion> question_;
+    std::size_t unsaved_pages_ = 0;
+    bool close_agreed_ = false;
+    // Close requests whose pages have not all answered.
+    struct Probing {
+        CloseQuestion question;
+        std::size_t waiting = 0;
+        std::size_t unsaved = 0;
+    };
+    std::map<int, Probing> probing_;
+    int last_probe_ = 0;
+    DevToolsBridge unsaved_bridge_;
+    std::function<bool(TabId, std::function<void(bool)>)> unsaved_probe_for_test_;
+    CloseCardText close_card_text_;
+    [[nodiscard]] std::size_t DownloadsAtStake(const CloseQuestion& question);
+    // Gives up the downloads started in `space`.
+    void StopDownloads(std::uint64_t space);
+    // To cancel a download, by browser and download id.
+    std::map<std::pair<int, std::uint32_t>, CefRefPtr<CefDownloadItemCallback>> download_callbacks_;
+    // The tabs of `space`, or of the whole window.
+    [[nodiscard]] std::vector<TabId> TabsOf(std::optional<SpaceId> space) const;
+    void SendUnsavedProbe(int probe, TabId id);
+    // True with the card shown.
+    [[nodiscard]] bool AskIfNeeded(CloseQuestion question, std::size_t unsaved);
     // Delays the second close request that confirms, as the card's own buttons are delayed.
     PressGate close_gate_;
-    bool close_card_restart_ = false;
     bool close_answer_pending_ = false;
     std::optional<bool> close_card_shown_for_test_;
     int close_card_fronted_ = 0;

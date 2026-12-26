@@ -50,10 +50,23 @@ class FakeBrowserHost : public AgentBrowserHost {
     bool defer_confirmations = false;
     std::deque<std::function<void(ConfirmationAnswer)>> pending_confirmations;
 
+    std::uint64_t research_run = 0;
+    bool viewing_agent_space = true;
+    std::vector<std::string> refusals;
+
+    std::uint64_t ResearchRun() override { return research_run; }
+    bool ViewingAgentSpace() override { return viewing_agent_space; }
+    void ResearchRefused(const std::string& message) override { refusals.push_back(message); }
     std::vector<AgentSpaceInfo> ListSpaces() override { return spaces; }
     std::vector<AgentTabInfo> ListTabs() override { return tabs; }
     HostStatus OpenTab(std::string_view url) override {
         calls.push_back("open:" + std::string(url));
+        if (research_run != 0) {
+            tabs.push_back({.index = tabs.size(),
+                            .url = std::string(url),
+                            .opened_by_agent = true,
+                            .id = 100 + tabs.size()});
+        }
         return HostStatus::Ok();
     }
     HostStatus Navigate(std::optional<std::size_t> tab, std::string_view url) override {

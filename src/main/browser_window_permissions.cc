@@ -32,15 +32,6 @@ namespace {
 
 }  // namespace
 
-bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                                   CefRefPtr<CefRequest> request, bool, bool is_redirect) {
-    CEF_REQUIRE_UI_THREAD();
-    if (const Tab* tab = FindTabByBrowser(browser); tab != nullptr && frame->IsMain()) {
-        NoteBrowseStart(tab->id(), request->GetURL().ToString(), is_redirect);
-    }
-    return false;
-}
-
 json::Value BrowserWindow::SitePermissionsJson() const {
     auto entries = json::Value::MakeArray();
     for (const Space& space : spaces_) {
@@ -84,14 +75,6 @@ void BrowserWindow::RemoveSitePermission(const json::Value& message) {
 }
 
 CefRefPtr<CefPermissionHandler> BrowserWindow::GetPermissionHandler() { return this; }
-
-void BrowserWindow::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus, int,
-                                              const CefString&) {
-    CEF_REQUIRE_UI_THREAD();
-    if (const Tab* owner = FindTabByBrowser(browser)) {
-        DropPermissionPromptForTab(owner->id());
-    }
-}
 
 bool BrowserWindow::OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser,
                                                    CefRefPtr<CefFrame>,

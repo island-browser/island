@@ -920,6 +920,33 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
         return;
     }
 
+    if (const std::uint64_t run = host_.ResearchRun(); run != 0) {
+        SyncResearchRun(run);
+        if (research_download_unsaid_ && caller == AgentCaller::kPanel) {
+            research_download_unsaid_ = false;
+            done = [done = std::move(done)](ToolResult result) {
+                ToolResult note = ToolResult::Text(
+                    "Island cancelled a download from a research tab: a Research only reads. Name "
+                    "the file in the report if it stayed unread.");
+                result.content.push_back(std::move(note.content.front()));
+                done(std::move(result));
+            };
+        }
+        const std::string why = ResearchRefusal(name, tab_arg.tab, caller);
+        if (!why.empty()) {
+            done(Refused("use " + std::string(name), why));
+            return;
+        }
+        if (caller == AgentCaller::kPanel && name == "browser_open_tab") {
+            ResearchOpenTab(std::string(arguments.StringOr("url", "")), std::move(done));
+            return;
+        }
+        if (caller == AgentCaller::kPanel && name == "page_click") {
+            ResearchClick(arguments, tab_arg.tab, std::move(done));
+            return;
+        }
+    }
+
     if (name == "browser_list_tabs") {
         std::vector<AgentTabInfo> tabs = host_.ListTabs();
         std::string space_name;
@@ -969,6 +996,14 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
         }
         const std::optional<std::string> target = host_.ResolveNavigationTarget(url);
         const std::string requested(url);
+        if (caller == AgentCaller::kPanel && host_.ResearchRun() != 0 && target) {
+            const std::string why = ResearchAddressRefusal(*target);
+            if (!why.empty()) {
+                research_refused_.insert(target->substr(0, target->find('#')));
+                done(Refused("open " + *target, why));
+                return;
+            }
+        }
         auto navigate = [this, tab = tab_arg.tab, requested](ToolCallback finish) {
             finish(
                 StatusResult(host_.Navigate(tab, requested), "Navigation started: " + requested));
@@ -1075,12 +1110,12 @@ void BrowserToolbox::Call(std::string_view name, const json::Value& raw_argument
 
 void BrowserToolbox::Evaluate(
     std::optional<std::size_t> tab, std::string expression,
-    std::function<void(bool ok, json::Value value, std::string error)> done) {
+    std::function<void(bool ok, json::Value value, std::string error)> done, bool user_gesture) {
     Value params = Value::MakeObject()
                        .Set("expression", Value::String(std::move(expression)))
                        .Set("returnByValue", Value::Bool(true))
                        .Set("awaitPromise", Value::Bool(true))
-                       .Set("userGesture", Value::Bool(true));
+                       .Set("userGesture", Value::Bool(user_gesture));
     host_.DevToolsCall(
         tab, "Runtime.evaluate", std::move(params), [done = std::move(done)](DevToolsReply reply) {
             if (!reply.ok) {
@@ -1113,38 +1148,42 @@ void BrowserToolbox::ReadPage(const json::Value& args, ToolCallback done) {
     if (max_chars > static_cast<std::int64_t>(kMaxPageChars)) {
         max_chars = static_cast<std::int64_t>(kMaxPageChars);
     }
-    Evaluate(ReadTabArg(args).tab, ReadPageScript(static_cast<std::size_t>(max_chars)),
-             [done = std::move(done)](bool ok, Value value, std::string error) {
-                 if (!ok) {
-                     done(ToolResult::Error("page_read failed: " + error));
-                     return;
-                 }
-                 std::optional<Value> page = ParseScriptJson(value);
-                 if (!page) {
-                     done(ToolResult::Error("page_read returned no page data."));
-                     return;
-                 }
-                 done(ToolResult::Json(*page));
-             });
+    Evaluate(
+        ReadTabArg(args).tab, ReadPageScript(static_cast<std::size_t>(max_chars)),
+        [done = std::move(done)](bool ok, Value value, std::string error) {
+            if (!ok) {
+                done(ToolResult::Error("page_read failed: " + error));
+                return;
+            }
+            std::optional<Value> page = ParseScriptJson(value);
+            if (!page) {
+                done(ToolResult::Error("page_read returned no page data."));
+                return;
+            }
+            done(ToolResult::Json(*page));
+        },
+        /*user_gesture=*/false);
 }
 
 void BrowserToolbox::Snapshot(const json::Value& args, ToolCallback done) {
     std::int64_t limit = args.IntOr("limit", 150);
     if (limit <= 0) limit = 150;
     if (limit > 1000) limit = 1000;
-    Evaluate(ReadTabArg(args).tab, SnapshotScript(static_cast<std::size_t>(limit)),
-             [done = std::move(done)](bool ok, Value value, std::string error) {
-                 if (!ok) {
-                     done(ToolResult::Error("page_snapshot failed: " + error));
-                     return;
-                 }
-                 std::optional<Value> snapshot = ParseScriptJson(value);
-                 if (!snapshot) {
-                     done(ToolResult::Error("page_snapshot returned no data."));
-                     return;
-                 }
-                 done(ToolResult::Json(*snapshot));
-             });
+    Evaluate(
+        ReadTabArg(args).tab, SnapshotScript(static_cast<std::size_t>(limit)),
+        [done = std::move(done)](bool ok, Value value, std::string error) {
+            if (!ok) {
+                done(ToolResult::Error("page_snapshot failed: " + error));
+                return;
+            }
+            std::optional<Value> snapshot = ParseScriptJson(value);
+            if (!snapshot) {
+                done(ToolResult::Error("page_snapshot returned no data."));
+                return;
+            }
+            done(ToolResult::Json(*snapshot));
+        },
+        /*user_gesture=*/false);
 }
 
 void BrowserToolbox::ListBookmarks(const json::Value& args, ToolCallback done) {
@@ -1392,6 +1431,20 @@ bool BrowserToolbox::StillApproved(GateInput approved, GateInput fresh) {
 void BrowserToolbox::Gate(AgentCaller caller, GateInput input, std::optional<std::size_t> tab,
                           std::function<void(ToolCallback)> run, ToolCallback done,
                           std::function<void(ToolCallback)> after_wait) {
+    // A Research can start while an action is on its way here or waits on a card, so the rule is
+    // asked again just before acting.
+    auto refused_now = [this, caller, tab, tool = input.tool]() -> std::optional<ToolResult> {
+        const std::uint64_t run = host_.ResearchRun();
+        if (run == 0) return std::nullopt;
+        SyncResearchRun(run);
+        const std::string why = ResearchRefusal(tool, tab, caller);
+        if (why.empty()) return std::nullopt;
+        return Refused("use " + tool, why);
+    };
+    if (std::optional<ToolResult> refused = refused_now()) {
+        done(std::move(*refused));
+        return;
+    }
     const GateDecision decision = Decide(input);
     if (decision.action == ActionClass::kFree) {
         run(std::move(done));
@@ -1425,12 +1478,15 @@ void BrowserToolbox::Gate(AgentCaller caller, GateInput input, std::optional<std
     request.task_grant_allowed = grantable;
     host_.RequestConfirmation(
         std::move(request),
-        [this, grant, grantable, task, run = std::move(run), after_wait = std::move(after_wait),
+        [this, grant, grantable, task, refused_now, run = std::move(run),
+         after_wait = std::move(after_wait),
          done = std::move(done)](ConfirmationAnswer answer) mutable {
             // The person may have used the page while the card was open, so the action re-reads
             // its target when it can.
             auto proceed = [&] {
-                if (after_wait) {
+                if (std::optional<ToolResult> refused = refused_now()) {
+                    done(std::move(*refused));
+                } else if (after_wait) {
                     after_wait(std::move(done));
                 } else {
                     run(std::move(done));
@@ -1463,11 +1519,13 @@ void BrowserToolbox::Gate(AgentCaller caller, GateInput input, std::optional<std
 
 void BrowserToolbox::ReadFocusedFacts(std::optional<std::size_t> tab,
                                       std::function<void(std::optional<ElementFacts>)> done) {
-    Evaluate(tab, ActiveElementScript(),
-             [done = std::move(done)](bool ok, Value value, std::string /*error*/) {
-                 std::optional<Value> result = ok ? ParseScriptJson(value) : std::nullopt;
-                 done(result ? ParseFacts(*result) : std::nullopt);
-             });
+    Evaluate(
+        tab, ActiveElementScript(),
+        [done = std::move(done)](bool ok, Value value, std::string /*error*/) {
+            std::optional<Value> result = ok ? ParseScriptJson(value) : std::nullopt;
+            done(result ? ParseFacts(*result) : std::nullopt);
+        },
+        /*user_gesture=*/false);
 }
 
 void BrowserToolbox::Click(const json::Value& args, ToolCallback done, AgentCaller caller) {
@@ -1520,7 +1578,8 @@ void BrowserToolbox::Click(const json::Value& args, ToolCallback done, AgentCall
                     out.facts = ParseFacts(*target);
                 }
                 got(std::move(out));
-            });
+            },
+            /*user_gesture=*/false);
     };
     // Performs the click the gate allowed: a real click at the point, or element.click() for an
     // element without a box, which is found again and compared with the one that was judged.
@@ -1543,7 +1602,8 @@ void BrowserToolbox::Click(const json::Value& args, ToolCallback done, AgentCall
                 } else {
                     finish(ToolResult::Text("Clicked (element has no box; used element.click())."));
                 }
-            });
+            },
+            /*user_gesture=*/true);
     };
     locate([this, tab, locate, act, caller, done = std::move(done)](Located target) mutable {
         if (!target.error.empty()) {
@@ -1618,32 +1678,34 @@ void BrowserToolbox::TypeText(const json::Value& args, ToolCallback done, AgentC
             });
             return;
         }
-        Evaluate(tab, FocusScript(locator, clear),
-                 [got = std::move(got)](bool ok, Value value, std::string error) {
-                     if (!ok) {
-                         got("page_type failed: " + error, std::nullopt);
-                         return;
-                     }
-                     std::optional<Value> focused = ParseScriptJson(value);
-                     if (!focused) {
-                         got("page_type returned no data.", std::nullopt);
-                         return;
-                     }
-                     const std::string_view focus_error = focused->StringOr("error", "");
-                     if (!focus_error.empty()) {
-                         got(std::string(focus_error), std::nullopt);
-                         return;
-                     }
-                     // The focus did not land on the target: typing now would reach whatever
-                     // has focus, so the tool refuses instead of reporting "Typed.".
-                     if (!focused->BoolOr("ok", false)) {
-                         got("page_type could not focus that element; call page_snapshot for "
-                             "fresh refs.",
-                             std::nullopt);
-                         return;
-                     }
-                     got({}, ParseFacts(*focused));
-                 });
+        Evaluate(
+            tab, FocusScript(locator, clear),
+            [got = std::move(got)](bool ok, Value value, std::string error) {
+                if (!ok) {
+                    got("page_type failed: " + error, std::nullopt);
+                    return;
+                }
+                std::optional<Value> focused = ParseScriptJson(value);
+                if (!focused) {
+                    got("page_type returned no data.", std::nullopt);
+                    return;
+                }
+                const std::string_view focus_error = focused->StringOr("error", "");
+                if (!focus_error.empty()) {
+                    got(std::string(focus_error), std::nullopt);
+                    return;
+                }
+                // The focus did not land on the target: typing now would reach whatever
+                // has focus, so the tool refuses instead of reporting "Typed.".
+                if (!focused->BoolOr("ok", false)) {
+                    got("page_type could not focus that element; call page_snapshot for "
+                        "fresh refs.",
+                        std::nullopt);
+                    return;
+                }
+                got({}, ParseFacts(*focused));
+            },
+            /*user_gesture=*/false);
     };
     read_facts([this, tab, submit, type_into_focus, read_facts, caller, done = std::move(done)](
                    std::string error, std::optional<ElementFacts> facts) mutable {
@@ -1720,15 +1782,17 @@ void BrowserToolbox::Scroll(const json::Value& args, ToolCallback done) {
         done(ToolResult::Error("'direction' must be one of up, down, top, bottom."));
         return;
     }
-    Evaluate(ReadTabArg(args).tab, ScrollScript(direction, args.IntOr("amount", 0)),
-             [done = std::move(done)](bool ok, Value value, std::string error) {
-                 if (!ok) {
-                     done(ToolResult::Error("page_scroll failed: " + error));
-                     return;
-                 }
-                 std::optional<Value> position = ParseScriptJson(value);
-                 done(position ? ToolResult::Json(*position) : ToolResult::Text("Scrolled."));
-             });
+    Evaluate(
+        ReadTabArg(args).tab, ScrollScript(direction, args.IntOr("amount", 0)),
+        [done = std::move(done)](bool ok, Value value, std::string error) {
+            if (!ok) {
+                done(ToolResult::Error("page_scroll failed: " + error));
+                return;
+            }
+            std::optional<Value> position = ParseScriptJson(value);
+            done(position ? ToolResult::Json(*position) : ToolResult::Text("Scrolled."));
+        },
+        /*user_gesture=*/false);
 }
 
 void BrowserToolbox::EvaluateTool(const json::Value& args, ToolCallback done, AgentCaller caller) {
@@ -1748,13 +1812,15 @@ void BrowserToolbox::EvaluateTool(const json::Value& args, ToolCallback done, Ag
         caller, std::move(input), tab,
         [this, tab, script = std::string(expression)](ToolCallback finish) {
             Evaluate(
-                tab, script, [finish = std::move(finish)](bool ok, Value value, std::string error) {
+                tab, script,
+                [finish = std::move(finish)](bool ok, Value value, std::string error) {
                     if (!ok) {
                         finish(ToolResult::Error("Evaluation failed: " + error));
                         return;
                     }
                     finish(ToolResult::Json(Value::MakeObject().Set("value", std::move(value))));
-                });
+                },
+                /*user_gesture=*/true);
         },
         std::move(done));
 }

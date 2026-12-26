@@ -171,7 +171,8 @@ std::vector<agent::AgentTabInfo> WindowAgentHost::ListTabs() {
                         .pinned = tab.pinned(),
                         .opened_by_agent = tab.opened_by_agent(),
                         .refusal = window_->IsAgentPrivilegedTab(index) ? PrivilegedTabError(index)
-                                                                        : std::string()});
+                                                                        : std::string(),
+                        .id = tab.id().value});
     }
     return tabs;
 }
@@ -179,6 +180,16 @@ std::vector<agent::AgentTabInfo> WindowAgentHost::ListTabs() {
 std::vector<std::string> WindowAgentHost::TrustedSites() { return window_->trusted_sites(); }
 
 std::string WindowAgentHost::RunningTaskId() { return window_->RunningPanelTaskId(); }
+
+std::uint64_t WindowAgentHost::ResearchRun() { return window_->ResearchReadOnlyRun(); }
+
+bool WindowAgentHost::ViewingAgentSpace() {
+    return window_->AgentSpaceIndex() == window_->active_space_index();
+}
+
+void WindowAgentHost::ResearchRefused(const std::string& message) {
+    window_->NoteResearchRefusal(message);
+}
 
 void WindowAgentHost::RequestConfirmation(agent::ConfirmationRequest request,
                                           std::function<void(agent::ConfirmationAnswer)> done) {
@@ -237,6 +248,11 @@ agent::HostStatus WindowAgentHost::CloseTab(std::size_t tab) {
         return agent::HostStatus::Error(
             "The agent's tab " + std::to_string(tab) +
             " is in a space the person is not viewing. Closing it is not allowed from here.");
+    }
+    const TabId id = window_->spaces()[lookup.tab->space].tabs()[lookup.tab->tab].id();
+    if (window_->close_card_asking() || window_->BeingAskedToClose(id)) {
+        return agent::HostStatus::Error(
+            "Island is asking the person about closing. Try again after they answer.");
     }
     const bool done = window_->CloseAgentTab(tab);
     if (done) {
@@ -367,6 +383,9 @@ void WindowAgentHost::ForwardDevTools(std::optional<std::size_t> tab, std::strin
         reply.error = NoLivePageText(lookup.research, tab);
         done(std::move(reply));
         return;
+    }
+    if (method.starts_with("Input.") || params.BoolOr("userGesture", false)) {
+        window_->NoteAgentInput(browser->GetIdentifier());
     }
     // A page behind the expanded conversation draws no frames, so a screenshot would never answer.
     if (method == "Page.captureScreenshot" && window_->PageBehindConversation(browser)) {

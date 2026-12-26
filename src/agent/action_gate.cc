@@ -18,6 +18,31 @@ constexpr std::string_view kConsequentialWords[] = {
     "оформить",  "подтвердить", "удалить",      "перевести",   "забронировать", "подписаться",
 };
 
+// Labels of more than one word, or of none of those, that are an action when they are all a label
+// says. IsConsequentialLabel only; the confirmation cards keep the list above.
+constexpr std::string_view kActionLabels[] = {
+    "log out",
+    "logout",
+    "log off",
+    "sign out",
+    "signout",
+    "sign off",
+    "buy now",
+    "add to cart",
+    "add to basket",
+    "delete account",
+    "remove account",
+    "close account",
+    "выйти",
+    "выход",
+    "купить сейчас",
+    "в корзину",
+    "добавить в корзину",
+    "удалить аккаунт",
+    "отписаться",
+    "deactivate account",
+};
+
 constexpr std::size_t kClipChars = 40;
 constexpr std::string_view kEllipsis = "\xE2\x80\xA6";  // U+2026
 constexpr char32_t kReplacement = 0xFFFD;
@@ -176,12 +201,6 @@ std::string Clip(const std::string& text) {
     return text;
 }
 
-std::string CardText(std::string_view text) {
-    std::string safe = CollapseSpaces(text);
-    safe.erase(std::remove(safe.begin(), safe.end(), '"'), safe.end());
-    return Clip(safe);
-}
-
 bool IsPasswordField(const ElementFacts& facts) {
     const std::string type = Lowercase(facts.type);
     const std::string autocomplete = Lowercase(facts.autocomplete);
@@ -301,6 +320,12 @@ std::string OriginOf(std::string_view url) {
 
 }  // namespace
 
+std::string CardText(std::string_view text) {
+    std::string safe = CollapseSpaces(text);
+    safe.erase(std::remove(safe.begin(), safe.end(), '"'), safe.end());
+    return Clip(safe);
+}
+
 std::string HostOf(std::string_view url) {
     UrlParts parts;
     if (!SplitUrl(url, parts)) return {};
@@ -326,6 +351,94 @@ bool IsConsequentialText(std::string_view text) {
     const std::string normalized = NormalizeForMatch(text);
     for (std::string_view word : kConsequentialWords) {
         if (ContainsWord(normalized, word)) return true;
+    }
+    return false;
+}
+
+bool IsConsequentialLabel(std::string_view text) {
+    const std::string label = NormalizeForMatch(text);
+    // Arrows, crosses and punctuation around the word do not make it another label.
+    std::size_t begin = 0;
+    std::size_t end = label.size();
+    while (begin < end && !IsWordCharacter(DecodeAt(label, begin))) {
+        begin += std::max<std::size_t>(Utf8Length(label[begin]), 1);
+    }
+    while (end > begin && !IsWordCharacter(DecodeBefore(label, end))) {
+        --end;
+        while (end > begin && (static_cast<unsigned char>(label[end]) & 0xC0) == 0x80) --end;
+    }
+    const std::string_view core = std::string_view(label).substr(begin, end - begin);
+    return std::find(std::begin(kConsequentialWords), std::end(kConsequentialWords), core) !=
+               std::end(kConsequentialWords) ||
+           std::find(std::begin(kActionLabels), std::end(kActionLabels), core) !=
+               std::end(kActionLabels);
+}
+
+bool IsStateChangingAddress(std::string_view url) {
+    constexpr std::string_view kWords[] = {
+        "logout",         "log-out",        "log_out",        "signout",       "sign-out",
+        "sign_out",       "logoff",         "log-off",        "signoff",       "sign-off",
+        "delete",         "remove",         "unsubscribe",    "deactivate",    "destroy",
+        "delete-account", "delete_account", "remove-account", "close-account", "deactivate-account",
+    };
+    // Parameters that act when they are present, whatever their value.
+    constexpr std::string_view kActionParameters[] = {"add-to-cart", "add_to_cart", "addtocart"};
+    // A script's extension does not change what its path part says.
+    constexpr std::string_view kScriptExtensions[] = {".php", ".asp", ".aspx",
+                                                      ".jsp", ".do",  ".cgi"};
+    constexpr std::string_view kActionKeys[] = {"action", "do", "op", "cmd", "act"};
+    const auto one_of = [](std::string_view value, const auto& list) {
+        return std::find(std::begin(list), std::end(list), value) != std::end(list);
+    };
+    const auto decoded = [](std::string_view part) {
+        const auto hex = [](char c) {
+            if (IsAsciiDigit(c)) return c - '0';
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            return -1;
+        };
+        const std::string lower = Lowercase(part);
+        std::string out;
+        for (std::size_t i = 0; i < lower.size(); ++i) {
+            if (lower[i] == '%' && i + 2 < lower.size() && hex(lower[i + 1]) >= 0 &&
+                hex(lower[i + 2]) >= 0) {
+                out += static_cast<char>(hex(lower[i + 1]) * 16 + hex(lower[i + 2]));
+                i += 2;
+            } else {
+                out += lower[i];
+            }
+        }
+        return Lowercase(out);
+    };
+    url = url.substr(0, url.find('#'));
+    const std::size_t scheme = url.find("://");
+    if (scheme == std::string_view::npos) return false;
+    const std::size_t query_at = url.find('?');
+    const std::string_view before = url.substr(0, query_at);
+    for (std::size_t slash = before.find('/', scheme + 3); slash != std::string_view::npos;) {
+        const std::size_t next = before.find('/', slash + 1);
+        std::string part = decoded(before.substr(slash + 1, next - slash - 1));
+        for (const std::string_view extension : kScriptExtensions) {
+            if (part.ends_with(extension)) {
+                part.resize(part.size() - extension.size());
+                break;
+            }
+        }
+        if (one_of(part, kWords)) return true;
+        slash = next;
+    }
+    if (query_at == std::string_view::npos) return false;
+    std::string_view query = url.substr(query_at + 1);
+    while (!query.empty()) {
+        const std::size_t amp = query.find('&');
+        const std::string_view pair = query.substr(0, amp);
+        const std::size_t equals = pair.find('=');
+        const std::string key = decoded(pair.substr(0, equals));
+        if (one_of(key, kWords) || one_of(key, kActionParameters)) return true;
+        if (equals != std::string_view::npos && one_of(key, kActionKeys) &&
+            one_of(decoded(pair.substr(equals + 1)), kWords)) {
+            return true;
+        }
+        query = amp == std::string_view::npos ? std::string_view{} : query.substr(amp + 1);
     }
     return false;
 }

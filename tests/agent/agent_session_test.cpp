@@ -215,6 +215,15 @@ TEST(AgentSessionTest, DevPromptUsesContextForTheThreadFixture) {
     EXPECT_GT(context->StringOr("selection", "").size(), 80U);
 }
 
+TEST(AgentSessionTest, DevReadyReadsReadyWithoutStartingAnAgent) {
+    AgentSession session([](std::function<void()> task) { task(); }, [] {});
+    session.SetDevReady();
+    EXPECT_EQ(session.state(), AcpState::kReady);
+    EXPECT_EQ(session.StatusText(), "Ready");
+    EXPECT_FALSE(session.busy());
+    EXPECT_FALSE(session.running());
+}
+
 TEST(AgentSessionTest, LaunchArgvUsesTheLoginShellOrSplitsTheCommand) {
     AgentSessionConfig config;
     config.command = "npx -y \"@scope/agent acp\"";

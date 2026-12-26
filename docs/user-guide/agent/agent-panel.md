@@ -94,7 +94,7 @@ The address-field agent dot and the indicator on the sidebar Agent entry turn or
 
 ## What confirmations do not stop
 
-A card is a question, not a ban. If you allow it, the action runs. Island also does not ask about everything:
+A card is a question, not a ban. If you allow it, the action runs. (During a research the rules are stricter: see [Research only reads](research-and-plan.md#research-only-reads).) Island also does not ask about everything:
 
 * **Island judges a click by the element.** A button or link that does not submit a form and has none of the listed words runs without a card. That includes a **Sign in** link, an icon without a label and a label in a language other than English or Russian.
 * **Not every key press is asked about.** Space or Enter on a button or link follows the same rules as a click. Enter in a text field outside a form, such as some chat boxes, runs without a card, and so do other keys.

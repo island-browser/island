@@ -88,8 +88,10 @@ This file holds the rules and the traps that apply to any change here. How one p
 - `Tab::SetBrowserView` / `SetBrowser` are filled by `BrowserWindow`; both are null while the tab is
   not attached, so null-check before use.
 - Never swap the content view twice in one UI turn: it crashed CEF a few seconds later.
-- When putting a tab to sleep, update the model, then clear the tab's browser and view, then call
-  `CloseBrowser(true)`. The order is load-bearing (`notes/tabs.md`).
+- A page goes away through `BrowserWindow::RetirePage` (`browser_window_retire.cc`): update the
+  model, clear the tab's browser and view, then retire. Dropping the last reference to the view
+  destroys the browser. Never call `CloseBrowser` first: CEF then waits for a window teardown that
+  does not come and the page keeps running (`notes/tabs.md`).
 - A space creates its `CefRequestContext` lazily; wait for `OnRequestContextInitialized` before
   creating a view. Never share the global context between spaces.
 - An overlay exists only while its surface is shown: a live `CefWindow` overlay blocks mouse input on

@@ -17,6 +17,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "row_raster.h"
 #include "search_palette_model.h"
+#include "textfield_text.h"
 
 // allow: SIZE_OK - the CEF delegate callbacks must share one composition owner.
 namespace island {
@@ -679,7 +680,7 @@ void CommandPaletteView::Show(std::vector<PaletteTabEntry> tabs,
     if (host_ != nullptr) {
         host_->OnOverlayFocusRingChanged();
     }
-    query_field_->SetText("");
+    SetTextfieldText(query_field_, "");
     UpdateBounds();
     overlay_.get()->SetVisible(true);
     ProjectResults();
@@ -921,9 +922,12 @@ void CommandPaletteView::ProjectResults() {
         result_labels_[index]->SetFontList(BrowserChrome::FontListForTokens(
             tokens_, (tokens_.look == LookPreset::kNative ? 13 : 14),
             highlighted ? ChromeFontWeight::kMedium : ChromeFontWeight::kRegular));
-        result_labels_[index]->SetTooltipText(PaletteRowTooltipText(results[index]));
+        // An empty tooltip would leave the one of the row shown here before.
+        const std::string tooltip = PaletteRowTooltipText(results[index]);
+        result_labels_[index]->SetTooltipText(
+            tooltip.empty() ? PaletteRowDisplayText(results[index]) : tooltip);
         result_labels_[index]->SetAccessibleName(CommandResultAccessibleName(results[index]));
-        result_details_[index]->SetText(PaletteRowDetailText(results[index]));
+        SetLabelTextOrHide(result_details_[index], PaletteRowDetailText(results[index]));
         result_details_[index]->SetBackgroundColor(fill.argb);
         result_details_[index]->SetEnabledTextColors(tokens_.text_secondary.argb);
         result_details_[index]->SetFontList(BrowserChrome::FontListForTokens(

@@ -45,6 +45,7 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     [[nodiscard]] bool CanStopLoadingWithEscape() const;
     void RunEscapeShortcut();
     [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
+    [[nodiscard]] bool CloseCardAsking() const;
     [[nodiscard]] void* WindowViewHandle() const;
     void BeginAddressEditing();
     void ShowSearchPalette();
@@ -90,6 +91,8 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     // Developer capture only: a sample conversation with tool rows, a Markdown reply and a queued
     // message (`agent_fixture:thread`).
     void ShowThreadFixture();
+    // Developer capture only: a finished sample question about an article (`agent_fixture:article`).
+    void ShowArticleFixture();
     // Developer capture only: a collection report with its Export menu open
     // (`report_fixture:collection`).
     void ShowCollectionReportFixture();
@@ -99,6 +102,7 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     void ToggleAgentPanel();
     void OpenSettings();
     void OpenBookmarksPage();
+    void OpenHistoryPage();
     void OpenSettingsSection(const std::string& section);
     void ToggleTabOverview();
     void BeginSpaceRenaming();
