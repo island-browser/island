@@ -264,6 +264,17 @@ TEST(BrowserWindowPagesTest, ANewTabFromAllTabsInAnotherSpaceTakesOneAttach) {
     EXPECT_EQ(window->active_space_index(), 0U);
 }
 
+TEST(BrowserWindowPagesTest, ANewTabFromAllTabsInTheShownSpaceTakesOneViewSwap) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->ToggleInternalPageForSwapTest(LocalPageKind::kTabOverview);
+    const std::size_t swaps_before = window->ViewSwapCountForTest();
+
+    window->OnLocalPageMessage(LocalPageKind::kTabOverview,
+                               *json::Parse(R"({"type":"new_tab","space":0})"));
+
+    EXPECT_EQ(window->ViewSwapCountForTest() - swaps_before, 1U);
+}
+
 TEST(BrowserWindowPagesTest, BookmarkPageClearsTransientFeedbackAndKeepsRetryableSaveFailures) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     const auto send = [&window](std::string_view text) {
