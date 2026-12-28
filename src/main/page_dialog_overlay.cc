@@ -23,6 +23,8 @@ constexpr int kInsetDip = 12;
 constexpr int kLineHeightDip = 18;
 constexpr int kRowHeightDip = 28;
 constexpr int kRowGapDip = 8;
+// A label button pads its own text, which its preferred size leaves out here.
+constexpr int kTitlePaddingDip = 16;
 constexpr int kButtonWidthDip = 76;
 constexpr int kEnterKey = 0x0D;
 constexpr int kEscapeKey = 0x1B;
@@ -103,9 +105,10 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     // What had the keyboard, to give it back when the card may not take it.
     const CefRefPtr<CefView> focused = window_ != nullptr ? window_->GetFocusedView() : nullptr;
     const int lines = 1 + static_cast<int>(text.lines.size());
+    // A text field is taller than a row, so each takes a row and a gap, with one more gap above it.
+    const int fields = password ? 2 : prompt ? 1 : 0;
     height_ = 2 * kInsetDip + lines * kLineHeightDip + kRowGapDip + kRowHeightDip +
-              (prompt ? kRowGapDip + kRowHeightDip : 0) +
-              (password ? 2 * (kRowGapDip + kRowHeightDip) : 0);
+              fields * (2 * kRowGapDip + kRowHeightDip);
 
     const ArgbColor surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_);
     const ArgbColor well = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kQueryWell, tokens_);
@@ -137,8 +140,8 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     const CefRefPtr<CefLabelButton> title =
         add_line(text.title, "Geist, Medium 13px", tokens_.text);
     const int window_width = window_ != nullptr ? window_->GetBounds().width : 0;
-    const int room =
-        std::min(kContentWidthDip, std::max(0, window_width - 2 * kInsetDip)) - 2 * kInsetDip;
+    const int room = std::min(kContentWidthDip, std::max(0, window_width - 2 * kInsetDip)) -
+                     2 * kInsetDip - kTitlePaddingDip;
     if (window_ != nullptr) {
         title->SetMaximumSize(CefSize(0, 0));
         const std::string fitted = FitTitle(text.title, [&](const std::string& words) {
@@ -152,7 +155,14 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     for (const std::string& line : text.lines) {
         add_line(line, "Geist, 13px", tokens_.text_secondary);
     }
+    const auto add_gap = [&] {
+        CefRefPtr<CefPanel> gap = CefPanel::CreatePanel(
+            new SurfaceDelegate(CefSize(kContentWidthDip - 2 * kInsetDip, kRowGapDip)));
+        gap->SetBackgroundColor(surface.argb);
+        panel->AddChildView(gap);
+    };
     if (prompt) {
+        add_gap();
         field_delegate_ = new FieldDelegate(this);
         field_ = CefTextfield::CreateTextfield(field_delegate_);
         field_->SetAccessibleName("Answer");
@@ -173,7 +183,9 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
             panel->AddChildView(field);
             return field;
         };
+        add_gap();
         field_ = add_field(kName, "Name", false);
+        add_gap();
         secret_ = add_field(kSecret, "Password", true);
     }
 
