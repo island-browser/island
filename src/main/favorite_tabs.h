@@ -28,6 +28,7 @@ struct FavoriteTabKey {
 struct FavoriteTabRecord {
     std::string reset_url;
     std::string last_url;
+    bool confirm_saved_access = false;
 
     bool operator==(const FavoriteTabRecord&) const = default;
 };
@@ -42,6 +43,8 @@ class FavoriteTabRegistry {
     [[nodiscard]] const FavoriteTabRecord* Find(const FavoriteTabKey& key) const;
     // Does nothing when no record exists for |key|.
     void SetLastUrl(const FavoriteTabKey& key, std::string_view last_url);
+    // Does nothing when no record exists for |key|.
+    void SetConfirmSavedAccess(const FavoriteTabKey& key, bool confirm);
     // Closing a virtual tab: its next activation starts at the reset URL.
     void ResetToFavorite(const FavoriteTabKey& key);
     // Returns true when a record was removed.

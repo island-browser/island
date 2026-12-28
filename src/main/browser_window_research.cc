@@ -643,6 +643,7 @@ TabId BrowserWindow::AppendChildOfPlan(std::size_t space_index, std::string star
     // A research page is one the agent opened for the running plan. The Report is not: it is
     // the person's result, so the agent may not navigate or close it without asking.
     tab.SetOpenedByAgent(opened_by_agent);
+    tab.SetAsksAgain(opened_by_agent);
     if (activate) {
         // The model changes first (space, then selection) and the view is attached once; the
         // browser view is created while the tab is attached (EnsureTabBrowserView).
