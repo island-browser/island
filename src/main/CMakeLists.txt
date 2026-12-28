@@ -67,6 +67,9 @@ add_library(island_browser_core STATIC
     page_fullscreen.cc
     browser_window_fullscreen.cc
     site_permissions.cc
+    permission_prompts.cc
+    permission_card_overlay.cc
+    browser_window_permissions.cc
     cheatsheet_overlay.cc
     find_bar_overlay.cc
     reader_mode.cc
@@ -127,15 +130,17 @@ if(APPLE)
                                                macos/fullscreen_hint_mac.mm
                                                macos/font_registry_mac.mm
                                                macos/keymap_menu_mac.mm
+                                               macos/media_access_mac.mm
                                                macos/mouse_down_mac.mm
                                                macos/open_external_mac.mm
                                                macos/page_card_mac.mm)
+    set_source_files_properties(macos/media_access_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/dock_icon_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/mouse_down_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/page_card_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/fullscreen_hint_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(island_browser_core PRIVATE "-framework CoreFoundation" "-framework CoreText"
-                          "-framework Cocoa" "-framework QuartzCore")
+                          "-framework Cocoa" "-framework QuartzCore" "-framework AVFoundation")
 
     set(CEF_TARGET island_browser)
     set(CEF_HELPER_TARGET island_browser_Helper)
@@ -228,6 +233,30 @@ if(APPLE)
         VERBATIM
     )
     COPY_MAC_FRAMEWORK(island_browser "${CEF_BINARY_DIR}" "${CEF_APP}")
+
+    # The Dock tile plug-in shows the chosen app icon while Island is not running.
+    add_library(IslandDockTile MODULE macos/dock_tile_plugin.mm app_icon.cc)
+    target_compile_features(IslandDockTile PRIVATE cxx_std_20)
+    target_compile_options(IslandDockTile PRIVATE -fobjc-arc)
+    target_include_directories(IslandDockTile PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(IslandDockTile PRIVATE "-framework Cocoa")
+    configure_file(macos/DockTile-Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist" @ONLY)
+    set_target_properties(IslandDockTile PROPERTIES
+        BUNDLE TRUE
+        BUNDLE_EXTENSION docktileplugin
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist"
+    )
+    add_dependencies(island_browser IslandDockTile)
+    # A change to the plug-in alone relinks the app, so the copy below runs again.
+    set_property(TARGET island_browser APPEND PROPERTY LINK_DEPENDS
+        "$<TARGET_FILE:IslandDockTile>" "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist")
+    add_custom_command(
+        TARGET island_browser
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:IslandDockTile>"
+                "${CEF_APP}/Contents/PlugIns/IslandDockTile.docktileplugin"
+        VERBATIM
+    )
 
     foreach(_suffix_list ${CEF_HELPER_APP_SUFFIXES})
         string(REPLACE ":" ";" _suffix_list "${_suffix_list}")

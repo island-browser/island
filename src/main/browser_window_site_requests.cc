@@ -67,6 +67,9 @@ bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
                                      std::chrono::steady_clock::now());
         page_dialogs_.DropSiteQuestion(id);
         RefreshPageDialog();
+        if (const Tab* tab = FindTabByBrowser(browser); tab != nullptr) {
+            NoteBrowseStart(tab->id(), url, is_redirect);
+        }
     }
     return false;
 }

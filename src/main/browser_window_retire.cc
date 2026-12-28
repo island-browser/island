@@ -153,6 +153,9 @@ void BrowserWindow::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, Ter
         page_dialogs_.Drop(browser->GetIdentifier());
         RefreshPageDialog();
     }
+    if (const Tab* owner = FindTabByBrowser(browser)) {
+        DropPermissionPromptForTab(owner->id());
+    }
 }
 
 bool BrowserWindow::HoldCloseForDialogs() {
