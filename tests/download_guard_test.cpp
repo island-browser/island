@@ -161,4 +161,12 @@ TEST(DownloadGuardTest, APageIsDownloadingUntilEachOfItsDownloadsEnds) {
 }
 
 }  // namespace
+TEST(DownloadGuardTest, NewTabCloseTabAndQuitAreNotLeftToThePage) {
+    EXPECT_TRUE(IsReservedShortcut(true, U't'));
+    EXPECT_TRUE(IsReservedShortcut(true, U'w'));
+    EXPECT_TRUE(IsReservedShortcut(true, U'Q'));
+    EXPECT_FALSE(IsReservedShortcut(false, U'w'));
+    EXPECT_FALSE(IsReservedShortcut(true, U's'));
+}
+
 }  // namespace island
