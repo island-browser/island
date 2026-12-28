@@ -15,11 +15,12 @@ namespace island {
 // global strip fits its width, which headers the sections carry, and the accessible names. Kept
 // free of CEF so the fit, the order rules and the wording are unit-tested without a browser.
 
-// The global strip shows exactly min(kGlobalStripMaxIcons, count) icons, then "+N" when more exist.
+// The global strip shows up to kGlobalStripMaxIcons icons, as many as fit, then "+N" for the rest.
 inline constexpr std::size_t kGlobalStripMaxIcons = 6;
-// The plate shrinks from 28 DIP toward 24 and the gap from 4 DIP toward 2 to fit the width.
+// A label button holding a 16 DIP icon is 28 DIP wide and will not go narrower, so the plate stays
+// 28 and only the gap shrinks, from 4 toward 2 DIP. A narrower plate pushes "+N" out of the strip.
 inline constexpr int kGlobalStripMaxPlateDip = 28;
-inline constexpr int kGlobalStripMinPlateDip = 24;
+inline constexpr int kGlobalStripMinPlateDip = 28;
 inline constexpr int kGlobalStripMaxGapDip = 4;
 inline constexpr int kGlobalStripMinGapDip = 2;
 
@@ -45,9 +46,11 @@ struct GlobalStripLayout {
 // contract projections (BrowserChrome::TabStripContract, CollapsedRailOrder), so the two cannot
 // drift. Each one names a condition the builders used to spell out inline.
 
-// The global header row (label, then "+") exists when the strip shows icons or "+N", or when the
-// add control is available.
-[[nodiscard]] bool GlobalHeaderRowVisible(const GlobalStripLayout& layout, bool add_visible);
+// The global header row (label, then "+"). Native shows it when the strip shows icons or "+N", or
+// when the add control is available. Arc and Graphite show the favorites as bare tiles, so the row
+// only offers the add control while there is no tile yet.
+[[nodiscard]] bool GlobalHeaderRowVisible(const GlobalStripLayout& layout, bool add_visible,
+                                          LookPreset look);
 // The strip of icons and "+N" exists when it has at least one control.
 [[nodiscard]] bool GlobalStripVisible(const GlobalStripLayout& layout);
 // Any global or space favorite makes the tabs header a scope boundary (ruling c). The "+" add

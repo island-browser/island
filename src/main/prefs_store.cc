@@ -105,6 +105,7 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
                                      std::pair{"show_start_sidebar", &state.show_start_sidebar},
                                      std::pair{"include_prereleases", &state.include_prereleases},
                                      std::pair{"sidebar_collapsed", &state.sidebar_collapsed},
+                                     std::pair{"sidebar_hidden", &state.sidebar_hidden},
                                      std::pair{"show_start_tiles", &state.show_start_tiles},
                                      std::pair{"show_start_projects", &state.show_start_projects},
                                      std::pair{"show_start_tasks", &state.show_start_tasks},
@@ -253,6 +254,8 @@ std::string SerializeToJson(const PrefsState& state) {
     w.BoolValue(state.show_start_sidebar);
     w.Key("sidebar_collapsed");
     w.BoolValue(state.sidebar_collapsed);
+    w.Key("sidebar_hidden");
+    w.BoolValue(state.sidebar_hidden);
     w.Key("auto_check_updates");
     w.BoolValue(state.auto_check_updates);
     w.Key("include_prereleases");

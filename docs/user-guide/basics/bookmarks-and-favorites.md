@@ -40,6 +40,11 @@ Global favorites appear in every space. The current space's favorites sit above 
 The global strip shows up to six icons and a **+N** menu for the rest. In a narrow sidebar the
 menu may hold more entries.
 
+In the Arc and Graphite looks the global favorites are a row of tiles at the top of the sidebar,
+and the spaces are icons at the bottom of it, with **New Space** to their right. The **+** beside
+the label over that spot shows until you have your first one; after that, add more from the
+command palette or the Bookmarks page.
+
 Select a favorite to open its own page in the focused pane. Island keeps the tab you were viewing
 and remembers the favorite's last address. Press ⌘W (Ctrl+W) while viewing the favorite to close
 its page and reset it to the saved bookmark address. Use the favorite's menu or the command

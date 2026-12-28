@@ -115,7 +115,7 @@ update checks and the searches you make, besides the pages you open and the agen
    | Linux, x64 or ARM64 | `island_browser-<version>-linux64.deb` or `-linuxarm64.deb` |
 
    Each release also has portable archives and a `SHA256SUMS.txt`. A `vX.Y.Z` release is made once
-   per version; `nightly` is a rolling prerelease of `main`.
+   per version; `nightly` is a rolling prerelease of the last build of `main`.
 2. **Open it.** The system warns you because the build is not signed. On macOS, drag Island to
    Applications, then allow it in System Settings > Privacy & Security, or run
    `xattr -dr com.apple.quarantine /Applications/Island.app`. On Windows, choose **More info**, then
@@ -137,7 +137,8 @@ download the new package from the release page. More in the
 | New tab, then Search, Ask Agent or Research | `⌘T` | `Ctrl+T` |
 | Show or hide the agent | `⌘J` | `Ctrl+J` |
 | Split view with the next tab | `⇧⌘S` | `Ctrl+Shift+S` |
-| Hide the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Fold the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Hide or show the sidebar | `⌘S` | `Ctrl+S` |
 | Reader view | `⌥⌘R` | `Ctrl+Alt+R` |
 | Shortcut cheatsheet | `⌘/` | `Ctrl+/` |
 

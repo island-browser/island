@@ -11,12 +11,12 @@
 namespace island {
 namespace {
 
-// The inner width of each look's sidebar: rail width less the 12-DIP side gutters and the 10-DIP
-// scroll gutter (BrowserChrome::TabListScrollGutterDip). Native comfortable 248, Native compact
-// 200, Arc and Graphite 286.
-constexpr int kNativeComfortableStrip = 248 - 2 * 12 - 10;
-constexpr int kNativeCompactStrip = 200 - 2 * 12 - 10;
-constexpr int kArcStrip = 286 - 2 * 12 - 10;
+// The width the chrome fits the strip into: the rail width less the side gutters (16 DIP
+// comfortable, 8 compact), the 15-DIP scroll gutter and the 4-DIP focus inset on each side. Native
+// comfortable 248, Native compact 200, Arc and Graphite 286.
+constexpr int kNativeComfortableStrip = 248 - 2 * 16 - 15 - 2 * 4;
+constexpr int kNativeCompactStrip = 200 - 2 * 8 - 15 - 2 * 4;
+constexpr int kArcStrip = 286 - 2 * 16 - 15 - 2 * 4;
 
 TEST(GlobalStrip, GivenSixOrFewerFavoritesThenAllIconsShowAndNoMoreControl) {
     const GlobalStripLayout layout = ComputeGlobalStripLayout(6, kNativeComfortableStrip);
@@ -25,57 +25,43 @@ TEST(GlobalStrip, GivenSixOrFewerFavoritesThenAllIconsShowAndNoMoreControl) {
     EXPECT_EQ(layout.hidden, 0u);
 }
 
-TEST(GlobalStrip, GivenEightFavoritesThenSixIconsShowAndPlusTwoFollows) {
-    // Ruling a: every look shows exactly min(6, count) icons, then "+N".
-    for (const int width : {kNativeComfortableStrip, kArcStrip}) {
-        const GlobalStripLayout layout = ComputeGlobalStripLayout(8, width);
-
-        EXPECT_EQ(layout.icons, 6u) << "width " << width;
-        EXPECT_EQ(layout.hidden, 2u) << "width " << width;
-    }
-}
-
-TEST(GlobalStrip, GivenALookWithRoomThenThePlateStaysAt28AndTheGapAt4) {
+TEST(GlobalStrip, GivenEightFavoritesAndRoomThenSixIconsShowAndPlusTwoFollows) {
     const GlobalStripLayout layout = ComputeGlobalStripLayout(8, kArcStrip);
 
-    // 6 icons + "+2" = 7 controls: 7 * 28 + 6 * 4 = 220 <= 252.
+    EXPECT_EQ(layout.icons, 6u);
+    EXPECT_EQ(layout.hidden, 2u);
     EXPECT_EQ(layout.plate_dip, 28);
     EXPECT_EQ(layout.gap_dip, 4);
 }
 
-TEST(GlobalStrip, GivenNativeComfortableThenTheGapShrinksBeforeTheIconCountDrops) {
-    const GlobalStripLayout layout = ComputeGlobalStripLayout(8, kNativeComfortableStrip);
+TEST(GlobalStrip, GivenATightWidthThenTheGapShrinksBeforeTheIconCountDrops) {
+    // 7 controls need 7 * 28 + 6 * 3 = 214 DIP.
+    const GlobalStripLayout layout = ComputeGlobalStripLayout(8, 214);
 
-    // 7 controls at a 28-DIP plate need 7 * 28 + 6 * 3 = 214 DIP: the gap gives way, the plate
-    // holds, and the icon count is unchanged.
     EXPECT_EQ(layout.icons, 6u);
-    EXPECT_EQ(layout.plate_dip, 28);
     EXPECT_EQ(layout.gap_dip, 3);
-    EXPECT_LE(7 * layout.plate_dip + 6 * layout.gap_dip, kNativeComfortableStrip);
 }
 
-TEST(GlobalStrip, GivenAnyFitThenThePlateAndGapStayWithinTheirFloorsAndCeilings) {
+TEST(GlobalStrip, GivenANativeSidebarThenFewerIconsShowRatherThanCuttingPlusN) {
+    const GlobalStripLayout comfortable = ComputeGlobalStripLayout(8, kNativeComfortableStrip);
+    EXPECT_EQ(comfortable.icons, 5u);
+    EXPECT_EQ(comfortable.hidden, 3u);
+
+    const GlobalStripLayout compact = ComputeGlobalStripLayout(8, kNativeCompactStrip);
+    EXPECT_EQ(compact.icons, 4u);
+    EXPECT_EQ(compact.hidden, 4u);
+}
+
+TEST(GlobalStrip, GivenAnyFitThenEveryControlFitsAtTheWidthAButtonTakes) {
     for (std::size_t count = 1; count <= 12; ++count) {
         for (const int width : {kNativeCompactStrip, kNativeComfortableStrip, kArcStrip}) {
             const GlobalStripLayout layout = ComputeGlobalStripLayout(count, width);
-            EXPECT_GE(layout.plate_dip, 24) << count << " favorites, width " << width;
-            EXPECT_LE(layout.plate_dip, 28) << count << " favorites, width " << width;
-            EXPECT_GE(layout.gap_dip, 2) << count << " favorites, width " << width;
-            EXPECT_LE(layout.gap_dip, 4) << count << " favorites, width " << width;
+            const int controls = static_cast<int>(layout.icons) + (layout.hidden > 0 ? 1 : 0);
+            EXPECT_EQ(layout.plate_dip, 28) << count << " favorites, width " << width;
+            EXPECT_LE(controls * layout.plate_dip + (controls - 1) * layout.gap_dip, width)
+                << count << " favorites, width " << width;
         }
     }
-}
-
-TEST(GlobalStrip, GivenNativeCompactThenTheSixPlusNFloorsDoNotFitAndFewerIconsShow) {
-    // Open decision (see REPORT): 6 icons + "+N" need 7 * 24 + 6 * 2 = 180 DIP at the floors,
-    // and Native compact has 166. The strip keeps the floors and shows the largest count that
-    // fits, 5 icons + "+3".
-    const GlobalStripLayout layout = ComputeGlobalStripLayout(8, kNativeCompactStrip);
-
-    EXPECT_EQ(layout.icons, 5u);
-    EXPECT_EQ(layout.hidden, 3u);
-    EXPECT_GE(layout.plate_dip, 24);
-    EXPECT_LE(6 * layout.plate_dip + 5 * layout.gap_dip, kNativeCompactStrip);
 }
 
 TEST(GlobalStrip, GivenNoFavoritesThenTheStripHasNoIconsAndNoOverflow) {
@@ -111,7 +97,6 @@ TEST(SidebarHeaders, GlobalHeaderFollowsEachLook) {
 TEST(SidebarHeaders, SpaceFavoritesHeaderIsTheSpaceNameDotFavoritesExceptGraphite) {
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kNative, "Work"), "Work \xC2\xB7 Favorites");
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kArc, "Work"), "Work \xC2\xB7 Favorites");
-    // Spec §3.1 table: Graphite's space favorites read "Favorites".
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kGraphite, "Work"), "Favorites");
     EXPECT_EQ(SpaceFavoritesHeaderTitle(LookPreset::kNative, ""), "Favorites");
 }
@@ -119,24 +104,17 @@ TEST(SidebarHeaders, SpaceFavoritesHeaderIsTheSpaceNameDotFavoritesExceptGraphit
 TEST(SidebarHeaders, SpaceNameIsReservedForTheSwitcher) {
     EXPECT_EQ(TabsHeaderTitle(LookPreset::kNative, "Work"), "Tabs");
     EXPECT_EQ(TabsHeaderTitle(LookPreset::kNative, ""), "Tabs");
-    // Ruling c: Arc and Graphite show a small "Tabs" label.
-    EXPECT_EQ(TabsHeaderTitle(LookPreset::kArc, "Work"), "Tabs");
-    EXPECT_EQ(TabsHeaderTitle(LookPreset::kGraphite, "Work"), "Tabs");
+    // Arc and Graphite name the space over its tabs, and say "Tabs" only without a name.
+    EXPECT_EQ(TabsHeaderTitle(LookPreset::kArc, "Work"), "Work");
+    EXPECT_EQ(TabsHeaderTitle(LookPreset::kGraphite, "Work"), "Work");
+    EXPECT_EQ(TabsHeaderTitle(LookPreset::kArc, ""), "Tabs");
 }
 
-TEST(SidebarHeaders, NativeAlwaysHeadsTheTabsBeforeTheirFirstRow) {
-    EXPECT_TRUE(TabsHeaderBeforeFirstRow(LookPreset::kNative, /*favorites_precede=*/false,
-                                         /*has_tabs=*/true));
-    EXPECT_TRUE(TabsHeaderBeforeFirstRow(LookPreset::kNative, /*favorites_precede=*/true,
-                                         /*has_tabs=*/true));
-}
-
-TEST(SidebarHeaders, ArcAndGraphiteHeadTheTabsOnlyWhenFavoritesPrecedeThem) {
-    for (const LookPreset look : {LookPreset::kArc, LookPreset::kGraphite}) {
-        EXPECT_FALSE(TabsHeaderBeforeFirstRow(look, /*favorites_precede=*/false,
-                                              /*has_tabs=*/true));
-        EXPECT_TRUE(TabsHeaderBeforeFirstRow(look, /*favorites_precede=*/true,
-                                             /*has_tabs=*/true));
+TEST(SidebarHeaders, EveryLookHeadsTheTabsBeforeTheirFirstRow) {
+    for (const LookPreset look : {LookPreset::kNative, LookPreset::kArc, LookPreset::kGraphite}) {
+        for (const bool favorites : {false, true}) {
+            EXPECT_TRUE(TabsHeaderBeforeFirstRow(look, favorites, /*has_tabs=*/true));
+        }
     }
 }
 
@@ -183,9 +161,9 @@ TEST(FavoriteFill, GivenAnOrdinaryFavoriteThenHoverUsesTheHoverFillAndRestIsTheS
 TEST(SectionDecisions, GivenTheAddControlAloneThenTheHeaderRowShowsButNoStrip) {
     const GlobalStripLayout empty = ComputeGlobalStripLayout(0, kArcStrip);
 
-    EXPECT_TRUE(GlobalHeaderRowVisible(empty, /*add_visible=*/true));
+    EXPECT_TRUE(GlobalHeaderRowVisible(empty, /*add_visible=*/true, LookPreset::kNative));
     EXPECT_FALSE(GlobalStripVisible(empty));
-    EXPECT_FALSE(GlobalHeaderRowVisible(empty, /*add_visible=*/false));
+    EXPECT_FALSE(GlobalHeaderRowVisible(empty, /*add_visible=*/false, LookPreset::kNative));
 }
 
 TEST(SectionDecisions, GivenIconsOrOverflowThenTheStripAndHeaderRowShow) {
@@ -194,7 +172,18 @@ TEST(SectionDecisions, GivenIconsOrOverflowThenTheStripAndHeaderRowShow) {
 
     EXPECT_TRUE(GlobalStripVisible(icons));
     EXPECT_TRUE(GlobalStripVisible(overflow));
-    EXPECT_TRUE(GlobalHeaderRowVisible(icons, /*add_visible=*/false));
+    EXPECT_TRUE(GlobalHeaderRowVisible(icons, /*add_visible=*/false, LookPreset::kNative));
+}
+
+TEST(SectionDecisions, GivenArcTilesThenTheHeaderRowOnlyOffersTheFirstFavorite) {
+    const GlobalStripLayout empty = ComputeGlobalStripLayout(0, kArcStrip);
+    const GlobalStripLayout icons = ComputeGlobalStripLayout(2, kArcStrip);
+
+    for (const LookPreset look : {LookPreset::kArc, LookPreset::kGraphite}) {
+        EXPECT_TRUE(GlobalHeaderRowVisible(empty, /*add_visible=*/true, look));
+        EXPECT_FALSE(GlobalHeaderRowVisible(empty, /*add_visible=*/false, look));
+        EXPECT_FALSE(GlobalHeaderRowVisible(icons, /*add_visible=*/true, look));
+    }
 }
 
 TEST(SectionDecisions, GivenOnlyTheAddControlThenItIsNotAFavorite) {
