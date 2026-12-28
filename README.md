@@ -1,6 +1,6 @@
 <h1 align="center">Island</h1>
 
-<p align="center"><strong>An open-source desktop browser with a sidebar of spaces, built-in ad blocking and an AI agent that works beside your pages.</strong></p>
+<p align="center"><strong>Your agent’s browser, too.</strong></p>
 
 <p align="center">
   <a href="https://island.impelix.space/">Website</a> ·
@@ -16,8 +16,9 @@
   </picture>
 </p>
 
-Island is a web browser for macOS, Windows and Linux, written in C++20 on the Chromium Embedded
-Framework. You can use it as an everyday browser without any AI. If you already use a coding
+Island is an open-source web browser for macOS, Windows and Linux, with a sidebar of spaces and
+built-in ad blocking. It is written in C++20 on the Chromium Embedded Framework. You can use it as
+an everyday browser without any AI. If you already use a coding
 agent such as Claude Code or Codex, Island can run it in a side panel and let it work with your
 tabs, or have it research a question while you watch.
 
@@ -25,7 +26,10 @@ tabs, or have it research a question while you watch.
 > Silicon is run by hand. **The agent does not work on Windows yet:** Ask Agent, Research, Collect
 > from tabs and the MCP endpoint need macOS or Linux.
 
-The [website](https://island.impelix.space/) walks through the interface.
+This page describes **0.11.2**, the latest release. What has been added since is listed under
+[In main, not released yet](#in-main-not-released-yet). The pictures come from development builds
+and can differ a little from the release. The [website](https://island.impelix.space/) walks through
+the interface.
 
 ## Research with a plan you approve
 
@@ -51,10 +55,10 @@ flowchart LR
   pages it opened, so you can check them.
 - Edit the report, keep earlier versions, or save it as Markdown.
 
-A research only reads. Island refuses its own tools that type, press buttons, run scripts or
-otherwise change a site. The agent program's own tools are outside Island, and a plain link visit can
-still change something on a badly built site. See
-[what this covers](docs/user-guide/agent/research-and-plan.md#research-only-reads).
+The agent is told not to purchase, post or delete, and to get your approval before a step that
+needs a sign-in. In 0.11.2 these are instructions, not a block. Island asks you before many such
+actions made through its browser tools, but
+[not before all of them](docs/user-guide/agent/agent-panel.md#what-confirmations-do-not-stop).
 
 ## An agent beside the page
 
@@ -84,14 +88,15 @@ that provider's terms.
   into named groups, or make a **project** with notes and reports.
 - **Command palette** (`⌘K`) finds tabs, spaces, bookmarks, history, reports and commands.
   `⇧⌘K` sends a query to Google, ChatGPT, Perplexity, Claude or Gemini.
-- **Split view** (`⇧⌘S`) shows two tabs side by side. The divider moves from the keyboard and menu,
-  not by dragging.
+- **Split view** (`⇧⌘S`) shows two tabs side by side. The divider is meant to move from the
+  keyboard and menu, not by dragging. In 0.11.2 moving it does not resize the halves; `main` fixes it.
 - **All tabs** (`⇧⌘A`) shows every space as searchable cards.
 - **Ads and trackers** are blocked before they load, with Brave's `adblock` engine, EasyList and
-  EasyPrivacy. You can allow a site.
+  EasyPrivacy. You can allow a site. In 0.11.2, Peek cards are not covered.
 - **Reader view** (`⌥⌘R`), **find in page** (`⌘F`) and **Peek**, which opens a `⌘`-clicked link in
   a floating card.
-- **Tab sleep** frees the memory of tabs you have not used for a while.
+- **Tab sleep** puts tabs you have not used for a while to sleep. In 0.11.2 the page of a sleeping
+  or closed tab keeps running, with its memory and sound, until you quit. `main` fixes this.
 - **Bookmarks** with folders, and imports from Chrome-family browsers, Safari (macOS), Firefox and
   Arc.
 - **Looks:** Native (the default), Arc or Graphite, in light or dark. Shortcuts can be rebound.
@@ -102,6 +107,29 @@ Island has no analytics, telemetry or crash reporting, and no account or sync. H
 reports and settings are stored on your computer. The browser itself connects out for filter lists,
 update checks and the searches you make, besides the pages you open and the agent you run. The
 [privacy page](https://island.impelix.space/privacy/) lists what is sent and kept.
+
+## In main, not released yet
+
+None of this is in 0.11.2. To get all of it, [build from source](#build-from-source); the `nightly`
+prerelease may have only part of it. The user guide follows `main`, so it describes these too.
+
+- **A research only reads.** Island refuses its own tools that type, press buttons, run scripts or
+  otherwise change a site. The agent program's own tools are outside Island, and a plain link visit
+  can still change something on a badly built site.
+  [What this covers](docs/user-guide/agent/research-and-plan.md#research-only-reads).
+- **Sites can ask for the camera and microphone.** You choose Allow or Block per site and space.
+  0.11.2 refuses every such request.
+- **Safer pages:** Island's own cards for a page's messages, a page that explains an invalid
+  certificate, and a question before you lose unsaved changes or a running download.
+- **Address suggestions** from your tabs, favorites, bookmarks and history, and a **History** page
+  where you can search visits and delete them.
+- **Print** (`⌘P` / `Ctrl+P`) or save as PDF. On Linux, Print saves a PDF.
+- **Full screen** for pages on macOS, and `⌘S` / `Ctrl+S` to hide the sidebar altogether.
+- **Looks:** standard macOS menus, a new layout for Settings and for spaces in Arc and Graphite, and
+  a choice of app icon.
+- The agent conversation can fill the window.
+
+The [changelog](CHANGELOG.md) has the full list, with the fixes.
 
 ## Install
 
@@ -138,7 +166,6 @@ download the new package from the release page. More in the
 | Show or hide the agent | `⌘J` | `Ctrl+J` |
 | Split view with the next tab | `⇧⌘S` | `Ctrl+Shift+S` |
 | Fold the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
-| Hide or show the sidebar | `⌘S` | `Ctrl+S` |
 | Reader view | `⌥⌘R` | `Ctrl+Alt+R` |
 | Shortcut cheatsheet | `⌘/` | `Ctrl+/` |
 
