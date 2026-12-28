@@ -141,7 +141,8 @@ class PackageTests(unittest.TestCase):
 
     def test_rejects_missing_mac_framework_or_helper_bundle(self) -> None:
         root = self.build / "src/main/island_browser.app/Contents/Frameworks"
-        for path in (root / "Chromium Embedded Framework.framework/Chromium Embedded Framework", root / "island_browser Helper (Renderer).app/Contents/MacOS/island_browser Helper (Renderer)"):
+        plugin = root.parent / "PlugIns/IslandDockTile.docktileplugin/Contents"
+        for path in (root / "Chromium Embedded Framework.framework/Chromium Embedded Framework", root / "island_browser Helper (Renderer).app/Contents/MacOS/island_browser Helper (Renderer)", plugin / "MacOS/IslandDockTile", plugin / "Info.plist"):
             with self.subTest(path=path.name):
                 self.fixture.stage("macosarm64")
                 _ = path.unlink()

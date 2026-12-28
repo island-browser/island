@@ -36,7 +36,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
-- Settings > Appearance > App icon: choose one of eight variations of the Island icon, or Automatic. It shows in the Dock while Island runs (macOS) or on the window and taskbar (Windows, Linux); shortcuts and Finder keep the default icon.
+- Settings > Appearance > App icon: choose one of eight variations of the Island icon, or Automatic. It shows in the Dock, also after Island quits (macOS), or on the window and taskbar (Windows, Linux); shortcuts and Finder keep the default icon.
 - Print the page on screen (⌘P or Ctrl+P), or save it as a PDF from the command palette. On Linux,
   Print saves a PDF.
 - A History page: visits by day with search, forget one address, or clear everything (#111).
