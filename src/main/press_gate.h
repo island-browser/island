@@ -38,6 +38,13 @@ class PressGate {
     return repeat && (modifier || (character >= kF1 && character <= kF35));
 }
 
+// New Tab, Close Tab and Quit go to the menu before the page, as in Chrome: the page's view would
+// otherwise hold them until the page answers, and a hung page never does.
+[[nodiscard]] constexpr bool IsReservedShortcut(bool command_only, char32_t character) noexcept {
+    return command_only && (character == U't' || character == U'T' || character == U'w' ||
+                            character == U'W' || character == U'q' || character == U'Q');
+}
+
 }  // namespace island
 
 #endif  // ISLAND_MAIN_PRESS_GATE_H_
