@@ -32,6 +32,12 @@ void FavoriteTabRegistry::SetLastUrl(const FavoriteTabKey& key, std::string_view
     }
 }
 
+void FavoriteTabRegistry::SetConfirmSavedAccess(const FavoriteTabKey& key, bool confirm) {
+    if (const auto it = records_.find(key); it != records_.end()) {
+        it->second.confirm_saved_access = confirm;
+    }
+}
+
 void FavoriteTabRegistry::ResetToFavorite(const FavoriteTabKey& key) {
     const auto it = records_.find(key);
     if (it != records_.end()) {
@@ -82,6 +88,7 @@ std::vector<FavoriteTabState> ToSessionFavoriteTabs(const FavoriteTabRegistry& r
         state.bookmark_id = key.bookmark_id;
         state.reset_url = record.reset_url;
         state.last_url = record.last_url;
+        state.confirm_saved_access = record.confirm_saved_access;
         states.push_back(std::move(state));
     }
     return states;
@@ -95,8 +102,9 @@ FavoriteTabRegistry FavoriteTabsFromSession(const std::vector<FavoriteTabState>&
             key.scope = state.space_id->value;
         }
         key.bookmark_id = state.bookmark_id;
-        registry.Put(key,
-                     FavoriteTabRecord{.reset_url = state.reset_url, .last_url = state.last_url});
+        registry.Put(key, FavoriteTabRecord{.reset_url = state.reset_url,
+                                            .last_url = state.last_url,
+                                            .confirm_saved_access = state.confirm_saved_access});
     }
     return registry;
 }

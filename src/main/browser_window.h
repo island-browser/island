@@ -54,6 +54,7 @@
 #include "include/cef_focus_handler.h"
 #include "include/cef_jsdialog_handler.h"
 #include "include/cef_keyboard_handler.h"
+#include "include/cef_permission_handler.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
 #include "include/internal/cef_types.h"
@@ -67,6 +68,8 @@
 #include "page_fullscreen.h"
 #include "pdf_save.h"
 #include "peek_overlay.h"
+#include "permission_card_overlay.h"
+#include "permission_prompts.h"
 #include "person_download.h"
 #include "plan_edits.h"
 #include "plan_graph.h"
@@ -178,6 +181,8 @@ class BrowserWindow : public CefClient,
                       public SpaceRenameOverlayHost,
                       public PeekOverlayHost,
                       public FindBarOverlayHost,
+                      public PermissionCardHost,
+                      public CefPermissionHandler,
                       public CheatsheetOverlayHost,
                       public WelcomeFlowHost,
                       public LocalPageDelegate,
@@ -1164,6 +1169,38 @@ class BrowserWindow : public CefClient,
     void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
                                    int error_code, const CefString& error_string) override;
     CefRefPtr<CefFindHandler> GetFindHandler() override;
+    CefRefPtr<CefPermissionHandler> GetPermissionHandler() override;
+    bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                        const CefString& requesting_origin,
+                                        std::uint32_t requested_permissions,
+                                        CefRefPtr<CefMediaAccessCallback> callback) override;
+    void OnPermissionChosen(std::uint64_t number, bool allow) override;
+    void OnPermissionCardClosed(std::uint64_t number) override;
+    // The agent used `tab`, or changed which tabs are on screen.
+    void NoteAgentAction(std::optional<TabId> tab);
+    void NoteAgentViewChange();
+    // Headless windows have no web data keys, so answers could not be saved in tests.
+    void GiveSpacesWebDataKeysForTest();
+    // A main-frame navigation of `tab` starts, and commits. Public for tests.
+    void NoteBrowseStart(TabId tab, std::string_view url, bool is_redirect);
+    void NoteCommittedPage(TabId tab, std::string_view url);
+    // The saved answers for the Settings list, and its Remove button.
+    [[nodiscard]] json::Value SitePermissionsJson() const;
+    void RemoveSitePermission(const json::Value& message);
+    void NoteTypedAddressForTest(const std::string& url) { NoteTypedAddress(url); }
+    // A camera or microphone request from `tab`; `requested` is a CEF_MEDIA_PERMISSION_* mask.
+    void RequestMediaAccess(TabId tab, const std::string& page_url,
+                            const std::string& requesting_url, std::uint32_t requested,
+                            CefRefPtr<CefMediaAccessCallback> callback);
+    using SystemMedia = std::function<void(bool camera, bool microphone,
+                                           std::function<void(bool)> done)>;
+    void SetSystemMediaForTest(SystemMedia system) { system_media_ = std::move(system); }
+    void SetSystemBlocksForTest(std::function<bool(PermissionKind)> blocks) {
+        system_blocks_ = std::move(blocks);
+    }
+    // Answers question `number` if it still waits; no value closes it without saving.
+    void AnswerPermission(std::uint64_t number, std::optional<bool> allow);
+    [[nodiscard]] const PermissionPrompts& permissions() const noexcept { return *permissions_; }
     CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
     // Cancels CEF's focus request for a page that is retired or not in the window: CEF asks for
     // focus after a navigation and crashes on a view that has no window.
@@ -1656,6 +1693,21 @@ class BrowserWindow : public CefClient,
     void ConfirmBackupRestore(const RestoreChoices& choices);
     void CancelBackupRestore();
     void InitializeSpaceWebData();
+    void InitializeSitePermissions();
+    void ShowPermissionCard();
+    // Takes the camera card off while a page's own card is up, and brings it back afterwards.
+    void SyncPermissionCard();
+    [[nodiscard]] CefRect PermissionAnchorBounds() const;
+    // The space whose profile the tab's page runs in; none when that cannot be told.
+    [[nodiscard]] std::optional<std::string> PermissionSpaceKey(TabId tab);
+    [[nodiscard]] bool FollowsAgent() const;
+    // The person opened an address in the shown tab.
+    void NoteTypedAddress(const std::string& url);
+    void SetTabAsksAgain(Tab& tab, bool asks);
+    // Refuses the waiting request and saves nothing.
+    void DropPermissionPrompt();
+    void DropPermissionPromptForTab(TabId tab);
+    void ForgetSpacePermissions(const std::string& space_key);
     void AssignWebData(Space& space);
     void TombstoneWebData(const Space& space);
     void ScheduleSessionSave();
@@ -1952,6 +2004,15 @@ class BrowserWindow : public CefClient,
     // closes it.
     FindBarModel find_model_;
     std::unique_ptr<FindBarOverlay> find_overlay_;
+    std::unique_ptr<PermissionPrompts> permissions_;
+    std::unique_ptr<PermissionCardOverlay> permission_card_;
+    // The system's own permission, asked before a page is told yes. A window sets the real one.
+    SystemMedia system_media_ = [](bool, bool, const std::function<void(bool)>& done) {
+        done(true);
+    };
+    // Whether the system refuses Island the device. A window sets the real one.
+    std::function<bool(PermissionKind)> system_blocks_ = [](PermissionKind) { return false; };
+    std::optional<std::chrono::steady_clock::time_point> last_agent_action_;
     std::optional<TabId> find_tab_;
     // The ⌘/ cheatsheet card; its overlay exists only while it is shown.
     std::unique_ptr<CheatsheetOverlay> cheatsheet_;
@@ -2123,7 +2184,8 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefContentBlocker> content_blocker_;
     // Most recent closed tabs, newest last (reopenable URLs), capped at
     // kClosedTabLimit.
-    std::vector<std::string> closed_tab_urls_;
+    // The address, and whether the tab asked again before using a saved Allow.
+    std::vector<std::pair<std::string, bool>> closed_tab_urls_;
     ClipboardWriter clipboard_writer_ = CopyTextToClipboard;
     RareIconRoll rare_icon_roll_;
     std::optional<std::filesystem::path> export_path_for_test_;

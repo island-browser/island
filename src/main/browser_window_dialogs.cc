@@ -138,6 +138,21 @@ void BrowserWindow::RefreshPageDialog() {
             *this, window_, ResolvedTokens(ResolvedChromeTheme()), *browser, *dialog,
             MayPromptTakeKeyboard(*browser));
     }
+    SyncPermissionCard();
+}
+
+void BrowserWindow::SyncPermissionCard() {
+    // A closing window refuses the request; no card may be built on the way out.
+    if (closing_ || permissions_ == nullptr || !permissions_->pending()) {
+        return;
+    }
+    if (DialogBrowserToShow().has_value()) {
+        if (permission_card_ != nullptr) {
+            permission_card_->Hide();
+        }
+    } else if (permission_card_ == nullptr || !permission_card_->visible()) {
+        ShowPermissionCard();
+    }
 }
 
 // Island's own fields and pages keep the keyboard, so does the other half of a split.

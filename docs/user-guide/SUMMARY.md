@@ -32,6 +32,7 @@
 
 * [Ad and tracker blocking](privacy/blocking.md)
 * [History search](privacy/history-search.md)
+* [Camera and microphone](privacy/camera-and-microphone.md)
 
 ## Reading and pages
 
