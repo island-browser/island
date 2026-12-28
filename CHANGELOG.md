@@ -39,6 +39,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Settings > Appearance > App icon: choose one of eight variations of the Island icon, or Automatic. It shows in the Dock while Island runs (macOS) or on the window and taskbar (Windows, Linux); shortcuts and Finder keep the default icon.
 - Print the page on screen (⌘P or Ctrl+P), or save it as a PDF from the command palette. On Linux,
   Print saves a PDF.
 - A History page: visits by day with search, forget one address, or clear everything (#111).
@@ -67,6 +68,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A long tab list in the sidebar no longer scrolls sideways as well when macOS shows scrollbars at
+  all times.
+- The `+N` button after the favorite icons is no longer cut off in a Native sidebar; one icon fewer
+  shows when there is no room for it.
 - A command palette row no longer keeps the folder of the bookmark it showed before.
 - "Move Split Divider Left" and "Move Split Divider Right" change the width of the two halves again.
 - Pages that failed to load are no longer added to the history.

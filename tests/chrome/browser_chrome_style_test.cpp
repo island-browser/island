@@ -283,6 +283,11 @@ TEST(BrowserChromeAddressTest, AStartPageClearsTheFieldButNeverATypedDraft) {
     EXPECT_TRUE(BrowserChrome::AddressFieldNeedsText("exa", "", "", false));
 }
 
+TEST(BrowserChromeSidebarTest, TheTabListLeavesRoomForAScrollbarThatTakesSome) {
+    // The legacy macOS scrollbar is 15 DIP wide; with less room a long list scrolls sideways too.
+    EXPECT_GE(BrowserChrome::TabListScrollGutterDip(), 15);
+}
+
 TEST(BrowserChromeGraphiteTest, InactiveRowsAreTheSidebarItselfWithNoEdge) {
     for (const ChromeTokens& tokens : AllTokenSets()) {
         const BrowserChrome::EntryColors idle =
