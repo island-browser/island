@@ -17,9 +17,10 @@
 </p>
 
 Island is an open-source desktop browser for people who want an AI agent to work **in their
-browser**, where they can see it, instead of somewhere out of sight. You keep your tabs, spaces and
-sign-ins; the agent you already use works beside them. Without an agent it is still a complete
-everyday browser, with a sidebar of spaces and built-in ad blocking.
+browser**, where you can follow the pages it opens. You keep your tabs, spaces and sign-ins; the
+agent you already use works beside them. What the agent program does with its own tools is outside
+Island. You can also use it as an everyday browser without an agent, with a sidebar of spaces and
+built-in ad blocking.
 
 It is for you if:
 
@@ -35,18 +36,19 @@ It is for you if:
   edit it, and only then does Island send it to be carried out.
 - **You bring the agent.** Island ships no model and sells no subscription. It runs the agent
   program on your computer, with your account.
-- **The work happens in front of you.** Pages the agent opens are ordinary tabs, and Island asks you
-  before many actions that matter.
-- **It is a native browser.** The interface is built in C++ on the Chromium Embedded Framework, not
-  on a web app shell.
+- **You can follow the work.** Pages the agent opens in Island are ordinary tabs, and Island asks you
+  before many actions that matter. The agent program's own tools are outside Island.
+- **The browser itself is native.** The window, sidebar and palettes are C++ on the Chromium
+  Embedded Framework, not Electron.
 - **It is open.** The code is MIT licensed, and other MCP clients can use the same browser tools.
 
 > **Early software.** Island is before 1.0 and its builds are **not signed**. Only macOS on Apple
 > Silicon is run by hand. **The agent does not work on Windows yet.** This page follows the current
 > code: the latest release, 0.11.2, does not have all of it yet, including read-only research,
 > camera and microphone access, printing, the History page and `⌘S`. It also has faults fixed
-> since, such as sleeping tabs that keep running and bookmarks that do not open from the command
-> palette. See the [changelog](CHANGELOG.md).
+> since, such as sleeping tabs that keep running, and bookmarks, history entries and typed
+> addresses that do not open from the command palette. Ads are not blocked in Peek cards there. See
+> the [changelog](CHANGELOG.md).
 
 ## Working with your agent
 
@@ -278,7 +280,8 @@ it privately.
 Bug reports and ideas are welcome in [issues](https://github.com/island-browser/island/issues). To
 change the code:
 
-- Read [AGENTS.md](AGENTS.md) first. Only units of an accepted spec and plan are implemented.
+- Read [AGENTS.md](AGENTS.md) first. A large feature needs an accepted spec
+  and plan; for anything smaller an issue is enough.
 - Follow [docs/agent-workflow.md](docs/agent-workflow.md): claim the issue, work on a branch and
   open a pull request. Build and test locally: pull requests run only the checks that need no
   CEF build.
