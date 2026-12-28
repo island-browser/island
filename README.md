@@ -16,27 +16,61 @@
   </picture>
 </p>
 
-Island is an open-source web browser for macOS, Windows and Linux, with a sidebar of spaces and
-built-in ad blocking. It is written in C++20 on the Chromium Embedded Framework. You can use it as
-an everyday browser without any AI. If you already use a coding
-agent such as Claude Code or Codex, Island can run it in a side panel and let it work with your
-tabs, or have it research a question while you watch.
+Island is an open-source desktop browser for people who want an AI agent to work **in their
+browser**, where they can see it, instead of somewhere out of sight. You keep your tabs, spaces and
+sign-ins; the agent you already use works beside them. Without an agent it is still a complete
+everyday browser, with a sidebar of spaces and built-in ad blocking.
+
+It is for you if:
+
+- you already use **Claude Code, Codex, Gemini CLI** or another agent, and want it to read and act on
+  real web pages;
+- you research things across many tabs, such as a purchase, a trip or a technical question, and
+  want an answer whose sources you can open;
+- you like a calm browser with vertical tabs and spaces, and no account or telemetry.
+
+## What makes it different
+
+- **You approve research before it is carried out.** The agent is told to propose a plan first. You
+  edit it, and only then does Island send it to be carried out.
+- **You bring the agent.** Island ships no model and sells no subscription. It runs the agent
+  program on your computer, with your account.
+- **The work happens in front of you.** Pages the agent opens are ordinary tabs, and Island asks you
+  before many actions that matter.
+- **It is a native browser.** The interface is built in C++ on the Chromium Embedded Framework, not
+  on a web app shell.
+- **It is open.** The code is MIT licensed, and other MCP clients can use the same browser tools.
 
 > **Early software.** Island is before 1.0 and its builds are **not signed**. Only macOS on Apple
-> Silicon is run by hand. **The agent does not work on Windows yet:** Ask Agent, Research, Collect
-> from tabs and the MCP endpoint need macOS or Linux.
+> Silicon is run by hand. **The agent does not work on Windows yet.** This page follows the current
+> code: the latest release, 0.11.2, does not have all of it yet, including read-only research,
+> camera and microphone access, printing, the History page and `⌘S`. It also has faults fixed
+> since, such as sleeping tabs that keep running and bookmarks that do not open from the command
+> palette. See the [changelog](CHANGELOG.md).
 
-This page describes **0.11.2**, the latest release. What has been added since is listed under
-[In main, not released yet](#in-main-not-released-yet). The pictures come from development builds
-and can differ a little from the release. The [website](https://island.impelix.space/) walks through
-the interface.
+## Working with your agent
+
+Press `⌘J` (`Ctrl+J`) to open the panel beside any page.
+
+![The agent panel beside an article, with a sample question about it and the answer](docs/images/agent.png)
+
+- Ask about the current page, a selection or a link.
+- Let the agent open and switch tabs, navigate, click and type.
+- **Collect from tabs** reads several tabs into one table that you can export as CSV, JSON or
+  Markdown.
+- A confirmation card appears before actions such as submitting a form. A card is a question, not a
+  ban, and [not everything is asked about](docs/user-guide/agent/agent-panel.md#what-confirmations-do-not-stop).
+
+Island works with **Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code, Goose** or any command that
+speaks the [Agent Client Protocol](https://agentclientprotocol.com/). The agent program and its
+account are your own. Claude Code and Codex start through `npx`, so they need Node.js.
+[Choose an agent](docs/user-guide/agent/agent-panel.md#choose-an-agent) lists what each one needs.
 
 ## Research with a plan you approve
 
 ![Research plan: steps in three branches, waiting for approval](docs/images/plan.png)
 
-Pick **Research** on a new tab and ask a question. The agent is told to propose a plan before it
-opens any page.
+Pick **Research** on a new tab and ask a question.
 
 ```mermaid
 flowchart LR
@@ -49,38 +83,15 @@ flowchart LR
 
 - The plan is a graph or a list in a pinned **Plan** tab. Skip a step, add a branch (up to three
   levels), give a step its own instruction or ask the agent to expand it.
-- Island sends the plan to be carried out only when you press **Run plan**. The agent cannot
-  approve its own plan.
+- The agent cannot approve its own plan.
 - The answer opens as a report. The agent is told to cite every claim, and the report lists the
   pages it opened, so you can check them.
 - Edit the report, keep earlier versions, or save it as Markdown.
 
-The agent is told not to purchase, post or delete, and to get your approval before a step that
-needs a sign-in. In 0.11.2 these are instructions, not a block. Island asks you before many such
-actions made through its browser tools, but
-[not before all of them](docs/user-guide/agent/agent-panel.md#what-confirmations-do-not-stop).
-
-## An agent beside the page
-
-![The agent panel beside an article, with a sample question about it and the answer](docs/images/agent.png)
-
-Press `⌘J` (`Ctrl+J`) to open the panel. Island does not include a model. It starts an agent program on your
-computer: **Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code, Goose** or any command that speaks
-the [Agent Client Protocol](https://agentclientprotocol.com/).
-
-The agent program and its account are your own. Claude Code and Codex start through `npx`, so they
-need Node.js. [Choose an agent](docs/user-guide/agent/agent-panel.md#choose-an-agent) lists what
-each one needs.
-
-- Ask about the current page, a selection or a link.
-- Let the agent open and switch tabs, navigate, click and type.
-- **Collect from tabs** reads several tabs into one table that you can export as CSV, JSON or
-  Markdown.
-- A confirmation card appears before actions such as submitting a form. See
-  [what it asks about](docs/user-guide/agent/agent-panel.md#confirmations).
-
-Questions, and the page text the agent reads, go to the agent you configured and are handled under
-that provider's terms.
+A research only reads: Island refuses its own tools that type, press buttons, run scripts or
+otherwise change a site. The agent program's own tools are outside Island, and a plain link visit can
+still change something on a badly built site. See
+[what this covers](docs/user-guide/agent/research-and-plan.md#research-only-reads).
 
 ## Everyday browsing
 
@@ -88,50 +99,30 @@ that provider's terms.
   into named groups, or make a **project** with notes and reports.
 - **Command palette** (`⌘K`) finds tabs, spaces, bookmarks, history, reports and commands.
   `⇧⌘K` sends a query to Google, ChatGPT, Perplexity, Claude or Gemini.
-- **Split view** (`⇧⌘S`) shows two tabs side by side. The divider is meant to move from the
-  keyboard and menu, not by dragging. In 0.11.2 moving it does not resize the halves; `main` fixes it.
-- **All tabs** (`⇧⌘A`) shows every space as searchable cards.
+- **Address suggestions** come from your tabs, favorites, bookmarks and history.
+- **Split view** (`⇧⌘S`), **All tabs** (`⇧⌘A`) as searchable cards, and **Peek**, which opens a
+  `⌘`-clicked link in a floating card.
 - **Ads and trackers** are blocked before they load, with Brave's `adblock` engine, EasyList and
-  EasyPrivacy. You can allow a site. In 0.11.2, Peek cards are not covered.
-- **Reader view** (`⌥⌘R`), **find in page** (`⌘F`) and **Peek**, which opens a `⌘`-clicked link in
-  a floating card.
-- **Tab sleep** puts tabs you have not used for a while to sleep. In 0.11.2 the page of a sleeping
-  or closed tab keeps running, with its memory and sound, until you quit. `main` fixes this.
-- **Bookmarks** with folders, and imports from Chrome-family browsers, Safari (macOS), Firefox and
-  Arc.
+  EasyPrivacy. You can allow a site.
+- **Reader view** (`⌥⌘R`), **find in page** (`⌘F`), **print** or save as PDF (`⌘P`).
+- **Tab sleep** frees the memory of tabs you have not used for a while.
+- **Bookmarks** and **history** pages, and imports from Chrome-family browsers, Safari (macOS),
+  Firefox and Arc.
 - **Looks:** Native (the default), Arc or Graphite, in light or dark. Shortcuts can be rebound.
 
 ## Your data
 
 Island has no analytics, telemetry or crash reporting, and no account or sync. History, bookmarks,
-reports and settings are stored on your computer. The browser itself connects out for filter lists,
-update checks and the searches you make, besides the pages you open and the agent you run. The
+reports and settings are stored on your computer. Questions, and the page text the agent reads, go to
+the agent you configured and are handled under that provider's terms. The browser itself connects out
+for filter lists, update checks and the searches you make, besides the pages you open and the agent
+you run. Sites get the camera or microphone only if you allow it, per site and space. The
 [privacy page](https://island.impelix.space/privacy/) lists what is sent and kept.
 
-## In main, not released yet
-
-None of this is in 0.11.2. To get all of it, [build from source](#build-from-source); the `nightly`
-prerelease may have only part of it. The user guide follows `main`, so it describes these too.
-
-- **A research only reads.** Island refuses its own tools that type, press buttons, run scripts or
-  otherwise change a site. The agent program's own tools are outside Island, and a plain link visit
-  can still change something on a badly built site.
-  [What this covers](docs/user-guide/agent/research-and-plan.md#research-only-reads).
-- **Sites can ask for the camera and microphone.** You choose Allow or Block per site and space.
-  0.11.2 refuses every such request.
-- **Safer pages:** Island's own cards for a page's messages, a page that explains an invalid
-  certificate, and a question before you lose unsaved changes or a running download.
-- **Address suggestions** from your tabs, favorites, bookmarks and history, and a **History** page
-  where you can search visits and delete them.
-- **Print** (`⌘P` / `Ctrl+P`) or save as PDF. On Linux, Print saves a PDF.
-- **Full screen** for pages on macOS, and `⌘S` / `Ctrl+S` to hide the sidebar altogether.
-- **Looks:** standard macOS menus, a new layout for Settings and for spaces in Arc and Graphite, and
-  a choice of app icon.
-- The agent conversation can fill the window.
-
-The [changelog](CHANGELOG.md) has the full list, with the fixes.
-
 ## Install
+
+The latest release can be older than this page. The [changelog](CHANGELOG.md) marks what is not
+released yet.
 
 1. **Download** from [GitHub Releases](https://github.com/island-browser/island/releases):
 
@@ -166,6 +157,7 @@ download the new package from the release page. More in the
 | Show or hide the agent | `⌘J` | `Ctrl+J` |
 | Split view with the next tab | `⇧⌘S` | `Ctrl+Shift+S` |
 | Fold the sidebar to a rail of icons | `⌘B` | `Ctrl+B` |
+| Hide or show the sidebar | `⌘S` | `Ctrl+S` |
 | Reader view | `⌥⌘R` | `Ctrl+Alt+R` |
 | Shortcut cheatsheet | `⌘/` | `Ctrl+/` |
 
@@ -281,7 +273,10 @@ Build-time detail: [AGENTS.md](AGENTS.md), [docs/release-process.md](docs/releas
 Found a security problem? Do not open a public issue. [SECURITY.md](SECURITY.md) says how to report
 it privately.
 
-## Contributing
+## Take part
+
+Bug reports and ideas are welcome in [issues](https://github.com/island-browser/island/issues). To
+change the code:
 
 - Read [AGENTS.md](AGENTS.md) first. Only units of an accepted spec and plan are implemented.
 - Follow [docs/agent-workflow.md](docs/agent-workflow.md): claim the issue, work on a branch and
