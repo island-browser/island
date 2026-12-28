@@ -185,19 +185,24 @@ void BrowserWindow::OnPageDialogPressOutside(CefPoint point) {
 }
 
 void BrowserWindow::PressedOutsidePageCard(CefPoint point) {
-    // A palette or the find bar is a window of its own and takes its own clicks.
-    if (closing_ || window_ == nullptr || chrome_ == nullptr || find_bar_open() ||
-        (command_palette_ != nullptr && command_palette_->visible()) ||
-        (search_palette_ != nullptr && search_palette_->visible())) {
+    if (closing_ || window_ == nullptr || chrome_ == nullptr) {
         return;
     }
+    // Posted after the press, so a palette, the find bar or Peek that was clicked has the focus
+    // by now and the card does not.
+    const bool overlay_open = find_bar_open() ||
+                              (command_palette_ != nullptr && command_palette_->visible()) ||
+                              (search_palette_ != nullptr && search_palette_->visible());
+    const bool card_has_keys = page_dialog_card_ != nullptr && page_dialog_card_->has_keyboard();
     const DipRect address = chrome_->AddressBoundsInWindow();
     if (point.x >= address.x && point.x < address.x + address.width && point.y >= address.y &&
         point.y < address.y + address.height) {
-        chrome_->BeginAddressEditing();
+        if (card_has_keys || !overlay_open) {
+            chrome_->BeginAddressEditing();
+        }
         return;
     }
-    window_->Activate();
+    TakeKeyboardFromPageCard();
 }
 
 bool BrowserWindow::ShortcutsSkipPage() {
