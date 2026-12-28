@@ -1375,6 +1375,7 @@ void BrowserWindow::SetAgentPanelOpen(bool open) {
     if (open) {
         ScheduleLocalPagesRender();
         agent_panel_->Focus();
+        TakeKeyboardFromPageCard();
     } else {
         FocusBrowserView();
     }
