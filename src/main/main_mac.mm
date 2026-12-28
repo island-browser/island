@@ -80,11 +80,20 @@
                                                 NSEventModifierFlagControl |
                                                 NSEventModifierFlagOption | NSEventModifierFlagShift;
     if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown && event.keyCode == kEscape &&
-        (event.modifierFlags & kModifiers) == 0 && escape_app_->EscapeLeavesPageFullscreen() &&
+        (event.modifierFlags & kModifiers) == 0 &&
+        (escape_app_->EscapeLeavesPageFullscreen() || escape_app_->EscapeAnswersPageDialog()) &&
         // Only the browser's own window, and not while a sheet is open on it.
         event.window == static_cast<NSView*>(escape_app_->WindowViewHandle()).window &&
         event.window.attachedSheet == nil) {
         escape_app_->RunEscapeShortcut();
+        return;
+    }
+    // A page waiting on a question would keep the key, so the menu is asked first.
+    if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown &&
+        (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) != 0 &&
+        escape_app_->ShortcutsSkipPage() &&
+        event.window == static_cast<NSView*>(escape_app_->WindowViewHandle()).window &&
+        event.window.attachedSheet == nil && [[NSApp mainMenu] performKeyEquivalent:event]) {
         return;
     }
     [super sendEvent:event];

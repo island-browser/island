@@ -1,4 +1,5 @@
 #include "browser_window.h"
+#include "cert_error_page.h"
 
 #include <algorithm>
 #include <array>
@@ -756,6 +757,10 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             // Escape on the close card means "keep Island open".
             if (close_card_asking()) {
                 AnswerCloseCard(false);
+                return;
+            }
+            // Escape says no to the page's own question, as Cancel does.
+            if (DismissShownPageDialog()) {
                 return;
             }
             if (notice_ != nullptr) {
@@ -3355,7 +3360,7 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
-    if (close_card_asking() || notice_ != nullptr) {
+    if (close_card_asking() || DialogBrowserToShow().has_value() || notice_ != nullptr) {
         return true;
     }
     if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
@@ -4784,6 +4789,12 @@ void BrowserWindow::CancelAddressEditing() {
     }
     if (StartBandShown()) ApplyDragRegions();
     ScheduleTransientSidebarCollapse();
+    // A card that waited for the edit to end. Posted: this runs inside the field's blur, and a card
+    // taking the focus there could build a second one.
+    if (window_ != nullptr) {  // headless tests have no window and no CEF task runner
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::RefreshPageDialog,
+                                                                CefRefPtr<BrowserWindow>(this))));
+    }
 }
 
 void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
@@ -4927,6 +4938,10 @@ CefRefPtr<CefRequestHandler> BrowserWindow::GetRequestHandler() { return this; }
 CefRefPtr<CefResourceRequestHandler> BrowserWindow::GetResourceRequestHandler(
     CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool, bool,
     const CefString&, bool&) {
+    if (browser != nullptr && request != nullptr &&
+        HasCertificatePage(browser->GetIdentifier(), request->GetURL().ToString())) {
+        return this;
+    }
     if (browser == nullptr || request == nullptr || content_blocker_ == nullptr ||
         ShouldBypassContentBlocker(request->GetURL().ToString(), request->GetResourceType())) {
         return nullptr;
@@ -4994,8 +5009,8 @@ void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString
 
     const std::string page_title = title.ToString();
     owner->navigation_state().OnTitleChange(page_title);
-    // An error page's title belongs to no visit.
-    if (history_ != nullptr && prefs_.remember_history &&
+    // An error page's title belongs to no visit, and neither does the certificate page's.
+    if (history_ != nullptr && prefs_.remember_history && page_title != kCertificatePageTitle &&
         owner->navigation_state().snapshot().load_phase != LoadPhase::kFailed) {
         static_cast<void>(
             history_->UpdateTitle(owner->navigation_state().snapshot().url, page_title));
@@ -5380,6 +5395,12 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     }
     unsaved_bridge_.ForgetBrowser(browser);
     if (browser != nullptr) {
+        page_dialogs_.Forget(browser->GetIdentifier());
+        {
+            const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+            cert_pages_.erase(browser->GetIdentifier());
+        }
+        RefreshPageDialog();
         load_counts_.erase(browser->GetIdentifier());
         person_downloads_.Forget(browser->GetIdentifier());
     }
@@ -5450,6 +5471,9 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         RefreshAddressIndicators();
     }
     owner->navigation_state().OnLoadStart(frame->GetURL().ToString());
+    // A question of the document before this one can no longer be answered.
+    page_dialogs_.Drop(browser->GetIdentifier());
+    RefreshPageDialog();
     owner->SetSettingsDocumentReady(false);
     if (find_tab_.has_value() && *find_tab_ == owner->id()) {
         // The old counts describe a document that is gone.
@@ -5470,7 +5494,17 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     // Chromium's own error page finishes at the address that failed, which is not a visit.
     const bool failed = owner->navigation_state().snapshot().load_phase == LoadPhase::kFailed;
     owner->navigation_state().OnLoadEnd(http_status_code);
-    if (!failed && history_ != nullptr && prefs_.remember_history) {
+    // The tab reached another page, so a certificate page it never took is stale.
+    if (http_status_code >= 200 && http_status_code != kCertificatePageStatus) {
+        const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+        const auto unused = cert_pages_.find(browser->GetIdentifier());
+        if (unused != cert_pages_.end() && unused->second.first != frame->GetURL().ToString()) {
+            cert_pages_.erase(unused);
+        }
+    }
+    // The certificate page stands at the site's address but is not a visit to it.
+    if (!failed && history_ != nullptr && prefs_.remember_history &&
+        http_status_code != kCertificatePageStatus) {
         const NavigationSnapshot& navigation = owner->navigation_state().snapshot();
         // Island has no private-mode model yet. Keep the explicit parameter so
         // a future private tab cannot accidentally inherit history capture.
@@ -5494,7 +5528,8 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
 }
 
 void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                                ErrorCode error_code, const CefString&, const CefString&) {
+                                ErrorCode error_code, const CefString&,
+                                const CefString& failed_url) {
     CEF_REQUIRE_UI_THREAD();
 
     Tab* owner = FindTabByBrowser(browser);
@@ -5503,6 +5538,9 @@ void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     }
 
     owner->navigation_state().OnLoadError(static_cast<int>(error_code));
+    if (IsCertificateError(static_cast<int>(error_code))) {
+        ShowCertificateError(browser, frame, failed_url.ToString(), static_cast<int>(error_code));
+    }
 }
 
 void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
@@ -5681,6 +5719,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     if (close_card_ != nullptr) {
         close_card_->UpdateBounds();
     }
+    if (page_dialog_card_ != nullptr) {
+        page_dialog_card_->UpdateBounds();
+    }
     if (notice_ != nullptr) {
         notice_->UpdateBounds();
     }
@@ -5798,6 +5839,9 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         // carry no unload handlers, so the cancel path TryCloseBrowser allows
         // for cannot arise in practice.
         closing_ = true;
+        // Chromium waits for an open leave question and does not ask again, so it would hang.
+        page_dialogs_.AnswerAllForClosing();
+        page_dialog_card_.reset();
         // No agent tool call may touch the model once teardown starts, and the
         // panel's browser closes alongside the tab browsers.
         ShutdownAgentHost();
@@ -6267,6 +6311,7 @@ void BrowserWindow::AttachActiveTabObservers() {
     RefreshAddressIndicators();
     if (tab == nullptr) {
         UpdateChromeCollections();
+        RefreshPageDialog();
         return;
     }
     // SetObserver pushes the tab's current snapshot through OnNavigationChanged,
@@ -6298,6 +6343,7 @@ void BrowserWindow::RequestViewSwap() {
     ++view_swap_count_;
     AttachActiveTabBrowserView();
     FocusAttachedContent();
+    RefreshPageDialog();
 }
 
 void BrowserWindow::FocusAttachedContent() {
@@ -6510,6 +6556,7 @@ void BrowserWindow::RunPendingViewSwap(std::uint64_t generation) {
     ++view_swap_count_;
     AttachActiveTabBrowserView();
     FocusAttachedContent();
+    RefreshPageDialog();
 }
 
 void BrowserWindow::SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch) {
@@ -7388,6 +7435,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (close_card_ != nullptr) {
         close_card_->ApplyTheme(tokens);
     }
+    // The cards take their colors when built.
+    page_dialog_card_.reset();
+    RefreshPageDialog();
     notice_.reset();
     RefreshNotice();
     if (find_overlay_ != nullptr) {
@@ -7436,6 +7486,7 @@ void BrowserWindow::DetachChromeAndObservers() {
         close_card_->Detach();
         close_card_.reset();
     }
+    page_dialog_card_.reset();
 #if defined(__APPLE__)
     WatchSystemAppearance({});
 #endif
