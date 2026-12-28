@@ -15,6 +15,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Island's own cards for the messages a page shows (alert, confirm, prompt and leaving the page),
+  headed with the site that asks, with a way to stop a page that keeps asking.
+- A site with an invalid certificate shows a page that says why. There is no way past it.
+- Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
+  from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
 - One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
   volcano, a message in a bottle or an octopus.
 - Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
@@ -22,6 +27,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Changed
 
+- macOS: the menu bar has File, Edit, View, History, Tab and Spaces menus in place of one long
+  Browser menu. The numbered-tab and alternate shortcuts still work without being listed.
 - Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
   space, and an arrow at either end leads to the rest.
 - Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
@@ -32,6 +39,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Settings > Appearance > App icon: choose one of eight variations of the Island icon, or Automatic. It shows in the Dock, also after Island quits (macOS), or on the window and taskbar (Windows, Linux); shortcuts and Finder keep the default icon.
+- Print the page on screen (⌘P or Ctrl+P), or save it as a PDF from the command palette. On Linux,
+  Print saves a PDF.
 - A History page: visits by day with search, forget one address, or clear everything (#111).
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
@@ -58,9 +68,14 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A long tab list in the sidebar no longer scrolls sideways as well when macOS shows scrollbars at
+  all times.
+- The `+N` button after the favorite icons is no longer cut off in a Native sidebar; one icon fewer
+  shows when there is no room for it.
 - A command palette row no longer keeps the folder of the bookmark it showed before.
 - "Move Split Divider Left" and "Move Split Divider Right" change the width of the two halves again.
 - Pages that failed to load are no longer added to the history.
+- A page that fails to load no longer gives its error title to the previous page in the history.
 - "New tab" on the All tabs page could crash the browser, and "Open in new tab" on a bookmark
   could open an empty tab.
 - The address field and the palettes now clear when they should: after switching to a space on the

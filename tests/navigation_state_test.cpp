@@ -176,6 +176,19 @@ TEST(NavigationState, CompletesForHttpErrorsAndStoresTheStatus) {
     EXPECT_EQ(state.snapshot().network_error, std::nullopt);
 }
 
+TEST(NavigationState, StaysFailedWhenTheErrorPageFinishesUntilTheNextLoad) {
+    NavigationState state;
+    state.OnLoadStart("https://example.test/");
+    state.OnLoadError(kNetworkNameNotResolved);
+
+    state.OnLoadEnd(0);
+
+    EXPECT_EQ(state.snapshot().load_phase, LoadPhase::kFailed);
+    EXPECT_EQ(state.snapshot().network_error, kNetworkNameNotResolved);
+    state.OnLoadStart("https://example.test/next");
+    EXPECT_EQ(state.snapshot().load_phase, LoadPhase::kLoading);
+}
+
 TEST(NavigationState, FailsForNetworkErrors) {
     NavigationState state;
     state.OnLoadStart("https://example.test/");

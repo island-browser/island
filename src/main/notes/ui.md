@@ -8,6 +8,10 @@
 
 Address field text/editing state. `kAddressPlaceholderText` is drawn (textfield placeholder; Native's idle label) only while the field is empty and at rest, never stored as text. `UpdateSearchQuery` shows a search engine's query as the resting text
 
+### `address_suggestions.{h,cc}`, `suggestion_overlay.{h,cc}`, `browser_window_suggest.cc`
+
+The list under the address field. CEF-free: ranking (`RankAddressSuggestions`: tab, favorite, bookmark, history; one row per page), the highlight (none until an arrow key) and the card geometry. The card is an overlay with `can_activate=false`, so the field keeps the keyboard; it is destroyed when hidden. A row opens on the mouse press reported by `mouse_down_monitor.h` (macOS), because the field may lose focus before a release. Candidates are only on-device data: adding a network source is a privacy change that needs the owner's decision
+
 ### `address_input.{h,cc}`
 
 CEF-free address-bar heuristic: explicit scheme / host-like text becomes a URL (bare hosts get `https://`), everything else is a web search. Used only by `BrowserWindow::ResolveAddressInput`

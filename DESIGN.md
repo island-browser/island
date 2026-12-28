@@ -9,8 +9,8 @@
   Arc (per-space color as identity). Gradients are explicitly out.
 - Consumers: the native chrome (`src/main/design_tokens.cc`), the browser's internal pages
   (`src/main/pages/*.html`, which receive the live tokens from the native state), and the product
-  site, which lives in its own repository (`island-browser/island-site`) and checks its CSS variables
-  against the block below in CI.
+  site, which lives in its own repository (`island-browser/site`). The site has its own colors and
+  fonts, described in its own `DESIGN.md`; from the block below it takes only radii, spacing and motion.
 
 ## 1. Atmosphere & Identity
 
@@ -30,9 +30,9 @@ surface depicts a feature that does not exist in the build.
 The fenced `design-tokens` block below is the single machine-readable source of truth for the Island
 design contract. The tables in this section document it in human-readable form; the native runtime
 tokens (`src/main/design_tokens.cc`) and the drift tests (`tests/design/test_token_contract.py`,
-`tests/design_tokens_test.cpp`) must stay consistent with it, and the product site
-(`island-browser/site`) checks its own CSS variables against it. Any change to these values must
-update the block and pass the drift tests before it ships.
+`tests/design_tokens_test.cpp`) must stay consistent with it. The product site
+(`island-browser/site`) checks only its radii, spacing and motion against it. Any change to these
+values must update the block and pass the drift tests before it ships.
 Colors are opaque `#RRGGBB` hex; spacings, radii, and the rail width are DIP
 values.
 
@@ -268,7 +268,7 @@ every one of those surfaces (asserted for pure white/black spaces at every inten
 
 Primary is `Geist, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`; mono
 is `Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace`. The native chrome registers the
-vendored Geist files at startup; the product site self-hosts them. Headings are set tight
+vendored Geist files at startup. Headings are set tight
 (negative tracking), labels and metadata in uppercase Geist Mono at 11–12px with wide tracking,
 keys and code in Geist Mono.
 
@@ -525,13 +525,14 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   Space at the right. A space without an icon is a dot in its color; the selected one sits on a
   rounded plate. The space's name is the tooltip and the tabs header. When the chips no longer
   fit at 16 DIP, the row shows those around the active space and an arrow chip at either end.
-- Global strip: exactly `min(6, count)` icons then `+N`, never more. The "+" (add current page) is
-  not in the strip: it trails the global header row (Arc and Graphite: only before the first tile). `ComputeGlobalStripLayout` fits the
-  strip into the inner width (`rail_width − 2·spacing_3 − 10`): the plate shrinks from 28 toward
-  24 DIP and the gap from 4 toward 2 DIP. Native 248 (inner 214) shows six icons with a 28-DIP plate
-  and a 3-DIP gap. Arc/Graphite 286 (inner 252) keep 28/4. Native compact (200, inner 166) cannot
-  hold six icons and "+N" at the 24/2 floors, so it shows five icons and "+N" (ruling R14, accepted:
-  Native compact shows 5 icons plus `+N`).
+- Global strip: up to 6 icons, as many as fit, then `+N` for the rest. The "+" (add current page)
+  is not in the strip: it trails the global header row (Arc and Graphite: only before the first
+  tile). `ComputeGlobalStripLayout` fits the strip into the sidebar's inner width (the rail width
+  less both side paddings and the 15 DIP a macOS scrollbar can take) less 4 DIP on each side for the
+  focus ring. A control is 28 DIP wide, the width a button with a 16 DIP icon takes, and only the
+  gap shrinks, from 4 toward 2 DIP, so `+N` is never pushed out. With more than 6 favorites Arc and
+  Graphite (inner 239) show six icons and `+N`, Native 248 (inner 201) shows five and `+N`, and
+  Native compact (inner 169) shows four and `+N`.
 - Space favorite rows are 28 DIP in Native compact, 34 DIP in Native comfortable, and 32 DIP in Arc
   and Graphite. The row menu and command palette expose reorder actions when a favorite can move.
   The status row announces its new position. CEF's custom-view API supplies no drag event path for
@@ -558,6 +559,13 @@ one line, then `Cancel` and the confirming button (`Close`, `Quit`, `Restart`, `
 ignored, a held key counts once on macOS, and Escape cancels. The card goes when nothing is left to lose.
 It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
 is up.
+
+### App icon picker
+
+Settings > Appearance > App icon: a wrapping grid of nine tiles with a 6 DIP gap. A tile is 76 DIP
+wide with a 10 DIP radius: the icon at 48 DIP, its name below in 12 px. The chosen tile has the
+neutral `--fill` background, hover the same fill at 60%, focus the page's neutral 2 px ring. No
+accent color. The art is light or dark by the system appearance, not by Island's theme.
 
 ### Full-screen page and hint
 

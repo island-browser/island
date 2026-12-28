@@ -30,6 +30,8 @@ namespace {
 
 constexpr int kReturnKeyCode = 0x0D;
 constexpr int kEscapeKeyCode = 0x1B;
+constexpr int kArrowUpKeyCode = 0x26;
+constexpr int kArrowDownKeyCode = 0x28;
 
 // Flex weights run on a 0..100 budget: the first pane gets the ratio's share,
 // clamped so neither pane can fully collapse while the split is attached.
@@ -992,6 +994,24 @@ class BrowserChrome::SurfacePanelDelegate final : public CefPanelDelegate {
     }
 
     void SetPreferredSize(CefSize size) { preferred_size_ = size; }
+    // For a scroll view: runs after its height or its scrollbar's width changes, outside the
+    // layout that changed it.
+    void SetViewportChanged(void (BrowserChrome::*handler)()) { viewport_changed_ = handler; }
+    void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& bounds) override {
+        CefRefPtr<CefScrollView> scroll =
+            viewport_changed_ == nullptr ? nullptr : view->AsScrollView();
+        if (scroll == nullptr) {
+            return;
+        }
+        const int bar = scroll->GetVerticalScrollbarWidth();
+        if (bounds.height == height_ && bar == bar_) {
+            return;
+        }
+        height_ = bounds.height;
+        bar_ = bar;
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&SurfacePanelDelegate::Notify,
+                                                                CefRefPtr(this))));
+    }
     // Pins a row's height in the box layout; a zero width means unbounded.
     void SetMinimumSize(CefSize size) { minimum_size_ = size; }
     void SetMaximumSize(CefSize size) { maximum_size_ = size; }
@@ -1008,6 +1028,15 @@ class BrowserChrome::SurfacePanelDelegate final : public CefPanelDelegate {
     }
 
   private:
+    void Notify() {
+        if (chrome_ != nullptr && viewport_changed_ != nullptr) {
+            (chrome_->*viewport_changed_)();
+        }
+    }
+
+    void (BrowserChrome::*viewport_changed_)() = nullptr;
+    int height_ = 0;
+    int bar_ = 0;
     BrowserChrome* chrome_;
     BrowserChrome::SurfaceSlot slot_;
     CefSize preferred_size_;
@@ -1519,6 +1548,7 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     CefRefPtr<SurfacePanelDelegate> tab_list_scroll_delegate =
         new SurfacePanelDelegate(this, SurfaceSlot::kRail, CefSize(0, 0), CefSize(0, 0));
     surface_delegates_.push_back(tab_list_scroll_delegate);
+    tab_list_scroll_delegate->SetViewportChanged(&BrowserChrome::OnTabListViewportChanged);
     CefRefPtr<CefScrollView> tab_list_scroll =
         CefScrollView::CreateScrollView(tab_list_scroll_delegate);
     tab_list_scroll->SetContentView(tab_strip_);
@@ -1762,6 +1792,7 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     CefRefPtr<SurfacePanelDelegate> collapsed_scroll_delegate =
         new SurfacePanelDelegate(this, SurfaceSlot::kRail, CefSize(0, 0), CefSize(0, 0));
     surface_delegates_.push_back(collapsed_scroll_delegate);
+    collapsed_scroll_delegate->SetViewportChanged(&BrowserChrome::OnTabListViewportChanged);
     CefRefPtr<CefScrollView> collapsed_scroll =
         CefScrollView::CreateScrollView(collapsed_scroll_delegate);
     collapsed_scroll->SetContentView(collapsed_tab_list_);
@@ -1970,6 +2001,17 @@ ChromeGeometrySnapshot BrowserChrome::view_bounds_snapshot() const {
         .browser_content_bounds = ToDipRect(browser_content_->GetBounds()),
         .browser_view_bounds = ToDipRect(browser_view_->GetBounds()),
     };
+}
+
+DipRect BrowserChrome::AddressBoundsInWindow() const {
+    CEF_REQUIRE_UI_THREAD();
+    if (address_row_ == nullptr) {
+        return {};
+    }
+    CefPoint origin(0, 0);
+    address_row_->ConvertPointToWindow(origin);
+    const CefSize size = address_row_->GetSize();
+    return {.x = origin.x, .y = origin.y, .width = size.width, .height = size.height};
 }
 
 DipRect BrowserChrome::PageBoundsInWindow() const {
@@ -3035,6 +3077,19 @@ void BrowserChrome::RebuildCollapsedTabs() {
     UpdateCollapsedTabListSize();
 }
 
+void BrowserChrome::OnTabListViewportChanged() {
+    CEF_REQUIRE_UI_THREAD();
+    UpdateTabStripPreferredSize();
+    UpdateCollapsedTabListSize();
+    const CefRefPtr<CefView> expanded = tab_list_scroll_.get();
+    for (const CefRefPtr<CefView>& view : {expanded, collapsed_tab_scroll_}) {
+        if (view != nullptr) {
+            view->InvalidateLayout();
+        }
+    }
+    PushCornerPatches();
+}
+
 void BrowserChrome::UpdateCollapsedTabListSize() {
     const std::size_t separators = (collapsed_pinned_separator_wrapper_ != nullptr ? 1 : 0) +
                                    (collapsed_favorite_separator_wrapper_ != nullptr ? 1 : 0);
@@ -4098,19 +4153,34 @@ bool BrowserChrome::HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield,
     if (detached_ || event.type != KEYEVENT_RAWKEYDOWN) {
         return false;
     }
+    if (event.windows_key_code == kArrowUpKeyCode || event.windows_key_code == kArrowDownKeyCode) {
+        return host_->MoveAddressSuggestion(event.windows_key_code == kArrowUpKeyCode ? -1 : 1);
+    }
     if (event.windows_key_code == kReturnKeyCode) {
+        if (host_->AcceptAddressSuggestion()) {
+            return true;
+        }
         const std::string draft = textfield->GetText().ToString();
         host_->SubmitAddressDraft(draft);
         return true;
     }
     if (event.windows_key_code == kEscapeKeyCode) {
+        // The first Escape closes the list, the next one gives up the edit.
+        if (host_->CloseAddressSuggestions()) {
+            return true;
+        }
         host_->CancelAddressEditing();
         return true;
     }
     return false;
 }
 
-void BrowserChrome::HandleAddressUserAction(CefRefPtr<CefTextfield>) { CEF_REQUIRE_UI_THREAD(); }
+void BrowserChrome::HandleAddressUserAction(CefRefPtr<CefTextfield> textfield) {
+    CEF_REQUIRE_UI_THREAD();
+    if (!detached_ && address_editing_) {
+        host_->OnAddressTextEdited(textfield->GetText().ToString());
+    }
+}
 
 void BrowserChrome::HandleAddressFocus() {
     CEF_REQUIRE_UI_THREAD();

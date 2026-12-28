@@ -1,0 +1,240 @@
+#include "page_dialog_overlay.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "browser_chrome.h"
+#include "include/views/cef_box_layout.h"
+#include "include/views/cef_button_delegate.h"
+#include "include/views/cef_label_button.h"
+#include "include/views/cef_overlay_controller.h"
+#include "include/views/cef_panel.h"
+#include "include/views/cef_panel_delegate.h"
+#include "include/views/cef_textfield.h"
+#include "include/views/cef_textfield_delegate.h"
+#include "include/views/cef_window.h"
+#include "include/wrapper/cef_helpers.h"
+#include "search_palette_model.h"
+
+namespace island {
+namespace {
+
+constexpr int kInsetDip = 12;
+constexpr int kLineHeightDip = 18;
+constexpr int kRowHeightDip = 28;
+constexpr int kRowGapDip = 8;
+constexpr int kButtonWidthDip = 76;
+constexpr int kEnterKey = 0x0D;
+constexpr int kEscapeKey = 0x1B;
+
+enum ButtonId { kOk = 1, kCancel, kStop };
+
+}  // namespace
+
+class PageDialogOverlay::SurfaceDelegate final : public CefPanelDelegate {
+  public:
+    explicit SurfaceDelegate(CefSize size) : size_(size) {}
+    CefSize GetPreferredSize(CefRefPtr<CefView>) override { return size_; }
+
+  private:
+    CefSize size_;
+    IMPLEMENT_REFCOUNTING(SurfaceDelegate);
+};
+
+class PageDialogOverlay::ButtonDelegate final : public CefButtonDelegate {
+  public:
+    explicit ButtonDelegate(PageDialogOverlay* overlay) : overlay_(overlay) {}
+    void Detach() { overlay_ = nullptr; }
+
+    void OnButtonPressed(CefRefPtr<CefButton> button) override {
+        CEF_REQUIRE_UI_THREAD();
+        if (overlay_ != nullptr) {
+            overlay_->Answer(button->GetID() == kOk, button->GetID() == kStop);
+        }
+    }
+
+  private:
+    PageDialogOverlay* overlay_;
+    IMPLEMENT_REFCOUNTING(ButtonDelegate);
+};
+
+class PageDialogOverlay::FieldDelegate final : public CefTextfieldDelegate {
+  public:
+    explicit FieldDelegate(PageDialogOverlay* overlay) : overlay_(overlay) {}
+    void Detach() { overlay_ = nullptr; }
+
+    bool OnKeyEvent(CefRefPtr<CefTextfield>, const CefKeyEvent& event) override {
+        CEF_REQUIRE_UI_THREAD();
+        const int key = event.windows_key_code;
+        if (overlay_ == nullptr || event.type != KEYEVENT_RAWKEYDOWN ||
+            (key != kEnterKey && key != kEscapeKey)) {
+            return false;
+        }
+        overlay_->Answer(key == kEnterKey, /*stop=*/false);
+        return true;
+    }
+
+  private:
+    PageDialogOverlay* overlay_;
+    IMPLEMENT_REFCOUNTING(FieldDelegate);
+};
+
+PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> window,
+                                     ChromeTokens tokens, int browser, const PageDialog& dialog,
+                                     bool take_keyboard)
+    : host_(&host),
+      window_(std::move(window)),
+      tokens_(tokens),
+      browser_(browser),
+      serial_(dialog.serial) {
+    CEF_REQUIRE_UI_THREAD();
+    const PageDialogText text = MakePageDialogText(dialog);
+    const bool prompt = dialog.kind == PageDialogKind::kPrompt;
+    const int lines = 1 + static_cast<int>(text.lines.size());
+    height_ = 2 * kInsetDip + lines * kLineHeightDip + kRowGapDip + kRowHeightDip +
+              (prompt ? kRowGapDip + kRowHeightDip : 0);
+
+    const ArgbColor surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_);
+    const ArgbColor well = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kQueryWell, tokens_);
+    surface_delegate_ = new SurfaceDelegate(CefSize(kContentWidthDip, height_));
+    CefRefPtr<CefPanel> panel = CefPanel::CreatePanel(surface_delegate_);
+    CefBoxLayoutSettings column;
+    column.horizontal = static_cast<int>(false);
+    column.inside_border_insets = CefInsets(kInsetDip, kInsetDip, kInsetDip, kInsetDip);
+    column.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+    panel->SetToBoxLayout(column);
+    panel->SetBackgroundColor(surface.argb);
+
+    button_delegate_ = new ButtonDelegate(this);
+    const auto add_line = [&](const std::string& words, const char* font, ArgbColor color) {
+        CefRefPtr<CefLabelButton> line = CefLabelButton::CreateLabelButton(button_delegate_, words);
+        line->SetAccessibleName(words);
+        line->SetFocusable(false);
+        line->SetEnabled(false);
+        line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+        line->SetMinimumSize(CefSize(0, kLineHeightDip));
+        line->SetMaximumSize(CefSize(0, kLineHeightDip));
+        line->SetFontList(font);
+        line->SetBackgroundColor(surface.argb);
+        line->SetTextColor(CEF_BUTTON_STATE_DISABLED, color.argb);
+        panel->AddChildView(line);
+        return line;
+    };
+    // The title is measured in its own font.
+    const CefRefPtr<CefLabelButton> title =
+        add_line(text.title, "Geist, Medium 13px", tokens_.text);
+    const int window_width = window_ != nullptr ? window_->GetBounds().width : 0;
+    const int room =
+        std::min(kContentWidthDip, std::max(0, window_width - 2 * kInsetDip)) - 2 * kInsetDip;
+    if (window_ != nullptr) {
+        title->SetMaximumSize(CefSize(0, 0));
+        const std::string fitted = FitTitle(text.title, [&](const std::string& words) {
+            title->SetText(words);
+            return title->GetPreferredSize().width <= room;
+        });
+        title->SetText(fitted);
+        title->SetAccessibleName(text.title);
+        title->SetMaximumSize(CefSize(0, kLineHeightDip));
+    }
+    for (const std::string& line : text.lines) {
+        add_line(line, "Geist, 13px", tokens_.text_secondary);
+    }
+    if (prompt) {
+        field_delegate_ = new FieldDelegate(this);
+        field_ = CefTextfield::CreateTextfield(field_delegate_);
+        field_->SetAccessibleName("Answer");
+        field_->SetFontList("Geist, 13px");
+        field_->SetText(dialog.default_prompt);
+        panel->AddChildView(field_);
+    }
+
+    CefRefPtr<CefPanel> actions = CefPanel::CreatePanel(
+        new SurfaceDelegate(CefSize(kContentWidthDip - 2 * kInsetDip, kRowGapDip + kRowHeightDip)));
+    CefBoxLayoutSettings row;
+    row.horizontal = static_cast<int>(true);
+    row.between_child_spacing = tokens_.spacing_2_dip;
+    row.inside_border_insets = CefInsets(kRowGapDip, 0, 0, 0);
+    row.main_axis_alignment = CEF_AXIS_ALIGNMENT_END;
+    actions->SetToBoxLayout(row);
+    actions->SetBackgroundColor(surface.argb);
+    const auto add_button = [&](ButtonId id, const std::string& words) {
+        CefRefPtr<CefLabelButton> button =
+            CefLabelButton::CreateLabelButton(button_delegate_, words);
+        button->SetID(id);
+        button->SetAccessibleName(words);
+        button->SetFocusable(false);
+        button->SetMinimumSize(CefSize(kButtonWidthDip, kRowHeightDip));
+        button->SetInkDropEnabled(true);
+        button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+        button->SetFontList("Geist, Medium 12px");
+        button->SetBackgroundColor(well.argb);
+        button->SetEnabledTextColors(tokens_.text.argb);
+        actions->AddChildView(button);
+    };
+    if (dialog.can_stop) {
+        add_button(kStop, "Stop this page\xE2\x80\x99s dialogs");
+    }
+    if (!text.cancel.empty()) {
+        add_button(kCancel, text.cancel);
+    }
+    add_button(kOk, text.confirm);
+    panel->AddChildView(actions);
+
+    overlay_root_ = card_.Wrap(panel, tokens_);
+    card_.SetContentSize(kContentWidthDip, height_);
+    if (window_ == nullptr) {
+        return;
+    }
+    overlay_.Adopt(window_->AddOverlayView(overlay_root_, CEF_DOCKING_MODE_CUSTOM,
+                                           /*can_activate=*/prompt));
+    if (!overlay_.has_overlay()) {
+        return;
+    }
+    gate_.Start(std::chrono::steady_clock::now());
+    UpdateBounds();
+    overlay_.get()->SetVisible(true);
+    if (field_ != nullptr && take_keyboard) {
+        field_->RequestFocus();
+        field_->SelectAll(/*reversed=*/false);
+    }
+}
+
+PageDialogOverlay::~PageDialogOverlay() { Detach(); }
+
+void PageDialogOverlay::Answer(bool ok, bool stop) {
+    // A click or key already on its way when the card appeared does not count.
+    if (host_ == nullptr || !gate_.Press(std::chrono::steady_clock::now())) {
+        return;
+    }
+    host_->OnPageDialogAnswered(
+        browser_, serial_, ok,
+        field_ != nullptr && ok ? field_->GetText().ToString() : std::string(), stop);
+}
+
+void PageDialogOverlay::UpdateBounds() {
+    CEF_REQUIRE_UI_THREAD();
+    if (window_ == nullptr || !overlay_.has_overlay()) {
+        return;
+    }
+    const int window_width = window_->GetBounds().width;
+    const int width = std::max(0, std::min(kContentWidthDip, window_width - 2 * kInsetDip));
+    card_.SetContentSize(width, height_);
+    overlay_.get()->SetBounds(OverlayCard::OverlayBoundsForContent(
+        CefRect((window_width - width) / 2, kTopDip, width, height_)));
+}
+
+void PageDialogOverlay::Detach() {
+    CEF_REQUIRE_UI_THREAD();
+    if (host_ == nullptr) {
+        return;
+    }
+    host_ = nullptr;
+    button_delegate_->Detach();
+    if (field_delegate_ != nullptr) {
+        field_delegate_->Detach();
+    }
+    overlay_.DestroyNow();
+    window_ = nullptr;
+}
+
+}  // namespace island

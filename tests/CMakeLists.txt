@@ -17,10 +17,13 @@ include(GoogleTest)
 
 add_executable(island_tests
     download_guard_test.cpp
+    page_dialog_test.cpp
+    pdf_save_test.cpp
     retired_pages_test.cpp
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
+    address_suggestions_test.cpp
     address_policy_test.cpp
     local_page_test.cpp
     bookmark_import_test.cpp
@@ -58,6 +61,7 @@ add_executable(island_tests
     peek_layout_test.cpp
     link_open_policy_test.cpp
     prefs_store_test.cpp
+    app_icon_test.cpp
     reader_mode_test.cpp
     settings_focus_test.cpp
     collect_prompt_test.cpp
@@ -88,6 +92,7 @@ add_executable(island_tests
     window_agent_host_test.cpp
 
     "${CMAKE_SOURCE_DIR}/src/main/address_bar_model.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/address_suggestions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_input.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/agent_context.cc"
@@ -105,15 +110,19 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_session.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_workflows.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_print.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/notice_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_routing.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_suggest.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_research.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_address_parser.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_content_blocker.cc"
     "${CMAKE_SOURCE_DIR}/src/main/cef_update_fetcher.cc"
     "${CMAKE_SOURCE_DIR}/src/main/command_palette.cc"
     "${CMAKE_SOURCE_DIR}/src/main/command_palette_view.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/suggestion_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/content_blocker.cc"
     "${CMAKE_SOURCE_DIR}/src/main/content_blocker_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/data_paths.cc"
@@ -125,6 +134,10 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/download_guard.cc"
     "${CMAKE_SOURCE_DIR}/src/main/unsaved_probe.cc"
     "${CMAKE_SOURCE_DIR}/src/main/close_card_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_dialogs.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/cert_error_page.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/page_dialog.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/page_dialog_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_close.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_retire.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
@@ -144,6 +157,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/peek_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/link_open_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/prefs_store.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/app_icon.cc"
     "${CMAKE_SOURCE_DIR}/src/main/collect_prompt.cc"
     "${CMAKE_SOURCE_DIR}/src/main/report_store.cc"
     "${CMAKE_SOURCE_DIR}/src/main/research_prompt.cc"
@@ -210,6 +224,7 @@ gtest_discover_tests(island_content_blocker_stub_tests)
 if(APPLE)
     target_sources(island_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/main/macos/bookmark_import_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/clipboard_mac.mm"
+                    "${CMAKE_SOURCE_DIR}/src/main/macos/dock_icon_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/keymap_menu_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
@@ -217,12 +232,20 @@ if(APPLE)
                     keymap_menu_mac_test.mm)
     target_link_libraries(island_tests PRIVATE "-framework QuartzCore")
     set_source_files_properties("${CMAKE_SOURCE_DIR}/src/main/macos/fullscreen_hint_mac.mm"
+                                "${CMAKE_SOURCE_DIR}/src/main/macos/dock_icon_mac.mm"
                                 "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
                                 "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                                 PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 else()
     target_sources(island_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/main/bookmark_import_stub.cc"
                     "${CMAKE_SOURCE_DIR}/src/main/clipboard_stub.cc")
+    if(WIN32)
+        target_sources(island_tests PRIVATE
+                       "${CMAKE_SOURCE_DIR}/src/main/windows/system_appearance_win.cc")
+    else()
+        target_sources(island_tests PRIVATE
+                       "${CMAKE_SOURCE_DIR}/src/main/linux/system_appearance_linux.cc")
+    endif()
 endif()
 if(NOT APPLE)
     target_link_libraries(island_tests PRIVATE libcef_lib)

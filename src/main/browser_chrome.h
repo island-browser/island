@@ -32,6 +32,7 @@
 #include "design_tokens.h"
 #include "icon_catalog.h"
 #include "include/cef_image.h"
+#include "include/views/cef_scroll_view.h"
 #include "navigation_state.h"
 #include "overlay_card.h"
 #include "page_card.h"
@@ -403,6 +404,14 @@ class BrowserChromeHost {
     virtual void SetAddressFocusRingSuppressed(bool suppressed) = 0;
     virtual void CancelAddressEditing() = 0;
     virtual void SubmitAddressDraft(std::string_view draft) = 0;
+    // The person changed the address field's text: the window updates the suggestions.
+    virtual void OnAddressTextEdited(std::string_view) {}
+    // Arrow keys in the address field. False when no suggestions are listed.
+    virtual bool MoveAddressSuggestion(int) { return false; }
+    // Return in the address field. False when no suggestion is highlighted.
+    virtual bool AcceptAddressSuggestion() { return false; }
+    // Escape in the address field. False when there was no list to close.
+    virtual bool CloseAddressSuggestions() { return false; }
     virtual void FocusBrowserView() = 0;
     // Arc-style rail affordances.
     virtual void SetTabPinned(std::size_t index, bool pinned) = 0;
@@ -445,6 +454,8 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] ChromeGeometrySnapshot view_bounds_snapshot() const;
     // The page area in window coordinates. The snapshot's is relative to the content column.
     [[nodiscard]] DipRect PageBoundsInWindow() const;
+    // The address field's plate, where the suggestion list hangs from.
+    [[nodiscard]] DipRect AddressBoundsInWindow() const;
     // `child` of the content column, moved into the column's parent coordinates.
     [[nodiscard]] static DipRect OffsetByColumn(const DipRect& column,
                                                 const DipRect& child) noexcept {
@@ -1332,10 +1343,10 @@ class BrowserChrome final : public NavigationObserver {
     // so tab rows, space chips, footer buttons, and the address pill align.
     [[nodiscard]] static constexpr int TabRowHeightDip() { return 32; }
     [[nodiscard]] static constexpr int SpacePillHeightDip() { return 32; }
-    // The tab list scrolls inside the rail; its rows stop short of the rail's
-    // right inset by this gutter so a classic scrollbar never forces a
-    // horizontal one.
-    [[nodiscard]] static constexpr int TabListScrollGutterDip() { return 10; }
+    // The tab list scrolls inside the rail; its rows stop short of the rail's right inset by
+    // this gutter, the width of a macOS scrollbar that takes room, so such a bar never forces
+    // a horizontal one.
+    [[nodiscard]] static constexpr int TabListScrollGutterDip() { return 15; }
     // The global header row (label plus "+") is one plate tall, so the add control fits its row.
     [[nodiscard]] static constexpr int GlobalHeaderRowHeightDip() { return 24; }
     // The width the global strip and the header row share: the sidebar's inner width.
@@ -1434,6 +1445,9 @@ class BrowserChrome final : public NavigationObserver {
     void RebuildCollapsedTabs();
     void RebuildCollapsedSpaces();
     void UpdateCollapsedTabListSize();
+    // A scroll view that fits grows its content to the viewport and the size stays, so a shorter
+    // window or a bar that starts taking room would scroll sideways. Both lists are sized again.
+    void OnTabListViewportChanged();
     void ApplyRailButtonTheme();
     bool HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event);
     void HandleAddressUserAction(CefRefPtr<CefTextfield> textfield);
@@ -1616,7 +1630,7 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefPanel> collapsed_divider_;
     CefRefPtr<CefPanel> collapsed_space_list_;
     CefRefPtr<SurfacePanelDelegate> tab_strip_delegate_;
-    CefRefPtr<CefView> tab_list_scroll_;
+    CefRefPtr<CefScrollView> tab_list_scroll_;
     CefRefPtr<CefPanel> space_switcher_;
     CefRefPtr<CefPanel> rail_footer_;
     CefRefPtr<SurfacePanelDelegate> rail_footer_delegate_;

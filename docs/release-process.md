@@ -25,12 +25,14 @@ What has been checked on each target is in `docs/supported-platforms.md`.
 
 ## Publish a version
 
-1. Run `python3 scripts/version.py bump <part>` in a pull request. It moves the `[Unreleased]` notes
+1. Merges do not build `main`, so build it first: dispatch `build-release.yml`, which builds all six
+   targets and publishes a new `nightly`. Fix what fails, and try the builds you need to try.
+2. Run `python3 scripts/version.py bump <part>` in a pull request. It moves the `[Unreleased]` notes
    in `CHANGELOG.md` under the new version.
-2. The owner merges it. Combine stacked release branches first and merge once, because each merge
-   that changes the app starts six builds.
-3. `version-tag.yml` tags the commit `v<VERSION>`, and `build-release.yml` builds and publishes it.
-4. Check that the release has 13 files: six archives, six installers and `SHA256SUMS.txt`. Only then
+3. The owner merges it. Combine stacked release branches first and merge once, because each merge
+   that changes `VERSION` starts six builds.
+4. `version-tag.yml` tags the commit `v<VERSION>`, and `build-release.yml` builds and publishes it.
+5. Check that the release has 13 files: six archives, six installers and `SHA256SUMS.txt`. Only then
    call it published.
 
 A published version is never replaced. If the build fails after the tag exists, dispatch
@@ -38,8 +40,8 @@ A published version is never replaced. If the build fails after the tag exists, 
 
 ## Automatic unsigned releases
 
-`.github/workflows/build-release.yml` runs on pushes to `main` that change the app (and on
-dispatch). It calls `package.yml` for all six targets and, only when all six succeed, publishes
+`.github/workflows/build-release.yml` runs on pushes to `main` that change `VERSION` (and on
+dispatch). Other merges build nothing. It calls `package.yml` for all six targets and, only when all six succeed, publishes
 unsigned GitHub releases — never a signed or stable one:
 
 - `nightly`: a rolling prerelease, never marked latest; deleted and recreated each time so its tag

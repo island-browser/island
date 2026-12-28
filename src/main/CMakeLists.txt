@@ -4,11 +4,13 @@ find_package(SQLite3 QUIET)
 add_library(island_browser_core STATIC
     ${ISLAND_LOCAL_PAGE_SOURCES}
     address_bar_model.cc
+    address_suggestions.cc
     address_input.cc
     agent_context.cc
     agent_navigation.cc
     local_page.cc
     address_policy.cc
+    app_icon.cc
     app_resources.cc
     bookmark_import.cc
     bookmark_store.cc
@@ -22,15 +24,19 @@ add_library(island_browser_core STATIC
     browser_window_session.cc
     browser_window_workflows.cc
     browser_window_backup.cc
+    browser_window_print.cc
+    notice_overlay.cc
     browser_window_web_data.cc
     browser_window_arc_import.cc
     browser_window_routing.cc
+    browser_window_suggest.cc
     browser_window_research.cc
     cef_address_parser.cc
     cef_content_blocker.cc
     cef_update_fetcher.cc
     command_palette.cc
     command_palette_view.cc
+    suggestion_overlay.cc
     content_blocker.cc
     content_blocker_policy.cc
     design_tokens.cc
@@ -41,6 +47,10 @@ add_library(island_browser_core STATIC
     download_guard.cc
     unsaved_probe.cc
     close_card_overlay.cc
+    browser_window_dialogs.cc
+    cert_error_page.cc
+    page_dialog.cc
+    page_dialog_overlay.cc
     browser_window_close.cc
     browser_window_retire.cc
     icon_catalog.cc
@@ -111,11 +121,13 @@ if(APPLE)
 
     target_sources(island_browser_core PRIVATE macos/bookmark_import_mac.mm
                                                macos/clipboard_mac.mm
+                                               macos/dock_icon_mac.mm
                                                macos/fullscreen_hint_mac.mm
                                                macos/font_registry_mac.mm
                                                macos/keymap_menu_mac.mm
                                                macos/mouse_down_mac.mm
                                                macos/page_card_mac.mm)
+    set_source_files_properties(macos/dock_icon_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/mouse_down_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/page_card_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/fullscreen_hint_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -214,6 +226,30 @@ if(APPLE)
     )
     COPY_MAC_FRAMEWORK(island_browser "${CEF_BINARY_DIR}" "${CEF_APP}")
 
+    # The Dock tile plug-in shows the chosen app icon while Island is not running.
+    add_library(IslandDockTile MODULE macos/dock_tile_plugin.mm app_icon.cc)
+    target_compile_features(IslandDockTile PRIVATE cxx_std_20)
+    target_compile_options(IslandDockTile PRIVATE -fobjc-arc)
+    target_include_directories(IslandDockTile PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(IslandDockTile PRIVATE "-framework Cocoa")
+    configure_file(macos/DockTile-Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist" @ONLY)
+    set_target_properties(IslandDockTile PROPERTIES
+        BUNDLE TRUE
+        BUNDLE_EXTENSION docktileplugin
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist"
+    )
+    add_dependencies(island_browser IslandDockTile)
+    # A change to the plug-in alone relinks the app, so the copy below runs again.
+    set_property(TARGET island_browser APPEND PROPERTY LINK_DEPENDS
+        "$<TARGET_FILE:IslandDockTile>" "${CMAKE_CURRENT_BINARY_DIR}/DockTile-Info.plist")
+    add_custom_command(
+        TARGET island_browser
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:IslandDockTile>"
+                "${CEF_APP}/Contents/PlugIns/IslandDockTile.docktileplugin"
+        VERBATIM
+    )
+
     foreach(_suffix_list ${CEF_HELPER_APP_SUFFIXES})
         string(REPLACE ":" ";" _suffix_list "${_suffix_list}")
         list(GET _suffix_list 0 _name_suffix)
@@ -252,13 +288,15 @@ if(APPLE)
         )
     endforeach()
 elseif(WIN32)
-    target_sources(island_browser_core PRIVATE windows/font_registry_win.cc bookmark_import_stub.cc clipboard_stub.cc)
+    target_sources(island_browser_core PRIVATE windows/font_registry_win.cc windows/system_appearance_win.cc
+                   bookmark_import_stub.cc clipboard_stub.cc)
     target_link_libraries(island_browser_core PRIVATE gdi32)
     include("${CMAKE_SOURCE_DIR}/cmake/platform/windows.cmake")
     island_add_windows_browser_target()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Fontconfig REQUIRED)
-    target_sources(island_browser_core PRIVATE linux/font_registry_linux.cc bookmark_import_stub.cc clipboard_stub.cc)
+    target_sources(island_browser_core PRIVATE linux/font_registry_linux.cc linux/system_appearance_linux.cc
+                   bookmark_import_stub.cc clipboard_stub.cc)
     target_link_libraries(island_browser_core PRIVATE Fontconfig::Fontconfig)
     include("${CMAKE_SOURCE_DIR}/cmake/platform/linux.cmake")
     island_add_linux_browser(island_browser)
