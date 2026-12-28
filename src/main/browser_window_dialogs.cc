@@ -167,6 +167,17 @@ bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
     return MayTakeKeyboard(focused != nullptr, asking_page_focused);
 }
 
+// A card with a field is its own window on macOS, where focusing a view in this one does not
+// move the keys to it. Posted, so the field has the focus when the window comes forward.
+void BrowserWindow::TakeKeyboardFromPageCard() {
+    if (window_ == nullptr || page_dialog_card_ == nullptr || !page_dialog_card_->has_keyboard()) {
+        return;
+    }
+    CefPostTask(TID_UI, CefCreateClosureTask(
+                            base::BindOnce([](CefRefPtr<CefWindow> window) { window->Activate(); },
+                                           window_)));
+}
+
 bool BrowserWindow::ShortcutsSkipPage() {
     if (window_ == nullptr) {
         return false;
