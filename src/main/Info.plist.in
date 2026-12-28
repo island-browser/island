@@ -28,6 +28,8 @@
     <string>A site you allow in Island can use the microphone.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSDockTilePlugIn</key>
+    <string>IslandDockTile.docktileplugin</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>

@@ -23,6 +23,9 @@ class PackageFixture:
                     root / f"Frameworks/island_browser Helper{suffix}.app/Contents/MacOS/island_browser Helper{suffix}",
                     target,
                 )
+            plugin = root / "PlugIns/IslandDockTile.docktileplugin/Contents"
+            self.write_binary(plugin / "MacOS/IslandDockTile", target)
+            self.write(plugin / "Info.plist")
             framework = root / "Frameworks/Chromium Embedded Framework.framework"
             for name in ("icudtl.dat", "resources.pak", "chrome_100_percent.pak", "chrome_200_percent.pak", "en.lproj/locale.pak"):
                 self.write(framework / "Versions/A/Resources" / name)
