@@ -210,6 +210,8 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
         button->SetFontList("Geist, Medium 12px");
         button->SetBackgroundColor(well.argb);
         button->SetEnabledTextColors(tokens_.text.argb);
+        // A card that takes keys draws its buttons as disabled until it has them.
+        button->SetTextColor(CEF_BUTTON_STATE_DISABLED, tokens_.text.argb);
         actions->AddChildView(button);
     };
     if (dialog.can_stop) {
