@@ -178,6 +178,28 @@ void BrowserWindow::TakeKeyboardFromPageCard() {
                                            window_)));
 }
 
+void BrowserWindow::OnPageDialogPressOutside(CefPoint point) {
+    // Posted: what follows can remove the card whose monitor is still running.
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::PressedOutsidePageCard,
+                                                            CefRefPtr<BrowserWindow>(this), point)));
+}
+
+void BrowserWindow::PressedOutsidePageCard(CefPoint point) {
+    // A palette or the find bar is a window of its own and takes its own clicks.
+    if (closing_ || window_ == nullptr || chrome_ == nullptr || find_bar_open() ||
+        (command_palette_ != nullptr && command_palette_->visible()) ||
+        (search_palette_ != nullptr && search_palette_->visible())) {
+        return;
+    }
+    const DipRect address = chrome_->AddressBoundsInWindow();
+    if (point.x >= address.x && point.x < address.x + address.width && point.y >= address.y &&
+        point.y < address.y + address.height) {
+        chrome_->BeginAddressEditing();
+        return;
+    }
+    window_->Activate();
+}
+
 bool BrowserWindow::ShortcutsSkipPage() {
     if (window_ == nullptr) {
         return false;
