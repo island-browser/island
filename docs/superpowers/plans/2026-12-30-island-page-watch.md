@@ -5,17 +5,17 @@ Spec: `../specs/2026-12-30-island-page-watch-design.md`. The spec was accepted o
 
 | Unit | Work | Done when |
 | --- | --- | --- |
-| U0 | Throwaway check of the questions in the spec's §6, on macOS, including a few requests to Claude, which the owner agreed to | the answers are in #289; no code is merged |
+| U0, done | Throwaway check of the questions in the spec's §6, on macOS, including a few requests to Claude, which the owner agreed to | the answers are in #289; no code is merged |
 | U1 | `page_watch`: model, schedule, limits, storage | tests cover due times, a clock moved back, overdue watches after a start, both daily limits, the 5 hour gap, 15 watches, a damaged file, file permissions, a met, removed or signed-out watch leaving no text, cleared history |
 | U2 | `watch_prompt`: changed lines, prompt, answer, quote check | tests cover every answer, a missing or false quote, page text that imitates the answer or gives orders, clipping, a cut line that is sent later, a page that changes on every load |
 | U3 | `watch_page`: hidden page and its restricted client | tests cover each refusal, saved Allow answers, a redirect to another site, the timeout, closing after a read and quitting during a check |
 | U4 | `watch_agent`: the locked session and the list of agents | tests with a scripted agent cover a refused permission, a tool call ending the check, the empty folder and its removal, a custom command |
 | U5 | Checks end to end: page, comparison, agent | unchanged text sends nothing; a changed agent pauses; three failures pause; an agent still downloading is not a failure; a page that changes on every load stays within the limits |
 | U6 | The card and **Watched pages** | screenshots in the Native look, light and dark: card, empty list, waiting, met, paused, waiting for the limit, agent not allowed |
-| U7 | Notification and the dot | a click opens the page; a refusal by the system leaves the dot |
+| U7 | `watch_news`, the sidebar line, the dot, the Dock icon, the Linux notification | tests cover one and several met watches, a click, closing, opening the list and a restart; the Dock number and bounce are tried first, with a throwaway build; no macOS permission is requested; screenshots of the line, the narrow sidebar and the Dock icon, light and dark |
 | U8 | User guide, `CHANGELOG.md`, privacy text for the site | the text matches the spec's §3 and §4 |
 
-U0 comes first and can change the spec. U1, U2 and U4 can be written at the same time. U3 and
+U0 changed how the person is told (spec, "Telling the person"). U1, U2 and U4 can be written at the same time. U3 and
 U5 to U7 touch the same window code, so they run one after another. Nothing is reachable from the
 interface until U6.
 

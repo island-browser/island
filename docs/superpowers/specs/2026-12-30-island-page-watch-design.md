@@ -1,6 +1,7 @@
 # Watching a page: design
 
-Status: **accepted** by the owner on 2026-12-30. The checks in §6 can still change it.
+Status: **accepted** by the owner on 2026-12-30. "Telling the person" was rewritten the same day, after
+the checks in §6.
 Issue: #289. Plan: `../plans/2026-12-30-island-page-watch.md`.
 
 A person says what to wait for on a page ("tell me when it costs less than 300"). Island reloads the
@@ -71,11 +72,28 @@ When a watch waits for the limit of all watches, which can take longer, the list
 
 ### Telling the person
 
-- A met watch sends one system notification: the site's host as the title, and the agent's sentence
-  as one line of at most 120 characters, without links. Clicking it opens the page in its space.
-- The list shows the quote as well. The user guide says that a quote proves the words are on the
-  page, not that they are true.
-- If the system refuses notifications, a dot on the sidebar's Agent entry and the list still show it.
+Island's macOS builds are not signed by a developer (#97), and in the check of §6 the system did not
+let one send notifications. So Island itself shows the news, in the same way on every system:
+
+- **In the sidebar** a line appears above the Agent entry: the site's host and the agent's sentence,
+  as one line of at most 120 characters, without links. Clicking it opens the page in its space. A
+  button closes it. With two or more met watches there is one line, "3 watched pages changed", which
+  opens the list.
+- **On the Dock icon** (macOS) there is the number of met watches not seen yet. If Island is not in
+  front, the icon bounces once. It never shows the site or the sentence.
+- **On the Agent entry** there is a dot, also when the sidebar is narrow. It does not look like the
+  mark for a waiting confirmation.
+- **In the list** met watches come first, with the quote. The user guide says that a quote proves the
+  words are on the page, not that they are true.
+
+All of these stay until the person opens the page or the list, or closes the line. They are still
+there after a restart. Nothing takes the focus or plays a sound.
+
+On Linux Island also sends one system notification with the same host and sentence. macOS gets it once
+the builds are signed. Until then Island does not ask macOS for the permission, and the card says:
+*Island shows the result in its sidebar and on the Dock icon. It does not send macOS notifications
+yet.*
+
 - A met watch then stops and its stored text is deleted. **Keep watching** starts it again from the
   text of a new check.
 
@@ -110,7 +128,7 @@ is kept in the code, next to the presets, with the tested version, and a check s
 
 | Agent | State, read on 2026-12-30 |
 | --- | --- |
-| Claude Code | First version. Its ACP adapter (0.120.1) passes on `tools`, `disallowedTools` and `settingSources`, and an empty `tools` list means no built-in tools. To be confirmed by a run |
+| Claude Code | First version. Its ACP adapter (0.120.1) passes on `tools`, `disallowedTools` and `settingSources`, and an empty `tools` list means no built-in tools. A run on 2026-12-30 started without tools and servers |
 | OpenCode, Codex, Gemini CLI, Qwen Code, Goose | Later, each after its own test |
 
 ## 4. Privacy
@@ -133,20 +151,25 @@ is kept in the code, next to the presets, with the tested version, and a check s
 - `watch_agent.{h,cc}`: the locked session of §3 and the list of allowed agents. CEF-free.
 - `watch_page.{h,cc}`: the hidden page and its restricted client.
 - `browser_window_watch.cc`: only forwards calls. `browser_window.cc` does not grow.
-- `notification.h` with one implementation per system.
+- `watch_news.{h,cc}`: which met watches are unseen, the line and the number. CEF-free.
+- `dock_mark_mac.mm`: the number and the bounce. `notification_linux.cc`: the notification.
 
 Project automations stay as they are. Merging them into watches would remove a feature and needs
 the owner's yes.
 
 ## 6. Checked before the rest is built
 
-1. **Can a page load out of sight?** Alloy style may need a view in the window. If a hidden page is
-   throttled or not laid out, the spec is revised before more code.
-2. **Can an unsigned Island show macOS notifications?** The builds are not signed (#97), and the
-   system may refuse. If it does, the dot and the list are the first version, and the release notes
-   say so.
-3. **Does §3 hold for Claude Code?** The offered tools and servers must be empty, and attempts to use
-   some must fail. The owner agreed to a few requests on their subscription for this.
+Tried on macOS on 2026-12-30 (U0). Details: #289.
+
+1. **Can a page load out of sight?** Yes, it loads and runs.
+2. **Can an unsigned Island show macOS notifications?** Not as far as tried. With the ad-hoc signature
+   the request failed with `UNErrorDomain` 1, and from `~/Applications` it got no answer in 25
+   seconds. Whether the system showed a question is unknown. "Telling the person" follows from this.
+3. **Does §3 hold for Claude Code?** Yes. It starts with no tools and no servers, and forced calls are
+   refused.
+
+Not tried yet: the number and the bounce on the Dock icon. If macOS hides the number, Island draws a
+dot into the icon it already sets. The Linux notification was not tried either.
 
 ## 7. Out of scope
 
