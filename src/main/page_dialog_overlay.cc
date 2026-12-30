@@ -27,7 +27,8 @@ constexpr int kButtonWidthDip = 76;
 constexpr int kEnterKey = 0x0D;
 constexpr int kEscapeKey = 0x1B;
 
-enum ButtonId { kOk = 1, kCancel, kStop, kTitle, kLine };
+// kTitle and kLine are the text lines, which are buttons too.
+enum ButtonId { kOk = 1, kCancel, kStop, kTitle = 100, kLine };
 
 }  // namespace
 
