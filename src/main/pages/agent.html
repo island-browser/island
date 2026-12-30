@@ -458,6 +458,9 @@ body.full-agent .composer { margin-bottom: 24px; }
   var sendButton = document.getElementById("send");
   var contextButton = document.getElementById("context");
   var renderedSignature = "";
+  var connectingTimer = null;
+  var connectingSlow = false;
+  var CONNECTING_SLOW_MS = 8000;
   var confirmBox = document.getElementById("confirmations");
   var confirmRendered = "";
   var tasksBox = document.getElementById("tasks");
@@ -862,7 +865,8 @@ body.full-agent .composer { margin-bottom: 24px; }
     var custom = provider && provider.id === "custom" && !state.env_override;
     var card = el("div", "card setup");
     card.appendChild(el("h4", "", session.error ? providerName() + " stopped" : "Connect an agent"));
-    if (session.error) card.appendChild(el("div", "error", session.error));
+    if (session.stopped_by_user) card.appendChild(el("p", "", session.error));
+    else if (session.error) card.appendChild(el("div", "error", session.error));
     else card.appendChild(el("p", "", "Island runs any Agent Client Protocol agent here."));
     var field = null;
     if (custom) {
@@ -1027,6 +1031,37 @@ body.full-agent .composer { margin-bottom: 24px; }
     });
   }
 
+  // A first start can sit here for minutes; say so once it has taken a while.
+  function watchConnecting(stateName) {
+    if (stateName !== "initializing" && stateName !== "creating_session") {
+      clearTimeout(connectingTimer);
+      connectingTimer = null;
+      connectingSlow = false;
+    } else if (!connectingTimer && !connectingSlow) {
+      connectingTimer = setTimeout(function () {
+        connectingTimer = null;
+        connectingSlow = true;
+        render();
+      }, CONNECTING_SLOW_MS);
+    }
+  }
+
+  function slowNode() {
+    var card = el("div", "card setup");
+    card.setAttribute("role", "status");
+    card.appendChild(el("h4", "", "Still connecting to " + providerName()));
+    card.appendChild(el("p", "", "Island can\u2019t see why it is slow. If this is the first start, " +
+      "the agent may still be downloading, which can take a few minutes."));
+    if (isBusy()) card.appendChild(el("p", "", "Stopping also cancels the messages you have sent."));
+    var actions = el("div", "actions");
+    actions.style.marginTop = "10px";
+    var stop = el("button", "btn", "Stop waiting");
+    stop.addEventListener("click", function () { post({ type: "stop_connecting" }); });
+    actions.appendChild(stop);
+    card.appendChild(actions);
+    return card;
+  }
+
   function render() {
     var session = state.session || {};
     document.getElementById("agent-name").textContent = providerName();
@@ -1046,7 +1081,8 @@ body.full-agent .composer { margin-bottom: 24px; }
     else if (stateName === "ready") pill = { tone: "idle", text: "Idle" };
     pills.setAttribute("data-tone", pill.tone);
     document.getElementById("status").textContent = pill.text;
-    document.getElementById("dot").setAttribute("data-state", stateName);
+    document.getElementById("dot").setAttribute("data-state", session.stopped_by_user ? "idle" : stateName);
+    watchConnecting(stateName);
 
     var items = islandTranscript(session.items || []);
     var showSetup = session.state === "failed" || (session.state === "idle" && !!session.error);
@@ -1054,7 +1090,7 @@ body.full-agent .composer { margin-bottom: 24px; }
     renderTasks(tasks);
     var queuedMessages = tasks.filter(function (t) { return t.state === "queued" && t.prompt; });
     var logSignature = JSON.stringify([items, queuedMessages, showSetup, session.error, session.command, state.endpoint,
-                                       state.provider, state.providers, state.env_override]);
+                                       state.provider, state.providers, state.env_override, connectingSlow]);
     if (logSignature !== renderedSignature) {
       var nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
       renderedSignature = logSignature;
@@ -1063,6 +1099,7 @@ body.full-agent .composer { margin-bottom: 24px; }
       items.forEach(function (item) { log.appendChild(itemNode(item)); });
       if (showSetup) log.appendChild(setupNode(session));
       queuedMessages.forEach(function (task) { log.appendChild(queuedMessageNode(task)); });
+      if (connectingSlow) log.appendChild(slowNode());
       if (nearBottom || !items.length) log.scrollTop = log.scrollHeight;
     }
 

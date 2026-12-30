@@ -34,6 +34,9 @@ std::string StderrSummary(const std::string& tail) {
     return summary;
 }
 
+// The one failure the person chose; the panel shows it as plain text, not as an error.
+constexpr std::string_view kStoppedWaiting = "You stopped waiting before the agent connected.";
+
 }  // namespace
 
 AgentSession::AgentSession(Dispatcher dispatcher, ChangeCallback on_change)
@@ -157,6 +160,15 @@ void AgentSession::Cancel() {
     Changed();
 }
 
+void AgentSession::StopConnecting() {
+    const AcpState current = state();
+    if (current != AcpState::kInitializing && current != AcpState::kCreatingSession) return;
+    if (queued_prompt_.has_value()) transcript_.NoteTurnEnded("cancelled");
+    Stop();
+    error_ = kStoppedWaiting;
+    Changed();
+}
+
 void AgentSession::ResolvePermission(std::int64_t request_id,
                                      std::optional<std::string> option_id) {
     std::string label = "Denied";
@@ -238,6 +250,7 @@ std::string AgentSession::StateJson() const {
             .Set("status", json::Value::String(StatusText()))
             .Set("agent", json::Value::String(agent_name()))
             .Set("error", json::Value::String(error_))
+            .Set("stopped_by_user", json::Value::Bool(error_ == kStoppedWaiting))
             .Set("busy", json::Value::Bool(busy()))
             .Set("command", json::Value::String(config_.command))
             .Set("provider", json::Value::String(config_.provider_id))
@@ -267,6 +280,10 @@ void AgentSession::OnExit(int exit_code, std::string stderr_tail) {
 void AgentSession::OnEvent(const AcpEvent& event) {
     transcript_.Apply(event);
     if (event.type == AcpEvent::Type::kError) error_ = event.text;
+    if (event.type == AcpEvent::Type::kStateChanged && event.state == AcpState::kFailed) {
+        // It will never be sent: left in place, the turn would look open for good.
+        queued_prompt_.reset();
+    }
     if (event.type == AcpEvent::Type::kStateChanged && event.state == AcpState::kReady) {
         if (!queued_prompt_.has_value()) error_.clear();
         FlushQueuedPrompt();

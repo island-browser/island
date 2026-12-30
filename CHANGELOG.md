@@ -76,6 +76,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A slow agent start no longer shows only "Connecting...": after a few seconds the panel says a first start may be downloading the agent and offers to stop waiting. A start the agent refuses no longer leaves your message looking unsent forever.
 - macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
   agent panel.
 - macOS: a click outside an open prompt card takes the keyboard from the card; a click on the
