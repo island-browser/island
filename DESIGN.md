@@ -400,9 +400,16 @@ between the groups; the active tab is the same soft `selected` fill as the selec
 - **Site search in the address field:** while the typed text names a known site, a hint
   "Tab: search <site>" sits at the right of the field in `text_secondary`, 11 px. Tab turns it into
   a chip at the left of the field: the site name, 12 px medium, `accent_text` on `accent_soft` in
-  Native, `text` on `selected` in Arc and `text` on `fill` in Graphite, with radius 6, inset 3 DIP, and the field's placeholder reads "Search <site>". Arc and Graphite hide
+  Native, `text` on `selected` in Arc and `text` on `fill` in Graphite, with radius 6, inset 3 DIP top and bottom, and the field's placeholder reads "Search <site>". Arc and Graphite hide
   Reload and Reader while the hint or chip is shown, because the sidebar field is narrow.
   Backspace in an empty field or Escape brings the typed text back.
+- **Spacing inside the address field (every look):** `--space-2` (8 DIP) from the plate's edge to
+  the first and the last glyph; `--space-3` (12 DIP) from the location glyph to the text or the site
+  chip and from the chip to the text. 12 DIP is the least the text field allows (its own 10 DIP
+  padding and the 2 DIP ring gap). Focusing selects the address with the caret at its start, so a
+  long address is cut at the right, not the left. The selection in text fields is a 40 % tint of the
+  accent with `text` on it; its square, full-height shape is Chromium's and cannot be changed, and a
+  clipped address gets no fade.
 - **Address-field indicators (Native):** 20 DIP glyph buttons inside the 30 DIP address field, at
   its edges, in `text_secondary`, each shown only when it has something to say (spec §3).
   Left: a shield with the count of blocked requests, hidden at 0 and capped at `9999+`; click opens

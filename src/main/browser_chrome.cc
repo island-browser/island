@@ -33,6 +33,16 @@ constexpr int kEscapeKeyCode = 0x1B;
 constexpr int kBackspaceKeyCode = 0x08;
 // The site chip is inset from the address plate and rounded inside it.
 constexpr int kSiteChipInsetDip = 3;
+// Spacing inside the address field, one rule for every look (DESIGN.md §5): kAddressEdgeDip from
+// the plate's edge to the first and the last glyph, kAddressGapDip from the location glyph to what
+// follows it and from the site chip to the text. The text gap is the textfield's ring gap (2) plus
+// Chromium's own textfield padding (10), which cannot be narrowed.
+constexpr int kAddressEdgeDip = 8;
+constexpr int kAddressGapDip = 12;
+constexpr int kAddressGlyphDip = 16;
+// A button cell at the end of the field: its glyph and kAddressCellPadDip on each side.
+constexpr int kAddressCellPadDip = 6;
+constexpr int kAddressCellDip = kAddressGlyphDip + 2 * kAddressCellPadDip;
 constexpr int kSiteChipRadiusDip = 6;
 constexpr int kArrowUpKeyCode = 0x26;
 constexpr int kArrowDownKeyCode = 0x28;
@@ -105,7 +115,9 @@ DipRect ToDipRect(const CefRect& bounds) {
 void SelectAllWhenFocused(CefRefPtr<CefTextfield> textfield) {
     CEF_REQUIRE_UI_THREAD();
     if (textfield != nullptr && textfield->HasFocus()) {
-        textfield->SelectAll(false);
+        // Reversed puts the caret at the start, so a long address shows its beginning instead of
+        // being cut off at the left.
+        textfield->SelectAll(true);
     }
 }
 
@@ -1461,6 +1473,8 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     inner_settings.horizontal = static_cast<int>(true);
     inner_settings.between_child_spacing = 0;
     inner_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+    inner_settings.inside_border_insets =
+        CefInsets(0, kAddressEdgeDip, 0, kAddressEdgeDip - kAddressCellPadDip);
     CefRefPtr<CefBoxLayout> inner_layout = address_inner_->SetToBoxLayout(inner_settings);
 
     address_location_icon_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
@@ -1468,8 +1482,9 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     address_location_icon_->SetAccessibleName("Location");
     address_location_icon_->SetTooltipText("Location");
     address_location_icon_->SetFocusable(false);
+    address_location_icon_->SetInsets(CefInsets());
     address_location_icon_->SetMinimumSize(
-        CefSize(control_height - kHairlineDip * 2, control_height - kHairlineDip * 2));
+        CefSize(kAddressGlyphDip, control_height - kHairlineDip * 2));
     address_inner_->AddChildView(address_location_icon_);
 
     // Native address indicators (spec §3): the shield sits at the left edge, the agent dot at the
@@ -1489,8 +1504,8 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     {
         CefBoxLayoutSettings chip_settings;
         chip_settings.horizontal = static_cast<int>(true);
-        chip_settings.inside_border_insets = {kSiteChipInsetDip, kSiteChipInsetDip,
-                                              kSiteChipInsetDip, kSiteChipInsetDip};
+        chip_settings.inside_border_insets = {kSiteChipInsetDip, kAddressGapDip,
+                                              kSiteChipInsetDip, 0};
         chip_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
         site_chip_holder_->SetToBoxLayout(chip_settings);
         site_chip_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
@@ -1537,6 +1552,8 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     site_hint_->SetID(static_cast<int>(ChromeViewId::kAddressSiteHint));
     site_hint_->SetFocusable(false);
     site_hint_->SetVisible(false);
+    // The hint ends where the last button's glyph would.
+    site_hint_->SetInsets(CefInsets(0, 0, 0, kAddressCellPadDip));
     address_inner_->AddChildView(site_hint_);
 
     reload_button_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
@@ -1544,8 +1561,9 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     reload_button_->SetAccessibleName("Reload");
     reload_button_->SetTooltipText("Reload");
     reload_button_->SetFocusable(true);
-    reload_button_->SetMinimumSize(
-        CefSize(control_height - kHairlineDip * 2, control_height - kHairlineDip * 2));
+    reload_button_->SetInsets(CefInsets());
+    reload_button_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    reload_button_->SetMinimumSize(CefSize(kAddressCellDip, control_height - kHairlineDip * 2));
     address_inner_->AddChildView(reload_button_);
 
     // Reader view toggle: a quiet "Aa" cell at the end of the pill (no icon asset is needed, and
@@ -1556,8 +1574,9 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     reader_button_->SetTooltipText("Reader view");
     reader_button_->SetFocusable(true);
     reader_button_->SetEnabled(false);
-    reader_button_->SetMinimumSize(
-        CefSize(control_height - kHairlineDip * 2, control_height - kHairlineDip * 2));
+    reader_button_->SetInsets(CefInsets());
+    reader_button_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    reader_button_->SetMinimumSize(CefSize(kAddressCellDip, control_height - kHairlineDip * 2));
     address_inner_->AddChildView(reader_button_);
 
     address_agent_dot_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
@@ -3711,11 +3730,7 @@ void BrowserChrome::ApplyLookStructure() {
     for (const CefRefPtr<CefLabelButton>& button : {back_button_, forward_button_}) {
         button->SetMinimumSize(CefSize(navigation_size, navigation_size));
     }
-    for (const CefRefPtr<CefLabelButton>& button :
-         {address_location_icon_, reload_button_, reader_button_}) {
-        const int cell = AddressHeight() - address_style.outline_dip * 2;
-        button->SetMinimumSize(CefSize(cell, cell));
-    }
+    ApplyAddressCellSizes(AddressHeight() - address_style.outline_dip * 2);
     // ApplyDensity sizes the footer buttons for Arc and Graphite; Native's Agent entry and
     // switcher buttons have their own sizes.
     const int control = tokens_.control_height_dip;
@@ -3766,6 +3781,12 @@ void BrowserChrome::ArrangeClassicSwitcherRow() {
     space_switcher_->SetToBoxLayout(collection);
 }
 
+void BrowserChrome::ApplyAddressCellSizes(int height) {
+    address_location_icon_->SetMinimumSize(CefSize(kAddressGlyphDip, height));
+    reload_button_->SetMinimumSize(CefSize(kAddressCellDip, height));
+    reader_button_->SetMinimumSize(CefSize(kAddressCellDip, height));
+}
+
 void BrowserChrome::ApplyDensity() {
     const int h = tokens_.control_height_dip;
     if (h == applied_control_height_) {
@@ -3780,9 +3801,7 @@ void BrowserChrome::ApplyDensity() {
     for (const CefRefPtr<CefLabelButton>& button : {back_button_, forward_button_}) {
         button->SetMinimumSize(CefSize(h, h));
     }
-    for (const CefRefPtr<CefLabelButton>& button : {address_location_icon_, reload_button_}) {
-        button->SetMinimumSize(CefSize(h - outline * 2, h - outline * 2));
-    }
+    ApplyAddressCellSizes(h - outline * 2);
     agent_button_->SetMinimumSize(CefSize(0, h));
     for (const CefRefPtr<CefLabelButton>& button :
          {tabs_button_, settings_button_, new_space_button_}) {

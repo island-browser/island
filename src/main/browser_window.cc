@@ -7481,8 +7481,8 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     window->SetThemeColor(CEF_ColorSecondaryForeground, tokens.text_secondary.argb);
     window->SetThemeColor(CEF_ColorAccent, tokens.accent.argb);
     // Textfields (the address field and both palette query fields) read their colors from the
-    // theme: the typed value in --text, the placeholder in --text-2, a selection in the accent
-    // with the page background as its text, and the field's own outline as the hairline.
+    // theme: the typed value in --text, the placeholder in --text-2, a selection in a tint of
+    // the accent with --text on it, and the field's own outline as the hairline.
     // Native's address field is flush with its fill plate. CEF textfields otherwise inherit the
     // generic surface here, leaving a visible rounded inner step inside the address focus ring.
     const ArgbColor textfield_background =
@@ -7492,8 +7492,11 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     window->SetThemeColor(CEF_ColorTextfieldForeground, tokens.text.argb);
     window->SetThemeColor(CEF_ColorTextfieldForegroundDisabled, tokens.text.argb);
     window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, tokens.text_secondary.argb);
-    window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, tokens.accent.argb);
-    window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, tokens.background.argb);
+    // A tinted selection: the solid accent is a heavy square block inside a rounded field.
+    window->SetThemeColor(CEF_ColorTextfieldSelectionBackground,
+                          MixColor(BrowserChrome::AddressPlateStyleFor(tokens).fill, tokens.accent, 0.4)
+                              .argb);
+    window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, tokens.text.argb);
     window->SetThemeColor(CEF_ColorTextfieldHover, tokens.surface_secondary.argb);
     ApplyAddressFocusColors(window, tokens);
     window->SetThemeColor(CEF_ColorFocusableBorderUnfocused, tokens.border.argb);
