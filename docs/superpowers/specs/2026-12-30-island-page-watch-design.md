@@ -119,23 +119,27 @@ A check runs without a person watching, so its session can only read and answer:
 - the agent's own tools are switched off, and so are the servers, hooks and settings the person added
   to it;
 - it gets no Island tools, directly or through its own settings;
+- its process starts with file mentions turned off, like every agent process;
 - it starts in a new empty folder, readable only by the owner and deleted after the check;
-- every permission request is refused, without a card;
+- its permission mode is `default`, never `auto`, and every permission request is refused, without a
+  card;
 - if the agent reports any tool call, Island ends the session, drops the answer and pauses the watch.
 
 An agent is allowed only after a test shows that all of this holds for the version in use. The list
-is kept in the code, next to the presets, with the tested version, and a check starts that version. A custom or overridden command is never on it.
+is kept in the code, next to the presets, with the tested version, and a check starts that version.
+A custom or overridden command is never on it.
 
 | Agent | State, read on 2026-12-30 |
 | --- | --- |
-| Claude Code | First version. Its ACP adapter (0.120.1) passes on `tools`, `disallowedTools` and `settingSources`, and an empty `tools` list means no built-in tools. A run on 2026-12-30 started without tools and servers |
+| Claude Code | First version. Its ACP adapter (0.120.1) passes on `tools`, `disallowedTools` and `settingSources`, and an empty `tools` list means no built-in tools. A run on 2026-12-30 (Claude Code 2.1.355) had no tools and no servers; the rest of §3 is tested in U4 |
 | OpenCode, Codex, Gemini CLI, Qwen Code, Goose | Later, each after its own test |
 
 ## 4. Privacy
 
 - Watching starts only when a person creates a watch. An agent, a page and an MCP client cannot.
-- Page text goes only to the agent named on the card, under its provider's terms. That program may
-  keep its own history of these sessions, which Island cannot delete. The user guide says so.
+- Page text goes only to the agent named on the card, under its provider's terms. Island asks
+  that program not to keep these sessions, and Claude Code kept none in the check of §6. The provider
+  may still keep what it receives. The user guide says so.
 - A check is a real visit with the person's sign-in. It can keep a session alive or mark something as
   read, and the site may take it for an automated visit. The user guide says this too.
 - The condition, the address, the last answer and the last text are stored in the profile, in a file
@@ -161,12 +165,18 @@ the owner's yes.
 
 Tried on macOS on 2026-12-30 (U0). Details: #289.
 
-1. **Can a page load out of sight?** Yes, it loads and runs.
+1. **Can a page load out of sight?** Yes. In a view that belongs to no window, a local page was laid
+   out and its timers, requests and animation ran for 12.5 seconds. This way needs no new CEF
+   setting, so the first version uses it. What a page loads only on scrolling stays unread, and the
+   user guide says so. Closing the page needs care: the trial app did not exit after it, so removing
+   the view is part of the tests. Real sites and a space's sign-ins were not tried.
 2. **Can an unsigned Island show macOS notifications?** Not as far as tried. With the ad-hoc signature
    the request failed with `UNErrorDomain` 1, and from `~/Applications` it got no answer in 25
    seconds. Whether the system showed a question is unknown. "Telling the person" follows from this.
-3. **Does §3 hold for Claude Code?** Yes. It starts with no tools and no servers, and forced calls are
-   refused.
+3. **Does §3 hold for Claude Code?** For tools, servers, hooks and settings, yes: none were there, and
+   forced calls were refused. The session started in `auto` mode until `default` was set. The folder,
+   the refused permission requests and ending the check on a tool call are Island's own code and are
+   tested in U4.
 
 Not tried yet: the number and the bounce on the Dock icon. If macOS hides the number, Island draws a
 dot into the icon it already sets. The Linux notification was not tried either.
