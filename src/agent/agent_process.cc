@@ -14,6 +14,10 @@
 #include <cstring>
 #endif
 
+#if !defined(_WIN32)
+extern char** environ;
+#endif
+
 namespace island::agent {
 
 std::vector<std::string> SplitCommandLine(std::string_view command) {
@@ -103,6 +107,9 @@ bool MakePipe(int fds[2]) {
 #endif
 }
 
+// The agent process starts with file mentions turned off.
+constexpr std::string_view kFileMentions = "CLAUDE_CODE_DISABLE_FILE_MENTIONS=";
+
 }  // namespace
 
 AgentProcess::~AgentProcess() { Terminate(); }
@@ -132,6 +139,13 @@ bool AgentProcess::Start(const std::vector<std::string>& argv, const std::filesy
     c_argv.reserve(argv.size() + 1);
     for (const std::string& arg : argv) c_argv.push_back(const_cast<char*>(arg.c_str()));
     c_argv.push_back(nullptr);
+    std::string file_mentions = std::string(kFileMentions) + "1";
+    std::vector<char*> c_env;
+    for (char** entry = environ; *entry != nullptr; ++entry) {
+        if (!std::string_view(*entry).starts_with(kFileMentions)) c_env.push_back(*entry);
+    }
+    c_env.push_back(file_mentions.data());
+    c_env.push_back(nullptr);
     const std::string cwd_string = cwd.string();
     // Highest descriptor the child closes before exec, so the agent inherits
     // nothing but stdio (no MCP sockets, no browser files) even when another
@@ -164,6 +178,7 @@ bool AgentProcess::Start(const std::vector<std::string>& argv, const std::filesy
             (void)ignored;
             ::_exit(127);
         }
+        environ = c_env.data();
         ::execvp(c_argv[0], c_argv.data());
         const int code = errno;
         ssize_t ignored = ::write(exec_pipe[1], &code, sizeof(code));
