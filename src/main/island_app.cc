@@ -208,6 +208,11 @@ bool IslandApp::EscapeAnswersPageDialog() const {
     return browser_window_ != nullptr && browser_window_->EscapeAnswersPageDialog();
 }
 
+bool IslandApp::TakeAddressTab() {
+    CEF_REQUIRE_UI_THREAD();
+    return browser_window_ != nullptr && browser_window_->TakeAddressTab();
+}
+
 bool IslandApp::ShortcutsSkipPage() const {
     CEF_REQUIRE_UI_THREAD();
 
@@ -384,6 +389,18 @@ bool IslandApp::ActivateFavoriteForDev(bool global, std::size_t index) {
 bool IslandApp::FocusNewTabForDev() {
     CEF_REQUIRE_UI_THREAD();
     return browser_window_ != nullptr && browser_window_->FocusNewTabForDev();
+}
+
+void IslandApp::TypeAddressForDev(const std::string& text) {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->TypeAddressForDev(text);
+    }
+}
+
+std::string IslandApp::AddressStateForDev() const {
+    CEF_REQUIRE_UI_THREAD();
+    return browser_window_ != nullptr ? browser_window_->AddressStateForDev() : std::string();
 }
 
 bool IslandApp::FocusGlobalFavoriteForDev(std::size_t index) {

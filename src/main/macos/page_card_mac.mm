@@ -4,8 +4,9 @@
 #import <QuartzCore/QuartzCore.h>
 
 #include <cstdint>
-#include <map>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 // A mouse-transparent view hosting the card's frame: a canvas-colored ring (so the page's square
 // corners are repainted round) and, above it, one soft shadow cast into the margin.
@@ -237,24 +238,24 @@ void ApplyCornerPatches(const std::vector<void*>& handles, const std::vector<Cor
     g_patch_view.frame = content.bounds;
     g_patch_view.patches.frame = content.bounds;
     const CGFloat height = content.bounds.size.height;
-    // One path per outside color: the canvas wedges go on the base layer, any other color (the
-    // Native toolbar around the address plate) on a sublayer of its own.
-    std::map<std::uint32_t, CGMutablePathRef> paths;
+    // One layer per run of one outside color, stacked in the patches' order: where two patches
+    // overlap (the address ring's two edges) the later one is on top. The canvas wedges use the
+    // canvas color, any other (the Native toolbar around the address plate) its own.
+    std::vector<std::pair<std::uint32_t, CGMutablePathRef>> paths;
     for (const CornerPatch& patch : patches) {
         const CGFloat r = MIN(patch.radius, MIN(patch.width, patch.height) / 2);
         if (r <= 0) {
             continue;
         }
         const std::uint32_t color = patch.outside.argb != 0 ? patch.outside.argb : canvas.argb;
-        CGMutablePathRef& path = paths[color];
-        if (path == nullptr) {
-            path = CGPathCreateMutable();
+        if (paths.empty() || paths.back().first != color) {
+            paths.emplace_back(color, CGPathCreateMutable());
         }
         const CGFloat x = patch.x;
         const CGFloat y = height - patch.y - patch.height;
         const CGFloat w = patch.width;
         const CGFloat h = patch.height;
-        AddCorners(path, x, y, w, h, r);
+        AddCorners(paths.back().second, x, y, w, h, r);
     }
     CAShapeLayer* base = g_patch_view.patches;
     [CATransaction begin];
@@ -262,18 +263,12 @@ void ApplyCornerPatches(const std::vector<void*>& handles, const std::vector<Cor
     for (CALayer* layer in [base.sublayers copy]) {
         [layer removeFromSuperlayer];
     }
-    base.path = nullptr;
-    base.fillColor = ToNSColor(canvas).CGColor;
     for (const auto& [color, path] : paths) {
-        if (color == canvas.argb) {
-            base.path = path;
-        } else {
-            CAShapeLayer* layer = [CAShapeLayer layer];
-            layer.frame = base.bounds;
-            layer.path = path;
-            layer.fillColor = ToNSColor({.argb = color}).CGColor;
-            [base addSublayer:layer];
-        }
+        CAShapeLayer* layer = [CAShapeLayer layer];
+        layer.frame = base.bounds;
+        layer.path = path;
+        layer.fillColor = ToNSColor({.argb = color}).CGColor;
+        [base addSublayer:layer];
         CGPathRelease(path);
     }
     [CATransaction commit];

@@ -88,6 +88,18 @@
         escape_app_->RunEscapeShortcut();
         return;
     }
+    // Tab would move the focus before the address field saw it, so it is taken here while the
+    // field offers a site search. Not while an input method is composing.
+    constexpr unsigned short kTab = 48;
+    if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown && event.keyCode == kTab &&
+        (event.modifierFlags & kModifiers) == 0 &&
+        event.window == static_cast<NSView*>(escape_app_->WindowViewHandle()).window &&
+        event.window.attachedSheet == nil &&
+        !([event.window.firstResponder conformsToProtocol:@protocol(NSTextInputClient)] &&
+          [(id<NSTextInputClient>)event.window.firstResponder hasMarkedText]) &&
+        escape_app_->TakeAddressTab()) {
+        return;
+    }
     // A page that has stopped answering keeps a reserved shortcut, and a page waiting on a
     // question keeps any key, so the menu is asked first.
     if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown &&
@@ -517,6 +529,63 @@ bool CaptureOwnWindows(const std::string& path) {
     return written == YES;
 }
 
+bool SendDevKey(island::IslandApp* app, unsigned short code, NSString* characters,
+                NSEventModifierFlags modifiers) {
+    NSWindow* window = static_cast<NSView*>(app->WindowViewHandle()).window;
+    if (window == nil) {
+        return false;
+    }
+    for (const NSEventType type : {NSEventTypeKeyDown, NSEventTypeKeyUp}) {
+        NSEvent* event = [NSEvent keyEventWithType:type
+                                          location:NSZeroPoint
+                                     modifierFlags:modifiers
+                                         timestamp:NSProcessInfo.processInfo.systemUptime
+                                      windowNumber:window.windowNumber
+                                           context:nil
+                                        characters:characters
+                       charactersIgnoringModifiers:characters
+                                         isARepeat:NO
+                                           keyCode:code];
+        [NSApp sendEvent:event];
+    }
+    return true;
+}
+
+bool PressDevKey(island::IslandApp* app, const std::string& name) {
+    struct Key {
+        std::string_view name;
+        unsigned short code;
+        NSString* characters;
+        NSEventModifierFlags modifiers;
+    };
+    const Key keys[] = {
+        {"tab", 48, @"\t", 0},
+        {"shift_tab", 48, @"\x19", NSEventModifierFlagShift},
+        {"caps_tab", 48, @"\t", NSEventModifierFlagCapsLock},
+        {"backspace", 51, @"\x7f", 0},
+        {"escape", 53, @"\x1b", 0},
+        {"return", 36, @"\r", 0},
+        {"down", 125, @"\uF701", NSEventModifierFlagFunction},
+    };
+    for (const Key& key : keys) {
+        if (key.name == name) {
+            return SendDevKey(app, key.code, key.characters, key.modifiers);
+        }
+    }
+    return false;
+}
+
+bool TypeDevText(island::IslandApp* app, const std::string& text) {
+    NSString* all = [NSString stringWithUTF8String:text.c_str()];
+    for (NSUInteger i = 0; i < all.length; ++i) {
+        // Key code 0 is the A key; the text comes from the characters.
+        if (!SendDevKey(app, 0, [all substringWithRange:NSMakeRange(i, 1)], 0)) {
+            return false;
+        }
+    }
+    return all.length > 0;
+}
+
 // Parameterized dev actions that have no menu item: `navigate:<address>` submits the address
 // the way the address bar does, `sidebar:expanded|collapsed` sets the persistent sidebar state,
 // `peek:<address>` opens the peek card, `sleep_tabs` probes and sleeps idle tabs, and
@@ -525,6 +594,8 @@ bool CaptureOwnWindows(const std::string& path) {
 // `research:<question>` starts a Research task and `open_report` opens the newest report.
 // `favorite:global:<i>` and `favorite:space:<i>` show a sidebar favorite (zero-based), and
 // `focus:global_favorite:<i>` moves keyboard focus to a global strip icon.
+// `address_type:<text>` puts text in the address field; `press:<key>` and `type:<text>` send key
+// events (dev_capture.h).
 bool RunParameterizedDevAction(island::IslandApp* app, const std::string& action) {
     constexpr std::string_view kNavigate = "navigate:";
     if (app == nullptr) {
@@ -557,6 +628,23 @@ bool RunParameterizedDevAction(island::IslandApp* app, const std::string& action
     }
     if (action == "focus:new_tab") {
         return app->FocusNewTabForDev();
+    }
+    constexpr std::string_view kAddressType = "address_type:";
+    if (action.compare(0, kAddressType.size(), kAddressType) == 0) {
+        app->TypeAddressForDev(action.substr(kAddressType.size()));
+        return true;
+    }
+    // `press:<key>` and `type:<text>` build key events and hand them to the application, the path a
+    // real key takes, without touching the system's keyboard or needing the focus.
+    constexpr std::string_view kPress = "press:";
+    constexpr std::string_view kType = "type:";
+    if (action.starts_with(kPress) || action.starts_with(kType)) {
+        const bool sent = action.starts_with(kPress)
+                              ? PressDevKey(app, action.substr(kPress.size()))
+                              : TypeDevText(app, action.substr(kType.size()));
+        fprintf(stderr, "island-dev: %s -> %s\n", action.c_str(),
+                app->AddressStateForDev().c_str());
+        return sent;
     }
     constexpr std::string_view kPeek = "peek:";
     if (action.compare(0, kPeek.size(), kPeek) == 0) {

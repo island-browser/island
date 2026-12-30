@@ -24,6 +24,10 @@ CEF-free table of web search engines (Google default, DuckDuckGo, Yandex), `Buil
 
 CEF-free speed-dial model for the start page: `BuildStartTiles` turns the most-visited history into at most six `{title, url, host}` tiles (http/https only, no credentials, one per host, host as the label fallback); `IsWebTileUrl` guards `open_tile`. `BrowserWindow` refreshes them on the page's `ready` message from `HistoryRecorder::MostVisitedAsync`, which groups visits by `WebUrlHost` before its limit of six applies
 
+### `site_search.{h,cc}`, `system_locale.cc`
+
+CEF-free table of sites the field can search (`SiteSearchSites`), exact keyword match (`MatchSiteSearch`, ASCII and Cyrillic case ignored; never a prefix, so Tab keeps traversing), `BuildSiteSearchUrl` and the Wikipedia language. The chip and hint state is `BrowserWindow::site_search_` / `site_search_hint_` (in `browser_window_suggest.cc`), presented by `BrowserChrome::SetSiteSearch`; it ends with the edit and when the shown tab changes. While a chip is set the suggestion list stays closed. Focus traversal takes Tab before the textfield delegate sees it, so `main_mac.mm` takes it in `sendEvent:` while the hint is shown; Windows and Linux have no such step yet and show no hint. Check keys with the `press:` and `type:` dev actions, not by calling `EnterSiteSearch`. Separate from `SearchEngines()` and `SearchProviders()`. Check a new site's results address in a browser before adding it
+
 ### `address_indicators.h`
 
 CEF-free rules for the Native address-field indicators (`ComputeAddressIndicators`: shield count capped at "9999+", Reader, agent state). `BrowserWindow::RefreshAddressIndicators` recomputes them on tab/space switch, blocked request, Reader change and agent session change and calls `BrowserChrome::SetAddressIndicators`; the shield opens Settings > Privacy (no blocker popover exists), the dot toggles the agent panel. The agent state is window-wide because the agent drives the active tab
@@ -156,6 +160,10 @@ Template cache of rasterized space icons keyed by id, size and color (`SpaceIcon
   `address_inner_`, which takes the ring inset. While the field is focused `ComputeCornerPatches`
   rounds that panel's corners to the inner radius (8 - 2 = 6) with the accent as the outside color,
   so the 2 DIP ring keeps one width at the ends; square child corners would cut a notch into it.
+- In every look the textfield sits 2 DIP inside `address_inner_` on all four sides: Chromium's
+  plate-colored textfield ring is drawn there and would otherwise thin the outline. The inner
+  corner patch (`AddressRingCornerPatch`) is painted before the outer one, which trims it;
+  `ApplyCornerPatches` stacks patches in order.
 - Native address focus ring: Chromium's inner textfield ring is `CEF_ColorFocusableBorderFocused`,
   clamped to a minimum contrast against `CEF_ColorWindowBackground`; a dark ring is lifted to a
   grey (94,94,94). While the Native address field is focused `BrowserWindow::ApplyAddressFocusColors`
