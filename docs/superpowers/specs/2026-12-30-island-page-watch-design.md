@@ -60,13 +60,14 @@ agent program that is still being downloaded is waited for, and this is not a fa
 Many pages change on every load, so the schedule alone is not a limit:
 
 - at most 6 questions per watch and 30 for all watches in 24 hours, **Check now** included;
-- after two answers of "not met" in a row, at least 5 hours between questions for that watch, so
+- after two answers in a row other than "met", at least 5 hours between questions for that watch, so
   the six are spread over the day;
 - at most 15 watches.
 
 Between questions Island keeps comparing. Since it compares with the text the agent last judged, a
 change that waited is in the next question. The list says when a watch is waiting for this, and
 **How often** says that on a page that changes all the time an answer can come up to 5 hours late.
+When a watch waits for the limit of all watches, which can take longer, the list says so.
 
 ### Telling the person
 
