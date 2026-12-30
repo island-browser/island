@@ -31,6 +31,14 @@ TEST(WindowConfiguration, NeverReachesTheMacOSKeychain) {
 #endif
 }
 
+TEST(WindowConfiguration, APageThatAsksForAPasswordReachesIsland) {
+    // Without the switch CEF never calls GetAuthCredentials for a page's request.
+    EXPECT_NE(
+        std::find(island::kBrowserProcessSwitches.begin(), island::kBrowserProcessSwitches.end(),
+                  std::string_view("disable-chrome-login-prompt")),
+        island::kBrowserProcessSwitches.end());
+}
+
 TEST(WindowConfiguration, LinuxUsesBasicPasswordStore) {
     const bool uses_basic = std::find(island::kBrowserProcessSwitches.begin(),
                                       island::kBrowserProcessSwitches.end(),

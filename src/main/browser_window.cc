@@ -1,5 +1,4 @@
 #include "browser_window.h"
-#include "cert_error_page.h"
 
 #include <algorithm>
 #include <array>
@@ -25,6 +24,7 @@
 #include "browser_import.h"
 #include "cef_address_parser.h"
 #include "cef_update_fetcher.h"
+#include "cert_error_page.h"
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
@@ -645,6 +645,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             if (tab == nullptr || tab->browser() == nullptr) {
                 return;
             }
+            page_dialogs_.Allow(tab->browser()->GetIdentifier());
             if (command == BrowserCommand::kBack) {
                 tab->browser()->GoBack();
             } else if (command == BrowserCommand::kForward) {
@@ -753,6 +754,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             EndFullAgent();
             Tab* tab = ShownTab();
             if (tab != nullptr && tab->browser() != nullptr) {
+                page_dialogs_.Allow(tab->browser()->GetIdentifier());
                 tab->browser()->ReloadIgnoreCache();
             }
             return;
@@ -4833,6 +4835,7 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
         return;
     }
 
+    page_dialogs_.Allow(tab->browser()->GetIdentifier());
     NoteTypedAddress(*url);
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
@@ -4955,16 +4958,9 @@ CefRefPtr<CefLoadHandler> BrowserWindow::GetLoadHandler() { return this; }
 CefRefPtr<CefRequestHandler> BrowserWindow::GetRequestHandler() { return this; }
 
 CefRefPtr<CefResourceRequestHandler> BrowserWindow::GetResourceRequestHandler(
-    CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool, bool,
-    const CefString&, bool&) {
-    if (browser != nullptr && request != nullptr &&
-        HasCertificatePage(browser->GetIdentifier(), request->GetURL().ToString())) {
-        return this;
-    }
-    if (browser == nullptr || request == nullptr || content_blocker_ == nullptr ||
-        ShouldBypassContentBlocker(request->GetURL().ToString(), request->GetResourceType())) {
-        return nullptr;
-    }
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool, bool, const CefString&,
+    bool&) {
+    // Every request: OnResourceLoadComplete takes a password card away with its request.
     return this;
 }
 
@@ -5135,7 +5131,7 @@ LinkDisposition LinkDispositionFrom(cef_window_open_disposition_t disposition) {
 
 }  // namespace
 
-bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
+bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int,
                                   const CefString& target_url, const CefString&,
                                   cef_window_open_disposition_t target_disposition,
                                   bool user_gesture, const CefPopupFeatures&, CefWindowInfo&,
@@ -5146,26 +5142,17 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
     // What the person asked for is decided by link_open_policy.h: Cmd/Ctrl+click and middle-click
     // peek (CEF reports both alike), Shift+click and plain or script-with-gesture new tabs open a
     // foreground tab.
+    // A new-window link to another app asks in place instead of leaving an empty tab.
+    if (user_gesture && IsAppLinkScheme(target_url.ToString())) {
+        AskToOpenLinkLater(browser, frame, target_url.ToString());
+        return true;
+    }
     HandleLinkOpen(browser, target_url.ToString(),
                    DecideLinkOpen(LinkDispositionFrom(target_disposition), user_gesture));
     return true;
 }
 
 CefRefPtr<CefContextMenuHandler> BrowserWindow::GetContextMenuHandler() { return this; }
-
-bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                                   CefRefPtr<CefRequest> request, bool user_gesture,
-                                   bool is_redirect) {
-    CEF_REQUIRE_UI_THREAD();
-    if (browser != nullptr && frame != nullptr && frame->IsMain() && request != nullptr) {
-        person_downloads_.Navigation(browser->GetIdentifier(), request->GetURL().ToString(),
-                                     user_gesture, is_redirect, std::chrono::steady_clock::now());
-    }
-    if (const Tab* tab = FindTabByBrowser(browser); tab != nullptr && frame->IsMain()) {
-        NoteBrowseStart(tab->id(), request->GetURL().ToString(), is_redirect);
-    }
-    return false;
-}
 
 bool BrowserWindow::OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                                      const CefString& target_url,
@@ -5340,6 +5327,11 @@ void BrowserWindow::OnPeekOpenAsTab(std::string url) {
 
 void BrowserWindow::OnPeekClosed() {
     CEF_REQUIRE_UI_THREAD();
+    if (peek_page_) {
+        navigating_origin_.erase(*peek_page_);
+        page_dialogs_.Forget(*std::exchange(peek_page_, std::nullopt));
+        RefreshPageDialog();
+    }
     if (!closing_) {
         // The card's neutral focus ring goes away with it: the window's ring is recomputed.
         OnOverlayFocusRingChanged();
@@ -5434,6 +5426,7 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     }
 
     if (browser != nullptr) {
+        navigating_origin_.erase(browser->GetIdentifier());
         dialog_browser_ids_.erase(browser->GetIdentifier());
         awaiting_blank_ids_.erase(browser->GetIdentifier());
     }
@@ -7899,6 +7892,7 @@ void BrowserWindow::SubmitSearchQuery(std::string_view query, SearchProviderId p
         return;
     }
 
+    page_dialogs_.Allow(browser->GetIdentifier());
     NoteTypedAddress(decision.url);
     CefRefPtr<CefFrame> main_frame = browser->GetMainFrame();
     if (main_frame != nullptr) {
@@ -8929,6 +8923,7 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     if (!url.has_value() || tab == nullptr || tab->browser() == nullptr) {
         return;
     }
+    page_dialogs_.Allow(tab->browser()->GetIdentifier());
     NoteTypedAddress(*url);
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
