@@ -266,7 +266,9 @@ void DownloadsCardOverlay::BuildViews() {
     close_->SetFocusable(true);
     close_->SetInkDropEnabled(true);
     close_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    close_->SetInsets(CefInsets());
     close_->SetMinimumSize(CefSize(kActionSizeDip, kActionSizeDip));
+    close_->SetMaximumSize(CefSize(kActionSizeDip, kActionSizeDip));
     header_->AddChildView(close_);
     panel_->AddChildView(header_);
 
@@ -457,6 +459,9 @@ void DownloadsCardOverlay::Update(const std::vector<DownloadRow>& rows) {
     }
     Refresh();
     if (!same) {
+        // The scroll view only takes the new height when the content is sized again; left alone
+        // it draws an "there is more below" line under a list that has shrunk.
+        list_->SizeToPreferredSize();
         list_->InvalidateLayout();
         Place();
         Round();
@@ -620,8 +625,16 @@ void DownloadsCardOverlay::HandleMouseDown(bool in_view, CefPoint point) {
 
 // Everything that can change while the card is up: text, bars and buttons.
 void DownloadsCardOverlay::Refresh() {
-    clear_->SetEnabled(std::ranges::any_of(
-        rows_, [](const DownloadRow& row) { return IsDownloadClearable(row); }));
+    const bool clearable =
+        std::ranges::any_of(rows_, [](const DownloadRow& row) { return IsDownloadClearable(row); });
+    clear_->SetEnabled(clearable);
+    clear_->SetInkDropEnabled(clearable);  // or the pressed plate stays on the disabled button
+    // One color for every state: the label keeps the disabled color after it is enabled again.
+    const ArgbColor surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_);
+    const ArgbColor clear =
+        clearable ? tokens_.text_secondary : MixColor(surface, tokens_.text_secondary, 0.45);
+    clear_->SetEnabledTextColors(clear.argb);
+    clear_->SetTextColor(CEF_BUTTON_STATE_DISABLED, clear.argb);
     for (std::size_t index = 0; index < views_.size() && index < rows_.size(); ++index) {
         if (views_[index]->shown != rows_[index]) {
             RefreshRow(*views_[index], rows_[index]);
@@ -658,6 +671,7 @@ void DownloadsCardOverlay::RefreshRow(RowViews& views, const DownloadRow& row) {
         // The slot keeps its width when empty, so names line up from row to row.
         button->SetEnabled(action.has_value());
         button->SetFocusable(action.has_value());
+        button->SetInkDropEnabled(action.has_value());
         const std::string label = NameOf(action);
         button->SetTooltipText(label);
         button->SetAccessibleName(label.empty() ? label : label + " " + row.name);
@@ -724,8 +738,6 @@ void DownloadsCardOverlay::ApplyColors() {
     };
     paint(title_, 13, ChromeFontWeight::kSemiBold, tokens_.text);
     paint(clear_, 12, ChromeFontWeight::kMedium, tokens_.text_secondary);
-    clear_->SetTextColor(CEF_BUTTON_STATE_DISABLED,
-                         MixColor(surface, tokens_.text_secondary, 0.45).argb);
     close_->SetBackgroundColor(surface.argb);
     if (const auto icon =
             icons_.LoadTinted(ChromeIcon::kClose, tokens_.text_secondary, ChromeIconSize::k13)) {

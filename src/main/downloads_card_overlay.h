@@ -60,7 +60,9 @@ class DownloadsCardOverlay final {
     static constexpr int kBottomInsetDip = 8;
     static constexpr int kMaxVisibleRows = 6;
     static constexpr int kGapDip = 6;
-    static constexpr int kMarginDip = 8;
+    // Room for the hairline and the shadow. An overlay that reaches past the window is cut to it,
+    // which squeezes the card and leaves its list wider than the space for it.
+    static constexpr int kMarginDip = OverlayShadow::kSideDip + OverlayCard::kHairlineDip;
 
     [[nodiscard]] static constexpr int ContentHeight(std::size_t rows) noexcept {
         const int list =

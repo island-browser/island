@@ -368,7 +368,7 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   The arrow is `text_secondary`; while something downloads it is `accent` with a 3 DIP rounded bar
   under it (`border_strong` track), empty while no size is known. The card is 344 DIP, radius 12,
   on the palette panel surface, hanging 6 DIP from the button with their right edges aligned, at
-  least 8 DIP inside the window. A header holds "Downloads", a quiet Clear and the close button;
+  least 11 DIP inside the window (the room its shadow needs). A header holds "Downloads", a quiet Clear and the close button;
   rows are 52 DIP: name (13 medium), "site · 12 of 48 MB" (12, `text_secondary`), a 4 DIP
   rounded bar while the size is known (`accent`, `text_secondary` when paused), and two 28 DIP
   icon slots (pause or resume, then cancel or show in folder). Six rows show before it scrolls.

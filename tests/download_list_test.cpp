@@ -199,7 +199,10 @@ TEST(DownloadsCardBoundsTest, HangsUnderTheButtonOrAboveItAndStaysInTheWindow) {
     const DipRect above = DownloadsCardOverlay::CardBounds(
         {.x = 120, .y = 760, .width = 36, .height = 36}, area, height);
     EXPECT_EQ(above.y + above.height, 754);
-    EXPECT_EQ(above.x, 8);
+    EXPECT_EQ(above.x, DownloadsCardOverlay::kMarginDip);
+    // The shadow and hairline still fit, or CEF cuts the overlay and squeezes the card.
+    EXPECT_GE(
+        OverlayCard::OverlayBoundsForContent(CefRect(above.x, above.y, above.width, height)).x, 0);
 }
 
 TEST(DownloadsCardBoundsTest, SixRowsShowBeforeItScrolls) {
