@@ -62,6 +62,16 @@ DisplayedShutdownPlan DisplayedTabModel::shutdown_plan() const {
     return plan;
 }
 
+std::vector<TabId> DisplayedTabModel::attached_graceful_tabs() const {
+    std::vector<TabId> tabs = shutdown_plan().graceful_tabs;
+    std::erase_if(tabs, [this](TabId tab) {
+        return std::ranges::none_of(attached_surfaces_, [tab](const DisplayedSurface& surface) {
+            return surface.kind == DisplayedSurfaceKind::kTab && surface.id == tab.value;
+        });
+    });
+    return tabs;
+}
+
 std::optional<DisplayedPanes> DisplayedTabModel::panes() const noexcept {
     const std::optional<TabId> focused = focused_tab();
     if (!focused.has_value()) {

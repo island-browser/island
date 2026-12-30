@@ -210,5 +210,18 @@ TEST(DisplayedTabModelTest, ShutdownKeepsOrdinaryAndFavoriteBrowsersGraceful) {
     EXPECT_EQ(plan.graceful_tabs, (std::vector<TabId>{kFirst, kFavorite}));
 }
 
+// A tab behind History, Bookmarks or All tabs has a detached view: asking it to close gracefully
+// kept the window open on the first Quit.
+TEST(DisplayedTabModelTest, ShutdownAsksOnlyAttachedTabsToCloseGracefully) {
+    DisplayedTabModel model;
+    model.ActivateOrdinary(kFirst, DisplayedSplit{.first = kFirst, .second = kSecond});
+
+    model.DidAttach({DisplayedSurface::Tab(kFirst), DisplayedSurface::Tab(kSecond, true)});
+    EXPECT_EQ(model.attached_graceful_tabs(), (std::vector<TabId>{kFirst}));
+
+    model.DidAttach({DisplayedSurface::LocalPage(1)});
+    EXPECT_TRUE(model.attached_graceful_tabs().empty());
+}
+
 }  // namespace
 }  // namespace island
