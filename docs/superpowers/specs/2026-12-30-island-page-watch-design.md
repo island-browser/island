@@ -1,6 +1,6 @@
 # Watching a page: design
 
-Status: **proposed**. An earlier version was accepted on 2026-12-30; this one changes how checks run.
+Status: **accepted** by the owner on 2026-12-30. The checks in §6 can still change it.
 Issue: #289. Plan: `../plans/2026-12-30-island-page-watch.md`.
 
 A person says what to wait for on a page ("tell me when it costs less than 300"). Island reloads the
@@ -145,7 +145,7 @@ the owner's yes.
    system may refuse. If it does, the dot and the list are the first version, and the release notes
    say so.
 3. **Does §3 hold for Claude Code?** The offered tools and servers must be empty, and attempts to use
-   some must fail. This uses the owner's subscription, so it needs their yes first.
+   some must fail. The owner agreed to a few requests on their subscription for this.
 
 ## 7. Out of scope
 
