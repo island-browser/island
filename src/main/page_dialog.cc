@@ -109,6 +109,18 @@ void PageDialogs::DropSiteQuestion(int browser) {
     }
 }
 
+void PageDialogs::DropPageQuestion(int browser) {
+    const auto found = pending_.find(browser);
+    if (found == pending_.end()) {
+        return;
+    }
+    const PageDialogKind kind = found->second.dialog.kind;
+    if (kind == PageDialogKind::kAlert || kind == PageDialogKind::kConfirm ||
+        kind == PageDialogKind::kPrompt) {
+        Discard(browser);
+    }
+}
+
 void PageDialogs::Allow(int browser) {
     refused_.erase(browser);
     std::erase_if(answered_, [browser](const auto& entry) { return entry.first.first == browser; });
