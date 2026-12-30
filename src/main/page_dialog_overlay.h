@@ -2,10 +2,13 @@
 #define ISLAND_MAIN_PAGE_DIALOG_OVERLAY_H_
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 #include "design_tokens.h"
+#include "include/internal/cef_types_wrappers.h"
 #include "include/views/cef_label_button.h"
+#include "mouse_down_monitor.h"
 #include "overlay_card.h"
 #include "overlay_lifetime.h"
 #include "page_dialog.h"
@@ -24,6 +27,8 @@ class PageDialogHost {
 
     virtual void OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok, std::string input,
                                       bool stop) = 0;
+    // A press outside a card that has a field, in window coordinates.
+    virtual void OnPageDialogPressOutside(CefPoint point) = 0;
 };
 
 // One page question, under the toolbar. Only a prompt can take the keyboard: an alert or confirm
@@ -42,6 +47,8 @@ class PageDialogOverlay final {
     void Detach();
 
     [[nodiscard]] std::uint64_t serial() const noexcept { return serial_; }
+    // The card's field has the keyboard.
+    [[nodiscard]] bool has_keyboard() const;
 
     // The colors the card was built with.
     [[nodiscard]] const ChromeTokens& tokens() const noexcept { return tokens_; }
@@ -71,6 +78,8 @@ class PageDialogOverlay final {
     CefRefPtr<ButtonDelegate> button_delegate_;
     CefRefPtr<FieldDelegate> field_delegate_;
     PressGate gate_;
+    CefRect content_bounds_;
+    std::unique_ptr<MouseDownMonitor> mouse_monitor_;
 };
 
 }  // namespace island

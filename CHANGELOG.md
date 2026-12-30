@@ -71,6 +71,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
+  agent panel.
+- macOS: a click outside an open prompt card takes the keyboard from the card; a click on the
+  address field starts editing it.
 - Text typed into a page question stays when the agent panel is opened for the first time.
 - A long tab list in the sidebar no longer scrolls sideways as well when macOS shows scrollbars at
   all times.
