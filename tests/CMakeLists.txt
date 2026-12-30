@@ -71,6 +71,7 @@ add_executable(island_tests
     research_prompt_test.cpp
     table_export_test.cpp
     search_engine_test.cpp
+    site_search_test.cpp
     search_palette_test.cpp
     search_provider_test.cpp
     start_tiles_test.cpp
@@ -172,6 +173,8 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/search_palette.cc"
     "${CMAKE_SOURCE_DIR}/src/main/search_palette_model.cc"
     "${CMAKE_SOURCE_DIR}/src/main/search_engine.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/site_search.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/system_locale.cc"
     "${CMAKE_SOURCE_DIR}/src/main/search_provider.cc"
     "${CMAKE_SOURCE_DIR}/src/main/start_tiles.cc"
     "${CMAKE_SOURCE_DIR}/src/main/session_save_scheduler.cc"

@@ -4803,6 +4803,7 @@ void BrowserWindow::CancelAddressEditing() {
 
     static_cast<void>(CloseAddressSuggestions());
     suggestion_query_.clear();
+    DropSiteSearch();
     address_bar_model_.Escape();
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
@@ -4824,8 +4825,16 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     }
 
     static_cast<void>(CloseAddressSuggestions());
-    address_bar_model_.SetEditText(std::string(draft));
-    const std::optional<std::string> url = address_bar_model_.Submit(ResolveAddressInput(draft));
+    std::string input(draft);
+    if (site_search_.has_value()) {
+        input = BuildSiteSearchUrl(*site_search_->site, draft, SystemLocale());
+        if (input.empty()) {
+            return;  // nothing to search for yet
+        }
+    }
+    DropSiteSearch();
+    address_bar_model_.SetEditText(input);
+    const std::optional<std::string> url = address_bar_model_.Submit(ResolveAddressInput(input));
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
@@ -6330,6 +6339,13 @@ void BrowserWindow::AttachActiveTabObservers() {
     }
     UpdateDisplayedOrdinaryLayout();
     ++attach_count_;
+    // A site chip belongs to the tab it was made on.
+    if (site_search_.has_value()) {
+        const Tab* shown = ShownTab();
+        if (shown == nullptr || site_search_->tab != shown->id()) {
+            CancelAddressEditing();
+        }
+    }
     CancelStaleConfirmations();
     // A peek floats over one page; changing the selection dismisses it.
     ClosePeek();
@@ -7158,6 +7174,23 @@ bool BrowserWindow::FocusGlobalFavoriteForDev(std::size_t index) {
 bool BrowserWindow::FocusNewTabForDev() {
     CEF_REQUIRE_UI_THREAD();
     return chrome_ != nullptr && chrome_->FocusNewTab();
+}
+
+void BrowserWindow::TypeAddressForDev(const std::string& text) {
+    CEF_REQUIRE_UI_THREAD();
+    if (chrome_ == nullptr) {
+        return;
+    }
+    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
+        chrome_->BeginAddressEditing();
+    }
+    chrome_->SetAddressText(text);
+    OnAddressTextEdited(text);
+}
+
+void BrowserWindow::PressAddressTabForDev() {
+    CEF_REQUIRE_UI_THREAD();
+    static_cast<void>(EnterSiteSearch(suggestion_query_));
 }
 
 bool BrowserWindow::ActivateFavoriteForDev(bool global, std::size_t index) {

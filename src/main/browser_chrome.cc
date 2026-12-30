@@ -30,6 +30,11 @@ namespace {
 
 constexpr int kReturnKeyCode = 0x0D;
 constexpr int kEscapeKeyCode = 0x1B;
+constexpr int kTabKeyCode = 0x09;
+constexpr int kBackspaceKeyCode = 0x08;
+// The site chip is inset from the address plate and rounded inside it.
+constexpr int kSiteChipInsetDip = 3;
+constexpr int kSiteChipRadiusDip = 6;
 constexpr int kArrowUpKeyCode = 0x26;
 constexpr int kArrowDownKeyCode = 0x28;
 
@@ -1465,6 +1470,24 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     address_shield_button_->SetVisible(false);
     address_inner_->AddChildView(address_shield_button_);
 
+    // Site search: the chip sits before the field, the hint after it. Both stay hidden until
+    // SetSiteSearch names a site.
+    site_chip_holder_ = CefPanel::CreatePanel(new PanelDelegate(this, CefSize()));
+    {
+        CefBoxLayoutSettings chip_settings;
+        chip_settings.horizontal = static_cast<int>(true);
+        chip_settings.inside_border_insets = {kSiteChipInsetDip, kSiteChipInsetDip,
+                                              kSiteChipInsetDip, kSiteChipInsetDip};
+        chip_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+        site_chip_holder_->SetToBoxLayout(chip_settings);
+        site_chip_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
+        site_chip_->SetID(static_cast<int>(ChromeViewId::kAddressSiteChip));
+        site_chip_->SetFocusable(false);
+        site_chip_holder_->AddChildView(site_chip_);
+    }
+    site_chip_holder_->SetVisible(false);
+    address_inner_->AddChildView(site_chip_holder_);
+
     textfield_delegate_ = new TextfieldDelegate(
         this, CefSize(tokens_.spacing_6_dip * 4,
                       control_height - kHairlineDip * 2 - 2 * AddressFieldRingGapDip(tokens_)));
@@ -1496,6 +1519,12 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     }
     address_inner_->AddChildView(address_field_holder_);
     inner_layout->SetFlexForView(address_field_holder_, 1);
+
+    site_hint_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
+    site_hint_->SetID(static_cast<int>(ChromeViewId::kAddressSiteHint));
+    site_hint_->SetFocusable(false);
+    site_hint_->SetVisible(false);
+    address_inner_->AddChildView(site_hint_);
 
     reload_button_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
     reload_button_->SetID(static_cast<int>(ChromeViewId::kReload));
@@ -2062,7 +2091,10 @@ void BrowserChrome::ApplyAddressIndicators() {
         address_shield_button_->SetBackgroundColor(well.argb);
     }
 
-    reader_button_->SetVisible(!native || indicators.show_reader);
+    // The narrow sidebar field gives up Reload and Reader to the site chip and hint.
+    const bool site_ui = !site_chip_name_.empty() || !site_hint_name_.empty();
+    reload_button_->SetVisible(native || !site_ui);
+    reader_button_->SetVisible(native ? indicators.show_reader : !site_ui);
 
     const bool dot = native && indicators.agent != AgentTabState::kIdle;
     address_agent_dot_->SetVisible(dot);
@@ -2074,6 +2106,62 @@ void BrowserChrome::ApplyAddressIndicators() {
         address_agent_dot_->SetTooltipText(name);
         address_agent_dot_->SetAccessibleName(name);
         address_agent_dot_->SetBackgroundColor(well.argb);
+    }
+    StyleSiteSearch();
+}
+
+void BrowserChrome::SetSiteSearch(std::string_view chip, std::string_view hint) {
+    CEF_REQUIRE_UI_THREAD();
+    if (detached_ || (chip == site_chip_name_ && hint == site_hint_name_)) {
+        return;
+    }
+    site_chip_name_ = std::string(chip);
+    site_hint_name_ = std::string(hint);
+    ApplySiteSearch();
+}
+
+void BrowserChrome::SetAddressText(const std::string& text) {
+    CEF_REQUIRE_UI_THREAD();
+    if (!detached_) {
+        SetTextfieldText(address_field_, text);
+    }
+}
+
+void BrowserChrome::ApplySiteSearch() {
+    ApplyAddressIndicators();
+    address_inner_->Layout();
+    PushCornerPatches();
+}
+
+// The chip and hint, restyled with the rest of the address field so a theme reset keeps them.
+void BrowserChrome::StyleSiteSearch() {
+    const ArgbColor well = AddressPlateStyleFor(tokens_).fill;
+    const bool chip = !site_chip_name_.empty();
+    const bool hint = !chip && !site_hint_name_.empty();
+    const std::string search_name = chip ? "Search " + site_chip_name_ : std::string();
+    // An empty label cannot be set, so a label with nothing to say keeps its text while hidden.
+    if (chip) {
+        site_chip_->SetText(site_chip_name_);
+        site_chip_->SetAccessibleName(search_name);
+        site_chip_->SetTooltipText("Backspace in an empty field cancels");
+    }
+    site_chip_->SetFontList(FontList(12, ChromeFontWeight::kMedium));
+    site_chip_->SetEnabledTextColors(tokens_.text.argb);
+    site_chip_->SetBackgroundColor(tokens_.selected.argb);
+    site_chip_holder_->SetBackgroundColor(well.argb);
+    site_chip_holder_->SetVisible(chip);
+    if (hint) {
+        const std::string text = "Tab: search " + site_hint_name_;
+        site_hint_->SetText(text);
+        site_hint_->SetAccessibleName(text);
+    }
+    site_hint_->SetFontList(FontList(11, ChromeFontWeight::kRegular));
+    site_hint_->SetEnabledTextColors(tokens_.text_secondary.argb);
+    site_hint_->SetBackgroundColor(well.argb);
+    site_hint_->SetVisible(hint);
+    address_field_->SetPlaceholderText(chip ? search_name : std::string(kAddressPlaceholderText));
+    if (chip) {
+        address_field_->SetAccessibleName(search_name);
     }
 }
 
@@ -3445,6 +3533,7 @@ void BrowserChrome::ApplyTheme(ChromeTokens tokens) {
     ApplyDensity();
     ApplyLayoutTokens();
     ApplyControlTheme();
+    ApplySiteSearch();
     rail_delegate_->SetFixedWidth(sidebar_expanded_ ? tokens_.rail_width_dip : 0);
     root_delegate_->OnLayoutChanged(root_, root_->GetBounds());
     // Native's address patch carries the toolbar color, so a theme change repaints it now.
@@ -4156,6 +4245,12 @@ bool BrowserChrome::HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield,
     if (event.windows_key_code == kArrowUpKeyCode || event.windows_key_code == kArrowDownKeyCode) {
         return host_->MoveAddressSuggestion(event.windows_key_code == kArrowUpKeyCode ? -1 : 1);
     }
+    if (event.windows_key_code == kTabKeyCode && event.modifiers == 0) {
+        return host_->EnterSiteSearch(textfield->GetText().ToString());
+    }
+    if (event.windows_key_code == kBackspaceKeyCode && textfield->GetText().empty()) {
+        return host_->LeaveSiteSearch();
+    }
     if (event.windows_key_code == kReturnKeyCode) {
         if (host_->AcceptAddressSuggestion()) {
             return true;
@@ -4166,7 +4261,7 @@ bool BrowserChrome::HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield,
     }
     if (event.windows_key_code == kEscapeKeyCode) {
         // The first Escape closes the list, the next one gives up the edit.
-        if (host_->CloseAddressSuggestions()) {
+        if (host_->CloseAddressSuggestions() || host_->LeaveSiteSearch()) {
             return true;
         }
         host_->CancelAddressEditing();
@@ -4250,6 +4345,9 @@ void BrowserChrome::ProjectAddress(const AddressBarSnapshot& snapshot) {
     validation_message_->SetVisible(!validation_message.empty());
     address_field_->SetAccessibleName(
         validation_message.empty() ? "Address" : "Address, invalid: " + validation_message);
+    if (!site_chip_name_.empty()) {
+        address_field_->SetAccessibleName("Search " + site_chip_name_);
+    }
 }
 
 void BrowserChrome::ScheduleAddressSelection() {
@@ -4675,6 +4773,19 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
             {.x = address.x, .y = address.y, .width = address.width, .height = address.height},
             sidebar_expanded_)) {
         patches.push_back(*patch);
+    }
+    if (site_chip_holder_ != nullptr && !site_chip_name_.empty() && toolbar_ != nullptr &&
+        (tokens_.look == LookPreset::kNative ? toolbar_->IsVisible() && !full_agent_
+                                             : rail_visible_ && sidebar_expanded_)) {
+        const WindowRect chip = InWindow(site_chip_);
+        if (chip.width > 0 && chip.height > 0) {
+            patches.push_back({.x = chip.x,
+                               .y = chip.y,
+                               .width = chip.width,
+                               .height = chip.height,
+                               .radius = kSiteChipRadiusDip,
+                               .outside = AddressPlateStyleFor(tokens_).fill});
+        }
     }
     if (tokens_.look == LookPreset::kNative && address_inner_ != nullptr &&
         address_field_ != nullptr && address_field_->HasFocus()) {

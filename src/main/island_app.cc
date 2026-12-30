@@ -386,6 +386,20 @@ bool IslandApp::FocusNewTabForDev() {
     return browser_window_ != nullptr && browser_window_->FocusNewTabForDev();
 }
 
+void IslandApp::TypeAddressForDev(const std::string& text) {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->TypeAddressForDev(text);
+    }
+}
+
+void IslandApp::PressAddressTabForDev() {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->PressAddressTabForDev();
+    }
+}
+
 bool IslandApp::FocusGlobalFavoriteForDev(std::size_t index) {
     CEF_REQUIRE_UI_THREAD();
     return browser_window_ != nullptr && browser_window_->FocusGlobalFavoriteForDev(index);

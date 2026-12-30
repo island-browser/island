@@ -201,6 +201,9 @@ enum class ChromeViewId : int {
     kCloseCard = 1101,
     kCloseCardCancel = 1102,
     kCloseCardConfirm = 1103,
+    // Site search in the address field: the chip for the chosen site and the "Tab" hint.
+    kAddressSiteChip = 1104,
+    kAddressSiteHint = 1105,
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.
@@ -410,6 +413,10 @@ class BrowserChromeHost {
     virtual void SubmitAddressDraft(std::string_view draft) = 0;
     // The person changed the address field's text: the window updates the suggestions.
     virtual void OnAddressTextEdited(std::string_view) {}
+    // Tab in the address field. False when the text names no site, so Tab moves focus as usual.
+    virtual bool EnterSiteSearch(std::string_view) { return false; }
+    // Escape, or Backspace in an empty field. False when no site chip is set.
+    virtual bool LeaveSiteSearch() { return false; }
     // Arrow keys in the address field. False when no suggestions are listed.
     virtual bool MoveAddressSuggestion(int) { return false; }
     // Return in the address field. False when no suggestion is highlighted.
@@ -475,6 +482,10 @@ class BrowserChrome final : public NavigationObserver {
     void SetReaderState(bool available, bool active);
     [[nodiscard]] bool reader_available() const noexcept { return reader_available_; }
     [[nodiscard]] bool reader_active() const noexcept { return reader_active_; }
+    // Site search: `chip` is the chosen site (the field then takes the query), `hint` the site
+    // Tab would choose. Both empty is the ordinary address field.
+    void SetSiteSearch(std::string_view chip, std::string_view hint);
+    void SetAddressText(const std::string& text);
     // The shield, Reader and agent-dot indicators inside the Native address field.
     void SetAddressIndicators(const AddressIndicators& indicators);
 
@@ -1511,6 +1522,8 @@ class BrowserChrome final : public NavigationObserver {
     // Shortens the Native Agent name to the width the row leaves it, measured by the label itself.
     void FitAgentEntryName();
     void ApplyAddressIndicators();
+    void ApplySiteSearch();
+    void StyleSiteSearch();
     // Called by the row buttons' delegates on every pointer-state change.
     void RefreshRowHover();
     [[nodiscard]] bool RefreshCornerPatches();
@@ -1566,6 +1579,11 @@ class BrowserChrome final : public NavigationObserver {
     // The inner panel holding every address control, inset by the ring (see BuildViews).
     CefRefPtr<CefPanel> address_inner_;
     CefRefPtr<CefLabelButton> address_idle_label_;
+    CefRefPtr<CefPanel> site_chip_holder_;
+    CefRefPtr<CefLabelButton> site_chip_;
+    CefRefPtr<CefLabelButton> site_hint_;
+    std::string site_chip_name_;
+    std::string site_hint_name_;
     // True while the Native label shows kAddressPlaceholderText instead of an empty address.
     bool address_idle_showing_placeholder_ = false;
     CefRefPtr<CefPanel> divider_;

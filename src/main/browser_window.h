@@ -86,6 +86,7 @@
 #include "settings_focus.h"
 #include "sidebar_state.h"
 #include "site_requests.h"
+#include "site_search.h"
 #include "space.h"
 #include "space_menu.h"
 #include "space_rename_overlay.h"
@@ -969,6 +970,9 @@ class BrowserWindow : public CefClient,
     bool FocusGlobalFavoriteForDev(std::size_t index);
     // Developer capture (`focus:new_tab`): keyboard focus to the drawn New tab control.
     bool FocusNewTabForDev();
+    // Dev captures: put `text` in the address field as if typed, and press Tab there.
+    void TypeAddressForDev(const std::string& text);
+    void PressAddressTabForDev();
     // Closes the displayed virtual tab: its record returns to the favorite URL and the content slot
     // shows the selected ordinary tab again. Does nothing when no favorite is displayed.
     void CloseFavoriteTab();
@@ -1097,6 +1101,11 @@ class BrowserWindow : public CefClient,
     void SubmitAddressDraft(std::string_view draft) override;
     // Address-field suggestions (browser_window_suggest.cc).
     void OnAddressTextEdited(std::string_view text) override;
+    bool EnterSiteSearch(std::string_view typed) override;
+    bool LeaveSiteSearch() override;
+    // The site chip's name ("" = no chip) and the site Tab would choose ("" = no hint).
+    [[nodiscard]] std::string_view site_search_name() const noexcept;
+    [[nodiscard]] std::string_view site_search_hint() const noexcept;
     bool MoveAddressSuggestion(int delta) override;
     bool AcceptAddressSuggestion() override;
     bool CloseAddressSuggestions() override;
@@ -1989,6 +1998,17 @@ class BrowserWindow : public CefClient,
     AddressSuggestionList suggestions_;
     // The field text the rows and the history answer belong to.
     std::string suggestion_query_;
+    // Site search (site_search.h): the chip with the text Tab replaced and the tab it was made
+    // on, and the site the typed text names while there is no chip.
+    struct SiteSearchChip {
+        const SiteSearchSite* site = nullptr;
+        std::string typed;
+        std::optional<TabId> tab;
+    };
+    std::optional<SiteSearchChip> site_search_;
+    const SiteSearchSite* site_search_hint_ = nullptr;
+    void PresentSiteSearch();
+    void DropSiteSearch();
     // Bumped whenever older history answers stop counting.
     std::uint64_t suggestion_request_ = 0;
     std::vector<HistoryResult> suggestion_history_;

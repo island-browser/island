@@ -3489,6 +3489,65 @@ TEST(BrowserWindowTest, AddressSuggestionsFollowTypingAndEndWithTheEdit) {
     EXPECT_TRUE(window->address_suggestions().rows().empty());
 }
 
+TEST(BrowserWindowTest, TabOnASiteNameTakesAQueryForThatSite) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    // Tab means nothing until the field is being edited and names a site.
+    EXPECT_FALSE(window->EnterSiteSearch("youtube"));
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("youtu");
+    EXPECT_EQ(window->site_search_hint(), "");
+    EXPECT_FALSE(window->EnterSiteSearch("youtu"));
+    window->OnAddressTextEdited("youtube");
+    EXPECT_EQ(window->site_search_hint(), "YouTube");
+
+    ASSERT_TRUE(window->EnterSiteSearch("youtube"));
+    EXPECT_EQ(window->site_search_name(), "YouTube");
+    EXPECT_EQ(window->site_search_hint(), "");
+    // Nothing is suggested for the query, and a second Tab is an ordinary Tab.
+    window->OnAddressTextEdited("wiki");
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+    EXPECT_EQ(window->site_search_hint(), "");
+    EXPECT_FALSE(window->EnterSiteSearch("wiki"));
+
+    // A blank query goes nowhere and keeps the chip.
+    window->SubmitAddressDraft("  ");
+    EXPECT_EQ(window->site_search_name(), "YouTube");
+
+    window->SubmitAddressDraft("кот");
+    EXPECT_EQ(window->site_search_name(), "");
+    EXPECT_EQ(window->address_bar_snapshot().display_text,
+              "https://www.youtube.com/results?search_query=%D0%BA%D0%BE%D1%82");
+}
+
+TEST(BrowserWindowTest, LeavingSiteSearchBringsTheTypedTextAndHintBack) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    EXPECT_FALSE(window->LeaveSiteSearch());
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("gh");
+    ASSERT_TRUE(window->EnterSiteSearch("gh"));
+
+    EXPECT_TRUE(window->LeaveSiteSearch());
+    EXPECT_EQ(window->site_search_name(), "");
+    EXPECT_EQ(window->site_search_hint(), "GitHub");
+    EXPECT_FALSE(window->LeaveSiteSearch());
+}
+
+TEST(BrowserWindowTest, TheSiteChipEndsWithTheEditAndWithItsTab) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("gh");
+    ASSERT_TRUE(window->EnterSiteSearch("gh"));
+    window->CancelAddressEditing();
+    EXPECT_EQ(window->site_search_name(), "");
+    EXPECT_EQ(window->site_search_hint(), "");
+
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("yt");
+    ASSERT_TRUE(window->EnterSiteSearch("yt"));
+    ASSERT_TRUE(window->OpenNewTab("https://second.test/"));
+    EXPECT_EQ(window->site_search_name(), "");
+}
+
 TEST(BrowserWindowTest, AcceptingASuggestedTabSwitchesToItWithoutListingTheShownOne) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://first.test/"));

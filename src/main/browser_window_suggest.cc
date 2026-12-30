@@ -23,10 +23,13 @@ constexpr std::size_t kSuggestionHistoryResults = 20;
 void BrowserWindow::OnAddressTextEdited(std::string_view text) {
     CEF_REQUIRE_UI_THREAD();
     // A user action that left the text alone (moving the caret) changes nothing.
-    if (closing_ || text == suggestion_query_) {
+    // A chip's query is for one site: nothing is suggested and nothing leaves the device.
+    if (closing_ || site_search_.has_value() || text == suggestion_query_) {
         return;
     }
     suggestion_query_ = std::string(text);
+    site_search_hint_ = MatchSiteSearch(text);
+    PresentSiteSearch();
     // New text starts over: no row stays picked, and answers for the older text are dropped.
     suggestions_.ClearHighlight();
     const std::uint64_t request = ++suggestion_request_;
@@ -123,6 +126,63 @@ void BrowserWindow::PresentSuggestions() {
                     }});
     }
     suggestion_overlay_->Show(suggestions_, chrome_->AddressBoundsInWindow());
+}
+
+bool BrowserWindow::EnterSiteSearch(std::string_view typed) {
+    CEF_REQUIRE_UI_THREAD();
+    const SiteSearchSite* site = MatchSiteSearch(typed);
+    if (closing_ || site_search_.has_value() || site == nullptr ||
+        address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
+        return false;
+    }
+    static_cast<void>(CloseAddressSuggestions());
+    const Tab* shown = ShownTab();
+    site_search_ = SiteSearchChip{.site = site,
+                                  .typed = std::string(typed),
+                                  .tab = shown != nullptr ? std::optional<TabId>(shown->id())
+                                                          : std::nullopt};
+    site_search_hint_ = nullptr;
+    if (chrome_ != nullptr) {
+        chrome_->SetAddressText("");
+    }
+    PresentSiteSearch();
+    return true;
+}
+
+bool BrowserWindow::LeaveSiteSearch() {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || !site_search_.has_value()) {
+        return false;
+    }
+    const std::string typed = site_search_->typed;
+    site_search_.reset();
+    suggestion_query_.clear();
+    if (chrome_ != nullptr) {
+        chrome_->SetAddressText(typed);
+    }
+    // The typed text is back, with its hint and list.
+    OnAddressTextEdited(typed);
+    return true;
+}
+
+std::string_view BrowserWindow::site_search_name() const noexcept {
+    return site_search_.has_value() ? site_search_->site->name : std::string_view();
+}
+
+std::string_view BrowserWindow::site_search_hint() const noexcept {
+    return site_search_hint_ != nullptr ? site_search_hint_->name : std::string_view();
+}
+
+void BrowserWindow::PresentSiteSearch() {
+    if (chrome_ != nullptr) {
+        chrome_->SetSiteSearch(site_search_name(), site_search_hint());
+    }
+}
+
+void BrowserWindow::DropSiteSearch() {
+    site_search_.reset();
+    site_search_hint_ = nullptr;
+    PresentSiteSearch();
 }
 
 bool BrowserWindow::MoveAddressSuggestion(int delta) {

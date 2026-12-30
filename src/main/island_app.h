@@ -71,6 +71,8 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     bool FocusGlobalFavoriteForDev(std::size_t index);
     // Moves keyboard focus to the New tab control that is drawn (`focus:new_tab`).
     bool FocusNewTabForDev();
+    void TypeAddressForDev(const std::string& text);
+    void PressAddressTabForDev();
     [[nodiscard]] std::size_t SleepingTabCount() const;
     // One-line state for the dev log: tab, sleeping-tab and peek state.
     [[nodiscard]] std::string DevStateReport() const;

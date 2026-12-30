@@ -27,6 +27,7 @@
 //       queued message. `agent_fixture:article` shows one finished question about an article
 //       on tides. `report_fixture:collection` opens a collection report with its Export
 //       menu open.
+//       `address_type:<text>` types into the address field and `address_tab` presses Tab there.
 //       `bookmarks` opens the local Bookmarks page. `settings:<section>` opens Settings on one
 //       section (appearance, shortcuts, ...). `appearance:<key>=<value>` (sidebar_tint,
 //       sidebar_side, card_radius, density, font, card_shadow, full_bleed, reset) and

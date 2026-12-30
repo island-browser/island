@@ -525,6 +525,7 @@ bool CaptureOwnWindows(const std::string& path) {
 // `research:<question>` starts a Research task and `open_report` opens the newest report.
 // `favorite:global:<i>` and `favorite:space:<i>` show a sidebar favorite (zero-based), and
 // `focus:global_favorite:<i>` moves keyboard focus to a global strip icon.
+// `address_type:<text>` types into the address field and `address_tab` presses Tab there.
 bool RunParameterizedDevAction(island::IslandApp* app, const std::string& action) {
     constexpr std::string_view kNavigate = "navigate:";
     if (app == nullptr) {
@@ -557,6 +558,15 @@ bool RunParameterizedDevAction(island::IslandApp* app, const std::string& action
     }
     if (action == "focus:new_tab") {
         return app->FocusNewTabForDev();
+    }
+    constexpr std::string_view kAddressType = "address_type:";
+    if (action.compare(0, kAddressType.size(), kAddressType) == 0) {
+        app->TypeAddressForDev(action.substr(kAddressType.size()));
+        return true;
+    }
+    if (action == "address_tab") {
+        app->PressAddressTabForDev();
+        return true;
     }
     constexpr std::string_view kPeek = "peek:";
     if (action.compare(0, kPeek.size(), kPeek) == 0) {

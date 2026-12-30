@@ -24,6 +24,10 @@ CEF-free table of web search engines (Google default, DuckDuckGo, Yandex), `Buil
 
 CEF-free speed-dial model for the start page: `BuildStartTiles` turns the most-visited history into at most six `{title, url, host}` tiles (http/https only, no credentials, one per host, host as the label fallback); `IsWebTileUrl` guards `open_tile`. `BrowserWindow` refreshes them on the page's `ready` message from `HistoryRecorder::MostVisitedAsync`, which groups visits by `WebUrlHost` before its limit of six applies
 
+### `site_search.{h,cc}`, `system_locale.cc`
+
+CEF-free table of sites the field can search (`SiteSearchSites`), exact keyword match (`MatchSiteSearch`, ASCII and Cyrillic case ignored; never a prefix, so Tab keeps traversing), `BuildSiteSearchUrl` and the Wikipedia language. The chip and hint state is `BrowserWindow::site_search_` / `site_search_hint_` (in `browser_window_suggest.cc`), presented by `BrowserChrome::SetSiteSearch`; it ends with the edit and when the shown tab changes. While a chip is set the suggestion list stays closed. Tab reaches the textfield delegate before focus traversal. Separate from `SearchEngines()` and `SearchProviders()`. Check a new site's results address in a browser before adding it
+
 ### `address_indicators.h`
 
 CEF-free rules for the Native address-field indicators (`ComputeAddressIndicators`: shield count capped at "9999+", Reader, agent state). `BrowserWindow::RefreshAddressIndicators` recomputes them on tab/space switch, blocked request, Reader change and agent session change and calls `BrowserChrome::SetAddressIndicators`; the shield opens Settings > Privacy (no blocker popover exists), the dot toggles the agent panel. The agent state is window-wide because the agent drives the active tab
