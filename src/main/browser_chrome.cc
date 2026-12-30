@@ -1504,8 +1504,8 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     {
         CefBoxLayoutSettings chip_settings;
         chip_settings.horizontal = static_cast<int>(true);
-        chip_settings.inside_border_insets = {kSiteChipInsetDip, kAddressGapDip,
-                                              kSiteChipInsetDip, 0};
+        chip_settings.inside_border_insets = {kSiteChipInsetDip, kAddressGapDip, kSiteChipInsetDip,
+                                              0};
         chip_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
         site_chip_holder_->SetToBoxLayout(chip_settings);
         site_chip_ = CefLabelButton::CreateLabelButton(button_delegate_, "");

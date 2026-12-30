@@ -7493,9 +7493,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     window->SetThemeColor(CEF_ColorTextfieldForegroundDisabled, tokens.text.argb);
     window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, tokens.text_secondary.argb);
     // A tinted selection: the solid accent is a heavy square block inside a rounded field.
-    window->SetThemeColor(CEF_ColorTextfieldSelectionBackground,
-                          MixColor(BrowserChrome::AddressPlateStyleFor(tokens).fill, tokens.accent, 0.4)
-                              .argb);
+    window->SetThemeColor(
+        CEF_ColorTextfieldSelectionBackground,
+        MixColor(BrowserChrome::AddressPlateStyleFor(tokens).fill, tokens.accent, 0.4).argb);
     window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, tokens.text.argb);
     window->SetThemeColor(CEF_ColorTextfieldHover, tokens.surface_secondary.argb);
     ApplyAddressFocusColors(window, tokens);
