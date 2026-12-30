@@ -77,8 +77,8 @@ let one send notifications. So Island itself shows the news, in the same way on 
 
 - **In the sidebar** a line appears above the Agent entry: the site's host and the agent's sentence,
   as one line of at most 120 characters, without links. Clicking it opens the page in its space. A
-  button closes it. With two or more met watches there is one line, "3 watched pages changed", which
-  opens the list.
+  button closes it. With two or more met watches there is one line, "3 watched pages have what you
+  waited for", which opens the list.
 - **On the Dock icon** (macOS) there is the number of met watches not seen yet. If Island is not in
   front, the icon bounces once. It never shows the site or the sentence.
 - **On the Agent entry** there is a dot, also when the sidebar is narrow. It does not look like the
@@ -87,15 +87,23 @@ let one send notifications. So Island itself shows the news, in the same way on 
   words are on the page, not that they are true.
 
 All of these stay until the person opens the page or the list, or closes the line. They are still
-there after a restart. Nothing takes the focus or plays a sound.
+there after a restart. Nothing takes the focus or plays a sound. While the sidebar is hidden, the
+line and the dot wait until it is shown again.
 
-On Linux Island also sends one system notification with the same host and sentence. macOS gets it once
-the builds are signed. Until then Island does not ask macOS for the permission, and the card says:
-*Island shows the result in its sidebar and on the Dock icon. It does not send macOS notifications
-yet.*
+Removing the watch or its space, clearing the history and signing the space out clear the line, the
+dot and the number as well.
 
-- A met watch then stops and its stored text is deleted. **Keep watching** starts it again from the
-  text of a new check.
+On Linux Island also sends one system notification with the same host and sentence, over the desktop's
+D-Bus service and without a new library; if that needs one, the owner is asked first. Both texts are
+escaped, so that they stay plain. Clicking it opens the page. If the desktop has no such service,
+nothing else changes.
+
+macOS gets a notification once the builds are signed. Until then Island does not ask macOS for the
+permission, and the card says, on macOS only: *Island shows the result in its sidebar and on the Dock
+icon. It does not send macOS notifications yet.*
+
+A met watch then stops and its stored text is deleted. **Keep watching** starts it again from the text
+of a new check.
 
 ### The list
 
@@ -120,6 +128,7 @@ A check runs without a person watching, so its session can only read and answer:
   to it;
 - it gets no Island tools, directly or through its own settings;
 - its process starts with file mentions turned off, like every agent process;
+- a program path set in the person's environment (`CLAUDE_CODE_EXECUTABLE`) is not passed on;
 - it starts in a new empty folder, readable only by the owner and deleted after the check;
 - its permission mode is `default`, never `auto`, and every permission request is refused, without a
   card;
@@ -144,7 +153,7 @@ A custom or overridden command is never on it.
   read, and the site may take it for an automated visit. The user guide says this too.
 - The condition, the address, the last answer and the last text are stored in the profile, in a file
   readable only by the owner. They are not in the backup in the first version.
-- **Remove** deletes all of it. Clearing the history deletes the stored texts and answers, and the
+- **Remove** deletes all of it, with the news in the sidebar. Clearing the history deletes the stored texts and answers, and the
   next check starts from a new text.
 - The privacy page and the user guide describe this in the release that ships it.
 
