@@ -1376,6 +1376,7 @@ void BrowserWindow::SetAgentPanelOpen(bool open) {
     }
     if (open) {
         ScheduleLocalPagesRender();
+        TakeKeyboardFromPageCard();
         agent_panel_->Focus();
     } else {
         FocusBrowserView();
@@ -4732,6 +4733,7 @@ void BrowserWindow::BeginAddressEditing() {
     if (closing_) {
         return;
     }
+    TakeKeyboardFromPageCard();
 
     // Arc and Graphite keep the address field in the full sidebar, so it opens for the
     // length of the edit. Native has the field in the toolbar: a hidden sidebar stays hidden.
