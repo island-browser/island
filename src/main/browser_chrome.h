@@ -1394,6 +1394,8 @@ class BrowserChrome final : public NavigationObserver {
     void SetUpdateNotice(std::string notice);
     [[nodiscard]] const std::string& update_notice() const noexcept { return update_notice_; }
     void BeginAddressEditing();
+    // Focuses the field again, for an edit that has already begun.
+    void FocusAddressField();
     void Detach();
     // The window host applies the corner patches (page_card.h) the chrome computes for its soft
     // rounded fills; the chrome re-pushes them when rows change, hover, scroll or relayout.

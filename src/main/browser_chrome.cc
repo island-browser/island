@@ -3930,6 +3930,15 @@ void BrowserChrome::SetUpdateNotice(std::string notice) {
     ApplyRailButtonTheme();
 }
 
+void BrowserChrome::FocusAddressField() {
+    CEF_REQUIRE_UI_THREAD();
+    if (detached_ || address_field_ == nullptr) {
+        return;
+    }
+    address_field_->RequestFocus();
+    ScheduleAddressSelection();
+}
+
 void BrowserChrome::BeginAddressEditing() {
     CEF_REQUIRE_UI_THREAD();
     if (detached_) {
