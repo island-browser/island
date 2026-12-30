@@ -13,7 +13,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
-## [0.12.0] - 2026-12-30
+## [0.12.0] - 2026-12-31
 
 ### Added
 
