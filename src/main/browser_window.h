@@ -50,7 +50,6 @@
 #include "find_bar_model.h"
 #include "find_bar_overlay.h"
 #include "history_recorder.h"
-#include "include/base/cef_callback.h"
 #include "include/cef_client.h"
 #include "include/cef_focus_handler.h"
 #include "include/cef_jsdialog_handler.h"
@@ -2227,8 +2226,7 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool PageDialogWaits(const PageDialog& dialog) const;
     [[nodiscard]] std::optional<int> DialogBrowserToShow() const;
     [[nodiscard]] bool MayPromptTakeKeyboard(int browser);
-    // `focus` repeats the caller's own focusing, which should follow this call.
-    void TakeKeyboardFromPageCard(base::OnceClosure focus);
+    void TakeKeyboardFromPageCard();
     void RefreshPageDialog();
     void AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input,
                           bool stop);
