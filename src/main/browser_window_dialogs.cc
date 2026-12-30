@@ -6,7 +6,6 @@
 #include "browser_window.h"
 #include "cert_error_page.h"
 #include "include/base/cef_callback.h"
-#include "include/base/cef_callback_helpers.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_byte_read_handler.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -168,20 +167,14 @@ bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
     return MayTakeKeyboard(focused != nullptr, asking_page_focused);
 }
 
-// A card with a field is its own window on macOS, but shares this window's focus manager: focusing
-// a view here does not move the keys, and asking again for the focused view does nothing. So this
-// window is activated, the focus is moved to the page, and then the caller focuses its target.
-void BrowserWindow::TakeKeyboardFromPageCard(base::OnceClosure focus) {
+// A card with a field is its own window on macOS, where focusing a view in this one does not
+// move the keys to it. So this window is activated before the caller focuses its target:
+// activating after a field has the focus would end its edit.
+void BrowserWindow::TakeKeyboardFromPageCard() {
     if (window_ == nullptr || page_dialog_card_ == nullptr || !page_dialog_card_->has_keyboard()) {
         return;
     }
     window_->Activate();
-    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
-                            [](CefRefPtr<BrowserWindow> self, base::OnceClosure then) {
-                                self->FocusBrowserView();
-                                std::move(then).Run();
-                            },
-                            CefRefPtr<BrowserWindow>(this), std::move(focus))));
 }
 
 void BrowserWindow::OnPageDialogPressOutside(CefPoint point) {
@@ -208,7 +201,17 @@ void BrowserWindow::PressedOutsidePageCard(CefPoint point) {
         }
         return;
     }
-    TakeKeyboardFromPageCard(base::DoNothing());
+    if (!card_has_keys) {
+        return;
+    }
+    // Activating brings the card's field back as the focused view, so the focus is moved on. A
+    // hidden view cannot take it: with the conversation across the window it goes to the panel.
+    TakeKeyboardFromPageCard();
+    if (full_agent_ && agent_panel_ != nullptr) {
+        agent_panel_->Focus();
+    } else {
+        FocusBrowserView();
+    }
 }
 
 bool BrowserWindow::ShortcutsSkipPage() {
