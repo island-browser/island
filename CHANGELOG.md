@@ -17,7 +17,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
   command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
-  `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups.
+  `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups. A damaged
+  commands file is left out of a backup, with a notice, instead of failing it.
 - Island's own cards for the messages a page shows (alert, confirm, prompt and leaving the page),
   headed with the site that asks, with a way to stop a page that keeps asking.
 - A site with an invalid certificate shows a page that says why. There is no way past it.
@@ -81,6 +82,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   corners in every look.
 - Even gaps inside the address field, a lighter text selection in text fields, and a focused long
   address shows its beginning.
+- A slow agent start no longer shows only "Connecting...": after a few seconds the panel says a first start may be downloading the agent and offers to stop waiting. A start the agent refuses no longer leaves your message looking unsent forever.
 - macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
   agent panel.
 - macOS: a click outside an open prompt card takes the keyboard from the card; a click on the

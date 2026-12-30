@@ -121,8 +121,12 @@ void BrowserWindow::FinishBackupPathChoice(bool restore, const std::filesystem::
         if (destination.extension().empty()) {
             destination += ".islandbackup";
         }
-        const auto error = WriteBackup(IslandDataDirectory(), destination, ISLAND_VERSION_STRING);
-        backup_status_ = error.value_or("Backup saved.");
+        bool left_out = false;
+        const auto error =
+            WriteBackup(IslandDataDirectory(), destination, ISLAND_VERSION_STRING, &left_out);
+        backup_status_ = error.value_or(
+            left_out ? "Backup saved without your agent commands: their file is damaged."
+                     : "Backup saved.");
         if (!error) {
             prefs_.last_backup_at = std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count();

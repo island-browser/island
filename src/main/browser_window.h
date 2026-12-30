@@ -1577,6 +1577,7 @@ class BrowserWindow : public CefClient,
     // Stops the live task: cancels the turn, withdraws its confirmation cards and lets the
     // queue move on (after the stopped turn's end when one is still in flight).
     void StopAgentTask();
+    void StopConnectingAgent();
     // Reports the end of the turn started for the live chat task (ok: it was not an error).
     void FinishInFlightTurn(bool ok);
     // Compares the session with the in-flight chat turn after a session change.

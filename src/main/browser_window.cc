@@ -3490,6 +3490,8 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
         // Cards carry no origin, so Stop withdraws every open card; a stopped turn's action
         // must not run later.
         StopAgentTask();
+    } else if (type == "stop_connecting") {
+        StopConnectingAgent();
     } else if (type == "task_move" || type == "task_remove" || type == "tasks_clear_finished") {
         HandleTaskMessage(type, message);
     } else if (type == "permission") {
@@ -3777,6 +3779,25 @@ void BrowserWindow::StopAgentTask() {
     }
     CancelPendingConfirmations();
     ScheduleLocalPagesRender();
+}
+
+void BrowserWindow::StopConnectingAgent() {
+    const agent::AcpState state = agent_session_->state();
+    if (state != agent::AcpState::kInitializing && state != agent::AcpState::kCreatingSession) {
+        return;  // it connected (or failed) while the person was reaching for the button
+    }
+    // Waiting messages go first: the next one would start the agent again at once.
+    std::vector<std::string> queued;
+    for (const agent::AgentTask& task : agent_queue_.tasks()) {
+        if (task.state == agent::TaskState::kQueued) {
+            queued.push_back(task.id);
+        }
+    }
+    for (const std::string& id : queued) {
+        agent_queue_.Remove(id);
+    }
+    StopAgentTask();
+    agent_session_->StopConnecting();
 }
 
 void BrowserWindow::AbandonInFlightTurn(const std::function<void()>& reset_session) {
