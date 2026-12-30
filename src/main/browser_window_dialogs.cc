@@ -167,15 +167,20 @@ bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
     return MayTakeKeyboard(focused != nullptr, asking_page_focused);
 }
 
-// A card with a field is its own window on macOS, where focusing a view in this one does not
-// move the keys to it. Posted, so the field has the focus when the window comes forward.
-void BrowserWindow::TakeKeyboardFromPageCard() {
+// A card with a field is its own window on macOS, but shares this window's focus manager: focusing
+// a view here does not move the keys, and asking again for the focused view does nothing. So this
+// window is activated, the focus is moved to the page, and then the caller focuses its target.
+void BrowserWindow::TakeKeyboardFromPageCard(base::OnceClosure focus) {
     if (window_ == nullptr || page_dialog_card_ == nullptr || !page_dialog_card_->has_keyboard()) {
         return;
     }
-    CefPostTask(TID_UI, CefCreateClosureTask(
-                            base::BindOnce([](CefRefPtr<CefWindow> window) { window->Activate(); },
-                                           window_)));
+    window_->Activate();
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            [](CefRefPtr<BrowserWindow> self, base::OnceClosure then) {
+                                self->FocusBrowserView();
+                                std::move(then).Run();
+                            },
+                            CefRefPtr<BrowserWindow>(this), std::move(focus))));
 }
 
 bool BrowserWindow::ShortcutsSkipPage() {
