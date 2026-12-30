@@ -8,6 +8,7 @@
 #include <system_error>
 #include <utility>
 
+#include "agent_commands.h"
 #include "bookmark_store.h"
 #include "json_util.h"
 #include "prefs_store.h"
@@ -186,13 +187,21 @@ std::optional<std::string> Unpack(const fs::path& file, const fs::path& target,
     const auto* files = root->FindMember("files");
     const auto* binary = root->FindMember("binary");
     if (files == nullptr || binary == nullptr || !files->IsObject() || !binary->IsObject() ||
-        !UniqueKeys(*files) || !UniqueKeys(*binary) ||
-        files->object_val.size() + binary->object_val.size() != kBackupEntries.size()) {
+        !UniqueKeys(*files) || !UniqueKeys(*binary)) {
+        return "The backup does not have the expected entries.";
+    }
+    std::size_t expected = 0;
+    for (const auto& entry : kBackupEntries) {
+        const auto* section = entry.kind == BackupEntryKind::kJson ? files : binary;
+        if (!entry.optional || section->FindMember(entry.path) != nullptr) ++expected;
+    }
+    if (files->object_val.size() + binary->object_val.size() != expected) {
         return "The backup does not have the expected entries.";
     }
     for (const auto& entry : kBackupEntries) {
         const bool is_json = entry.kind == BackupEntryKind::kJson;
         const auto* value = (is_json ? files : binary)->FindMember(entry.path);
+        if (value == nullptr && entry.optional) continue;
         std::optional<std::string> content;
         if (value && is_json && value->IsObject() && UniqueKeys(*value)) {
             content = json::Serialize(*value);
@@ -294,6 +303,8 @@ bool ValidateBookmarks(const fs::path& path) {
 bool ValidateReports(const fs::path& path) {
     return ReportStore::Load(path).error == ReportError::kNone;
 }
+
+bool ValidateAgentCommands(const fs::path& path) { return LoadAgentCommands(path).ok; }
 
 bool ValidateHistory(const fs::path& path) {
     std::error_code error;
@@ -435,7 +446,8 @@ bool ApplyPendingRestore(const fs::path& data_dir, std::string_view timestamp) {
         const PathKind staged = EntryKindAt(pending, entry.path);
         const PathKind live = EntryKindAt(data_dir, entry.path);
         if ((live != PathKind::kFile && live != PathKind::kMissing) ||
-            (staged != PathKind::kFile && !(resuming && staged == PathKind::kMissing))) {
+            (staged != PathKind::kFile &&
+             !((resuming || entry.optional) && staged == PathKind::kMissing))) {
             return false;
         }
     }

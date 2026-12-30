@@ -34,7 +34,7 @@ A browser that Island cannot read has its button turned off, with the reason nex
 ## Back up and restore your profile
 
 Open **Settings > General > Backup** and choose **Back up now**. An Island backup carries
-spaces, tabs, bookmarks, reports, preferences and local history. Website sign-ins stay with
+spaces, tabs, bookmarks, reports, agent commands, preferences and local history. Website sign-ins stay with
 the spaces on this device.
 
 To restore, choose the backup file and review the counts and preference changes. You can

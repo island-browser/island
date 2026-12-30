@@ -1781,6 +1781,65 @@ TEST(BrowserWindowPagesTest, TheReadOnlyRuleOutlastsAResearchUntilAnotherMessage
     EXPECT_EQ(window->ResearchReadOnlyRun(), 0U);
 }
 
+Value SendMessage(std::string text) {
+    return Value::MakeObject()
+        .Set("type", Value::String("send"))
+        .Set("text", Value::String(std::move(text)))
+        .Set("include_context", Value::Bool(false));
+}
+
+Value SaveCommandMessage(std::string name, std::string text) {
+    return Value::MakeObject()
+        .Set("type", Value::String("save_command"))
+        .Set("request", Value::String("r1"))
+        .Set("original", Value::String(""))
+        .Set("name", Value::String(std::move(name)))
+        .Set("text", Value::String(std::move(text)));
+}
+
+TEST(BrowserWindowPagesTest, ATypedCommandSendsItsTextAndAnUnknownOneGoesAsTyped) {
+    const ScopedAgentCommand command("true");
+    for (const auto& [typed, expected] :
+         {std::pair{"/Кратко and the price", "Be brief.\n\nand the price"},
+          std::pair{"/compact", "/compact"}}) {
+        CefRefPtr<BrowserWindow> window = MakeWindow();
+        std::vector<std::string> sent;
+        window->SetAgentSendForTest([&sent](std::string text) {
+            sent.push_back(std::move(text));
+            return true;
+        });
+        window->HandleAgentPageMessageForTest(SaveCommandMessage("кратко", "Be brief."));
+        window->HandleAgentPageMessageForTest(SendMessage(typed));
+        ASSERT_EQ(sent.size(), 1U) << typed;
+        EXPECT_EQ(sent[0], expected);
+    }
+}
+
+TEST(BrowserWindowPagesTest, CommandsAreSavedAcrossWindowsAndADamagedFileIsKept) {
+    const testing::ScopedDataHome home;
+    const auto path = DefaultAgentCommandsFilePath();
+    WriteFile(path, "not json");
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetAgentCommandsPathForTest(path);
+    EXPECT_TRUE(window->agent_commands().empty());
+
+    window->HandleAgentPageMessageForTest(SaveCommandMessage("bad name", "text"));
+    EXPECT_TRUE(window->agent_commands().empty());
+    EXPECT_TRUE(std::filesystem::exists(path));
+
+    window->HandleSettingsMessageForTest(SaveCommandMessage("mine", "text"));
+    EXPECT_TRUE(std::filesystem::exists(path.parent_path() / "commands.damaged-1.json"));
+    CefRefPtr<BrowserWindow> next = MakeWindow();
+    next->SetAgentCommandsPathForTest(path);
+    EXPECT_EQ(next->agent_commands(), (std::vector<AgentCommand>{{"mine", "text"}}));
+
+    next->HandleSettingsMessageForTest(Value::MakeObject()
+                                           .Set("type", Value::String("delete_command"))
+                                           .Set("name", Value::String("mine")));
+    EXPECT_TRUE(next->agent_commands().empty());
+    EXPECT_TRUE(LoadAgentCommands(path).commands.empty());
+}
+
 TEST(BrowserWindowPagesTest, APlanWithoutAReportWaitsForApprovalWithoutCompleting) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     window->SetPlanPageUrlForTest(std::string(kPlanUrl));

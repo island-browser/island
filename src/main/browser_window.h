@@ -20,6 +20,7 @@
 #include "address_indicators.h"
 #include "address_input.h"
 #include "address_suggestions.h"
+#include "agent_commands.h"
 #include "agent_endpoint.h"
 #include "agent_navigation.h"
 #include "agent_providers.h"
@@ -554,6 +555,15 @@ class BrowserWindow : public CefClient,
     void SetProjectDispatcherForTest(agent::AgentSession::Dispatcher dispatch) {
         project_dispatch_for_test_ = std::move(dispatch);
     }
+    void SetAgentCommandsPathForTest(std::filesystem::path path) {
+        LoadAgentCommandsFrom(std::move(path));
+    }
+    [[nodiscard]] const std::vector<AgentCommand>& agent_commands() const noexcept {
+        return agent_commands_;
+    }
+    void HandleAgentPageMessageForTest(const json::Value& message) {
+        HandleAgentPageMessage(message);
+    }
     void SetAgentSendForTest(std::function<bool(std::string)> send) {
         agent_send_for_test_ = std::move(send);
     }
@@ -601,6 +611,9 @@ class BrowserWindow : public CefClient,
     void ShowQuoteFixtureForDev();
     // Dev capture (`agent_fixture:collect`): the Collect sheet open over the panel.
     void ShowCollectFixtureForDev();
+    // Dev capture (`agent_fixture:commands`, `agent_fixture:command_form`): the "/" list, or the
+    // save form, open in the panel.
+    void ShowCommandsFixtureForDev(bool form);
     // Dev capture (`agent_fixture:thread`): a sample transcript (a user message, three tool rows,
     // a Markdown reply) and one queued message, nothing sent.
     void ShowThreadFixtureForDev();
@@ -1657,6 +1670,12 @@ class BrowserWindow : public CefClient,
     void HandleBookmarksMessage(const json::Value& message);
     // Settings > Updates: the page's update messages, the state it renders,
     // the deferred startup check, and the updater's change notifications.
+    void LoadAgentCommandsFrom(std::filesystem::path path);
+    [[nodiscard]] json::Value AgentCommandsStateJson() const;
+    // True when the message was about a command.
+    [[nodiscard]] bool HandleAgentCommandMessage(std::string_view type, const json::Value& message);
+    // What the person typed in the composer: "/name" becomes the command's text.
+    void SubmitTypedAgentPrompt(std::string text, bool include_context);
     [[nodiscard]] bool HandleUpdateMessage(std::string_view type, const json::Value& message);
     [[nodiscard]] json::Value UpdateStateJson() const;
     void RunStartupUpdateCheck();
@@ -1969,6 +1988,13 @@ class BrowserWindow : public CefClient,
     std::string report_in_session_;
     ReportState reports_;
     std::filesystem::path reports_path_;
+    std::vector<AgentCommand> agent_commands_ = DefaultAgentCommands();
+    std::filesystem::path agent_commands_path_;
+    bool agent_commands_damaged_ = false;
+    // The last save or delete a page asked for, so that page can close its form or show why not.
+    std::string agent_command_request_;
+    std::string agent_command_error_;
+    std::string command_fixture_;  // dev capture only: "list" or "form"
     AddressBarModel address_bar_model_;
     std::unique_ptr<BrowserChrome> chrome_;
     std::unique_ptr<SearchPalette> search_palette_;

@@ -339,6 +339,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
         history_ = std::make_unique<HistoryRecorder>(std::move(history_options));
         reports_path_ = ReportStore::DefaultReportsFilePath();
         reports_ = ReportStore::Load(reports_path_).state;
+        LoadAgentCommandsFrom(DefaultAgentCommandsFilePath());
     }
     keymap_ = Keymap::WithOverrides(prefs_.keybindings);
     sleep_policy_.SetMinutes(prefs_.tab_sleep_minutes);
@@ -1626,7 +1627,8 @@ std::string BrowserWindow::AgentPanelStateJson() const {
             .Set("confirmations", ConfirmationsStateJson())
             .Set("tasks", TasksStateJson())
             .Set("focus_task", json::Value::String(focus_task_))
-            .Set("collect", CollectSheetStateJson());
+            .Set("collect", CollectSheetStateJson())
+            .Set("commands", AgentCommandsStateJson());
     json::Value providers = AgentProvidersStateJson();
     for (auto& [key, value] : providers.object_val) {
         if (key == "provider" || key == "providers" || key == "env_override" ||
@@ -2035,6 +2037,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("platform", Value::String(platform))
             .Set("agent", std::move(agent))
             .Set("trusted_sites", TrustedSitesJson())
+            .Set("commands", AgentCommandsStateJson())
             .Set("endpoint", std::move(endpoint))
             .Set("shortcuts", std::move(shortcuts))
             .Set("reports", ReportsListJson())
@@ -2563,6 +2566,9 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
     }
     if (HandleUpdateMessage(type, message)) {
         ScheduleLocalPagesRender();
+        return;
+    }
+    if (HandleAgentCommandMessage(type, message)) {
         return;
     }
     if (type == "set_theme") {
@@ -3456,10 +3462,13 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
         HandleConfirmMessage(message);
         return;
     }
+    if (HandleAgentCommandMessage(type, message)) {
+        return;
+    }
     EnsureAgentSession();
     if (type == "send") {
-        SubmitAgentPrompt(std::string(message.StringOr("text", "")),
-                          message.BoolOr("include_context", true));
+        SubmitTypedAgentPrompt(std::string(message.StringOr("text", "")),
+                               message.BoolOr("include_context", true));
     } else if (type == "clear_context") {
         context_chip_.reset();
     } else if (type == "collect") {

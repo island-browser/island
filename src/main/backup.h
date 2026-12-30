@@ -19,6 +19,9 @@ struct BackupEntry {
     BackupEntryKind kind;
     bool (*validate)(const std::filesystem::path&);
     std::string_view empty_contents;
+    // Added after version 1 shipped: a backup without it is still valid, and restoring that
+    // backup leaves the current file alone.
+    bool optional = false;
 };
 
 namespace backup_detail {
@@ -27,6 +30,7 @@ bool ValidatePrefs(const std::filesystem::path& path);
 bool ValidateSession(const std::filesystem::path& path);
 bool ValidateBookmarks(const std::filesystem::path& path);
 bool ValidateReports(const std::filesystem::path& path);
+bool ValidateAgentCommands(const std::filesystem::path& path);
 bool ValidateHistory(const std::filesystem::path& path);
 
 }  // namespace backup_detail
@@ -40,6 +44,8 @@ inline constexpr std::array kBackupEntries{
                 R"({"version":2,"next_id":1,"folders":[],"bookmarks":[],"global_favorite_ids":[],"space_favorite_ids":{}})"},
     BackupEntry{"reports.json", BackupEntryKind::kJson, backup_detail::ValidateReports,
                 R"({"version":1,"reports":[]})"},
+    BackupEntry{"commands.json", BackupEntryKind::kJson, backup_detail::ValidateAgentCommands,
+                R"({"version":1})", true},
     BackupEntry{"history/index.seg", BackupEntryKind::kBinary, backup_detail::ValidateHistory, ""},
 };
 

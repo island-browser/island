@@ -464,6 +464,20 @@ void IslandApp::ShowCollectFixture() {
     }
 }
 
+void IslandApp::ShowCommandsFixture() {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->ShowCommandsFixtureForDev(false);
+    }
+}
+
+void IslandApp::ShowCommandFormFixture() {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->ShowCommandsFixtureForDev(true);
+    }
+}
+
 void IslandApp::ShowThreadFixture() {
     CEF_REQUIRE_UI_THREAD();
     if (browser_window_ != nullptr) {

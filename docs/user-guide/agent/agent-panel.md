@@ -63,6 +63,25 @@ If the agent is busy, what you send joins the queue. It appears under the conver
 
 The agent can read the page and act in the browser through Island's tools: it can open and switch tabs, navigate, and read, click and type on pages. It cannot touch the Plan tab: only you can approve a plan. Before it does something consequential, it asks you first (see [Confirmations](#confirmations)).
 
+## Commands
+
+A command is a request you save once and run again. Type `/` at the start of the message box to see
+your commands, type a few letters to narrow the list, pick one with the arrow keys and Enter or Tab,
+and press Enter again to send. Esc closes the list. Anything you write after the name is sent with
+the command's text, and the conversation shows everything that was sent.
+
+A command goes with the same context as any message: the current tab while the context button is on,
+and the selection you attached. It only supplies text, so the agent still asks before the same
+actions.
+
+Three commands come ready: `/summarize`, `/compare-tabs` and `/fact-check`. To make your own, move
+over a message you sent and choose **Save as command**, or choose the last row of the `/` list. Edit
+and delete commands in **Settings > Agent & tools > Commands**.
+
+A name holds up to 32 letters (Latin or Cyrillic), digits and hyphens. A text holds up to 4000
+bytes, and you can keep up to 50 commands. A `/word` that is not one of your commands, such as
+`/compact` in Claude Code, is sent to the agent as you typed it, without the page context.
+
 ## Confirmations
 
 Some actions can change a page or your tabs in ways you cannot undo easily. Before the agent takes one, a card appears above the box with the title **Allow this action?**, the site, and what the agent wants to do.

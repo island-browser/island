@@ -33,7 +33,8 @@ Preferences JSON (theme, history capture, agent provider + custom command with m
 - `backup.{h,cc}`: backup entries are explicitly registered in `kBackupEntries`. Each new entry
   needs a validator and its empty value. Restore snapshots the existing files, resumes after an
   interrupted apply, and rotates space storage keys. Start processing after CEF acquires the profile
-  lock, before constructing the window or loading preferences.
+  lock, before constructing the window or loading preferences. An entry added after version 1
+  shipped is `optional`: a backup without it restores and leaves the current file (`commands.json`).
 - `browser_window_arc_import.cc` owns the Arc import merge. Space identities use the source's Arc ID.
   `browser_window_routing.cc` connects the CEF-free routing rules to foreground tab creation.
 - Developer action `confirm_delete_space` opens the deletion confirmation for captures.

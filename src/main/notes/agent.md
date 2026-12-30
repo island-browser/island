@@ -97,3 +97,7 @@ kind switch of `BrowserWindow::TasksStateJson`.
   are currently three focus stops; the meta and keycap labels should not be (review item M4, open).
 
 A research only reads (`browser_tools_research.cc`). The window turns the rule on when a research turn is sent (`ResearchReadOnlyRun`) and off when another kind of message goes to the agent, not when the run ends. The toolbox keeps the run's own tabs (those its `browser_open_tab` created) and refused addresses, keyed by the run number. `Gate` asks the rule again just before acting. `CanDownload` asks `CancelsResearchDownload` for the tab, unless `PersonDownload` finds it is the person's own. A new tool must be placed in one of the rule's lists or be safe to allow.
+
+## Commands
+
+`agent_commands.{h,cc}` (CEF-free) holds the rules and `commands.json`; `browser_window_commands.cc` the window side. A file without `commands` means the list was never changed, so the defaults apply; an empty list means the person deleted them. A damaged file is renamed `commands.damaged-N.json` on the next save. Only what the person typed in the composer is expanded (`SubmitTypedAgentPrompt`), never a prompt from a menu, a page or an outside client. Panel and Settings state key `commands`, messages `save_command`/`delete_command`; dev actions `agent_fixture:commands` and `agent_fixture:command_form`.

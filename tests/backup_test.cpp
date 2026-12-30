@@ -6,7 +6,9 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
+#include "agent_commands.h"
 #include "json_util.h"
 #include "prefs_store.h"
 #include "session_store.h"
@@ -135,6 +137,39 @@ TEST_F(BackupTest, RejectsReplacementAfterInspectingBackup) {
     Write(file_, Read(file_) + "\n");
     EXPECT_TRUE(StageRestore(file_, data_, {}, digest).has_value());
     EXPECT_FALSE(RestorePending(data_));
+}
+
+TEST_F(BackupTest, CarriesTheAgentCommands) {
+    const auto commands = data_ / "commands.json";
+    Write(commands, R"({"version":1,"commands":[{"name":"mine","text":"Do it."}]})");
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.12.0").has_value());
+    Write(commands, R"({"version":1,"commands":[]})");
+    ASSERT_FALSE(StageRestore(file_, data_, {}).has_value());
+    ASSERT_TRUE(ApplyPendingRestore(data_, kTimestamp));
+    const auto restored = LoadAgentCommands(commands);
+    ASSERT_TRUE(restored.ok);
+    EXPECT_EQ(restored.commands, (std::vector<AgentCommand>{{"mine", "Do it."}}));
+}
+
+TEST_F(BackupTest, ABackupMadeBeforeAgentCommandsStillRestoresAndKeepsThem) {
+    Write(data_ / "prefs.json", R"({"version":1,"onboarding_completed":true,"theme":"dark"})");
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.11.2").has_value());
+    auto backup = json::Parser(Read(file_)).Parse();
+    ASSERT_TRUE(backup);
+    auto files = *backup->FindMember("files");
+    std::erase_if(files.object_val,
+                  [](const auto& member) { return member.first == "commands.json"; });
+    backup->Set("files", std::move(files));
+    Write(file_, json::Serialize(*backup));
+
+    constexpr std::string_view mine =
+        R"({"version":1,"commands":[{"name":"mine","text":"Do it."}]})";
+    Write(data_ / "commands.json", mine);
+    ASSERT_TRUE(std::holds_alternative<RestoreSummary>(InspectBackup(file_, data_)));
+    ASSERT_FALSE(StageRestore(file_, data_, {}).has_value());
+    ASSERT_TRUE(ApplyPendingRestore(data_, kTimestamp));
+    EXPECT_FALSE(RestorePending(data_));
+    EXPECT_EQ(Read(data_ / "commands.json"), mine);
 }
 
 TEST_F(BackupTest, StagesRestoresAndResumesWithoutLosingTheOriginal) {
