@@ -15,8 +15,6 @@ namespace island {
 namespace {
 
 constexpr int kEscapeKeyCode = 0x1B;
-// How long Chromium lets a click authorize full screen.
-constexpr std::chrono::seconds kUserActivationLifetime{5};
 // An Escape this shortly before the page's full screen begins was meant for it.
 constexpr std::chrono::milliseconds kEarlyEscapeLifetime{500};
 

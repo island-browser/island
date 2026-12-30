@@ -21,6 +21,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Island's own cards for the messages a page shows (alert, confirm, prompt and leaving the page),
   headed with the site that asks, with a way to stop a page that keeps asking.
 - A site with an invalid certificate shows a page that says why. There is no way past it.
+- A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
 - Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
   from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
 - One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a

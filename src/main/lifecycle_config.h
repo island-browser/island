@@ -19,11 +19,14 @@ inline constexpr int kRemoteDebuggingPort = 0;  // closed unless --island-dev-re
 // prompt otherwise). Island keeps site data in owner-only directories and uses
 // Chromium's mock keychain on macOS and basic password store on Linux.
 #if defined(__APPLE__)
-inline constexpr std::array<std::string_view, 1> kBrowserProcessSwitches = {"use-mock-keychain"};
+inline constexpr std::array<std::string_view, 2> kBrowserProcessSwitches = {
+    "use-mock-keychain", "disable-chrome-login-prompt"};
 #elif defined(__linux__)
-inline constexpr std::array<std::string_view, 1> kBrowserProcessSwitches = {"password-store=basic"};
+inline constexpr std::array<std::string_view, 2> kBrowserProcessSwitches = {
+    "password-store=basic", "disable-chrome-login-prompt"};
 #else
-inline constexpr std::array<std::string_view, 0> kBrowserProcessSwitches = {};
+inline constexpr std::array<std::string_view, 1> kBrowserProcessSwitches = {
+    "disable-chrome-login-prompt"};
 #endif
 
 }  // namespace island
