@@ -1480,8 +1480,8 @@ class BrowserChrome final : public NavigationObserver {
     // Developer diagnostics: record root relayouts and changes to the attached page bounds.
     // The counters are read only by the existing --island-dev-keep-open SIGUSR2 report.
     void RecordRelayout();
-    // The row/control heights follow the density token; rebuilds the rows when it changes.
     void ApplyAddressCellSizes(int height);
+    // The row/control heights follow the density token; rebuilds the rows when it changes.
     void ApplyDensity();
     // Arc and Graphite: balance, centered space icons, New Space.
     void ArrangeClassicSwitcherRow();

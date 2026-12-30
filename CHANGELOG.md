@@ -79,8 +79,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 - macOS: the focused address field's ring has one width all the way round and follows its rounded
   corners in every look.
-- macOS: even gaps inside the address field, a lighter text selection, and a focused long address
-  shows its beginning.
+- Even gaps inside the address field, a lighter text selection in text fields, and a focused long
+  address shows its beginning.
 - macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
   agent panel.
 - macOS: a click outside an open prompt card takes the keyboard from the card; a click on the

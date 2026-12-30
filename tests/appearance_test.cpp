@@ -181,6 +181,32 @@ TEST(AppearanceTokensTest, GivenAnySpaceColorAndTintThenTextStaysReadableOnEvery
     }
 }
 
+TEST(AppearanceTokensTest, GivenAnySpaceColorThenSelectedTextStaysReadable) {
+    for (const ChromeTheme theme : {ChromeTheme::kLight, ChromeTheme::kDark}) {
+        for (const LookPreset look : {LookPreset::kNative, LookPreset::kArc, LookPreset::kGraphite}) {
+            for (const std::uint32_t space : {0xFF0090FFU, 0xFFFFB224U, 0xFFFFFF00U, 0xFFFFFFFFU,
+                                              0xFF000000U, 0xFFE5484DU}) {
+                const ChromeTokens t =
+                    ChromeTokens::ForLook(look, theme).Customized({space}, theme, {.look = look});
+                SCOPED_TRACE(testing::Message() << std::hex << space);
+                for (const ArgbColor field : {t.fill, t.well}) {
+                    EXPECT_GE(ContrastRatio(t.text, SelectionFill(field, t.accent, t.text)), 4.5);
+                }
+            }
+        }
+    }
+}
+
+TEST(AppearanceTokensTest, GivenADarkFieldThenOnlyALightAccentLowersTheSelectionShare) {
+    const ArgbColor field{0xFF1D3F58U};
+    const ArgbColor text{0xFFECEDEEU};
+    const ArgbColor blue{0xFF159AFFU};
+    const ArgbColor white{0xFFFFFFFFU};
+    EXPECT_EQ(SelectionFill(field, blue, text), MixColor(field, blue, 0.4));
+    EXPECT_LT(ContrastRatio(field, SelectionFill(field, white, text)),
+              ContrastRatio(field, MixColor(field, white, 0.4)));
+}
+
 TEST(AppearanceTokensTest, GivenDensityThenControlHeightAndRowGapFollow) {
     const ChromeTokens base = ChromeTokens::ForTheme(ChromeTheme::kLight);
     for (const LookPreset look : {LookPreset::kNative, LookPreset::kArc, LookPreset::kGraphite}) {

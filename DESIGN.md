@@ -407,8 +407,8 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   the first and the last glyph; `--space-3` (12 DIP) from the location glyph to the text or the site
   chip and from the chip to the text. 12 DIP is the least the text field allows (its own 10 DIP
   padding and the 2 DIP ring gap). Focusing selects the address with the caret at its start, so a
-  long address is cut at the right, not the left. The selection in text fields is a 40 % tint of the
-  accent with `text` on it; its square, full-height shape is Chromium's and cannot be changed, and a
+  long address is cut at the right, not the left. The selection in text fields is a tint of the accent, up
+  to 40 %, with `text` on it at 4.5:1 or better; its square, full-height shape is Chromium's and cannot be changed, and a
   clipped address gets no fade.
 - **Address-field indicators (Native):** 20 DIP glyph buttons inside the 30 DIP address field, at
   its edges, in `text_secondary`, each shown only when it has something to say (spec §3).
