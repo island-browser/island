@@ -202,6 +202,18 @@ void AddWedge(CGMutablePathRef path, CGPoint corner, CGPoint start, CGPoint cent
     CGPathCloseSubpath(path);
 }
 
+// The four wedges outside a rounded rect (y up).
+void AddCorners(CGMutablePathRef path, CGFloat x, CGFloat y, CGFloat w, CGFloat h, CGFloat r) {
+    AddWedge(path, CGPointMake(x, y + h), CGPointMake(x + r, y + h), CGPointMake(x + r, y + h - r),
+             r, M_PI_2, M_PI, false);
+    AddWedge(path, CGPointMake(x + w, y + h), CGPointMake(x + w - r, y + h),
+             CGPointMake(x + w - r, y + h - r), r, M_PI_2, 0, true);
+    AddWedge(path, CGPointMake(x + w, y), CGPointMake(x + w, y + r), CGPointMake(x + w - r, y + r),
+             r, 0, -M_PI_2, true);
+    AddWedge(path, CGPointMake(x, y), CGPointMake(x, y + r), CGPointMake(x + r, y + r), r, M_PI,
+             M_PI + M_PI_2, false);
+}
+
 }  // namespace
 
 void ApplyCornerPatches(const std::vector<void*>& handles, const std::vector<CornerPatch>& patches,
@@ -242,14 +254,7 @@ void ApplyCornerPatches(const std::vector<void*>& handles, const std::vector<Cor
         const CGFloat y = height - patch.y - patch.height;
         const CGFloat w = patch.width;
         const CGFloat h = patch.height;
-        AddWedge(path, CGPointMake(x, y + h), CGPointMake(x + r, y + h),
-                 CGPointMake(x + r, y + h - r), r, M_PI_2, M_PI, false);
-        AddWedge(path, CGPointMake(x + w, y + h), CGPointMake(x + w - r, y + h),
-                 CGPointMake(x + w - r, y + h - r), r, M_PI_2, 0, true);
-        AddWedge(path, CGPointMake(x + w, y), CGPointMake(x + w, y + r),
-                 CGPointMake(x + w - r, y + r), r, 0, -M_PI_2, true);
-        AddWedge(path, CGPointMake(x, y), CGPointMake(x, y + r), CGPointMake(x + r, y + r), r, M_PI,
-                 M_PI + M_PI_2, false);
+        AddCorners(path, x, y, w, h, r);
     }
     CAShapeLayer* base = g_patch_view.patches;
     [CATransaction begin];
@@ -272,6 +277,84 @@ void ApplyCornerPatches(const std::vector<void*>& handles, const std::vector<Cor
         CGPathRelease(path);
     }
     [CATransaction commit];
+}
+
+void ApplyCardWindowStyle(void* handle, const CardWindowStyle& style) {
+    NSView* owner = (__bridge NSView*)handle;
+    NSWindow* overlay = nil;
+    const NSRect root =
+        [owner.window convertRectToScreen:[owner convertRect:owner.bounds toView:nil]];
+    for (NSWindow* child in owner.window.childWindows) {
+        // Size alone could match another card, so the place counts too.
+        if (child.isVisible && fabs(child.frame.size.width - style.overlay_width) <= 1 &&
+            fabs(child.frame.size.height - style.overlay_height) <= 1 &&
+            fabs(NSMinX(child.frame) - NSMinX(root) - style.overlay_x) <= 1 &&
+            fabs(NSMaxY(root) - NSMaxY(child.frame) - style.overlay_y) <= 1) {
+            overlay = child;
+        }
+    }
+    NSView* content = overlay.contentView;
+    if (content == nil) {
+        return;
+    }
+    content.wantsLayer = YES;
+    const CGFloat height = content.bounds.size.height;
+    const CGRect card =
+        CGRectMake(style.x, height - style.y - style.height, style.width, style.height);
+    CGPathRef outline = CGPathCreateWithRoundedRect(card, style.radius, style.radius, nullptr);
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    CAShapeLayer* mask = [CAShapeLayer layer];
+    mask.frame = content.bounds;
+    mask.path = outline;
+    content.layer.mask = mask;
+
+    IslandPatchView* top = nil;
+    for (NSView* sub in content.subviews) {
+        if ([sub isKindOfClass:[IslandPatchView class]]) {
+            top = static_cast<IslandPatchView*>(sub);
+        }
+    }
+    if (top == nil) {
+        top = [[IslandPatchView alloc] initWithFrame:content.bounds];
+        top.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        top.wantsLayer = YES;
+        top.patches = [CAShapeLayer layer];
+        [top.layer addSublayer:top.patches];
+    } else {
+        [top removeFromSuperview];
+    }
+    [content addSubview:top positioned:NSWindowAbove relativeTo:nil];
+    top.frame = content.bounds;
+
+    CGMutablePathRef wedges = CGPathCreateMutable();
+    for (const CornerPatch& button : style.buttons) {
+        AddCorners(wedges, card.origin.x + button.x,
+                   card.origin.y + card.size.height - button.y - button.height, button.width,
+                   button.height, button.radius);
+    }
+    top.patches.frame = content.bounds;
+    top.patches.path = wedges;
+    top.patches.fillColor = ToNSColor(style.surface).CGColor;
+    for (CALayer* layer in [top.patches.sublayers copy]) {
+        [layer removeFromSuperlayer];
+    }
+    CAShapeLayer* hairline = [CAShapeLayer layer];
+    hairline.frame = content.bounds;
+    hairline.path = outline;
+    hairline.fillColor = nil;
+    hairline.strokeColor = ToNSColor(style.border).CGColor;
+    hairline.lineWidth = 2;  // half of it is outside the mask
+    [top.patches addSublayer:hairline];
+    [CATransaction commit];
+
+    overlay.opaque = NO;
+    overlay.backgroundColor = NSColor.clearColor;
+    overlay.hasShadow = YES;
+    [overlay invalidateShadow];
+    CGPathRelease(wedges);
+    CGPathRelease(outline);
 }
 
 }  // namespace island

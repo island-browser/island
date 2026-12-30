@@ -15,37 +15,49 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
+  command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
+  `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups. A damaged
+  commands file is left out of a backup, with a notice, instead of failing it.
+- Sites can ask for the camera and microphone. A card names the site, and Allow or Block is
+  remembered for that site in that space; Not now saves nothing. Before this, every request was
+  refused without a word. Settings lists the saved answers and removes them.
+- A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
 - Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
   from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
-- One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
-  volcano, a message in a bottle or an octopus.
-- Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
-  icon rail. The choice is remembered.
+- A History page: visits by day with search, forget one address, or clear everything (#111).
+- Island's own cards for the messages a page shows (alert, confirm, prompt and leaving the page),
+  headed with the site that asks, with a way to stop a page that keeps asking.
+- A site with an invalid certificate shows a page that says why. There is no way past it.
 - Print the page on screen (⌘P or Ctrl+P), or save it as a PDF from the command palette. On Linux,
   Print saves a PDF.
-- A History page: visits by day with search, forget one address, or clear everything (#111).
+- On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
+  site, and Escape brings them back.
 - Expand the agent conversation across the window from the panel header, and return to the side
   panel with the same button.
+- Cmd/Ctrl+S hides the sidebar altogether and brings it back; Cmd/Ctrl+B still folds it to the
+  icon rail. The choice is remembered.
+- Settings > Appearance > App icon: choose one of eight variations of the Island icon, or Automatic. It shows in the Dock, also after Island quits (macOS), or on the window and taskbar (Windows, Linux); shortcuts and Finder keep the default icon.
 - An app icon on every platform (macOS `.icns` through `CFBundleIconFile`, Windows `.ico` in the
   installer, shortcuts and uninstall entry, Linux hicolor PNGs) and a designed macOS disk-image
   window: background picture, positioned icons, a volume icon and a "Drag Island to Applications" hint, built without a Finder
   session. The artwork is "Paper Relief"; `scripts/brand_icons.py install-concept` swaps it. A build
   made with Xcode 26 also carries a layered Liquid Glass icon.
   On Windows `island_browser.exe` carries it too.
-- On macOS, a page can go full screen: the sidebar and toolbar step aside, a short line names the
-  site, and Escape brings them back.
+- One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
+  volcano, a message in a bottle or an octopus.
 
 ### Changed
 
 - macOS: the menu bar has File, Edit, View, History, Tab and Spaces menus in place of one long
   Browser menu. The numbered-tab and alternate shortcuts still work without being listed.
+- Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
+  and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
 - Arc and Graphite looks: with more spaces than the row holds, it shows the ones around the active
   space, and an arrow at either end leads to the rest.
 - Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
-- Arc and Graphite looks: favorites are a row of tiles at the top of the sidebar, the space's icon
-  and name head its tabs, and the spaces are icons at the bottom with New Space to their right.
-- Certificate checks are strict in every space.
 - In the Native look the sidebar and the toolbar are one colour, with no seam between them.
+- Certificate checks are strict in every space.
 - A research only reads. Island refuses its own tools that type, press buttons, run scripts or
   otherwise change a site, follows plain links only, and changes pages only in the tabs the research
   opened. Downloads from those tabs are cancelled, except most files you click
@@ -58,6 +70,18 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- A slow agent start no longer shows only "Connecting...": after a few seconds the panel says a first start may be downloading the agent and offers to stop waiting. A start the agent refuses no longer leaves your message looking unsent forever.
+- macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
+  agent panel.
+- macOS: a click outside an open prompt card takes the keyboard from the card; a click on the
+  address field starts editing it.
+- Text typed into a page question stays when the agent panel is opened for the first time.
+- Going to another address while a page asks a question now refuses the question and opens the
+  new page.
+- A long tab list in the sidebar no longer scrolls sideways as well when macOS shows scrollbars at
+  all times.
+- The `+N` button after the favorite icons is no longer cut off in a Native sidebar; one icon fewer
+  shows when there is no room for it.
 - A command palette row no longer keeps the folder of the bookmark it showed before.
 - "Move Split Divider Left" and "Move Split Divider Right" change the width of the two halves again.
 - Pages that failed to load are no longer added to the history.
@@ -98,6 +122,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   their size changes.
 - A download started in Peek is saved instead of being cancelled without a word.
 - On macOS, Escape stops a loading page again: the menu item had lost its key.
+- On macOS, ⌘T, ⌘W and ⌘Q work while a page does not answer. Pages can no longer take these three
+  keys for themselves.
 - The find bar and the shortcut cheatsheet are placed over the page. With the sidebar open they sat
   about a sidebar's width to the left.
 

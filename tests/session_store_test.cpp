@@ -650,6 +650,23 @@ TEST(SessionStore, OpenedByAgentRoundTripsAndOldFilesLoad) {
     std::filesystem::remove(path);
 }
 
+TEST(SessionStore, ConfirmSavedAccessRoundTripsAndOldFilesLoad) {
+    SessionState original = BuildSampleState();
+    original.spaces[0].tabs[1].confirm_saved_access = true;
+    original.favorite_tabs.push_back(FavoriteTabState{.space_id = std::nullopt,
+                                                      .bookmark_id = 7,
+                                                      .reset_url = "https://a.test/",
+                                                      .last_url = "https://a.test/",
+                                                      .confirm_saved_access = true});
+    const auto path = std::filesystem::temp_directory_path() / "island_test_confirm_access.json";
+    ASSERT_EQ(SessionStore::Save(path, original), SessionError::kNone);
+    const LoadResult result = SessionStore::Load(path);
+    EXPECT_EQ(result.error, SessionError::kNone);
+    EXPECT_EQ(result.state, original);
+    EXPECT_FALSE(result.state.spaces[0].tabs[0].confirm_saved_access);
+    std::filesystem::remove(path);
+}
+
 TEST(SessionStore, FavoriteTabRecordsRoundTripAndOldFilesLoad) {
     SessionState original = BuildSampleState();
     original.favorite_tabs.push_back({std::nullopt, 7, "https://a.test/", "https://a.test/moved"});

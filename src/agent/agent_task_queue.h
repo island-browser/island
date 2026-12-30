@@ -42,6 +42,7 @@ struct AgentTask {
     std::int64_t created_ms = 0;
     TaskState state = TaskState::kQueued;
     std::size_t done = 0, total = 0;  // plan progress
+    bool typed = false;               // the prompt is the person's own words
 };
 
 class AgentTaskQueue {
@@ -57,7 +58,8 @@ class AgentTaskQueue {
     // Appends a queued task and starts it when nothing else is live. Returns a
     // copy taken after the queue advanced, so the task may already be kFailed
     // (StartFn failed it synchronously) or kRunning.
-    AgentTask Enqueue(TaskKind kind, std::string prompt, std::string context, std::int64_t now_ms);
+    AgentTask Enqueue(TaskKind kind, std::string prompt, std::string context, std::int64_t now_ms,
+                      bool typed = false);
     // Queued tasks only, and only past another queued task; returns false otherwise.
     bool MoveUp(std::string_view id);
     bool MoveDown(std::string_view id);

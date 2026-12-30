@@ -15,8 +15,6 @@ namespace island {
 namespace {
 
 constexpr int kEscapeKeyCode = 0x1B;
-// How long Chromium lets a click authorize full screen.
-constexpr std::chrono::seconds kUserActivationLifetime{5};
 // An Escape this shortly before the page's full screen begins was meant for it.
 constexpr std::chrono::milliseconds kEarlyEscapeLifetime{500};
 
@@ -84,7 +82,7 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& even
 bool BrowserWindow::MayEnterPageFullscreen(TabId tab) const {
     const Tab* shown = ShownTab();
     if (shown == nullptr || shown->id() != tab || !pending_confirmations_.empty() || full_agent_ ||
-        close_card_asking()) {
+        close_card_asking() || (permissions_ != nullptr && permissions_->pending())) {
         return false;
     }
     if (early_escape_ && early_escape_->first == tab &&
@@ -116,7 +114,8 @@ void BrowserWindow::RunEscapeShortcut() {
 bool BrowserWindow::EscapeLeavesPageFullscreen() const {
     // Only during the animation: afterwards an input method or a dialog gets its own Escape.
     return window_entering_fullscreen_ && page_fullscreen_.tab().has_value() && !OverlayShown() &&
-           !close_card_asking() && !peek_open() && !cheatsheet_open() && !find_model_.open();
+           !close_card_asking() && !(permissions_ != nullptr && permissions_->pending()) &&
+           !peek_open() && !cheatsheet_open() && !find_model_.open();
 }
 
 void BrowserWindow::NoteEarlyEscape() {

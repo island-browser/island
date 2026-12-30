@@ -43,6 +43,11 @@ body { background: var(--surface); color: var(--text); font: 13px/1.45 var(--fon
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
+#app-icons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.app-icon { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; padding: 8px 4px 6px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--text); font: 12px var(--font); cursor: pointer; }
+.app-icon:hover { background: color-mix(in srgb, var(--fill) 60%, transparent); }
+.app-icon[aria-pressed="true"] { background: var(--fill); }
 [hidden] { display: none !important; }
 [data-search-hidden] { display: none !important; }
 
@@ -145,6 +150,12 @@ pre.code { margin: 10px 0 0; background: var(--fill); border-radius: 6px; paddin
 .shortcuts-top .filter { flex: 1; margin-bottom: 0; }
 .filter { margin-bottom: 0; }
 input.field.filter { font: inherit; }
+textarea.field { display: block; width: 100%; min-height: 96px; resize: vertical; font: 13px/1.45 var(--font);
+  color: var(--text); background: var(--surface); border: 1px solid var(--border-2); border-radius: 6px; padding: 6px 10px; }
+textarea.field:focus { outline: 2px solid var(--text-2); outline-offset: 2px; }
+#command-error { color: var(--danger); }
+#commands-list .label small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .key-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; align-items: start; }
 @media (max-width: 900px) { .key-grid { grid-template-columns: minmax(0, 1fr); } }
 .key-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
@@ -213,6 +224,12 @@ input.family { width: 180px; font-family: var(--font); font-size: 13px; }
 .row-block > .allow-sites:only-child { margin-top: 0; }
 .allow-site { display: flex; align-items: center; gap: 8px; font: 12px var(--mono); }
 .allow-site span { flex: 1; overflow-wrap: anywhere; }
+/* Saved camera and microphone answers: a line between rows, and the page font on Remove. */
+#site-permissions { margin-top: 0; gap: 0; }
+#site-permissions .note { margin: 0; }
+#site-permissions .allow-site { padding: 8px 0; font: inherit; }
+#site-permissions .allow-site + .allow-site { border-top: 1px solid var(--border); }
+#site-permissions .allow-site span { font: 12px var(--mono); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; padding: 8px 0; font-size: 13px; }
 dt { color: var(--text-2); font: 11px/1.8 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
 dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all; }
@@ -392,6 +409,15 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
               </div>
             </div>
           </div>
+          <div class="group">
+            <h3 class="group-title">App icon</h3>
+            <div class="card">
+              <div class="row row-block">
+                <div class="label">App icon<small id="app-icon-note"></small></div>
+                <div id="app-icons" role="group" aria-label="App icon"></div>
+              </div>
+            </div>
+          </div>
           <div class="group" id="color-group">
             <h3 class="group-title">Color</h3>
             <div class="card">
@@ -464,7 +490,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       <section id="privacy">
         <header class="pane-head"><div class="titles">
           <h2 class="pane-title">Privacy &amp; blocking</h2>
-          <p class="pane-lead">Block advertising and tracking requests with EasyList and EasyPrivacy.</p>
+          <p class="pane-lead">Site data, camera and microphone answers, and ad and tracker blocking.</p>
         </div></header>
         <div class="stack">
           <div class="group">
@@ -479,6 +505,11 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
               </div>
             </div>
             <p class="status error" id="web-data-status" role="status" hidden></p>
+          </div>
+          <div class="group">
+            <h3 class="group-title">Camera and microphone</h3>
+            <p class="group-note">Sites you allowed or blocked. Removing one means the site asks again; a call already running keeps its access until you reload or close the page.</p>
+            <div class="card"><div class="row row-block"><div class="allow-sites" id="site-permissions"></div></div></div>
           </div>
           <div class="group">
             <h3 class="group-title">Blocking</h3>
@@ -587,6 +618,26 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
                 </div>
               </div>
             </div>
+          </div>
+          <div class="group">
+            <h3 class="group-title">Commands</h3>
+            <p class="group-note">Type / in the agent panel to run one. A command only sends its text: the agent still asks before the same actions.</p>
+            <p class="group-note" id="commands-problem" role="alert" hidden></p>
+            <div class="card" id="commands-list"></div>
+            <div class="card" id="command-editor" hidden>
+              <div class="row row-block">
+                <label class="label" for="command-name">Name<small>1 to 32 letters, digits or hyphens.</small></label>
+                <input class="field" id="command-name" spellcheck="false" autocomplete="off">
+                <label class="label" for="command-text" style="display:block;margin:12px 0 8px">Text to send</label>
+                <textarea class="field" id="command-text" rows="5"></textarea>
+                <p class="note" id="command-error" role="alert" hidden></p>
+                <div class="inline" style="margin-top:12px">
+                  <button class="btn primary" id="command-save">Save</button>
+                  <button class="btn quiet" id="command-cancel">Cancel</button>
+                </div>
+              </div>
+            </div>
+            <div class="inline" style="margin-top:8px"><button class="btn" id="command-new">New command</button></div>
           </div>
           <div class="group">
             <h3 class="group-title">MCP endpoint</h3>
@@ -934,6 +985,90 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     applySearch();
   }
 
+  // --- Agent commands ---
+  // The editor is static markup, so a render in the middle of typing leaves it alone.
+  var editingCommand = "";  // the name being edited, empty for a new one
+  var commandRequest = "";  // the save this page is waiting for
+  var deleteRequest = "";   // the delete this page is waiting for
+  var commandsSignature = null;
+
+  function commandRequestId() {
+    return "settings-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+  }
+  function openCommandEditor(command) {
+    editingCommand = command ? command.name : "";
+    $("command-name").value = command ? command.name : "";
+    $("command-text").value = command ? command.text : "";
+    $("command-error").hidden = true;
+    $("command-editor").hidden = false;
+    $("command-new").hidden = true;
+    setSaving("");
+    $("command-name").focus();
+  }
+  function closeCommandEditor() {
+    $("command-editor").hidden = true;
+    $("command-new").hidden = false;
+    setSaving("");
+  }
+  // Saving stays off until the answer comes: a second send would find the name already taken.
+  function setSaving(request) {
+    commandRequest = request;
+    $("command-save").disabled = !!request;
+  }
+  function saveCommand() {
+    if (commandRequest) return;
+    $("command-error").hidden = true;
+    setSaving(commandRequestId());
+    post({ type: "save_command", request: commandRequest, original: editingCommand,
+           name: $("command-name").value, text: $("command-text").value });
+  }
+  function renderCommands(commands) {
+    var list = commands.list || [];
+    $("commands-problem").textContent = commands.problem || "";
+    $("commands-problem").hidden = !commands.problem;
+    var signature = JSON.stringify(list);
+    if (signature !== commandsSignature) {
+      commandsSignature = signature;
+      var box = $("commands-list");
+      box.textContent = "";
+      if (!list.length) box.appendChild(el("p", "empty-state", "No commands yet."));
+      list.forEach(function (command) {
+        var row = el("div", "row");
+        var label = el("div", "label", "/" + command.name);
+        var text = el("small", "", command.text);
+        text.title = command.text;
+        label.appendChild(text);
+        row.appendChild(label);
+        var edit = el("button", "btn quiet", "Edit");
+        edit.setAttribute("aria-label", "Edit /" + command.name);
+        edit.addEventListener("click", function () { openCommandEditor(command); });
+        row.appendChild(edit);
+        var remove = el("button", "btn quiet", "Delete");
+        remove.setAttribute("aria-label", "Delete /" + command.name);
+        remove.addEventListener("click", function () {
+          if (!window.confirm("Delete the command /" + command.name + "?")) return;
+          if (editingCommand === command.name) closeCommandEditor();
+          deleteRequest = commandRequestId();
+          post({ type: "delete_command", request: deleteRequest, name: command.name });
+        });
+        row.appendChild(remove);
+        box.appendChild(row);
+      });
+    }
+    var result = commands.result || {};
+    // A delete never closes the editor: it may hold another command's unsaved text.
+    if (deleteRequest && result.request === deleteRequest) {
+      deleteRequest = "";
+      if (result.error) toast(result.error);
+      return;
+    }
+    if (!commandRequest || result.request !== commandRequest) return;
+    setSaving("");
+    if (!result.error) { closeCommandEditor(); return; }
+    $("command-error").textContent = result.error;
+    $("command-error").hidden = false;
+  }
+
   function renderTrustedSites() {
     var box = $("trusted-sites");
     box.textContent = "";
@@ -1266,6 +1401,31 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     });
   }
 
+  function renderSitePermissions() {
+    var list = $("site-permissions");
+    var saved = state.settings.site_permissions || [];
+    var signature = JSON.stringify(saved);
+    if (list.dataset.signature === signature) return;
+    list.dataset.signature = signature;
+    list.textContent = "";
+    if (!saved.length) {
+      list.appendChild(el("p", "note", "No saved answers."));
+    }
+    saved.forEach(function (entry) {
+      var kind = entry.kind === "camera" ? "Camera" : "Microphone";
+      var answer = entry.allow ? "allowed" : "blocked";
+      var row = el("div", "allow-site");
+      row.appendChild(el("span", "", entry.origin + " \u00b7 " + kind + " " + answer + " \u00b7 " + entry.space));
+      var remove = el("button", "btn quiet", "Remove");
+      remove.setAttribute("aria-label", "Remove " + kind.toLowerCase() + " answer for " + entry.origin + " in " + entry.space);
+      remove.addEventListener("click", function () {
+        post({ type: "remove_site_permission", space_id: entry.space_id, origin: entry.origin, kind: entry.kind });
+      });
+      row.appendChild(remove);
+      list.appendChild(row);
+    });
+  }
+
   function renderTabSleep(tabs) {
     var box = $("tab-sleep");
     var choices = [[0, "Never"], [15, "15 min"], [30, "30 min"], [60, "60 min"]];
@@ -1352,8 +1512,42 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       box.appendChild(row);
     });
   }
+  // @@ISLAND_APP_ICON_PREVIEWS@@
+  var APP_ICON_NAMES = [["auto", "Automatic"], ["bold", "Bold"], ["shore", "Shore"], ["archi", "Archi"],
+    ["summit", "Summit"], ["graphite", "Graphite"], ["paper", "Paper"], ["glass", "Glass"], ["ink", "Ink"]];
+  var appIconsShown = "";
+  function renderAppIcons(chosen, mac, systemDark) {
+    var box = $("app-icons");
+    // Rebuilt only on a change, so a click is never lost to a settings update.
+    var shown = chosen + mac + systemDark;
+    if (shown === appIconsShown) return;
+    appIconsShown = shown;
+    var mode = systemDark ? "-dark" : "-light";
+    var previews = typeof APP_ICON_PREVIEWS === "undefined" ? {} : APP_ICON_PREVIEWS;
+    $("app-icon-note").textContent = mac
+      ? "Shown in the Dock, also when Island is kept there and closed. Finder keeps the default icon."
+      : "Shown on the window and the taskbar. Shortcuts keep the default icon.";
+    var focused = box.contains(document.activeElement) ? document.activeElement.getAttribute("data-icon") : null;
+    box.textContent = "";
+    APP_ICON_NAMES.forEach(function (entry) {
+      var tile = el("button", "app-icon", "");
+      tile.type = "button";
+      tile.setAttribute("data-icon", entry[0]);
+      tile.setAttribute("aria-pressed", entry[0] === chosen ? "true" : "false");
+      var art = document.createElement("img");
+      art.alt = "";
+      art.width = art.height = 48;
+      art.src = previews[(entry[0] === "auto" ? "paper" : entry[0]) + mode] || "";
+      tile.appendChild(art);
+      tile.appendChild(el("span", "", entry[1]));
+      tile.addEventListener("click", function () { post({ type: "set_app_icon", icon: entry[0] }); });
+      box.appendChild(tile);
+      if (entry[0] === focused) tile.focus();
+    });
+  }
   function renderAppearance(a) {
     if (!a) return;
+    renderAppIcons(a.app_icon || "auto", !!a.frameless, !!a.system_dark);
     var customLook = $("look").querySelector('option[value="custom"]');
     customLook.hidden = a.look !== "custom";
     $("look").value = a.look;
@@ -1406,6 +1600,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     $("endpoint-config").textContent = endpoint.config_json || "The endpoint is off.";
     $("copy-config").disabled = !endpoint.config_json;
     $("bridge-note").textContent = endpoint.bridge_path ? "stdio bridge: " + endpoint.bridge_path : "";
+    renderCommands(s.commands || {});
     renderTrustedSites();
     renderReports();
     renderShortcuts();
@@ -1413,6 +1608,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     renderBackup();
     renderPrivacy();
     renderSiteRoutes();
+    renderSitePermissions();
     renderUpdate();
     var about = $("about-list");
     about.textContent = "";
@@ -1430,6 +1626,16 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       showPane(s.focus);
     }
     applySearch();
+    showCommandFixture((s.commands || {}).fixture);
+  }
+
+  // Developer capture: the commands group in view, with the editor open for "form".
+  var commandFixtureShown = false;
+  function showCommandFixture(fixture) {
+    if (!fixture || commandFixtureShown || currentPane !== "agent") return;
+    commandFixtureShown = true;
+    if (fixture === "form") openCommandEditor((state.settings.commands.list || [])[0]);
+    $("commands-list").parentNode.scrollIntoView({ block: "start" });
   }
 
   Array.prototype.forEach.call($("theme").querySelectorAll("button"), function (button) {
@@ -1467,6 +1673,12 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
   });
   $("agent-command").addEventListener("keydown", function (event) {
     if (event.key === "Enter") { post({ type: "set_agent_command", command: $("agent-command").value }); toast("Saved"); }
+  });
+  $("command-new").addEventListener("click", function () { openCommandEditor(null); });
+  $("command-cancel").addEventListener("click", closeCommandEditor);
+  $("command-save").addEventListener("click", saveCommand);
+  $("command-name").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") saveCommand();
   });
   $("agent-open").addEventListener("click", function () { post({ type: "open_agent" }); });
   $("copy-config").addEventListener("click", function () { copyText($("endpoint-config").textContent); });
@@ -1564,6 +1776,11 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     if (event.key === "Escape" && state.settings && state.settings.shortcut_conflict) {
       event.preventDefault();
       post({ type: "cancel_shortcut" });
+      return;
+    }
+    if (event.key === "Escape" && !$("command-editor").hidden) {
+      event.preventDefault();
+      closeCommandEditor();
       return;
     }
     if (event.key === "Escape" && document.activeElement && document.activeElement.tagName !== "INPUT") {

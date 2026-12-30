@@ -39,6 +39,7 @@ struct TabState {
     std::string group_label;
     // Optional in the file (absent = false): the agent opened this tab itself.
     bool opened_by_agent = false;
+    bool confirm_saved_access = false;
 
     bool operator==(const TabState&) const = default;
 };
@@ -78,6 +79,7 @@ struct FavoriteTabState {
     std::uint64_t bookmark_id = 0;
     std::string reset_url;
     std::string last_url;
+    bool confirm_saved_access = false;
 
     bool operator==(const FavoriteTabState&) const = default;
 };

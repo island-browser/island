@@ -503,6 +503,16 @@ between the groups; the active tab is the same soft `selected` fill as the selec
     sentence case at 11 px 600, a list of tab rows (checkbox, title and mono URL on a 1px
     `--border-2` list) and a Collect button that is disabled until something is typed. Checkboxes
     and buttons are neutral.
+  - *Command list:* opens above the composer card while the message is a single `/word`, on
+    `--surface` with a 1px border, the composer's radius and the shared shadow, at most 264 px tall.
+    A row is at least 28 px: `/name` in mono 12px, then the text on one line at 12px `--text-2`. The
+    selected row has `--fill`. The last row, "Save as command", sits under a hairline.
+  - *Command form:* the Collect sheet's dialog with a name field, a text area (at least 108 px),
+    Cancel and Save; a refusal is one line in `--danger` above the buttons. Under each sent message
+    "Save as command" is a quiet link, shown on hover and on keyboard focus in the gap below a
+    message the person typed, so it takes no line of its own.
+  - *Settings > Agent & tools > Commands:* one row per command (`/name`, its text on two lines,
+    Edit and Delete), then "New command"; the editor is a card below the list.
 - **Settings > Agent & tools > Trusted sites:** a `--surface` card listing each host with a Remove
   button, which names the host in its accessible label; an empty state says how to add one.
 - **Keyboard keys:** Geist Mono 11–12px on `--surface` with a 1px border and a 2px bottom border.
@@ -525,13 +535,14 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   Space at the right. A space without an icon is a dot in its color; the selected one sits on a
   rounded plate. The space's name is the tooltip and the tabs header. When the chips no longer
   fit at 16 DIP, the row shows those around the active space and an arrow chip at either end.
-- Global strip: exactly `min(6, count)` icons then `+N`, never more. The "+" (add current page) is
-  not in the strip: it trails the global header row (Arc and Graphite: only before the first tile). `ComputeGlobalStripLayout` fits the
-  strip into the inner width (`rail_width − 2·spacing_3 − 10`): the plate shrinks from 28 toward
-  24 DIP and the gap from 4 toward 2 DIP. Native 248 (inner 214) shows six icons with a 28-DIP plate
-  and a 3-DIP gap. Arc/Graphite 286 (inner 252) keep 28/4. Native compact (200, inner 166) cannot
-  hold six icons and "+N" at the 24/2 floors, so it shows five icons and "+N" (ruling R14, accepted:
-  Native compact shows 5 icons plus `+N`).
+- Global strip: up to 6 icons, as many as fit, then `+N` for the rest. The "+" (add current page)
+  is not in the strip: it trails the global header row (Arc and Graphite: only before the first
+  tile). `ComputeGlobalStripLayout` fits the strip into the sidebar's inner width (the rail width
+  less both side paddings and the 15 DIP a macOS scrollbar can take) less 4 DIP on each side for the
+  focus ring. A control is 28 DIP wide, the width a button with a 16 DIP icon takes, and only the
+  gap shrinks, from 4 toward 2 DIP, so `+N` is never pushed out. With more than 6 favorites Arc and
+  Graphite (inner 239) show six icons and `+N`, Native 248 (inner 201) shows five and `+N`, and
+  Native compact (inner 169) shows four and `+N`.
 - Space favorite rows are 28 DIP in Native compact, 34 DIP in Native comfortable, and 32 DIP in Arc
   and Graphite. The row menu and command palette expose reorder actions when a favorite can move.
   The status row announces its new position. CEF's custom-view API supplies no drag event path for
@@ -558,6 +569,23 @@ one line, then `Cancel` and the confirming button (`Close`, `Quit`, `Restart`, `
 ignored, a held key counts once on macOS, and Escape cancels. The card goes when nothing is left to lose.
 It has no time limit. Showing it ends page full screen, and a page is refused full screen while it
 is up.
+
+### Password and open-another-app cards
+
+Two more page dialog cards, in the same place and queue. Each is headed by the asking site, which
+the card shortens from the left when it is long. A password card: `<site> asks for a password`, the
+area's name, a warning when the password is sent without encryption, fields for the name and the
+password, `Cancel` and `Sign in`. Like a prompt, it takes the keyboard only from the page that asks or
+when nothing has it, and it goes when its request ends. A link card: `<site> wants to open an app`, the
+address, `Cancel` and `Open`; it never takes the keyboard. After `Cancel` the page asks nothing more
+until the person moves in the tab.
+
+### App icon picker
+
+Settings > Appearance > App icon: a wrapping grid of nine tiles with a 6 DIP gap. A tile is 76 DIP
+wide with a 10 DIP radius: the icon at 48 DIP, its name below in 12 px. The chosen tile has the
+neutral `--fill` background, hover the same fill at 60%, focus the page's neutral 2 px ring. No
+accent color. The art is light or dark by the system appearance, not by Island's theme.
 
 ### Full-screen page and hint
 
@@ -604,6 +632,21 @@ the window margin on macOS, optional in Settings). No glass stacks, no glow, no 
 | Native Graphite pass partly verified | `src/main/browser_chrome.cc`, `src/main/welcome_flow.cc`, `src/main/pages/start.html` | The macOS light-theme sidebar was inspected in a running build through an in-process window capture (the sandbox cannot use screen recording), up to the theme-reset repaint. The final address-field holder, space-chip widths, the restyled welcome card, and the styled start page were built and unit-tested but not looked at; dark theme, Windows, and Linux were verified only through the token tests. | Visual pass of the welcome card, start page, dark theme, and the other platforms. |
 | Arc corners are native patches, not view radii | `src/main/macos/page_card_mac.mm`, `src/main/browser_chrome.cc` | CEF 150 `cef_views` exposes no corner radius, clips button images to the button insets, and the Views compositor is opaque, so rounded fills and the rounded page card are drawn by a native macOS overlay (corner patches and a ring frame) on top of square views. Windows/Linux keep square corners and the platform frame. The interface-font choice applies to the sidebar and the internal pages; the palettes and the welcome card keep Geist. | Close if CEF exposes view corner radii or custom-drawn views. |
 | Focus ring on the address pill stays square | `src/main/browser_chrome.cc` | The 1 px accent ring is a panel behind the pill, so its square corners show beside the rounded fill while the field has focus. | Same exit. |
+
+### Camera and microphone card
+
+- One overlay card at the top left of the page, 12 DIP in from its corner, 320 DIP wide, with the
+  find bar's surface, hairline and shadow. It never takes the keyboard. Its buttons ignore presses
+  for half a second after a question appears, and again after the card moves.
+- Lines: the site (medium 13), what it wants (13, secondary text), and only when the system itself
+  refuses the device, two 12 px secondary lines saying so. A long host keeps its end.
+- 16 DIP inside, 16 DIP between the lines and the buttons. The card and its 8 DIP button corners are
+  rounded on macOS (12 DIP on the card) and square elsewhere.
+- Buttons: "Not now" alone at the left, its label aligned with the lines above, with no plate; "Block"
+  on the neutral `fill` and "Allow" on `accent` at the right.
+- When macOS blocks a device the site asks for, the card shows even if an Allow is saved.
+- Showing the card ends page full screen, and a page is refused full screen while it is up. The
+  close card replaces it, and no new question starts while that card asks.
 
 ### Peek card (0.9)
 

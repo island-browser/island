@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,6 +20,7 @@
 #include "address_indicators.h"
 #include "address_input.h"
 #include "address_suggestions.h"
+#include "agent_commands.h"
 #include "agent_endpoint.h"
 #include "agent_navigation.h"
 #include "agent_providers.h"
@@ -51,6 +53,7 @@
 #include "include/cef_focus_handler.h"
 #include "include/cef_jsdialog_handler.h"
 #include "include/cef_keyboard_handler.h"
+#include "include/cef_permission_handler.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
 #include "include/internal/cef_types.h"
@@ -61,9 +64,13 @@
 #include "local_page.h"
 #include "navigation_state.h"
 #include "notice_overlay.h"
+#include "page_dialog.h"
+#include "page_dialog_overlay.h"
 #include "page_fullscreen.h"
 #include "pdf_save.h"
 #include "peek_overlay.h"
+#include "permission_card_overlay.h"
+#include "permission_prompts.h"
 #include "person_download.h"
 #include "plan_edits.h"
 #include "plan_graph.h"
@@ -79,6 +86,7 @@
 #include "session_store.h"
 #include "settings_focus.h"
 #include "sidebar_state.h"
+#include "site_requests.h"
 #include "space.h"
 #include "space_menu.h"
 #include "space_rename_overlay.h"
@@ -155,6 +163,7 @@ class BrowserWindow : public CefClient,
                       public CefDisplayHandler,
                       public CefDownloadHandler,
                       public CloseCardHost,
+                      public PageDialogHost,
                       public CefAudioHandler,
                       public CefFindHandler,
                       public CefFocusHandler,
@@ -174,6 +183,8 @@ class BrowserWindow : public CefClient,
                       public SpaceRenameOverlayHost,
                       public PeekOverlayHost,
                       public FindBarOverlayHost,
+                      public PermissionCardHost,
+                      public CefPermissionHandler,
                       public CheatsheetOverlayHost,
                       public WelcomeFlowHost,
                       public LocalPageDelegate,
@@ -258,6 +269,8 @@ class BrowserWindow : public CefClient,
     // Shorter than the HTTP handler budget, so an external caller always gets the card's own
     // timeout message rather than a 504.
     static constexpr std::chrono::seconds kConfirmationTimeout{120};
+    // How long Chromium lets a click, the agent's too, authorize what follows it.
+    static constexpr std::chrono::seconds kUserActivationLifetime{5};
     [[nodiscard]] bool HasPendingConfirmation() const { return !pending_confirmations_.empty(); }
     // Moves the confirmation clock forward and fires the timeouts that came due.
     void AdvanceConfirmationClockForTest(std::chrono::seconds elapsed);
@@ -500,6 +513,10 @@ class BrowserWindow : public CefClient,
     void RunEscapeShortcut();
     // An Escape pressed now belongs to page full screen and nothing above it.
     [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
+    // The page on screen waits for an answer and nothing of Island's has the keyboard.
+    [[nodiscard]] bool EscapeAnswersPageDialog();
+    // A key with Cmd or Ctrl goes to the menu before the page.
+    [[nodiscard]] bool ShortcutsSkipPage();
     void OnPageWindowTransition(bool window_fullscreen);
     [[nodiscard]] bool find_bar_open() const noexcept { return find_model_.open(); }
     // Null without a window. macOS: the window's content view.
@@ -540,6 +557,15 @@ class BrowserWindow : public CefClient,
     // Replaces the UI-thread post that independent project runs use.
     void SetProjectDispatcherForTest(agent::AgentSession::Dispatcher dispatch) {
         project_dispatch_for_test_ = std::move(dispatch);
+    }
+    void SetAgentCommandsPathForTest(std::filesystem::path path) {
+        LoadAgentCommandsFrom(std::move(path));
+    }
+    [[nodiscard]] const std::vector<AgentCommand>& agent_commands() const noexcept {
+        return agent_commands_;
+    }
+    void HandleAgentPageMessageForTest(const json::Value& message) {
+        HandleAgentPageMessage(message);
     }
     void SetAgentSendForTest(std::function<bool(std::string)> send) {
         agent_send_for_test_ = std::move(send);
@@ -588,6 +614,9 @@ class BrowserWindow : public CefClient,
     void ShowQuoteFixtureForDev();
     // Dev capture (`agent_fixture:collect`): the Collect sheet open over the panel.
     void ShowCollectFixtureForDev();
+    // Dev capture (`agent_fixture:commands`, `agent_fixture:command_form`): the "/" list, or the
+    // save form, open in the panel.
+    void ShowCommandsFixtureForDev(bool form);
     // Dev capture (`agent_fixture:thread`): a sample transcript (a user message, three tool rows,
     // a Markdown reply) and one queued message, nothing sent.
     void ShowThreadFixtureForDev();
@@ -1125,6 +1154,10 @@ class BrowserWindow : public CefClient,
 
     void OnPeekOpenAsTab(std::string url) override;
     void OnPeekClosed() override;
+    void OnPeekAppLink(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                       const std::string& url) override {
+        AskToOpenLinkLater(browser, frame, url);
+    }
     void OnFindQueryChanged(std::string text) override;
     void OnFindStep(bool forward) override;
     void OnFindMatchCaseChanged(bool match_case) override;
@@ -1156,18 +1189,55 @@ class BrowserWindow : public CefClient,
     void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
                                    int error_code, const CefString& error_string) override;
     CefRefPtr<CefFindHandler> GetFindHandler() override;
+    CefRefPtr<CefPermissionHandler> GetPermissionHandler() override;
+    bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                        const CefString& requesting_origin,
+                                        std::uint32_t requested_permissions,
+                                        CefRefPtr<CefMediaAccessCallback> callback) override;
+    void OnPermissionChosen(std::uint64_t number, bool allow) override;
+    void OnPermissionCardClosed(std::uint64_t number) override;
+    // The agent used `tab`, or changed which tabs are on screen.
+    void NoteAgentAction(std::optional<TabId> tab);
+    void NoteAgentViewChange();
+    // Headless windows have no web data keys, so answers could not be saved in tests.
+    void GiveSpacesWebDataKeysForTest();
+    // A main-frame navigation of `tab` starts, and commits. Public for tests.
+    void NoteBrowseStart(TabId tab, std::string_view url, bool is_redirect);
+    void NoteCommittedPage(TabId tab, std::string_view url);
+    // The saved answers for the Settings list, and its Remove button.
+    [[nodiscard]] json::Value SitePermissionsJson() const;
+    void RemoveSitePermission(const json::Value& message);
+    void NoteTypedAddressForTest(const std::string& url) { NoteTypedAddress(url); }
+    // A camera or microphone request from `tab`; `requested` is a CEF_MEDIA_PERMISSION_* mask.
+    void RequestMediaAccess(TabId tab, const std::string& page_url,
+                            const std::string& requesting_url, std::uint32_t requested,
+                            CefRefPtr<CefMediaAccessCallback> callback);
+    using SystemMedia = std::function<void(bool camera, bool microphone,
+                                           std::function<void(bool)> done)>;
+    void SetSystemMediaForTest(SystemMedia system) { system_media_ = std::move(system); }
+    void SetSystemBlocksForTest(std::function<bool(PermissionKind)> blocks) {
+        system_blocks_ = std::move(blocks);
+    }
+    // Answers question `number` if it still waits; no value closes it without saving.
+    void AnswerPermission(std::uint64_t number, std::optional<bool> allow);
+    [[nodiscard]] const PermissionPrompts& permissions() const noexcept { return *permissions_; }
     CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
     // Cancels CEF's focus request for a page that is retired or not in the window: CEF asks for
     // focus after a navigation and crashes on a view that has no window.
     bool OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource source) override;
-    // For retired pages only; every other dialog keeps CEF's own handling.
+    // Page dialogs are Island's cards; retired pages get none.
     CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
-    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString& message_text,
-                              bool is_reload, CefRefPtr<CefJSDialogCallback> callback) override;
+    // browser_window_dialogs.cc
     bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
                     JSDialogType dialog_type, const CefString& message_text,
                     const CefString& default_prompt_text, CefRefPtr<CefJSDialogCallback> callback,
                     bool& suppress_message) override;
+    void OnResetDialogState(CefRefPtr<CefBrowser> browser) override;
+    void OnPageDialogAnswered(int browser, std::uint64_t serial, bool ok, std::string input,
+                              bool stop) override;
+    [[nodiscard]] bool PageQuestionShown() const { return DialogBrowserToShow().has_value(); }
+    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString& message_text,
+                              bool is_reload, CefRefPtr<CefJSDialogCallback> callback) override;
     // Counts for the find bar's "n of m" (only the find tab's results are used).
     void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
                       const CefRect& selection_rect, int active_match_ordinal,
@@ -1175,6 +1245,12 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override;
     CefRefPtr<CefLoadHandler> GetLoadHandler() override;
     CefRefPtr<CefRequestHandler> GetRequestHandler() override;
+    bool GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url,
+                            bool is_proxy, const CefString& host, int port, const CefString& realm,
+                            const CefString& scheme, CefRefPtr<CefAuthCallback> callback) override;
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool user_gesture,
+                        bool is_redirect) override;
 
     CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
         CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
@@ -1183,11 +1259,14 @@ class BrowserWindow : public CefClient,
     ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                      CefRefPtr<CefRequest> request,
                                      CefRefPtr<CefCallback> callback) override;
+    CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser> browser,
+                                                     CefRefPtr<CefFrame> frame,
+                                                     CefRefPtr<CefRequest> request) override;
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override;
+    void OnResourceLoadComplete(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                CefRefPtr<CefRequest> request, CefRefPtr<CefResponse> response,
+                                URLRequestStatus status, int64_t received_bytes) override;
 
-    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                        CefRefPtr<CefRequest> request, bool user_gesture,
-                        bool is_redirect) override;
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           const CefString& target_url,
                           cef_window_open_disposition_t target_disposition,
@@ -1478,12 +1557,14 @@ class BrowserWindow : public CefClient,
     // Returns false when the session refused the turn (it is busy with another one).
     // Queues the prompt as a chat task (it starts at once when nothing else is live). Returns
     // false when the prompt is blank or the agent could not take it.
-    bool SubmitAgentPrompt(std::string text, bool include_context);
+    // `typed` marks words of the person's own, which the panel offers to save as a command.
+    bool SubmitAgentPrompt(std::string text, bool include_context, bool typed = false);
     // Queue plumbing. StartQueuedTask is the queue's StartFn: it sends one task's prompt.
     void StartQueuedTask(const agent::AgentTask& task);
     // Stops the live task: cancels the turn, withdraws its confirmation cards and lets the
     // queue move on (after the stopped turn's end when one is still in flight).
     void StopAgentTask();
+    void StopConnectingAgent();
     // Reports the end of the turn started for the live chat task (ok: it was not an error).
     void FinishInFlightTurn(bool ok);
     // Compares the session with the in-flight chat turn after a session change.
@@ -1566,7 +1647,7 @@ class BrowserWindow : public CefClient,
     // Takes the newest plan from the agent transcript (when it has one) and keeps the edits.
     void RefreshPlanFromTranscript();
     // Sends one user turn to the research agent (through the test seam when set).
-    bool SendToAgent(std::string text, std::string context = {});
+    bool SendToAgent(std::string text, std::string context = {}, bool typed = false);
     // Sends the plan turn of a Run, a branch, or an expand: only while the plan waits for
     // approval, and it becomes the turn the research classifies next. `approves_plan` is true
     // for a Run, whose turn may end with a plain report. `continues_run` (a failed-step retry)
@@ -1604,6 +1685,12 @@ class BrowserWindow : public CefClient,
     void HandleBookmarksMessage(const json::Value& message);
     // Settings > Updates: the page's update messages, the state it renders,
     // the deferred startup check, and the updater's change notifications.
+    void LoadAgentCommandsFrom(std::filesystem::path path);
+    [[nodiscard]] json::Value AgentCommandsStateJson() const;
+    // True when the message was about a command.
+    [[nodiscard]] bool HandleAgentCommandMessage(std::string_view type, const json::Value& message);
+    // What the person typed in the composer: "/name" becomes the command's text.
+    void SubmitTypedAgentPrompt(std::string text, bool include_context);
     [[nodiscard]] bool HandleUpdateMessage(std::string_view type, const json::Value& message);
     [[nodiscard]] json::Value UpdateStateJson() const;
     void RunStartupUpdateCheck();
@@ -1640,6 +1727,21 @@ class BrowserWindow : public CefClient,
     void ConfirmBackupRestore(const RestoreChoices& choices);
     void CancelBackupRestore();
     void InitializeSpaceWebData();
+    void InitializeSitePermissions();
+    void ShowPermissionCard();
+    // Takes the camera card off while a page's own card is up, and brings it back afterwards.
+    void SyncPermissionCard();
+    [[nodiscard]] CefRect PermissionAnchorBounds() const;
+    // The space whose profile the tab's page runs in; none when that cannot be told.
+    [[nodiscard]] std::optional<std::string> PermissionSpaceKey(TabId tab);
+    [[nodiscard]] bool FollowsAgent() const;
+    // The person opened an address in the shown tab.
+    void NoteTypedAddress(const std::string& url);
+    void SetTabAsksAgain(Tab& tab, bool asks);
+    // Refuses the waiting request and saves nothing.
+    void DropPermissionPrompt();
+    void DropPermissionPromptForTab(TabId tab);
+    void ForgetSpacePermissions(const std::string& space_key);
     void AssignWebData(Space& space);
     void TombstoneWebData(const Space& space);
     void ScheduleSessionSave();
@@ -1708,6 +1810,10 @@ class BrowserWindow : public CefClient,
     void ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, bool notify_views);
     // Sets every space's web color mode (prefers-color-scheme) from the theme preference.
     void ApplyWebColorScheme();
+    // Puts the chosen app icon on the Dock (macOS) or the window and taskbar.
+    void ApplyAppIcon();
+    bool app_icon_replaced_ = false;
+    bool system_dark_ = false;
     void PublishChromeSnapshot();
     void DetachChromeAndObservers();
     void ApplySidebarState();
@@ -1897,6 +2003,13 @@ class BrowserWindow : public CefClient,
     std::string report_in_session_;
     ReportState reports_;
     std::filesystem::path reports_path_;
+    std::vector<AgentCommand> agent_commands_ = DefaultAgentCommands();
+    std::filesystem::path agent_commands_path_;
+    bool agent_commands_damaged_ = false;
+    // The last save or delete a page asked for, so that page can close its form or show why not.
+    std::string agent_command_request_;
+    std::string agent_command_error_;
+    std::string command_fixture_;  // dev capture only: "list" or "form"
     AddressBarModel address_bar_model_;
     std::unique_ptr<BrowserChrome> chrome_;
     std::unique_ptr<SearchPalette> search_palette_;
@@ -1932,6 +2045,15 @@ class BrowserWindow : public CefClient,
     // closes it.
     FindBarModel find_model_;
     std::unique_ptr<FindBarOverlay> find_overlay_;
+    std::unique_ptr<PermissionPrompts> permissions_;
+    std::unique_ptr<PermissionCardOverlay> permission_card_;
+    // The system's own permission, asked before a page is told yes. A window sets the real one.
+    SystemMedia system_media_ = [](bool, bool, const std::function<void(bool)>& done) {
+        done(true);
+    };
+    // Whether the system refuses Island the device. A window sets the real one.
+    std::function<bool(PermissionKind)> system_blocks_ = [](PermissionKind) { return false; };
+    std::optional<std::chrono::steady_clock::time_point> last_agent_action_;
     std::optional<TabId> find_tab_;
     // The ⌘/ cheatsheet card; its overlay exists only while it is shown.
     std::unique_ptr<CheatsheetOverlay> cheatsheet_;
@@ -2103,7 +2225,8 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefContentBlocker> content_blocker_;
     // Most recent closed tabs, newest last (reopenable URLs), capped at
     // kClosedTabLimit.
-    std::vector<std::string> closed_tab_urls_;
+    // The address, and whether the tab asked again before using a saved Allow.
+    std::vector<std::pair<std::string, bool>> closed_tab_urls_;
     ClipboardWriter clipboard_writer_ = CopyTextToClipboard;
     RareIconRoll rare_icon_roll_;
     std::optional<std::filesystem::path> export_path_for_test_;
@@ -2138,6 +2261,40 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] bool AwaitsBlank(const CefRefPtr<CefBrowserView>& view) const;
     void RetirePeekPage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefBrowserView> view) override;
     std::unique_ptr<CloseCardOverlay> close_card_;
+    // browser_window_dialogs.cc
+    [[nodiscard]] bool AskToLeavePage(CefRefPtr<CefBrowser> browser, bool is_reload,
+                                      CefRefPtr<CefJSDialogCallback> callback);
+    [[nodiscard]] bool PageDialogWaits(const PageDialog& dialog) const;
+    [[nodiscard]] std::optional<int> DialogBrowserToShow() const;
+    [[nodiscard]] bool MayPromptTakeKeyboard(int browser);
+    void TakeKeyboardFromPageCard();
+    void OnPageDialogPressOutside(CefPoint point) override;
+    void PressedOutsidePageCard(CefPoint point);
+    void RefreshPageDialog();
+    void AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input, bool stop);
+    [[nodiscard]] bool DismissShownPageDialog();
+    void ShowCertificateError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                              const std::string& url, int error);
+    [[nodiscard]] bool HasCertificatePage(int browser, const std::string& url);
+    PageDialogs page_dialogs_;
+    // browser_window_site_requests.cc
+    void AskForPassword(CefRefPtr<CefBrowser> browser, PageDialog dialog, std::string url,
+                        CefRefPtr<CefAuthCallback> callback);
+    void EndPasswordRequest(int browser, std::string url);
+    [[nodiscard]] bool AgentActedRecently(CefRefPtr<CefBrowser> browser);
+    [[nodiscard]] std::vector<const Tab*> TabsOnScreen() const;
+    void AskToOpenLinkLater(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                            const std::string& url);
+    void AskToOpenLink(CefRefPtr<CefBrowser> browser, std::string site, std::string url);
+    [[nodiscard]] bool MayAskFor(CefRefPtr<CefBrowser> browser) const;
+    void AskSite(CefRefPtr<CefBrowser> browser, PageDialog dialog, CefRefPtr<SiteReply> reply);
+    std::map<int, std::string> navigating_origin_;
+    // The Peek card's page, to forget it when the card closes.
+    std::optional<int> peek_page_;
+    std::unique_ptr<PageDialogOverlay> page_dialog_card_;
+    // By browser: the address and page to serve once. Read on the IO thread.
+    std::mutex cert_pages_mutex_;
+    std::map<int, std::pair<std::string, std::string>> cert_pages_;
     // Set while the card waits for its answer.
     std::optional<CloseQuestion> question_;
     std::size_t unsaved_pages_ = 0;

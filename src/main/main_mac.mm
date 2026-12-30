@@ -80,11 +80,25 @@
                                                 NSEventModifierFlagControl |
                                                 NSEventModifierFlagOption | NSEventModifierFlagShift;
     if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown && event.keyCode == kEscape &&
-        (event.modifierFlags & kModifiers) == 0 && escape_app_->EscapeLeavesPageFullscreen() &&
+        (event.modifierFlags & kModifiers) == 0 &&
+        (escape_app_->EscapeLeavesPageFullscreen() || escape_app_->EscapeAnswersPageDialog()) &&
         // Only the browser's own window, and not while a sheet is open on it.
         event.window == static_cast<NSView*>(escape_app_->WindowViewHandle()).window &&
         event.window.attachedSheet == nil) {
         escape_app_->RunEscapeShortcut();
+        return;
+    }
+    // A page that has stopped answering keeps a reserved shortcut, and a page waiting on a
+    // question keeps any key, so the menu is asked first.
+    if (escape_app_ != nullptr && event.type == NSEventTypeKeyDown &&
+        ((event.characters.length == 1 &&
+          island::IsReservedShortcut(
+              (event.modifierFlags & kModifiers) == NSEventModifierFlagCommand,
+              [event.characters characterAtIndex:0])) ||
+         ((event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) != 0 &&
+          escape_app_->ShortcutsSkipPage())) &&
+        event.window == static_cast<NSView*>(escape_app_->WindowViewHandle()).window &&
+        event.window.attachedSheet == nil && [[NSApp mainMenu] performKeyEquivalent:event]) {
         return;
     }
     [super sendEvent:event];
@@ -608,6 +622,8 @@ bool RunParameterizedDevAction(island::IslandApp* app, const std::string& action
         {"quote", &island::IslandApp::ShowQuoteFixture},
         {"collect", &island::IslandApp::ShowCollectFixture},
         {"thread", &island::IslandApp::ShowThreadFixture},
+        {"commands", &island::IslandApp::ShowCommandsFixture},
+        {"command_form", &island::IslandApp::ShowCommandFormFixture},
         {"article", &island::IslandApp::ShowArticleFixture},
     };
     const std::string_view agent_fixture = island::DevAgentFixtureName(action);

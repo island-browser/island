@@ -146,3 +146,18 @@ pressing Cmd+Q again when quitting, or the Close tab keys again when closing a t
 Island does not ask for the page in Peek, when the agent closes a tab, when you move a tab to
 another space or remove an open favorite, or when a page does not answer within a second. A page
 in a frame from another site is not asked either.
+
+## Messages from a page
+
+A page can show a message, ask a yes or no question, or ask you to type an answer. Island shows it in a card under the toolbar, headed with the site that is asking. The card belongs to its tab: you can switch tabs or close the tab while it is there. Press Esc to say no. The buttons of an alert or a yes-or-no question are clicked with the mouse. If the same page keeps asking, choose **Stop this page’s dialogs**; that holds until you close the tab.
+
+Island also asks before you leave or reload a page with unsaved changes.
+
+If a site's certificate is not valid, Island does not open the site and shows **Connection is not private** with the reason. There is no way to continue past it.
+
+## Passwords and links to other apps
+
+* A site protected by an HTTP password shows a card for the name and password. Island does not save them. A card for an `http://` site says that the password is sent without encryption.
+* A `mailto:` or `tel:` link asks first, every time, and then opens in the program your system uses for it. Other links to apps do not open.
+* A name and password you enter stay in memory until you quit Island, so other tabs of the same space are not asked again.
+* After **Cancel**, the page cannot ask again until you reload it or go somewhere in it.

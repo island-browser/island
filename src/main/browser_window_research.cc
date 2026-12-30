@@ -442,11 +442,11 @@ void BrowserWindow::NoteResearchRefusal(const std::string& message) {
     }
 }
 
-bool BrowserWindow::SendToAgent(std::string text, std::string context) {
+bool BrowserWindow::SendToAgent(std::string text, std::string context, bool typed) {
     if (agent_send_for_test_) {
         return agent_send_for_test_(std::move(text));
     }
-    return agent_session_ != nullptr && agent_session_->Send(std::move(text), std::move(context));
+    return agent_session_ != nullptr && agent_session_->Send(std::move(text), std::move(context), typed);
 }
 
 std::uint64_t BrowserWindow::TurnsEnded() const {
@@ -643,6 +643,7 @@ TabId BrowserWindow::AppendChildOfPlan(std::size_t space_index, std::string star
     // A research page is one the agent opened for the running plan. The Report is not: it is
     // the person's result, so the agent may not navigate or close it without asking.
     tab.SetOpenedByAgent(opened_by_agent);
+    tab.SetAsksAgain(opened_by_agent);
     if (activate) {
         // The model changes first (space, then selection) and the view is attached once; the
         // browser view is created while the tab is attached (EnsureTabBrowserView).

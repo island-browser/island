@@ -202,6 +202,18 @@ bool IslandApp::EscapeLeavesPageFullscreen() const {
     return browser_window_ != nullptr && browser_window_->EscapeLeavesPageFullscreen();
 }
 
+bool IslandApp::EscapeAnswersPageDialog() const {
+    CEF_REQUIRE_UI_THREAD();
+
+    return browser_window_ != nullptr && browser_window_->EscapeAnswersPageDialog();
+}
+
+bool IslandApp::ShortcutsSkipPage() const {
+    CEF_REQUIRE_UI_THREAD();
+
+    return browser_window_ != nullptr && browser_window_->ShortcutsSkipPage();
+}
+
 void* IslandApp::WindowViewHandle() const {
     CEF_REQUIRE_UI_THREAD();
 
@@ -449,6 +461,20 @@ void IslandApp::ShowCollectFixture() {
     CEF_REQUIRE_UI_THREAD();
     if (browser_window_ != nullptr) {
         browser_window_->ShowCollectFixtureForDev();
+    }
+}
+
+void IslandApp::ShowCommandsFixture() {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->ShowCommandsFixtureForDev(false);
+    }
+}
+
+void IslandApp::ShowCommandFormFixture() {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->ShowCommandsFixtureForDev(true);
     }
 }
 

@@ -33,7 +33,10 @@ Preferences JSON (theme, history capture, agent provider + custom command with m
 - `backup.{h,cc}`: backup entries are explicitly registered in `kBackupEntries`. Each new entry
   needs a validator and its empty value. Restore snapshots the existing files, resumes after an
   interrupted apply, and rotates space storage keys. Start processing after CEF acquires the profile
-  lock, before constructing the window or loading preferences.
+  lock, before constructing the window or loading preferences. An entry added after version 1
+  shipped is `optional`: it is written under the backup's top-level `optional` object, not `files`
+  (0.11.2 refuses an extra entry there), and a backup without it restores and leaves the current
+  file (`commands.json`). An optional file that is damaged is left out of the backup, which says so.
 - `browser_window_arc_import.cc` owns the Arc import merge. Space identities use the source's Arc ID.
   `browser_window_routing.cc` connects the CEF-free routing rules to foreground tab creation.
 - Developer action `confirm_delete_space` opens the deletion confirmation for captures.
@@ -62,6 +65,14 @@ Preferences JSON (theme, history capture, agent provider + custom command with m
   is not attached, so always null-check before use.
 - The global CEF context leaves cookie persistence off. macOS uses the mock keychain switch
   and Linux uses the basic password store.
+
+### `site_permissions.{h,cc}`, `permission_prompts.{h,cc}`, `permission_card_overlay.{h,cc}`
+
+CEF-free rules and store for camera and microphone answers, keyed by the space's web data key, the
+one request waiting for the person, and the card. `browser_window_permissions.cc` is the window
+part. `Tab::asks_again` makes a saved Allow show the card again. It is set through
+`SetTabAsksAgain`, which also updates a favorite's record, and is saved in the session as
+`confirm_saved_access`. A typed address clears it only when its page commits.
 
 ## Closing without losing work
 

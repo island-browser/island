@@ -6,7 +6,9 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <random>
@@ -17,10 +19,12 @@
 #include <utility>
 
 #include "agent_context.h"
+#include "app_icon.h"
 #include "app_resources.h"
 #include "browser_import.h"
 #include "cef_address_parser.h"
 #include "cef_update_fetcher.h"
+#include "cert_error_page.h"
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
@@ -50,7 +54,10 @@
 #include "include/wrapper/cef_helpers.h"
 #include "island_version.h"
 #include "link_open_policy.h"
+#include "system_appearance.h"
 #if defined(__APPLE__)
+#include "macos/media_access_mac.h"
+#include "macos/dock_icon_mac.h"
 #include "macos/keymap_menu_mac.h"
 #endif
 #include "native_handle.h"
@@ -323,6 +330,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
         spaces_.push_back(CreateDefaultSpace());
     }
     InitializeSpaceWebData();
+    InitializeSitePermissions();
     UpdateDisplayedOrdinaryLayout();
     if (persist_session_) {
         HistoryRecorder::Options history_options;
@@ -331,6 +339,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
         history_ = std::make_unique<HistoryRecorder>(std::move(history_options));
         reports_path_ = ReportStore::DefaultReportsFilePath();
         reports_ = ReportStore::Load(reports_path_).state;
+        LoadAgentCommandsFrom(DefaultAgentCommandsFilePath());
     }
     keymap_ = Keymap::WithOverrides(prefs_.keybindings);
     sleep_policy_.SetMinutes(prefs_.tab_sleep_minutes);
@@ -464,6 +473,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
             }
             tab.SetPinned(tab_state.pinned && !stale_parents.contains(tab_state.id));
             tab.SetOpenedByAgent(tab_state.opened_by_agent);
+            tab.SetAsksAgain(tab_state.confirm_saved_access);
             if (tab_state.group_parent.has_value() &&
                 restored_ids.contains(*tab_state.group_parent) &&
                 !stale_parents.contains(*tab_state.group_parent)) {
@@ -535,7 +545,8 @@ SessionState BrowserWindow::BuildSessionState() const {
             if (url == start_page_url_) url.clear();
             space_state.tabs.push_back(
                 TabState{tab.id(), std::move(url), tab.pinned(), group_parent,
-                         group_parent.has_value() ? tab.group_label() : "", tab.opened_by_agent()});
+                         group_parent.has_value() ? tab.group_label() : "", tab.opened_by_agent(),
+                         tab.asks_again()});
         }
         if (space_state.tabs.empty()) {
             continue;
@@ -635,6 +646,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             if (tab == nullptr || tab->browser() == nullptr) {
                 return;
             }
+            page_dialogs_.Allow(tab->browser()->GetIdentifier());
             if (command == BrowserCommand::kBack) {
                 tab->browser()->GoBack();
             } else if (command == BrowserCommand::kForward) {
@@ -743,6 +755,7 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             EndFullAgent();
             Tab* tab = ShownTab();
             if (tab != nullptr && tab->browser() != nullptr) {
+                page_dialogs_.Allow(tab->browser()->GetIdentifier());
                 tab->browser()->ReloadIgnoreCache();
             }
             return;
@@ -751,6 +764,10 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             // Escape on the close card means "keep Island open".
             if (close_card_asking()) {
                 AnswerCloseCard(false);
+                return;
+            }
+            // Escape says no to the page's own question, as Cancel does.
+            if (DismissShownPageDialog()) {
                 return;
             }
             if (notice_ != nullptr) {
@@ -890,12 +907,15 @@ void BrowserWindow::AddTabToActiveSpace(std::string startup_url, TabPlacement pl
 void BrowserWindow::AddTabInSpace(std::size_t space_index, std::string startup_url,
                                   TabPlacement placement, bool opened_by_agent) {
     context_chip_.reset();  // the new tab is a new page context
+    const Tab* from = ShownTab();
+    const bool asks_again = opened_by_agent || (from != nullptr && from->asks_again());
     DetachActiveTabObservers();
     active_space_index_ = space_index;
     Space& space = active_space();
     Tab tab{NextTabId()};
     tab.SetStartupUrl(std::move(startup_url));
     tab.SetOpenedByAgent(opened_by_agent);
+    tab.SetAsksAgain(asks_again);
     if (placement == TabPlacement::kAfterActive) {
         static_cast<void>(space.InsertTabAfterActive(std::move(tab), /*activate=*/true));
     } else {
@@ -1314,6 +1334,8 @@ void BrowserWindow::EndFullAgent() {
 void BrowserWindow::SetFullAgent(bool full) {
     if (closing_ || full_agent_ == full || (chrome_ && !agent_panel_open())) return;
     if (full) {
+        // The card would sit over a page the person cannot see.
+        DropPermissionPrompt();
         EndPageFullscreen();
     }
     full_agent_ = full;
@@ -1355,6 +1377,7 @@ void BrowserWindow::SetAgentPanelOpen(bool open) {
     }
     if (open) {
         ScheduleLocalPagesRender();
+        TakeKeyboardFromPageCard();
         agent_panel_->Focus();
     } else {
         FocusBrowserView();
@@ -1606,7 +1629,8 @@ std::string BrowserWindow::AgentPanelStateJson() const {
             .Set("confirmations", ConfirmationsStateJson())
             .Set("tasks", TasksStateJson())
             .Set("focus_task", json::Value::String(focus_task_))
-            .Set("collect", CollectSheetStateJson());
+            .Set("collect", CollectSheetStateJson())
+            .Set("commands", AgentCommandsStateJson());
     json::Value providers = AgentProvidersStateJson();
     for (auto& [key, value] : providers.object_val) {
         if (key == "provider" || key == "providers" || key == "env_override" ||
@@ -1854,6 +1878,7 @@ void BrowserWindow::ToggleInternalPage(LocalPageKind kind) {
     // Local slot pages replace the page the find bar was searching.
     CloseFindBar(/*refocus_page=*/false);
     internal_page_ = kind;
+    DropPermissionPrompt();
     show_internal_page_ = true;
     UpdateAddressBarForCurrentPage();
     if (chrome_ != nullptr) {
@@ -1989,6 +2014,8 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("card_shadow", Value::Bool(look.card_shadow))
             .Set("full_bleed", Value::Bool(look.full_bleed))
             .Set("frameless", Value::Bool(FramelessWindowSupported()))
+            .Set("app_icon", Value::String(prefs_.app_icon))
+            .Set("system_dark", Value::Bool(system_dark_))
             .Set("spaces", std::move(appearance_spaces));
     Value settings =
         Value::MakeObject()
@@ -2004,6 +2031,7 @@ std::string BrowserWindow::SettingsStateJson() const {
                  Value::MakeObject()
                      .Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes))
                      .Set("site_routes", SiteRoutingJson()))
+            .Set("site_permissions", SitePermissionsJson())
             .Set("reader", Value::MakeObject()
                                .Set("size", Value::Int(reader.size))
                                .Set("width", Value::String(reader.width))
@@ -2011,6 +2039,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("platform", Value::String(platform))
             .Set("agent", std::move(agent))
             .Set("trusted_sites", TrustedSitesJson())
+            .Set("commands", AgentCommandsStateJson())
             .Set("endpoint", std::move(endpoint))
             .Set("shortcuts", std::move(shortcuts))
             .Set("reports", ReportsListJson())
@@ -2446,6 +2475,11 @@ void BrowserWindow::ApplyAppearanceForDev(std::string_view key, std::string_view
             .Set("look", Value::String(std::string(LookName(*look))));
         HandleSettingsMessage(message);
         return;
+    } else if (key == "app_icon") {
+        message.Set("type", Value::String("set_app_icon"))
+            .Set("icon", Value::String(std::string(value)));
+        HandleSettingsMessage(message);
+        return;
     } else if (key == "space_color") {
         const std::size_t equals = value.find('=');
         if (equals == std::string_view::npos) {
@@ -2476,8 +2510,10 @@ void BrowserWindow::HandleAppearanceMessage(const json::Value& message) {
     const std::string_view type = message.StringOr("type", "");
     if (type == "reset_appearance") {
         prefs_.appearance = AppearanceSettings{};
+        prefs_.app_icon = NormalizeAppIcon({});
         SavePrefs();
         ApplyAppearance();
+        ApplyAppIcon();
         return;
     }
     if (type == "set_space_color") {
@@ -2534,6 +2570,9 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         ScheduleLocalPagesRender();
         return;
     }
+    if (HandleAgentCommandMessage(type, message)) {
+        return;
+    }
     if (type == "set_theme") {
         ThemePreference preference = ThemePreference::kSystem;
         if (ThemePreferenceFromString(message.StringOr("value", ""), preference)) {
@@ -2545,6 +2584,10 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
             SavePrefs();
             ApplyAppearance();
         }
+    } else if (type == "set_app_icon") {
+        prefs_.app_icon = NormalizeAppIcon(message.StringOr("icon", ""));
+        SavePrefs();
+        ApplyAppIcon();
     } else if (type == "set_appearance" || type == "set_space_color" ||
                type == "reset_appearance") {
         HandleAppearanceMessage(message);
@@ -2580,6 +2623,8 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
         } else {
             settings_message_ = "Browsing history cleared.";
         }
+    } else if (type == "remove_site_permission") {
+        RemoveSitePermission(message);
     } else if (type == "set_tab_sleep") {
         static_cast<void>(SetTabSleepMinutes(static_cast<int>(message.IntOr("minutes", -1))));
     } else if (type == "set_reader_settings") {
@@ -3325,9 +3370,12 @@ bool BrowserWindow::ReopenClosedTab() {
     if (closing_ || closed_tab_urls_.empty()) {
         return false;
     }
-    std::string url = std::move(closed_tab_urls_.back());
+    auto [url, asks_again] = std::move(closed_tab_urls_.back());
     closed_tab_urls_.pop_back();
     AppendTabToActiveSpace(std::move(url));
+    if (Tab* reopened = ShownTab(); reopened != nullptr && asks_again) {
+        SetTabAsksAgain(*reopened, true);
+    }
     return true;
 }
 
@@ -3337,7 +3385,7 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
-    if (close_card_asking() || notice_ != nullptr) {
+    if (close_card_asking() || DialogBrowserToShow().has_value() || notice_ != nullptr) {
         return true;
     }
     if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
@@ -3368,7 +3416,7 @@ std::string BrowserWindow::WebUrlOf(const Tab& tab) const {
 
 void BrowserWindow::RememberClosedTab(const Tab& tab) {
     // Non-web pages reopen at the startup page rather than a stored URL.
-    closed_tab_urls_.push_back(WebUrlOf(tab));
+    closed_tab_urls_.emplace_back(WebUrlOf(tab), tab.asks_again());
     if (closed_tab_urls_.size() > kClosedTabLimit) {
         closed_tab_urls_.erase(closed_tab_urls_.begin());
     }
@@ -3416,10 +3464,13 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
         HandleConfirmMessage(message);
         return;
     }
+    if (HandleAgentCommandMessage(type, message)) {
+        return;
+    }
     EnsureAgentSession();
     if (type == "send") {
-        SubmitAgentPrompt(std::string(message.StringOr("text", "")),
-                          message.BoolOr("include_context", true));
+        SubmitTypedAgentPrompt(std::string(message.StringOr("text", "")),
+                               message.BoolOr("include_context", true));
     } else if (type == "clear_context") {
         context_chip_.reset();
     } else if (type == "collect") {
@@ -3439,6 +3490,8 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
         // Cards carry no origin, so Stop withdraws every open card; a stopped turn's action
         // must not run later.
         StopAgentTask();
+    } else if (type == "stop_connecting") {
+        StopConnectingAgent();
     } else if (type == "task_move" || type == "task_remove" || type == "tasks_clear_finished") {
         HandleTaskMessage(type, message);
     } else if (type == "permission") {
@@ -3469,7 +3522,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
     ScheduleLocalPagesRender();
 }
 
-bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context) {
+bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context, bool typed) {
     if (closing_ || TrimmedCopy(text).empty()) {
         return false;
     }
@@ -3487,7 +3540,7 @@ bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context) {
                                      : agent::TaskKind::kChat;
     context_chip_.reset();
     const agent::AgentTask task = agent_queue_.Enqueue(kind, std::move(text), std::move(context),
-                                                       static_cast<std::int64_t>(UnixNowMs()));
+                                                       static_cast<std::int64_t>(UnixNowMs()), typed);
     ScheduleLocalPagesRender();
     return task.state != agent::TaskState::kFailed;
 }
@@ -3531,7 +3584,7 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
                                                                : agent_session_->error();
             }
         } else {
-            started = SendToAgent(task.prompt, task.context);
+            started = SendToAgent(task.prompt, task.context, task.typed);
             research_read_only_ = research_read_only_ && !started;
             if (!started) {
                 start_error_ = agent_session_->error().empty() ? "The agent could not be started."
@@ -3726,6 +3779,25 @@ void BrowserWindow::StopAgentTask() {
     }
     CancelPendingConfirmations();
     ScheduleLocalPagesRender();
+}
+
+void BrowserWindow::StopConnectingAgent() {
+    const agent::AcpState state = agent_session_->state();
+    if (state != agent::AcpState::kInitializing && state != agent::AcpState::kCreatingSession) {
+        return;  // it connected (or failed) while the person was reaching for the button
+    }
+    // Waiting messages go first: the next one would start the agent again at once.
+    std::vector<std::string> queued;
+    for (const agent::AgentTask& task : agent_queue_.tasks()) {
+        if (task.state == agent::TaskState::kQueued) {
+            queued.push_back(task.id);
+        }
+    }
+    for (const std::string& id : queued) {
+        agent_queue_.Remove(id);
+    }
+    StopAgentTask();
+    agent_session_->StopConnecting();
 }
 
 void BrowserWindow::AbandonInFlightTurn(const std::function<void()>& reset_session) {
@@ -4307,7 +4379,7 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
         remember_mode(kStartModeAgent);
         // The same path as typing in the panel: open it, then send the turn.
         SetAgentPanelOpen(true);
-        const bool sent = SubmitAgentPrompt(std::string(prompt), /*include_context=*/true);
+        const bool sent = SubmitAgentPrompt(std::string(prompt), /*include_context=*/true, /*typed=*/true);
         // Tell the page whether the agent took the task, so a busy agent never
         // silently swallows what the user typed.
         const CefRefPtr<CefFrame> frame = source != nullptr ? source->GetMainFrame() : nullptr;
@@ -4691,6 +4763,7 @@ void BrowserWindow::BeginAddressEditing() {
     if (closing_) {
         return;
     }
+    TakeKeyboardFromPageCard();
 
     // Arc and Graphite keep the address field in the full sidebar, so it opens for the
     // length of the edit. Native has the field in the toolbar: a hidden sidebar stays hidden.
@@ -4766,6 +4839,12 @@ void BrowserWindow::CancelAddressEditing() {
     }
     if (StartBandShown()) ApplyDragRegions();
     ScheduleTransientSidebarCollapse();
+    // A card that waited for the edit to end. Posted: this runs inside the field's blur, and a card
+    // taking the focus there could build a second one.
+    if (window_ != nullptr) {  // headless tests have no window and no CEF task runner
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::RefreshPageDialog,
+                                                                CefRefPtr<BrowserWindow>(this))));
+    }
 }
 
 void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
@@ -4786,6 +4865,8 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
         return;
     }
 
+    page_dialogs_.Allow(tab->browser()->GetIdentifier());
+    NoteTypedAddress(*url);
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
@@ -4907,12 +4988,9 @@ CefRefPtr<CefLoadHandler> BrowserWindow::GetLoadHandler() { return this; }
 CefRefPtr<CefRequestHandler> BrowserWindow::GetRequestHandler() { return this; }
 
 CefRefPtr<CefResourceRequestHandler> BrowserWindow::GetResourceRequestHandler(
-    CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool, bool,
-    const CefString&, bool&) {
-    if (browser == nullptr || request == nullptr || content_blocker_ == nullptr ||
-        ShouldBypassContentBlocker(request->GetURL().ToString(), request->GetResourceType())) {
-        return nullptr;
-    }
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool, bool, const CefString&,
+    bool&) {
+    // Every request: OnResourceLoadComplete takes a password card away with its request.
     return this;
 }
 
@@ -4976,8 +5054,8 @@ void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString
 
     const std::string page_title = title.ToString();
     owner->navigation_state().OnTitleChange(page_title);
-    // An error page's title belongs to no visit.
-    if (history_ != nullptr && prefs_.remember_history &&
+    // An error page's title belongs to no visit, and neither does the certificate page's.
+    if (history_ != nullptr && prefs_.remember_history && page_title != kCertificatePageTitle &&
         owner->navigation_state().snapshot().load_phase != LoadPhase::kFailed) {
         static_cast<void>(
             history_->UpdateTitle(owner->navigation_state().snapshot().url, page_title));
@@ -5083,7 +5161,7 @@ LinkDisposition LinkDispositionFrom(cef_window_open_disposition_t disposition) {
 
 }  // namespace
 
-bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
+bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int,
                                   const CefString& target_url, const CefString&,
                                   cef_window_open_disposition_t target_disposition,
                                   bool user_gesture, const CefPopupFeatures&, CefWindowInfo&,
@@ -5094,23 +5172,17 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
     // What the person asked for is decided by link_open_policy.h: Cmd/Ctrl+click and middle-click
     // peek (CEF reports both alike), Shift+click and plain or script-with-gesture new tabs open a
     // foreground tab.
+    // A new-window link to another app asks in place instead of leaving an empty tab.
+    if (user_gesture && IsAppLinkScheme(target_url.ToString())) {
+        AskToOpenLinkLater(browser, frame, target_url.ToString());
+        return true;
+    }
     HandleLinkOpen(browser, target_url.ToString(),
                    DecideLinkOpen(LinkDispositionFrom(target_disposition), user_gesture));
     return true;
 }
 
 CefRefPtr<CefContextMenuHandler> BrowserWindow::GetContextMenuHandler() { return this; }
-
-bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                                   CefRefPtr<CefRequest> request, bool user_gesture,
-                                   bool is_redirect) {
-    CEF_REQUIRE_UI_THREAD();
-    if (browser != nullptr && frame != nullptr && frame->IsMain() && request != nullptr) {
-        person_downloads_.Navigation(browser->GetIdentifier(), request->GetURL().ToString(),
-                                     user_gesture, is_redirect, std::chrono::steady_clock::now());
-    }
-    return false;
-}
 
 bool BrowserWindow::OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                                      const CefString& target_url,
@@ -5208,12 +5280,18 @@ void BrowserWindow::HandleLinkOpen(CefRefPtr<CefBrowser> browser, const std::str
         DeferPeek(url);
         return;
     }
+    const Tab* opener = FindTabByBrowser(browser);
+    const bool asks_again = opener != nullptr && opener->asks_again();
     // Like the peek, the tab opens on the next UI task, outside CEF's dispatch.
     CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
-                            [](CefRefPtr<BrowserWindow> window, std::string target) {
-                                static_cast<void>(window->OpenLinkTab(target));
+                            [](CefRefPtr<BrowserWindow> window, std::string target, bool again) {
+                                if (window->OpenLinkTab(target) && again) {
+                                    if (Tab* opened = window->ShownTab()) {
+                                        opened->SetAsksAgain(true);
+                                    }
+                                }
                             },
-                            CefRefPtr<BrowserWindow>(this), url)));
+                            CefRefPtr<BrowserWindow>(this), url, asks_again)));
 }
 
 PeekOverlay& BrowserWindow::EnsurePeek() {
@@ -5279,6 +5357,11 @@ void BrowserWindow::OnPeekOpenAsTab(std::string url) {
 
 void BrowserWindow::OnPeekClosed() {
     CEF_REQUIRE_UI_THREAD();
+    if (peek_page_) {
+        navigating_origin_.erase(*peek_page_);
+        page_dialogs_.Forget(*std::exchange(peek_page_, std::nullopt));
+        RefreshPageDialog();
+    }
     if (!closing_) {
         // The card's neutral focus ring goes away with it: the window's ring is recomputed.
         OnOverlayFocusRingChanged();
@@ -5362,11 +5445,18 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     }
     unsaved_bridge_.ForgetBrowser(browser);
     if (browser != nullptr) {
+        page_dialogs_.Forget(browser->GetIdentifier());
+        {
+            const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+            cert_pages_.erase(browser->GetIdentifier());
+        }
+        RefreshPageDialog();
         load_counts_.erase(browser->GetIdentifier());
         person_downloads_.Forget(browser->GetIdentifier());
     }
 
     if (browser != nullptr) {
+        navigating_origin_.erase(browser->GetIdentifier());
         dialog_browser_ids_.erase(browser->GetIdentifier());
         awaiting_blank_ids_.erase(browser->GetIdentifier());
     }
@@ -5378,6 +5468,7 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 
     Tab* owner = FindTabByBrowser(browser);
     if (owner != nullptr) {
+        DropPermissionPromptForTab(owner->id());
         if (page_fullscreen_.tab() == owner->id()) {
             EndPageFullscreen();
         }
@@ -5420,6 +5511,9 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         return;
     }
 
+    // The document that asked is gone.
+    DropPermissionPromptForTab(owner->id());
+    NoteCommittedPage(owner->id(), frame->GetURL().ToString());
     ++load_counts_[browser->GetIdentifier()];
     // The blocked-request badge counts the current page, not the tab's history.
     owner->ResetBlockedRequests();
@@ -5432,6 +5526,9 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         RefreshAddressIndicators();
     }
     owner->navigation_state().OnLoadStart(frame->GetURL().ToString());
+    // A question of the document before this one can no longer be answered.
+    page_dialogs_.Drop(browser->GetIdentifier());
+    RefreshPageDialog();
     owner->SetSettingsDocumentReady(false);
     if (find_tab_.has_value() && *find_tab_ == owner->id()) {
         // The old counts describe a document that is gone.
@@ -5452,7 +5549,17 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     // Chromium's own error page finishes at the address that failed, which is not a visit.
     const bool failed = owner->navigation_state().snapshot().load_phase == LoadPhase::kFailed;
     owner->navigation_state().OnLoadEnd(http_status_code);
-    if (!failed && history_ != nullptr && prefs_.remember_history) {
+    // The tab reached another page, so a certificate page it never took is stale.
+    if (http_status_code >= 200 && http_status_code != kCertificatePageStatus) {
+        const std::lock_guard<std::mutex> lock(cert_pages_mutex_);
+        const auto unused = cert_pages_.find(browser->GetIdentifier());
+        if (unused != cert_pages_.end() && unused->second.first != frame->GetURL().ToString()) {
+            cert_pages_.erase(unused);
+        }
+    }
+    // The certificate page stands at the site's address but is not a visit to it.
+    if (!failed && history_ != nullptr && prefs_.remember_history &&
+        http_status_code != kCertificatePageStatus) {
         const NavigationSnapshot& navigation = owner->navigation_state().snapshot();
         // Island has no private-mode model yet. Keep the explicit parameter so
         // a future private tab cannot accidentally inherit history capture.
@@ -5476,7 +5583,8 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
 }
 
 void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                                ErrorCode error_code, const CefString&, const CefString&) {
+                                ErrorCode error_code, const CefString&,
+                                const CefString& failed_url) {
     CEF_REQUIRE_UI_THREAD();
 
     Tab* owner = FindTabByBrowser(browser);
@@ -5484,13 +5592,22 @@ void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
         return;
     }
 
+    // A failed load starts no document, so OnLoadStart never drops the question.
+    DropPermissionPromptForTab(owner->id());
     owner->navigation_state().OnLoadError(static_cast<int>(error_code));
+    if (IsCertificateError(static_cast<int>(error_code))) {
+        ShowCertificateError(browser, frame, failed_url.ToString(), static_cast<int>(error_code));
+    }
 }
 
 void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     CEF_REQUIRE_UI_THREAD();
 
     window_ = window;
+#if defined(__APPLE__)
+    system_media_ = &WithSystemMedia;
+    system_blocks_ = &SystemBlocksMedia;
+#endif
     const IconResources icon_resources = ResolveCurrentProcessIconResources(std::nullopt);
     std::error_code error;
     const std::filesystem::path icon_resource_root =
@@ -5546,6 +5663,13 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     }
     ApplyTheme(window_, theme, true);
     window_->Show();
+#if defined(__APPLE__)
+    WatchSystemAppearance([this] {
+        ApplyAppIcon();
+        ScheduleLocalPagesRender();
+    });
+#endif
+    ApplyAppIcon();
     if (!background_bounds_.has_value()) {
         window_->Activate();
 #if defined(OS_LINUX)
@@ -5656,6 +5780,9 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect& n
     if (close_card_ != nullptr) {
         close_card_->UpdateBounds();
     }
+    if (page_dialog_card_ != nullptr) {
+        page_dialog_card_->UpdateBounds();
+    }
     if (notice_ != nullptr) {
         notice_->UpdateBounds();
     }
@@ -5684,7 +5811,36 @@ void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool) {
         // With a forced preference this re-asserts the same theme; with
         // kSystem it re-classifies, so the chrome follows the OS.
         ApplyTheme(window, ResolvedChromeTheme(), false);
+        ApplyAppIcon();  // its light or dark art
     }
+}
+
+void BrowserWindow::ApplyAppIcon() {
+    CEF_REQUIRE_UI_THREAD();
+    if (window_ == nullptr) {
+        return;
+    }
+    // The art follows the system, not Island's theme; Settings shows the same.
+    system_dark_ = SystemPrefersDark();
+    // Untouched, the system already shows the bundle icon.
+    if (prefs_.app_icon == "auto" && !app_icon_replaced_) {
+        return;
+    }
+    app_icon_replaced_ = true;
+    const std::filesystem::path directory = CurrentProcessAppIconDirectory();
+#if defined(__APPLE__)
+    SetDockIcon(prefs_.app_icon == "auto" ? std::filesystem::path()
+                                          : AppIconFile(directory, prefs_.app_icon, system_dark_));
+#else
+    std::ifstream file(AppIconFile(directory, prefs_.app_icon, system_dark_, true),
+                       std::ios::binary);
+    const std::string png{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    const CefRefPtr<CefImage> image = CefImage::CreateImage();
+    if (!png.empty() && image->AddPNG(1.0F, png.data(), png.size())) {
+        window_->SetWindowIcon(image);
+        window_->SetWindowAppIcon(image);
+    }
+#endif
 }
 
 CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView>) {
@@ -5744,6 +5900,9 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         // carry no unload handlers, so the cancel path TryCloseBrowser allows
         // for cannot arise in practice.
         closing_ = true;
+        // Chromium waits for an open leave question and does not ask again, so it would hang.
+        page_dialogs_.AnswerAllForClosing();
+        page_dialog_card_.reset();
         // No agent tool call may touch the model once teardown starts, and the
         // panel's browser closes alongside the tab browsers.
         ShutdownAgentHost();
@@ -6211,8 +6370,13 @@ void BrowserWindow::AttachActiveTabObservers() {
         CloseFindBar(/*refocus_page=*/false);
     }
     RefreshAddressIndicators();
+    if (permissions_ != nullptr && permissions_->pending() &&
+        (tab == nullptr || permissions_->pending()->tab != tab->id())) {
+        DropPermissionPrompt();
+    }
     if (tab == nullptr) {
         UpdateChromeCollections();
+        RefreshPageDialog();
         return;
     }
     // SetObserver pushes the tab's current snapshot through OnNavigationChanged,
@@ -6244,6 +6408,7 @@ void BrowserWindow::RequestViewSwap() {
     ++view_swap_count_;
     AttachActiveTabBrowserView();
     FocusAttachedContent();
+    RefreshPageDialog();
 }
 
 void BrowserWindow::FocusAttachedContent() {
@@ -6456,6 +6621,7 @@ void BrowserWindow::RunPendingViewSwap(std::uint64_t generation) {
     ++view_swap_count_;
     AttachActiveTabBrowserView();
     FocusAttachedContent();
+    RefreshPageDialog();
 }
 
 void BrowserWindow::SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch) {
@@ -6497,6 +6663,7 @@ void BrowserWindow::SetAttachedViewsForSwapTest(std::vector<TabId> tabs) {
 void BrowserWindow::SetAttachedInternalPageForSwapTest(LocalPageKind kind) {
     attached_view_for_test_ = true;
     internal_page_ = kind;
+    DropPermissionPrompt();
     show_internal_page_ = true;
     SetAttachedViews(
         {AttachedView{.local_page_for_test = kind, .browser_created_at_for_test = ViewSwapNow()}});
@@ -6508,6 +6675,7 @@ void BrowserWindow::ToggleInternalPageForSwapTest(LocalPageKind kind) {
         return;
     }
     internal_page_ = kind;
+    DropPermissionPrompt();
     show_internal_page_ = true;
     RequestViewSwap();
 }
@@ -7088,6 +7256,9 @@ bool BrowserWindow::ActivateFavorite(FavoriteScope scope, std::uint64_t bookmark
         // No observer yet: the tab's snapshot carries the favorite's URL from the first push on,
         // before the browser (or a failed load) reports an address of its own.
         tab.navigation_state().SetAddress(address.url);
+        if (const FavoriteTabRecord* record = favorite_tabs_.Find(key)) {
+            tab.SetAsksAgain(record->confirm_saved_access);
+        }
         virtual_tabs_.emplace(key, std::move(tab));
     }
     Tab* virtual_tab = FindVirtualTab(key);
@@ -7331,9 +7502,18 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (cheatsheet_ != nullptr) {
         cheatsheet_->ApplyTheme(tokens);
     }
+    if (permission_card_ != nullptr) {
+        permission_card_->ApplyTheme(tokens);
+    }
     if (close_card_ != nullptr) {
         close_card_->ApplyTheme(tokens);
     }
+    // The cards take their colors when built. The page card stays while they are the same, with
+    // what is typed in it: opening the agent panel for the first time reports a theme change.
+    if (page_dialog_card_ != nullptr && page_dialog_card_->tokens() != tokens) {
+        page_dialog_card_.reset();
+    }
+    RefreshPageDialog();
     notice_.reset();
     RefreshNotice();
     if (find_overlay_ != nullptr) {
@@ -7382,6 +7562,10 @@ void BrowserWindow::DetachChromeAndObservers() {
         close_card_->Detach();
         close_card_.reset();
     }
+    page_dialog_card_.reset();
+#if defined(__APPLE__)
+    WatchSystemAppearance({});
+#endif
     question_.reset();
     probing_.clear();
     unsaved_bridge_.Shutdown();
@@ -7398,6 +7582,11 @@ void BrowserWindow::DetachChromeAndObservers() {
     if (find_overlay_ != nullptr) {
         find_overlay_->Detach();
         find_overlay_.reset();
+    }
+    DropPermissionPrompt();
+    if (permission_card_ != nullptr) {
+        permission_card_->Detach();
+        permission_card_.reset();
     }
     ClearShownTabObservers();
     if (chrome_ != nullptr) {
@@ -7733,6 +7922,8 @@ void BrowserWindow::SubmitSearchQuery(std::string_view query, SearchProviderId p
         return;
     }
 
+    page_dialogs_.Allow(browser->GetIdentifier());
+    NoteTypedAddress(decision.url);
     CefRefPtr<CefFrame> main_frame = browser->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(decision.url);
@@ -8762,6 +8953,8 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     if (!url.has_value() || tab == nullptr || tab->browser() == nullptr) {
         return;
     }
+    page_dialogs_.Allow(tab->browser()->GetIdentifier());
+    NoteTypedAddress(*url);
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);

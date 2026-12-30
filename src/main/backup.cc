@@ -8,6 +8,7 @@
 #include <system_error>
 #include <utility>
 
+#include "agent_commands.h"
 #include "bookmark_store.h"
 #include "json_util.h"
 #include "prefs_store.h"
@@ -186,13 +187,24 @@ std::optional<std::string> Unpack(const fs::path& file, const fs::path& target,
     const auto* files = root->FindMember("files");
     const auto* binary = root->FindMember("binary");
     if (files == nullptr || binary == nullptr || !files->IsObject() || !binary->IsObject() ||
-        !UniqueKeys(*files) || !UniqueKeys(*binary) ||
-        files->object_val.size() + binary->object_val.size() != kBackupEntries.size()) {
+        !UniqueKeys(*files) || !UniqueKeys(*binary)) {
+        return "The backup does not have the expected entries.";
+    }
+    const auto* optional = root->FindMember("optional");
+    if (optional != nullptr && (!optional->IsObject() || !UniqueKeys(*optional))) {
+        return "The backup does not have the expected entries.";
+    }
+    const auto expected = std::count_if(kBackupEntries.begin(), kBackupEntries.end(),
+                                        [](const auto& entry) { return !entry.optional; });
+    if (files->object_val.size() + binary->object_val.size() !=
+        static_cast<std::size_t>(expected)) {
         return "The backup does not have the expected entries.";
     }
     for (const auto& entry : kBackupEntries) {
         const bool is_json = entry.kind == BackupEntryKind::kJson;
-        const auto* value = (is_json ? files : binary)->FindMember(entry.path);
+        const Value* section = entry.optional ? optional : is_json ? files : binary;
+        const auto* value = section != nullptr ? section->FindMember(entry.path) : nullptr;
+        if (value == nullptr && entry.optional) continue;
         std::optional<std::string> content;
         if (value && is_json && value->IsObject() && UniqueKeys(*value)) {
             content = json::Serialize(*value);
@@ -295,6 +307,8 @@ bool ValidateReports(const fs::path& path) {
     return ReportStore::Load(path).error == ReportError::kNone;
 }
 
+bool ValidateAgentCommands(const fs::path& path) { return LoadAgentCommands(path).ok; }
+
 bool ValidateHistory(const fs::path& path) {
     std::error_code error;
     const auto size = fs::file_size(path, error);
@@ -304,13 +318,14 @@ bool ValidateHistory(const fs::path& path) {
 }  // namespace backup_detail
 
 std::optional<std::string> WriteBackup(const fs::path& data_dir, const fs::path& out_file,
-                                       std::string_view app_version) {
+                                       std::string_view app_version, bool* left_out) {
     auto parent = out_file.parent_path();
     if (parent.empty()) parent = ".";
     const ScratchDirectory scratch(parent);
     if (scratch.path().empty()) return "Cannot create a private directory for the backup.";
     Value files = Value::MakeObject();
     Value binary = Value::MakeObject();
+    Value optional = Value::MakeObject();
     std::size_t input_bytes = 0;
     for (const auto& entry : kBackupEntries) {
         const PathKind kind = EntryKindAt(data_dir, entry.path);
@@ -321,16 +336,28 @@ std::optional<std::string> WriteBackup(const fs::path& data_dir, const fs::path&
             content = std::string(entry.empty_contents);
         }
         const auto copy = scratch.path() / entry.path;
-        if (!content || !WritePrivateFile(copy, *content) || !entry.validate(copy)) {
+        // A file that cannot be read or copied stops the backup: trying again may succeed.
+        if (!content || !WritePrivateFile(copy, *content)) {
+            return "Cannot back up: " + std::string(entry.path);
+        }
+        if (!entry.validate(copy)) {
+            if (entry.optional) {
+                if (left_out != nullptr) *left_out = true;
+                continue;
+            }
             return "Cannot back up: " + std::string(entry.path);
         }
         input_bytes += content->size();
         if (entry.kind == BackupEntryKind::kJson) {
             auto parsed = json::Parser(*content).Parse();
             if (!parsed || !parsed->IsObject() || !UniqueKeys(*parsed)) {
+                if (entry.optional) {
+                    if (left_out != nullptr) *left_out = true;
+                    continue;
+                }
                 return "Invalid profile entry: " + std::string(entry.path);
             }
-            files.Set(std::string(entry.path), std::move(*parsed));
+            (entry.optional ? optional : files).Set(std::string(entry.path), std::move(*parsed));
         } else {
             binary.Set(std::string(entry.path), Value::String(Base64Encode(*content)));
         }
@@ -342,7 +369,8 @@ std::optional<std::string> WriteBackup(const fs::path& data_dir, const fs::path&
                             .Set("app_version", Value::String(std::string(app_version)))
                             .Set("created", Value::String(UtcTimestamp()))
                             .Set("files", std::move(files))
-                            .Set("binary", std::move(binary)));
+                            .Set("binary", std::move(binary))
+                            .Set("optional", std::move(optional)));
     if (contents.size() > kMaxBackupBytes) return "The backup exceeds 256 MiB.";
 
     const auto temporary = scratch.path() / "backup";
@@ -435,7 +463,8 @@ bool ApplyPendingRestore(const fs::path& data_dir, std::string_view timestamp) {
         const PathKind staged = EntryKindAt(pending, entry.path);
         const PathKind live = EntryKindAt(data_dir, entry.path);
         if ((live != PathKind::kFile && live != PathKind::kMissing) ||
-            (staged != PathKind::kFile && !(resuming && staged == PathKind::kMissing))) {
+            (staged != PathKind::kFile &&
+             !((resuming || entry.optional) && staged == PathKind::kMissing))) {
             return false;
         }
     }

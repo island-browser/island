@@ -5,9 +5,12 @@ Speaks newline-delimited JSON-RPC on stdio: answers initialize and
 session/new, and for each session/prompt streams an echo of the last text
 block, asks for one permission, and ends the turn with the outcome.
 A prompt of "crash" exits with status 3 after writing to stderr.
+"--silent" never answers, "--refuse" rejects initialize, and "--late N"
+answers it after N seconds.
 """
 import json
 import sys
+import time
 from pathlib import Path
 
 
@@ -33,7 +36,14 @@ def main():
     while True:
         message = read()
         method = message.get("method")
-        if method == "initialize":
+        if "--silent" in sys.argv:
+            continue
+        if method == "initialize" and "--refuse" in sys.argv:
+            send({"jsonrpc": "2.0", "id": message["id"],
+                  "error": {"code": -32000, "message": "no licence"}})
+        elif method == "initialize":
+            if "--late" in sys.argv:
+                time.sleep(float(sys.argv[sys.argv.index("--late") + 1]))
             send({"jsonrpc": "2.0", "id": message["id"], "result": {
                 "protocolVersion": 1,
                 "agentCapabilities": {"mcpCapabilities": {"http": True}},
