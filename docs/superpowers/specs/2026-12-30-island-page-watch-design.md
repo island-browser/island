@@ -1,7 +1,7 @@
 # Watching a page: design
 
-Status: **proposed**. The owner chose the feature on 2026-12-30; the behavior below waits for
-acceptance. Issue: #289. Plan: `../plans/2026-12-30-island-page-watch.md`.
+Status: **accepted** by the owner on 2026-12-30. The two checks in §5 can still change it.
+Issue: #289. Plan: `../plans/2026-12-30-island-page-watch.md`.
 
 A person says what to wait for on a page ("tell me when it costs less than 300"). Island reloads the
 page on a schedule, and the agent they already use decides whether it happened.
