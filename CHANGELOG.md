@@ -13,6 +13,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
 ### Added
 
 - Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
@@ -885,7 +887,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/island-browser/island/releases/tag/v0.12.0
 [0.11.2]: https://github.com/island-browser/island/releases/tag/v0.11.2
 [0.11.1]: https://github.com/island-browser/island/releases/tag/v0.11.1
 [0.11.0]: https://github.com/island-browser/island/releases/tag/v0.11.0
