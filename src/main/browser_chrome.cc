@@ -30,7 +30,6 @@ namespace {
 
 constexpr int kReturnKeyCode = 0x0D;
 constexpr int kEscapeKeyCode = 0x1B;
-constexpr int kTabKeyCode = 0x09;
 constexpr int kBackspaceKeyCode = 0x08;
 // The site chip is inset from the address plate and rounded inside it.
 constexpr int kSiteChipInsetDip = 3;
@@ -2127,6 +2126,11 @@ void BrowserChrome::SetAddressText(const std::string& text) {
     }
 }
 
+std::string BrowserChrome::address_text() const {
+    CEF_REQUIRE_UI_THREAD();
+    return address_field_->GetText().ToString();
+}
+
 void BrowserChrome::ApplySiteSearch() {
     ApplyAddressIndicators();
     address_inner_->Layout();
@@ -2146,10 +2150,14 @@ void BrowserChrome::StyleSiteSearch() {
         site_chip_->SetTooltipText("Backspace in an empty field cancels");
     }
     site_chip_->SetFontList(FontList(12, ChromeFontWeight::kMedium));
-    // Native's selected fill is the solid accent, so its chip takes the soft accent pair instead.
+    // Native's selected fill is the solid accent, so its chip takes the soft accent pair, and
+    // Graphite's is all but the field's own color, so its chip takes the neutral fill.
     const bool native = tokens_.look == LookPreset::kNative;
+    const ArgbColor plate = native                                  ? tokens_.accent_soft
+                            : tokens_.look == LookPreset::kGraphite ? tokens_.fill
+                                                                    : tokens_.selected;
     site_chip_->SetEnabledTextColors((native ? tokens_.accent_text : tokens_.text).argb);
-    site_chip_->SetBackgroundColor((native ? tokens_.accent_soft : tokens_.selected).argb);
+    site_chip_->SetBackgroundColor(plate.argb);
     site_chip_holder_->SetBackgroundColor(well.argb);
     site_chip_holder_->SetVisible(chip);
     if (hint) {
@@ -4246,9 +4254,6 @@ bool BrowserChrome::HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield,
     }
     if (event.windows_key_code == kArrowUpKeyCode || event.windows_key_code == kArrowDownKeyCode) {
         return host_->MoveAddressSuggestion(event.windows_key_code == kArrowUpKeyCode ? -1 : 1);
-    }
-    if (event.windows_key_code == kTabKeyCode && event.modifiers == 0) {
-        return host_->EnterSiteSearch(textfield->GetText().ToString());
     }
     if (event.windows_key_code == kBackspaceKeyCode && textfield->GetText().empty()) {
         return host_->LeaveSiteSearch();

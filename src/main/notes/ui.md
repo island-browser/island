@@ -26,7 +26,7 @@ CEF-free speed-dial model for the start page: `BuildStartTiles` turns the most-v
 
 ### `site_search.{h,cc}`, `system_locale.cc`
 
-CEF-free table of sites the field can search (`SiteSearchSites`), exact keyword match (`MatchSiteSearch`, ASCII and Cyrillic case ignored; never a prefix, so Tab keeps traversing), `BuildSiteSearchUrl` and the Wikipedia language. The chip and hint state is `BrowserWindow::site_search_` / `site_search_hint_` (in `browser_window_suggest.cc`), presented by `BrowserChrome::SetSiteSearch`; it ends with the edit and when the shown tab changes. While a chip is set the suggestion list stays closed. Tab reaches the textfield delegate before focus traversal. Separate from `SearchEngines()` and `SearchProviders()`. Check a new site's results address in a browser before adding it
+CEF-free table of sites the field can search (`SiteSearchSites`), exact keyword match (`MatchSiteSearch`, ASCII and Cyrillic case ignored; never a prefix, so Tab keeps traversing), `BuildSiteSearchUrl` and the Wikipedia language. The chip and hint state is `BrowserWindow::site_search_` / `site_search_hint_` (in `browser_window_suggest.cc`), presented by `BrowserChrome::SetSiteSearch`; it ends with the edit and when the shown tab changes. While a chip is set the suggestion list stays closed. Focus traversal takes Tab before the textfield delegate sees it, so `main_mac.mm` takes it in `sendEvent:` while the hint is shown; Windows and Linux have no such step yet and show no hint. Check keys with the `press:` and `type:` dev actions, not by calling `EnterSiteSearch`. Separate from `SearchEngines()` and `SearchProviders()`. Check a new site's results address in a browser before adding it
 
 ### `address_indicators.h`
 

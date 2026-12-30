@@ -27,7 +27,9 @@
 //       queued message. `agent_fixture:article` shows one finished question about an article
 //       on tides. `report_fixture:collection` opens a collection report with its Export
 //       menu open.
-//       `address_type:<text>` types into the address field and `address_tab` presses Tab there.
+//       `address_type:<text>` puts text in the address field. `press:<key>` (tab, shift_tab,
+//       caps_tab, backspace, escape, return, down) and `type:<text>` send key events to the
+//       window through the application, as a real key would arrive.
 //       `bookmarks` opens the local Bookmarks page. `settings:<section>` opens Settings on one
 //       section (appearance, shortcuts, ...). `appearance:<key>=<value>` (sidebar_tint,
 //       sidebar_side, card_radius, density, font, card_shadow, full_bleed, reset) and

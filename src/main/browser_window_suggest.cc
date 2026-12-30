@@ -130,8 +130,9 @@ void BrowserWindow::PresentSuggestions() {
 
 bool BrowserWindow::EnterSiteSearch(std::string_view typed) {
     CEF_REQUIRE_UI_THREAD();
+    // Only the site the hint offers: a kept search query with no hint leaves Tab alone.
     const SiteSearchSite* site = MatchSiteSearch(typed);
-    if (closing_ || site_search_.has_value() || site == nullptr ||
+    if (closing_ || site_search_.has_value() || site == nullptr || site != site_search_hint_ ||
         address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
         return false;
     }
@@ -147,6 +148,14 @@ bool BrowserWindow::EnterSiteSearch(std::string_view typed) {
     }
     PresentSiteSearch();
     return true;
+}
+
+bool BrowserWindow::TakeAddressTab() {
+    CEF_REQUIRE_UI_THREAD();
+    if (chrome_ == nullptr || !chrome_->address_selection_snapshot().has_focus) {
+        return false;
+    }
+    return EnterSiteSearch(chrome_->address_text());
 }
 
 bool BrowserWindow::LeaveSiteSearch() {
@@ -174,8 +183,15 @@ std::string_view BrowserWindow::site_search_hint() const noexcept {
 }
 
 void BrowserWindow::PresentSiteSearch() {
+    // Tab is taken before focus traversal on macOS only (main_mac.mm). Elsewhere it moves focus,
+    // so no hint may offer it.
+#if defined(OS_MAC)
+    const std::string_view hint = site_search_hint();
+#else
+    const std::string_view hint;
+#endif
     if (chrome_ != nullptr) {
-        chrome_->SetSiteSearch(site_search_name(), site_search_hint());
+        chrome_->SetSiteSearch(site_search_name(), hint);
     }
 }
 

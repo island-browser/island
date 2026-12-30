@@ -7188,9 +7188,14 @@ void BrowserWindow::TypeAddressForDev(const std::string& text) {
     OnAddressTextEdited(text);
 }
 
-void BrowserWindow::PressAddressTabForDev() {
+std::string BrowserWindow::AddressStateForDev() const {
     CEF_REQUIRE_UI_THREAD();
-    static_cast<void>(EnterSiteSearch(suggestion_query_));
+    if (chrome_ == nullptr) {
+        return {};
+    }
+    return "focus=" + std::to_string(chrome_->address_selection_snapshot().has_focus) +
+           " chip=" + std::string(site_search_name()) + " hint=" + std::string(site_search_hint()) +
+           " text=" + chrome_->address_text();
 }
 
 bool BrowserWindow::ActivateFavoriteForDev(bool global, std::size_t index) {

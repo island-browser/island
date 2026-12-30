@@ -413,8 +413,6 @@ class BrowserChromeHost {
     virtual void SubmitAddressDraft(std::string_view draft) = 0;
     // The person changed the address field's text: the window updates the suggestions.
     virtual void OnAddressTextEdited(std::string_view) {}
-    // Tab in the address field. False when the text names no site, so Tab moves focus as usual.
-    virtual bool EnterSiteSearch(std::string_view) { return false; }
     // Escape, or Backspace in an empty field. False when no site chip is set.
     virtual bool LeaveSiteSearch() { return false; }
     // Arrow keys in the address field. False when no suggestions are listed.
@@ -486,6 +484,7 @@ class BrowserChrome final : public NavigationObserver {
     // Tab would choose. Both empty is the ordinary address field.
     void SetSiteSearch(std::string_view chip, std::string_view hint);
     void SetAddressText(const std::string& text);
+    [[nodiscard]] std::string address_text() const;
     // The shield, Reader and agent-dot indicators inside the Native address field.
     void SetAddressIndicators(const AddressIndicators& indicators);
 

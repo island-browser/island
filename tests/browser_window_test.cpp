@@ -3494,6 +3494,8 @@ TEST(BrowserWindowTest, TabOnASiteNameTakesAQueryForThatSite) {
     // Tab means nothing until the field is being edited and names a site.
     EXPECT_FALSE(window->EnterSiteSearch("youtube"));
     window->BeginAddressEditing();
+    // Text that is in the field with no hint (a kept search query) leaves Tab alone.
+    EXPECT_FALSE(window->EnterSiteSearch("youtube"));
     window->OnAddressTextEdited("youtu");
     EXPECT_EQ(window->site_search_hint(), "");
     EXPECT_FALSE(window->EnterSiteSearch("youtu"));
