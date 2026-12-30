@@ -1291,6 +1291,7 @@ bool BrowserWindow::SetAgentProvider(std::string_view id) {
             AbandonInFlightTurn([this, &config] {
                 static_cast<void>(agent_session_->SwitchAgent(std::move(config)));
             });
+            CancelPendingConfirmations();
         }
     }
     RefreshAgentEntry();
@@ -3520,6 +3521,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
             SavePrefs();
         }
         static_cast<void>(agent_session_->Start(AgentConfig()));
+        CancelPendingConfirmations();  // they were the replaced agent's
     }
     ScheduleLocalPagesRender();
 }
