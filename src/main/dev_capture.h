@@ -26,7 +26,8 @@
 //       with a sample conversation (a user message, three tool rows, a Markdown reply) and one
 //       queued message. `agent_fixture:article` shows one finished question about an article
 //       on tides. `agent_fixture:commands` opens the "/" command list and
-//       `agent_fixture:command_form` the save form. `report_fixture:collection` opens a collection report with its Export
+//       `agent_fixture:command_form` the save form. After either, `settings:agent` shows the
+//       commands group. `report_fixture:collection` opens a collection report with its Export
 //       menu open.
 //       `bookmarks` opens the local Bookmarks page. `settings:<section>` opens Settings on one
 //       section (appearance, shortcuts, ...). `appearance:<key>=<value>` (sidebar_tint,
