@@ -78,6 +78,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Page text sent to the agent is treated as plain text.
 - macOS: the focused address field's ring has one width all the way round and follows its rounded
   corners in every look.
 - Even gaps inside the address field, a lighter text selection in text fields, and a focused long

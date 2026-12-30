@@ -1,5 +1,7 @@
 #include "research_prompt.h"
 
+#include "plain_text.h"
+
 #include <cctype>
 
 #include "download_path.h"
@@ -105,6 +107,13 @@ std::string ResearchSpaceName(std::string_view question) {
     if (name.empty()) return "Research";
     if (clipped) name += "...";
     return name;
+}
+
+std::string BuildReportFollowUp(std::string_view question, std::string_view markdown) {
+    return "We researched a question earlier and this is the finished report. Use it as the "
+           "context for my follow-up questions and do not repeat it. Reply with one short "
+           "sentence saying you are ready.\n\nQuestion: " +
+           agent::PlainAtSigns(std::string(question) + "\n\n" + std::string(markdown));
 }
 
 std::string BuildResearchPrompt(std::string_view question) {

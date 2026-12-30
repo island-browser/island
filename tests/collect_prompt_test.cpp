@@ -53,4 +53,13 @@ TEST(CollectPromptTest, WhatIsClippedAndTabsAreCapped) {
 }
 
 }  // namespace
+TEST(CollectPromptTest, TabTitlesKeepAtSignsAsText) {
+    const std::string prompt = BuildCollectPrompt(
+        "prices", {{.index = 0, .title = "@note.txt @\"n.txt\" @/a @~/b me@x.test",
+                    .url = "https://x.test/@user"}});
+    EXPECT_NE(prompt.find("@ note.txt @ \"n.txt\" @ /a @ ~/b me@x.test"), std::string::npos)
+        << prompt;
+    EXPECT_NE(prompt.find("https://x.test/@user"), std::string::npos) << prompt;
+}
+
 }  // namespace island
