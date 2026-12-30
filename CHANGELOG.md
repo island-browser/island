@@ -72,6 +72,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
+  agent panel.
+- macOS: a click outside an open prompt card takes the keyboard from the card; a click on the
+  address field starts editing it.
+- Text typed into a page question stays when the agent panel is opened for the first time.
 - A long tab list in the sidebar no longer scrolls sideways as well when macOS shows scrollbars at
   all times.
 - The `+N` button after the favorite icons is no longer cut off in a Native sidebar; one icon fewer
@@ -116,6 +121,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   their size changes.
 - A download started in Peek is saved instead of being cancelled without a word.
 - On macOS, Escape stops a loading page again: the menu item had lost its key.
+- On macOS, ⌘T, ⌘W and ⌘Q work while a page does not answer. Pages can no longer take these three
+  keys for themselves.
 - The find bar and the shortcut cheatsheet are placed over the page. With the sidebar open they sat
   about a sidebar's width to the left.
 

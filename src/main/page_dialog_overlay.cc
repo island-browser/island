@@ -14,6 +14,7 @@
 #include "include/views/cef_textfield_delegate.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
+#include "native_handle.h"
 #include "search_palette_model.h"
 
 namespace island {
@@ -30,18 +31,23 @@ constexpr int kEnterKey = 0x0D;
 constexpr int kEscapeKey = 0x1B;
 constexpr int kTabKey = 0x09;
 
-enum ButtonId { kOk = 1, kCancel, kStop };
+// kTitle and kLine are the text lines, which are buttons too.
+enum ButtonId { kOk = 1, kCancel, kStop, kTitle = 100, kLine };
 enum FieldId { kName = 4, kSecret };
 
 }  // namespace
 
 class PageDialogOverlay::SurfaceDelegate final : public CefPanelDelegate {
   public:
-    explicit SurfaceDelegate(CefSize size) : size_(size) {}
+    SurfaceDelegate(CefSize size, ArgbColor surface) : size_(size), surface_(surface) {}
     CefSize GetPreferredSize(CefRefPtr<CefView>) override { return size_; }
+    void OnThemeChanged(CefRefPtr<CefView> view) override {
+        view->SetBackgroundColor(surface_.argb);
+    }
 
   private:
     CefSize size_;
+    ArgbColor surface_;
     IMPLEMENT_REFCOUNTING(SurfaceDelegate);
 };
 
@@ -57,6 +63,13 @@ class PageDialogOverlay::ButtonDelegate final : public CefButtonDelegate {
         }
     }
 
+    // A theme signal drops a view's own colors, and a card can outlive one.
+    void OnThemeChanged(CefRefPtr<CefView> view) override {
+        if (overlay_ != nullptr && view->AsButton() != nullptr) {
+            overlay_->Paint(view->AsButton()->AsLabelButton());
+        }
+    }
+
   private:
     PageDialogOverlay* overlay_;
     IMPLEMENT_REFCOUNTING(ButtonDelegate);
@@ -66,6 +79,15 @@ class PageDialogOverlay::FieldDelegate final : public CefTextfieldDelegate {
   public:
     explicit FieldDelegate(PageDialogOverlay* overlay) : overlay_(overlay) {}
     void Detach() { overlay_ = nullptr; }
+
+    // The sign-in fields have their own background, which a theme signal drops.
+    void OnThemeChanged(CefRefPtr<CefView> view) override {
+        if (overlay_ != nullptr && (view->GetID() == kName || view->GetID() == kSecret)) {
+            view->SetBackgroundColor(PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kQueryWell,
+                                                                 overlay_->tokens_)
+                                         .argb);
+        }
+    }
 
     bool OnKeyEvent(CefRefPtr<CefTextfield> field, const CefKeyEvent& event) override {
         CEF_REQUIRE_UI_THREAD();
@@ -89,6 +111,25 @@ class PageDialogOverlay::FieldDelegate final : public CefTextfieldDelegate {
     IMPLEMENT_REFCOUNTING(FieldDelegate);
 };
 
+void PageDialogOverlay::Paint(CefRefPtr<CefLabelButton> button) {
+    if (button == nullptr) {
+        return;
+    }
+    const int id = button->GetID();
+    const bool line = id == kTitle || id == kLine;
+    const ArgbColor background = PaletteSurfaceRoleForTokens(
+        line ? PaletteSurfaceSlot::kPanel : PaletteSurfaceSlot::kQueryWell, tokens_);
+    button->SetBackgroundColor(background.argb);
+    if (line) {
+        const ArgbColor color = id == kTitle ? tokens_.text : tokens_.text_secondary;
+        button->SetTextColor(CEF_BUTTON_STATE_DISABLED, color.argb);
+    } else {
+        button->SetEnabledTextColors(tokens_.text.argb);
+        // A card that takes keys draws its buttons as disabled until it has them.
+        button->SetTextColor(CEF_BUTTON_STATE_DISABLED, tokens_.text.argb);
+    }
+}
+
 PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> window,
                                      ChromeTokens tokens, int browser, const PageDialog& dialog,
                                      bool take_keyboard)
@@ -111,8 +152,7 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
               fields * (2 * kRowGapDip + kRowHeightDip);
 
     const ArgbColor surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_);
-    const ArgbColor well = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kQueryWell, tokens_);
-    surface_delegate_ = new SurfaceDelegate(CefSize(kContentWidthDip, height_));
+    surface_delegate_ = new SurfaceDelegate(CefSize(kContentWidthDip, height_), surface);
     CefRefPtr<CefPanel> panel = CefPanel::CreatePanel(surface_delegate_);
     CefBoxLayoutSettings column;
     column.horizontal = static_cast<int>(false);
@@ -122,8 +162,9 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     panel->SetBackgroundColor(surface.argb);
 
     button_delegate_ = new ButtonDelegate(this);
-    const auto add_line = [&](const std::string& words, const char* font, ArgbColor color) {
+    const auto add_line = [&](ButtonId id, const std::string& words, const char* font) {
         CefRefPtr<CefLabelButton> line = CefLabelButton::CreateLabelButton(button_delegate_, words);
+        line->SetID(id);
         line->SetAccessibleName(words);
         line->SetFocusable(false);
         line->SetEnabled(false);
@@ -131,14 +172,13 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
         line->SetMinimumSize(CefSize(0, kLineHeightDip));
         line->SetMaximumSize(CefSize(0, kLineHeightDip));
         line->SetFontList(font);
-        line->SetBackgroundColor(surface.argb);
-        line->SetTextColor(CEF_BUTTON_STATE_DISABLED, color.argb);
+        Paint(line);
         panel->AddChildView(line);
         return line;
     };
     // The title is measured in its own font.
     const CefRefPtr<CefLabelButton> title =
-        add_line(text.title, "Geist, Medium 13px", tokens_.text);
+        add_line(kTitle, text.title, "Geist, Medium 13px");
     const int window_width = window_ != nullptr ? window_->GetBounds().width : 0;
     const int room = std::min(kContentWidthDip, std::max(0, window_width - 2 * kInsetDip)) -
                      2 * kInsetDip - kTitlePaddingDip;
@@ -153,11 +193,11 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
         title->SetMaximumSize(CefSize(0, kLineHeightDip));
     }
     for (const std::string& line : text.lines) {
-        add_line(line, "Geist, 13px", tokens_.text_secondary);
+        add_line(kLine, line, "Geist, 13px");
     }
     const auto add_gap = [&] {
         CefRefPtr<CefPanel> gap = CefPanel::CreatePanel(
-            new SurfaceDelegate(CefSize(kContentWidthDip - 2 * kInsetDip, kRowGapDip)));
+            new SurfaceDelegate(CefSize(kContentWidthDip - 2 * kInsetDip, kRowGapDip), surface));
         gap->SetBackgroundColor(surface.argb);
         panel->AddChildView(gap);
     };
@@ -171,6 +211,8 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
         panel->AddChildView(field_);
     }
     if (password) {
+        const ArgbColor well =
+            PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kQueryWell, tokens_);
         field_delegate_ = new FieldDelegate(this);
         const auto add_field = [&](FieldId id, const char* name, bool hidden) {
             CefRefPtr<CefTextfield> field = CefTextfield::CreateTextfield(field_delegate_);
@@ -190,7 +232,8 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     }
 
     CefRefPtr<CefPanel> actions = CefPanel::CreatePanel(
-        new SurfaceDelegate(CefSize(kContentWidthDip - 2 * kInsetDip, kRowGapDip + kRowHeightDip)));
+        new SurfaceDelegate(CefSize(kContentWidthDip - 2 * kInsetDip, kRowGapDip + kRowHeightDip),
+                            surface));
     CefBoxLayoutSettings row;
     row.horizontal = static_cast<int>(true);
     row.between_child_spacing = tokens_.spacing_2_dip;
@@ -208,10 +251,7 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
         button->SetInkDropEnabled(true);
         button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
         button->SetFontList("Geist, Medium 12px");
-        button->SetBackgroundColor(well.argb);
-        button->SetEnabledTextColors(tokens_.text.argb);
-        // A card that takes keys draws its buttons as disabled until it has them.
-        button->SetTextColor(CEF_BUTTON_STATE_DISABLED, tokens_.text.argb);
+        Paint(button);
         actions->AddChildView(button);
     };
     if (dialog.can_stop) {
@@ -236,6 +276,19 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     gate_.Start(std::chrono::steady_clock::now());
     UpdateBounds();
     overlay_.get()->SetVisible(true);
+    // The window drops presses while a card is open, so they are read before it does.
+    if (void* handle = NativeHandlePointer(window_->GetWindowHandle());
+        field_ != nullptr && handle != nullptr) {
+        mouse_monitor_ = std::make_unique<MouseDownMonitor>(
+            handle, [this](bool in_view, CefPoint point, bool primary) {
+                const CefRect& card = content_bounds_;
+                const bool on_card = point.x >= card.x && point.x < card.x + card.width &&
+                                     point.y >= card.y && point.y < card.y + card.height;
+                if (host_ != nullptr && in_view && primary && !on_card) {
+                    host_->OnPageDialogPressOutside(point);
+                }
+            });
+    }
     if (field_ != nullptr && take_keyboard) {
         field_->RequestFocus();
         field_->SelectAll(/*reversed=*/false);
@@ -273,8 +326,8 @@ void PageDialogOverlay::UpdateBounds() {
     const int window_width = window_->GetBounds().width;
     const int width = std::max(0, std::min(kContentWidthDip, window_width - 2 * kInsetDip));
     card_.SetContentSize(width, height_);
-    overlay_.get()->SetBounds(OverlayCard::OverlayBoundsForContent(
-        CefRect((window_width - width) / 2, kTopDip, width, height_)));
+    content_bounds_ = CefRect((window_width - width) / 2, kTopDip, width, height_);
+    overlay_.get()->SetBounds(OverlayCard::OverlayBoundsForContent(content_bounds_));
 }
 
 void PageDialogOverlay::Detach() {
@@ -283,6 +336,7 @@ void PageDialogOverlay::Detach() {
         return;
     }
     host_ = nullptr;
+    mouse_monitor_.reset();
     button_delegate_->Detach();
     if (field_delegate_ != nullptr) {
         field_delegate_->Detach();
