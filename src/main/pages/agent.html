@@ -865,7 +865,8 @@ body.full-agent .composer { margin-bottom: 24px; }
     var custom = provider && provider.id === "custom" && !state.env_override;
     var card = el("div", "card setup");
     card.appendChild(el("h4", "", session.error ? providerName() + " stopped" : "Connect an agent"));
-    if (session.error) card.appendChild(el("div", "error", session.error));
+    if (session.stopped_by_user) card.appendChild(el("p", "", session.error));
+    else if (session.error) card.appendChild(el("div", "error", session.error));
     else card.appendChild(el("p", "", "Island runs any Agent Client Protocol agent here."));
     var field = null;
     if (custom) {
@@ -1080,7 +1081,7 @@ body.full-agent .composer { margin-bottom: 24px; }
     else if (stateName === "ready") pill = { tone: "idle", text: "Idle" };
     pills.setAttribute("data-tone", pill.tone);
     document.getElementById("status").textContent = pill.text;
-    document.getElementById("dot").setAttribute("data-state", stateName);
+    document.getElementById("dot").setAttribute("data-state", session.stopped_by_user ? "idle" : stateName);
     watchConnecting(stateName);
 
     var items = islandTranscript(session.items || []);

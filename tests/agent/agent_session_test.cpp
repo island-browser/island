@@ -165,6 +165,7 @@ TEST(AgentSessionTest, StopConnectingEndsASilentAgentAndSaysWhy) {
     EXPECT_FALSE(session.running());
     EXPECT_FALSE(session.busy());
     EXPECT_EQ(session.error(), "You stopped waiting before the agent connected.");
+    EXPECT_TRUE(json::Parse(session.StateJson())->BoolOr("stopped_by_user", false));
 }
 
 TEST(AgentSessionTest, StopConnectingLeavesAConnectedAgentAlone) {
@@ -186,6 +187,7 @@ TEST(AgentSessionTest, ARefusedStartShowsWhyAndDoesNotStayBusy) {
     ASSERT_TRUE(session.Send("hello"));
     ASSERT_TRUE(loop.PumpUntil([&] { return session.state() == AcpState::kFailed; }));
     EXPECT_NE(session.error().find("no licence"), std::string::npos) << session.error();
+    EXPECT_FALSE(json::Parse(session.StateJson())->BoolOr("stopped_by_user", true));
     EXPECT_FALSE(session.busy());
 }
 
