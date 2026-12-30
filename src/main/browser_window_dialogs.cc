@@ -167,6 +167,16 @@ bool BrowserWindow::MayPromptTakeKeyboard(int browser) {
     return MayTakeKeyboard(focused != nullptr, asking_page_focused);
 }
 
+// A card with a field is its own window on macOS, where focusing a view in this one does not
+// move the keys to it. So this window is activated before the caller focuses its target:
+// activating after a field has the focus would end its edit.
+void BrowserWindow::TakeKeyboardFromPageCard() {
+    if (window_ == nullptr || page_dialog_card_ == nullptr || !page_dialog_card_->has_keyboard()) {
+        return;
+    }
+    window_->Activate();
+}
+
 bool BrowserWindow::ShortcutsSkipPage() {
     if (window_ == nullptr) {
         return false;

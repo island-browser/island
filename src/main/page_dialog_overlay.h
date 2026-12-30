@@ -41,6 +41,8 @@ class PageDialogOverlay final {
     void Detach();
 
     [[nodiscard]] std::uint64_t serial() const noexcept { return serial_; }
+    // The card's field has the keyboard.
+    [[nodiscard]] bool has_keyboard() const;
 
     static constexpr int kContentWidthDip = 420;
     static constexpr int kTopDip = 64;

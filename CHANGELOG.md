@@ -71,6 +71,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
+  agent panel.
 - A long tab list in the sidebar no longer scrolls sideways as well when macOS shows scrollbars at
   all times.
 - The `+N` button after the favorite icons is no longer cut off in a Native sidebar; one icon fewer

@@ -211,6 +211,8 @@ void PageDialogOverlay::Answer(bool ok, bool stop) {
         field_ != nullptr && ok ? field_->GetText().ToString() : std::string(), stop);
 }
 
+bool PageDialogOverlay::has_keyboard() const { return field_ != nullptr && field_->HasFocus(); }
+
 void PageDialogOverlay::UpdateBounds() {
     CEF_REQUIRE_UI_THREAD();
     if (window_ == nullptr || !overlay_.has_overlay()) {
