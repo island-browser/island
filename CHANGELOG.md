@@ -15,6 +15,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- A downloads list. A button appears with the first download and opens the list, from Cmd/Ctrl+Shift+J
+  too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
+  never opened from it.
 - Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
   command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
   `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups. A damaged

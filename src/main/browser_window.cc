@@ -774,6 +774,10 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
                 DismissNotice();
                 return;
             }
+            if (downloads_card_open()) {
+                CloseDownloadsCard(/*refocus_page=*/true);
+                return;
+            }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
             // The palettes do not block this command, only the Escape route (see below).
             switch (ResolveStopLoading(cheatsheet_open(), peek_open() && !OverlayShown(),
@@ -826,6 +830,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             return;
         case BrowserCommand::kShowCheatsheet:
             ToggleCheatsheet();
+            return;
+        case BrowserCommand::kShowDownloads:
+            ToggleDownloadsCard();
             return;
         case BrowserCommand::kPrintPage:
             PrintShownPage();
@@ -1534,6 +1541,10 @@ bool BrowserWindow::RunAgentMenuCommand(int offset, const AgentContextChip& page
 }
 
 void BrowserWindow::RunPaletteCommand(std::string_view id) {
+    if (id == "downloads") {
+        ExecuteCommand(BrowserCommand::kShowDownloads);
+        return;
+    }
     if (id == "print_page") {
         ExecuteCommand(BrowserCommand::kPrintPage);
     } else if (id == "save_pdf") {
@@ -3385,7 +3396,8 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
-    if (close_card_asking() || DialogBrowserToShow().has_value() || notice_ != nullptr) {
+    if (close_card_asking() || DialogBrowserToShow().has_value() || notice_ != nullptr ||
+        downloads_card_open()) {
         return true;
     }
     if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
@@ -5271,6 +5283,7 @@ bool BrowserWindow::IsPeekLinkSource(CefRefPtr<CefBrowser> browser) const {
 }
 
 void BrowserWindow::DeferPeek(const std::string& url) {
+    CloseDownloadsCard(/*refocus_page=*/false);
     // The popup and menu callbacks run inside CEF's own dispatch: open the card on the next
     // UI task instead of building views there.
     CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
@@ -5436,6 +5449,7 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
     if (download_item != nullptr) {
         downloads_.Start(browser != nullptr ? browser->GetIdentifier() : 0, download_item->GetId(),
                          target, DownloadSpace(browser));
+        RecordDownloadStart(browser, *download_item, target);
     }
     callback->Continue(CefString(target.native()), false);
     return true;
@@ -5462,6 +5476,7 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         RefreshPageDialog();
         load_counts_.erase(browser->GetIdentifier());
         person_downloads_.Forget(browser->GetIdentifier());
+        download_list_.PageGone(browser->GetIdentifier());
     }
 
     if (browser != nullptr) {
@@ -6147,6 +6162,9 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
             return;
         case KeyAction::kShowCheatsheet:
             ExecuteCommand(BrowserCommand::kShowCheatsheet);
+            return;
+        case KeyAction::kShowDownloads:
+            ExecuteCommand(BrowserCommand::kShowDownloads);
             return;
         case KeyAction::kPrintPage:
             ExecuteCommand(BrowserCommand::kPrintPage);
@@ -7544,6 +7562,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (cheatsheet_ != nullptr) {
         cheatsheet_->ApplyTheme(tokens);
     }
+    if (downloads_card_ != nullptr) {
+        downloads_card_->ApplyTheme(tokens);
+    }
     if (permission_card_ != nullptr) {
         permission_card_->ApplyTheme(tokens);
     }
@@ -7620,6 +7641,10 @@ void BrowserWindow::DetachChromeAndObservers() {
     if (cheatsheet_ != nullptr) {
         cheatsheet_->Detach();
         cheatsheet_.reset();
+    }
+    if (downloads_card_ != nullptr) {
+        downloads_card_->Detach();
+        downloads_card_.reset();
     }
     if (find_overlay_ != nullptr) {
         find_overlay_->Detach();
@@ -7989,6 +8014,7 @@ void BrowserWindow::ShowSearchPalette() {
         return;
     }
     CloseCheatsheet(/*refocus_page=*/false);
+    CloseDownloadsCard(/*refocus_page=*/false);
     if (search_palette_ == nullptr) {
         // Lazily created on the first Cmd/Ctrl+Shift+K, then only shown and hidden.
         search_palette_ =
@@ -8008,6 +8034,7 @@ void BrowserWindow::ShowCommandPalette() {
         return;
     }
     CloseCheatsheet(/*refocus_page=*/false);
+    CloseDownloadsCard(/*refocus_page=*/false);
     if (command_palette_ == nullptr) {
         // Lazily created on the first Cmd/Ctrl+K, then only shown and hidden.
         command_palette_ = std::make_unique<CommandPaletteView>(
@@ -8138,6 +8165,10 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                                 .icon = PaletteRowIcon::kGlobe});
         }
     }
+    commands.push_back({.id = "downloads",
+                        .title = "Downloads",
+                        .icon = PaletteRowIcon::kDownload,
+                        .shortcut_action_id = "downloads"});
     commands.push_back({.id = "print_page",
                         .title = "Print\xE2\x80\xA6",
                         .icon = PaletteRowIcon::kGlobe,
@@ -8925,6 +8956,7 @@ void BrowserWindow::ShowWelcomeFlow() {
             std::make_unique<WelcomeFlow>(*this, window_, ResolvedTokens(ResolvedChromeTheme()),
                                           prefs_.theme, DetectInstalledSources(UserBaseHome()));
     }
+    CloseDownloadsCard(/*refocus_page=*/false);
     welcome_->Show();
 }
 

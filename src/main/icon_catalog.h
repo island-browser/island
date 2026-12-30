@@ -31,6 +31,10 @@ enum class ChromeIcon {
     kClock,
     kMoon,
     kTable,
+    kFolder,
+    kDownload,
+    kPause,
+    kPlay,
 };
 
 enum class ChromeIconTone {

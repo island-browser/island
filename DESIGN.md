@@ -363,6 +363,17 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   controls cannot paint through it. Readable browsers remain outlined toggle rows, followed by a
   right-aligned secondary Import button and the black/white Start browsing primary button. Arc and
   Graphite keep their original square hairline card and segmented control.
+- **Downloads button and card:** the button appears with the first download and stays until quit,
+  28 DIP in the Native toolbar before Share, at the footer's control height in Arc and Graphite.
+  The arrow is `text_secondary`; while something downloads it is `accent` with a 3 DIP rounded bar
+  under it (`border_strong` track), empty while no size is known. The card is 344 DIP, radius 12,
+  on the palette panel surface, hanging 6 DIP from the button with their right edges aligned, at
+  least 8 DIP inside the window. A header holds "Downloads", a quiet Clear and the close button;
+  rows are 52 DIP: name (13 medium), "site · 12 of 48 MB" (12, `text_secondary`), a 4 DIP
+  rounded bar while the size is known (`accent`, `text_secondary` when paused), and two 28 DIP
+  icon slots (pause or resume, then cancel or show in folder). Six rows show before it scrolls.
+  There is no Open button. It is in no collapsed rail or hidden sidebar in Arc and Graphite; the
+  shortcut, menu and palette open it at the page's top right corner there.
 - **Command palette (native overlay):** Cmd/Ctrl+K opens a 640 DIP card over a 20% black scrim.
   Sentence-case group headers divide the results; each 36 DIP row has a 16 DIP favicon or a
   meaning-specific Lucide icon, a sentence-case kind label, and a shortcut keycap resolved from the

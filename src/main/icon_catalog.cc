@@ -53,6 +53,14 @@ std::string_view IconFilename(ChromeIcon icon) {
             return "moon";
         case ChromeIcon::kTable:
             return "table-2";
+        case ChromeIcon::kFolder:
+            return "folder";
+        case ChromeIcon::kDownload:
+            return "download";
+        case ChromeIcon::kPause:
+            return "pause";
+        case ChromeIcon::kPlay:
+            return "play";
     }
     return {};
 }

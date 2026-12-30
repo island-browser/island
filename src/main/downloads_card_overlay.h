@@ -1,0 +1,130 @@
+#ifndef ISLAND_DOWNLOADS_CARD_OVERLAY_H_
+#define ISLAND_DOWNLOADS_CARD_OVERLAY_H_
+
+#include <filesystem>
+#include <memory>
+#include <vector>
+
+#include "browser_chrome.h"
+#include "design_tokens.h"
+#include "download_list.h"
+#include "icon_catalog.h"
+#include "mouse_down_monitor.h"
+#include "overlay_card.h"
+#include "overlay_lifetime.h"
+
+class CefLabelButton;
+class CefPanel;
+class CefScrollView;
+class CefWindow;
+
+namespace island {
+
+enum class DownloadAction { kPause, kResume, kCancel, kReveal };
+
+class DownloadsCardHost {
+  public:
+    virtual ~DownloadsCardHost() = default;
+
+    virtual void OnDownloadAction(DownloadKey key, DownloadAction action) = 0;
+    virtual void OnDownloadsClear() = 0;
+    // The close button (`refocus_page`), or a press outside the card.
+    virtual void OnDownloadsCardCloseRequested(bool refocus_page) = 0;
+};
+
+// The list of downloads, newest first, hanging from the toolbar button. It exists only while
+// shown, like every Island overlay. There is deliberately no way to open a file from it.
+class DownloadsCardOverlay final {
+  public:
+    DownloadsCardOverlay(DownloadsCardHost& host, CefRefPtr<CefWindow> window, ChromeTokens tokens,
+                         std::filesystem::path icon_resource_root);
+    ~DownloadsCardOverlay();
+
+    DownloadsCardOverlay(const DownloadsCardOverlay&) = delete;
+    DownloadsCardOverlay& operator=(const DownloadsCardOverlay&) = delete;
+
+    // `anchor` is the button the card hangs from and `area` the window, both in window DIP.
+    void Show(const std::vector<DownloadRow>& rows, const DipRect& anchor, const DipRect& area);
+    // New state for a shown card. `controllable` rows can still be paused and cancelled.
+    void Update(const std::vector<DownloadRow>& rows);
+    void Hide();
+    void UpdateBounds(const DipRect& anchor, const DipRect& area);
+    void ApplyTheme(ChromeTokens tokens);
+    void Detach();
+
+    [[nodiscard]] bool visible() const noexcept { return lifetime_.overlay_expected(); }
+
+    static constexpr int kContentWidthDip = 344;
+    static constexpr int kHeaderHeightDip = 44;
+    static constexpr int kRowHeightDip = 52;
+    static constexpr int kEmptyHeightDip = 44;
+    static constexpr int kBottomInsetDip = 8;
+    static constexpr int kMaxVisibleRows = 6;
+    static constexpr int kGapDip = 6;
+    static constexpr int kMarginDip = 8;
+
+    [[nodiscard]] static constexpr int ContentHeight(std::size_t rows) noexcept {
+        const int list =
+            rows == 0
+                ? kEmptyHeightDip
+                : static_cast<int>(rows < kMaxVisibleRows ? rows : kMaxVisibleRows) * kRowHeightDip;
+        return kHeaderHeightDip + list + kBottomInsetDip;
+    }
+
+    // Under the anchor, or above it where there is no room below; its right edge on the
+    // anchor's, moved as far as it takes to stay inside `area`.
+    [[nodiscard]] static DipRect CardBounds(const DipRect& anchor, const DipRect& area,
+                                            int content_height) noexcept;
+
+  private:
+    class SurfaceDelegate;
+    class ButtonDelegate;
+    struct RowViews;
+
+    void BuildViews();
+    void Create();
+    void Destroy();
+    void Rebuild();
+    void Refresh();
+    void Place();
+    void ApplyColors();
+    void Round();
+    void Press(int button_id);
+    void HandleMouseDown(bool in_view, CefPoint point);
+
+    DownloadsCardHost* host_;
+    CefRefPtr<CefWindow> window_;
+    ChromeTokens tokens_;
+    IconCatalog icons_;
+    OverlayCard card_;
+    CefRefPtr<CefPanel> panel_;
+    CefRefPtr<CefPanel> header_;
+    CefRefPtr<CefScrollView> scroll_;
+    CefRefPtr<CefPanel> list_;
+    CefRefPtr<CefPanel> overlay_root_;
+    CefRefPtr<CefLabelButton> title_;
+    CefRefPtr<CefLabelButton> clear_;
+    CefRefPtr<CefLabelButton> close_;
+    CefRefPtr<CefLabelButton> empty_;
+    std::vector<std::unique_ptr<RowViews>> views_;
+    std::vector<DownloadRow> rows_;
+    DipRect anchor_{};
+    DipRect area_{};
+    // The card's bounds (window DIP); a press inside them is not a click outside.
+    DipRect bounds_{};
+    OverlaySlot overlay_;
+    std::unique_ptr<MouseDownMonitor> mouse_monitor_;
+    OverlayLifetime lifetime_;
+    CefRefPtr<ButtonDelegate> button_delegate_;
+    CefRefPtr<SurfaceDelegate> panel_delegate_;
+    std::vector<CefRefPtr<SurfaceDelegate>> surface_delegates_;
+    bool detached_ = false;
+};
+
+// A rounded progress bar, `width` x `height` DIP, filled to `fraction` (0 to 1).
+[[nodiscard]] CefRefPtr<CefImage> DownloadBarImage(int width, int height, double fraction,
+                                                   ArgbColor track, ArgbColor fill);
+
+}  // namespace island
+
+#endif  // ISLAND_DOWNLOADS_CARD_OVERLAY_H_
