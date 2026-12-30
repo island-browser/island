@@ -1,0 +1,40 @@
+# Lives in the tap (island-browser/homebrew-tap) as .github/workflows/update-cask.yml. It reads
+# the public release and commits the cask with the tap's own token, so no secret is needed.
+name: Update the cask
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: island-browser/island
+          path: .island
+      - name: Write the cask for the latest release
+        run: |
+          set -euo pipefail
+          version="$(gh api repos/island-browser/island/releases/latest --jq .tag_name)"
+          version="${version#v}"
+          gh release download "v$version" --repo island-browser/island \
+            --pattern SHA256SUMS.txt --dir .island/release
+          python3 .island/scripts/package_managers.py cask --version "$version" \
+            --sums .island/release/SHA256SUMS.txt --out Casks
+          rm -rf .island
+          git add Casks
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Island $version"
+          git push

@@ -1,0 +1,176 @@
+name: Publish to package managers
+
+# Takes the files of a published v<VERSION> release and writes what apt, dnf, winget and the
+# AUR need. build-release.yml calls it after it publishes a version; it can also be dispatched.
+# It never changes the v<VERSION> release, so a failure here leaves the release as it is.
+#
+# apt and dnf packages live in one rolling prerelease, `packages`; dnf metadata is on GitHub
+# Pages. winget manifests and the AUR PKGBUILD are only uploaded as a workflow artifact:
+# sending them out is done by hand. Homebrew is served by the tap's own workflow
+# (packaging/homebrew/update-cask.yml). Setup: docs/packaging.md.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+    secrets:
+      PACKAGE_SIGNING_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the latest release, without the v
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-managers
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  PACKAGES_URL: https://github.com/${{ github.repository }}/releases/download/packages
+  PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+
+jobs:
+  build:
+    name: Build packages and metadata
+    if: vars.PACKAGE_REPOS_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Refuse anything but the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$latest" != "v$VERSION" ]; then
+            echo "::error::the latest release is $latest, not v$VERSION"
+            exit 1
+          fi
+      - name: Install the packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes rpm createrepo-c
+      - name: Download the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern '*.deb' --pattern '*-linux*.tar.gz' --pattern SHA256SUMS.txt
+          (cd release && sha256sum --check --ignore-missing SHA256SUMS.txt)
+      - name: Build the RPMs
+        run: |
+          set -euo pipefail
+          mkdir repo
+          cp release/*.deb repo/
+          for target in linux64 linuxarm64; do
+            python3 scripts/package_managers.py rpm --version "$VERSION" --target "$target" \
+              --archive "release/island_browser-$VERSION-$target.tar.gz" --out repo
+          done
+      - name: Sign and index
+        env:
+          PACKAGE_SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PACKAGE_SIGNING_KEY" ]; then
+            echo "::error::the PACKAGE_SIGNING_KEY secret is not set"
+            exit 1
+          fi
+          export GNUPGHOME="$(mktemp -d)"
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$PACKAGE_SIGNING_KEY" | gpg --batch --quiet --import
+          key="$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
+          gpg --armor --export "$key" > repo/island-browser.asc
+          rpmsign --define "_gpg_name $key" --addsign repo/*.rpm
+          python3 scripts/package_managers.py apt-index --packages repo
+          gpg --batch --local-user "$key" --clearsign --output repo/InRelease repo/Release
+          gpg --batch --local-user "$key" --armor --detach-sign --output repo/Release.gpg repo/Release
+          mkdir -p site/rpm
+          createrepo_c --baseurl "$PACKAGES_URL/" --outputdir site/rpm repo
+          gpg --batch --local-user "$key" --armor --detach-sign site/rpm/repodata/repomd.xml
+          cp repo/island-browser.asc site/rpm/
+          cat > site/rpm/island-browser.repo <<REPO
+          [island-browser]
+          name=Island
+          baseurl=$PAGES_URL/rpm
+          enabled=1
+          gpgcheck=1
+          repo_gpgcheck=1
+          gpgkey=$PAGES_URL/rpm/island-browser.asc
+          REPO
+      - name: Write the winget and AUR files
+        run: |
+          set -euo pipefail
+          for manager in winget aur cask; do
+            python3 scripts/package_managers.py "$manager" --version "$VERSION" \
+              --sums release/SHA256SUMS.txt --out "manifests/$manager"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: package-manifests-${{ inputs.version }}
+          path: manifests
+          include-hidden-files: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: package-repo
+          path: repo
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: site
+
+  publish:
+    name: Publish the apt and dnf repositories
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the packages
+        env:
+          RUN_ID: ${{ github.run_id }}
+        run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name package-repo --dir repo
+      - name: Upload packages, then the apt metadata
+        run: |
+          set -euo pipefail
+          if ! gh release view packages --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create packages --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+              --title "Package repositories" \
+              --notes "Files that apt and dnf download. Get Island from the latest release."
+          fi
+          gh release upload packages repo/*.deb repo/*.rpm --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload packages repo/Packages repo/Packages.gz repo/Release \
+            repo/Release.gpg repo/InRelease repo/island-browser.asc \
+            --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Publish the dnf metadata
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+      - name: Remove the packages of older versions
+        run: |
+          set -euo pipefail
+          gh release view packages --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+            while read -r name; do
+              case "$name" in
+                *.deb|*.rpm)
+                  [ -e "repo/$name" ] ||
+                    gh release delete-asset packages "$name" --repo "$GITHUB_REPOSITORY" --yes
+                  ;;
+              esac
+            done

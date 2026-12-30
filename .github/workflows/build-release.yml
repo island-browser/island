@@ -383,6 +383,25 @@ jobs:
           fi
           echo "Published ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/nightly" >> "$GITHUB_STEP_SUMMARY"
 
+  # apt, dnf, winget and the AUR. Off until the repository variable PACKAGE_REPOS_ENABLED is
+  # "true" (docs/packaging.md). It runs after the release is published and does not change it.
+  package-managers:
+    name: Publish to package managers
+    needs: [resolve, publish-version]
+    if: >-
+      ${{ !cancelled() && vars.PACKAGE_REPOS_ENABLED == 'true'
+      && needs.publish-version.result == 'success' }}
+    permissions:
+      actions: read
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/package-managers.yml
+    with:
+      version: ${{ needs.resolve.outputs.base_version }}
+    secrets:
+      PACKAGE_SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
+
   # SITE_DEPLOY_HOOK is a Vercel deploy hook for the site's main branch. It can only
   # start a site build, and a failure here never fails the release. The secret lives in
   # the site-deploy environment, which only allows main, so workflows on other branches

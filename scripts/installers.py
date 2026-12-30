@@ -61,9 +61,12 @@ LINUX_ICON_SIZES: Final = (16, 32, 48, 64, 128, 256, 512)
 DEB_PACKAGE: Final = "island-browser"
 DEB_PREFIX: Final = Path("opt/island-browser")
 DEB_ARCHITECTURES: Final = {Target.LINUX_X64: "amd64", Target.LINUX_ARM64: "arm64"}
-# Linux runtime libraries for CEF and the browser, as package alternatives that cover Debian 12,
-# Ubuntu 22.04, and the 64-bit time_t ("t64") renames of Ubuntu 24.04 / Debian 13.
+# Linux runtime libraries for CEF and the browser, as package alternatives that cover the 64-bit
+# time_t ("t64") renames of Ubuntu 24.04 / Debian 13. libc6 and libstdc++6 are what the build
+# runner (ubuntu-24.04) links against: without them the package installs on an older distribution
+# and then does not start.
 DEB_DEPENDS: Final = (
+    "libc6 (>= 2.38)", "libstdc++6 (>= 13.1)",
     "libasound2t64 | libasound2", "libatk-bridge2.0-0t64 | libatk-bridge2.0-0",
     "libatk1.0-0t64 | libatk1.0-0", "libatspi2.0-0t64 | libatspi2.0-0", "libcairo2",
     "libcups2t64 | libcups2", "libdbus-1-3", "libdrm2", "libexpat1", "libfontconfig1",
