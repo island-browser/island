@@ -56,6 +56,8 @@ bool BrowserWindow::HandleAgentCommandMessage(std::string_view type, const json:
         if (!agent_commands_path_.empty()) {
             if (agent_commands_damaged_) {
                 saved = KeepDamagedAgentCommands(agent_commands_path_).has_value();
+                // Moved aside: there is nothing left to move if the save below fails.
+                agent_commands_damaged_ = !saved;
             }
             saved = saved && SaveAgentCommands(agent_commands_path_, next);
         }
