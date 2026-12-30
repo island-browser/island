@@ -65,6 +65,10 @@ bool BrowserWindow::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
         // For a research's downloads.
         person_downloads_.Navigation(id, url, user_gesture, is_redirect,
                                      std::chrono::steady_clock::now());
+        // Not on a redirect: a page may ask while its own navigation is on the way.
+        if (!is_redirect) {
+            page_dialogs_.DropPageQuestion(id);
+        }
         page_dialogs_.DropSiteQuestion(id);
         RefreshPageDialog();
         if (const Tab* tab = FindTabByBrowser(browser); tab != nullptr) {
