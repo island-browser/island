@@ -17,7 +17,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
-- Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
+- macOS and Linux: your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
   command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
   `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups. A damaged
   commands file is left out of a backup, with a notice, instead of failing it.
@@ -60,7 +60,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - Settings lists its sections in a row at the top instead of a second sidebar next to Island's own.
 - In the Native look the sidebar and the toolbar are one colour, with no seam between them.
 - Certificate checks are strict in every space.
-- A research only reads. Island refuses its own tools that type, press buttons, run scripts or
+- macOS and Linux: a research only reads. Island refuses its own tools that type, press buttons, run scripts or
   otherwise change a site, follows plain links only, and changes pages only in the tabs the research
   opened. Downloads from those tabs are cancelled, except most files you click
   yourself. The agent program's own tools are not covered, and a plain visit can still change
@@ -111,7 +111,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   instead of stopping the download without a word.
 - Closing a tab or quitting asks first when a page says it has unsaved changes, and deleting a
   space or signing it out asks before stopping its downloads or losing such changes.
-- A client connected through `island_mcp_bridge` keeps working after you restart Island.
+- macOS and Linux: a client connected through `island_mcp_bridge` keeps working after you restart Island.
 - With Light or Dark picked against the system's setting, opening the agent panel or another of
   Island's own pages no longer turns web pages back to the system's colors or fades the text in the
   sidebar and toolbar.
