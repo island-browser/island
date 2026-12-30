@@ -59,7 +59,7 @@ std::size_t BrowserWindow::DownloadsAtStake(const CloseQuestion& question) {
     for (const auto& [id, browser] : download_browsers_) {
         if (!browser->IsValid()) {
             downloads_.BrowserClosed(id);
-            download_list_.PageGone(id);
+            ForgetDownloadPage(id);
         }
     }
     return downloads_.Running(question.space);

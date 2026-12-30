@@ -1545,6 +1545,8 @@ class BrowserWindow : public CefClient,
     void RecordDownloadStart(CefRefPtr<CefBrowser> browser, CefDownloadItem& item,
                              const std::filesystem::path& target);
     void RecordDownloadUpdate(int browser_id, CefDownloadItem& item);
+    // Nothing more will be heard of this page's downloads.
+    void ForgetDownloadPage(int browser_id);
     void RefreshDownloads();
     void ToggleDownloadsCard();
     void CloseDownloadsCard(bool refocus_page);

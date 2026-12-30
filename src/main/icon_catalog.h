@@ -1,10 +1,13 @@
 #ifndef ISLAND_ICON_CATALOG_H_
 #define ISLAND_ICON_CATALOG_H_
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string_view>
+#include <tuple>
 
 #include "design_tokens.h"
 #include "include/cef_image.h"
@@ -79,6 +82,10 @@ class IconCatalog {
     SpaceIconReader space_icon_reader_;
     mutable SpaceIconCache<CefRefPtr<CefImage>> space_icon_cache_;
     mutable int space_icon_reads_ = 0;
+    // Tinted glyphs by icon, color and size: callers ask again on every repaint, and each
+    // miss reads two files.
+    mutable std::map<std::tuple<ChromeIcon, std::uint32_t, ChromeIconSize>, CefRefPtr<CefImage>>
+        tinted_cache_;
 };
 
 }  // namespace island

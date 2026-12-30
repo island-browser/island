@@ -5476,7 +5476,7 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         RefreshPageDialog();
         load_counts_.erase(browser->GetIdentifier());
         person_downloads_.Forget(browser->GetIdentifier());
-        download_list_.PageGone(browser->GetIdentifier());
+        ForgetDownloadPage(browser->GetIdentifier());
     }
 
     if (browser != nullptr) {

@@ -43,39 +43,35 @@ constexpr int kColumnWidthDip = DownloadsCardOverlay::kContentWidthDip - kSideIn
 constexpr std::size_t kNameCharacters = 32;
 constexpr std::size_t kSiteCharacters = 24;
 
-enum class RowButton { kNone, kPause, kResume, kCancel, kReveal };
-
-// What a row's two buttons do: the leading one and the trailing one.
-struct RowActions {
-    RowButton first = RowButton::kNone;
-    RowButton second = RowButton::kNone;
-};
-
-RowActions ActionsFor(const DownloadRow& row) {
-    if (row.state == DownloadState::kDone && !row.missing) {
-        return {.second = RowButton::kReveal};
+const char* NameOf(std::optional<DownloadAction> action) {
+    if (!action.has_value()) {
+        return "";
     }
-    if (IsDownloadOver(row.state) || !row.reporting) {
-        return {};
-    }
-    return {.first = row.state == DownloadState::kPaused ? RowButton::kResume : RowButton::kPause,
-            .second = RowButton::kCancel};
-}
-
-const char* NameOf(RowButton button) {
-    switch (button) {
-        case RowButton::kPause:
+    switch (*action) {
+        case DownloadAction::kPause:
             return "Pause";
-        case RowButton::kResume:
+        case DownloadAction::kResume:
             return "Resume";
-        case RowButton::kCancel:
+        case DownloadAction::kCancel:
             return "Cancel";
-        case RowButton::kReveal:
+        case DownloadAction::kReveal:
             return "Show in folder";
-        case RowButton::kNone:
-            return "";
     }
     return "";
+}
+
+ChromeIcon IconOf(DownloadAction action) {
+    switch (action) {
+        case DownloadAction::kPause:
+            return ChromeIcon::kPause;
+        case DownloadAction::kResume:
+            return ChromeIcon::kPlay;
+        case DownloadAction::kCancel:
+            return ChromeIcon::kClose;
+        case DownloadAction::kReveal:
+            return ChromeIcon::kFolder;
+    }
+    return ChromeIcon::kClose;
 }
 
 }  // namespace
@@ -91,6 +87,44 @@ CefRefPtr<CefImage> DownloadBarImage(int width, int height, double fraction, Arg
         if (filled > 0) {
             // Never narrower than it is tall, or the rounded ends turn into a sliver.
             FillRoundedRect(bitmap, 0, 0, std::max(filled, height), height, radii, fill);
+        }
+        image->AddBitmap(static_cast<float>(scale), bitmap.width_px, bitmap.height_px,
+                         CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bitmap.bgra.data(),
+                         bitmap.bgra.size());
+    }
+    return image;
+}
+
+CefRefPtr<CefImage> DownloadsButtonImage(const CefRefPtr<CefImage>& arrow, bool running,
+                                         std::optional<double> progress, ArgbColor track,
+                                         ArgbColor fill) {
+    constexpr int kWidth = 16;
+    constexpr int kHeight = 22;
+    constexpr int kArrowTop = 3;
+    constexpr int kBarTop = 19;
+    constexpr int kBarHeight = 3;
+    CefRefPtr<CefImage> image = CefImage::CreateImage();
+    for (const int scale : {1, 2}) {
+        RasterBitmap bitmap = NewRasterBitmap(kWidth, kHeight, scale);
+        int width = 0;
+        int height = 0;
+        const CefRefPtr<CefBinaryValue> pixels =
+            arrow->GetAsBitmap(static_cast<float>(scale), CEF_COLOR_TYPE_BGRA_8888,
+                               CEF_ALPHA_TYPE_PREMULTIPLIED, width, height);
+        if (pixels == nullptr) {
+            return nullptr;
+        }
+        std::vector<std::uint8_t> data(pixels->GetSize());
+        pixels->GetData(data.data(), data.size(), 0);
+        CompositePremultiplied(bitmap, data.data(), width, height, 0, kArrowTop * scale);
+        if (running) {
+            constexpr CornerRadii kRound{1, 1, 1, 1};
+            FillRoundedRect(bitmap, 0, kBarTop, kWidth, kBarHeight, kRound, track);
+            if (progress) {
+                const int filled = std::max(
+                    kBarHeight, static_cast<int>(std::clamp(*progress, 0.0, 1.0) * kWidth));
+                FillRoundedRect(bitmap, 0, kBarTop, filled, kBarHeight, kRound, fill);
+            }
         }
         image->AddBitmap(static_cast<float>(scale), bitmap.width_px, bitmap.height_px,
                          CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bitmap.bgra.data(),
@@ -148,6 +182,10 @@ class DownloadsCardOverlay::ButtonDelegate final : public CefButtonDelegate {
 };
 
 struct DownloadsCardOverlay::RowViews {
+    DownloadKey key;
+    int serial = 0;
+    // What the views show now, so a report repaints only the row it is about.
+    DownloadRow shown;
     CefRefPtr<CefPanel> panel;
     CefRefPtr<CefPanel> column;
     CefRefPtr<CefLabelButton> name;
@@ -155,7 +193,7 @@ struct DownloadsCardOverlay::RowViews {
     CefRefPtr<CefLabelButton> bar;
     CefRefPtr<CefLabelButton> first;
     CefRefPtr<CefLabelButton> second;
-    RowActions actions;
+    DownloadRowActions actions;
 };
 
 DipRect DownloadsCardOverlay::CardBounds(const DipRect& anchor, const DipRect& area,
@@ -191,13 +229,7 @@ DownloadsCardOverlay::~DownloadsCardOverlay() { Detach(); }
 void DownloadsCardOverlay::BuildViews() {
     views_.clear();
     surface_delegates_.clear();
-    const auto surface = [this](CefSize size) {
-        CefRefPtr<SurfaceDelegate> delegate = new SurfaceDelegate(this, size);
-        surface_delegates_.push_back(delegate);
-        return delegate;
-    };
-
-    panel_delegate_ = surface(CefSize(kContentWidthDip, ContentHeight(rows_.size())));
+    panel_delegate_ = Surface(CefSize(kContentWidthDip, ContentHeight(rows_.size())));
     panel_ = CefPanel::CreatePanel(panel_delegate_);
     CefBoxLayoutSettings column;
     column.horizontal = static_cast<int>(false);
@@ -205,7 +237,7 @@ void DownloadsCardOverlay::BuildViews() {
     column.inside_border_insets = CefInsets(0, 0, kBottomInsetDip, 0);
     CefRefPtr<CefBoxLayout> panel_layout = panel_->SetToBoxLayout(column);
 
-    header_ = CefPanel::CreatePanel(surface(CefSize(kContentWidthDip, kHeaderHeightDip)));
+    header_ = CefPanel::CreatePanel(Surface(CefSize(kContentWidthDip, kHeaderHeightDip)));
     CefBoxLayoutSettings header_row;
     header_row.horizontal = static_cast<int>(true);
     header_row.between_child_spacing = kActionGapDip;
@@ -238,18 +270,114 @@ void DownloadsCardOverlay::BuildViews() {
     header_->AddChildView(close_);
     panel_->AddChildView(header_);
 
-    scroll_ = CefScrollView::CreateScrollView(surface(CefSize(
-        kContentWidthDip, ContentHeight(rows_.size()) - kHeaderHeightDip - kBottomInsetDip)));
-    list_ = CefPanel::CreatePanel(surface(
-        CefSize(kContentWidthDip,
-                rows_.empty() ? kEmptyHeightDip : static_cast<int>(rows_.size()) * kRowHeightDip)));
+    scroll_delegate_ = Surface(CefSize(kContentWidthDip, 0));
+    scroll_ = CefScrollView::CreateScrollView(scroll_delegate_);
+    list_delegate_ = Surface(CefSize(kContentWidthDip, 0));
+    list_ = CefPanel::CreatePanel(list_delegate_);
     CefBoxLayoutSettings list_column;
     list_column.horizontal = static_cast<int>(false);
     list_column.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
     list_->SetToBoxLayout(list_column);
 
     empty_ = nullptr;
-    if (rows_.empty()) {
+    SyncRows();
+    scroll_->SetContentView(list_);
+    panel_->AddChildView(scroll_);
+    panel_layout->SetFlexForView(scroll_, 1);
+    overlay_root_ = card_.Wrap(panel_, tokens_);
+}
+
+CefRefPtr<DownloadsCardOverlay::SurfaceDelegate> DownloadsCardOverlay::Surface(CefSize size) {
+    CefRefPtr<SurfaceDelegate> delegate = new SurfaceDelegate(this, size);
+    surface_delegates_.push_back(delegate);
+    return delegate;
+}
+
+std::unique_ptr<DownloadsCardOverlay::RowViews> DownloadsCardOverlay::MakeRow(DownloadKey key) {
+    auto views = std::make_unique<RowViews>();
+    views->key = key;
+    views->serial = next_row_++;
+    views->panel = CefPanel::CreatePanel(Surface(CefSize(kContentWidthDip, kRowHeightDip)));
+    CefBoxLayoutSettings row;
+    row.horizontal = static_cast<int>(true);
+    row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+    row.inside_border_insets = CefInsets(0, kSideInsetDip, 0, kEndInsetDip);
+    CefRefPtr<CefBoxLayout> row_layout = views->panel->SetToBoxLayout(row);
+
+    views->column = CefPanel::CreatePanel(Surface(CefSize(kColumnWidthDip, 0)));
+    CefBoxLayoutSettings lines;
+    lines.horizontal = static_cast<int>(false);
+    lines.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+    lines.main_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+    lines.inside_border_insets = CefInsets(0, 0, 0, 0);
+    views->column->SetToBoxLayout(lines);
+    const auto add_line = [this, &views](int height) {
+        CefRefPtr<CefLabelButton> line = CefLabelButton::CreateLabelButton(button_delegate_, "");
+        line->SetEnabled(false);
+        line->SetFocusable(false);
+        line->SetInsets(CefInsets());
+        line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+        line->SetMinimumSize(CefSize(0, height));
+        line->SetMaximumSize(CefSize(0, height));
+        views->column->AddChildView(line);
+        return line;
+    };
+    views->name = add_line(kNameHeightDip);
+    views->detail = add_line(kDetailHeightDip);
+    views->bar = add_line(kBarRowHeightDip);
+    views->panel->AddChildView(views->column);
+    row_layout->SetFlexForView(views->column, 1);
+
+    const auto add_action = [this, &views](int id) {
+        CefRefPtr<CefLabelButton> button = CefLabelButton::CreateLabelButton(button_delegate_, "");
+        button->SetID(id);
+        button->SetFocusable(true);
+        button->SetInkDropEnabled(true);
+        button->SetInsets(CefInsets());
+        button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+        button->SetMinimumSize(CefSize(kActionSizeDip, kActionSizeDip));
+        button->SetMaximumSize(CefSize(kActionSizeDip, kActionSizeDip));
+        views->panel->AddChildView(button);
+        return button;
+    };
+    const int id = kFirstRowId + 2 * views->serial;
+    views->first = add_action(id);
+    views->second = add_action(id + 1);
+    PaintRow(*views);
+    return views;
+}
+
+void DownloadsCardOverlay::SyncRows() {
+    const auto listed = [this](DownloadKey key) {
+        return std::ranges::find(rows_, key, &DownloadRow::key) != rows_.end();
+    };
+    std::erase_if(views_, [this, &listed](const std::unique_ptr<RowViews>& views) {
+        if (listed(views->key)) {
+            return false;
+        }
+        list_->RemoveChildView(views->panel);
+        return true;
+    });
+    if (empty_ != nullptr && !rows_.empty()) {
+        list_->RemoveChildView(empty_);
+        empty_ = nullptr;
+    }
+    for (std::size_t index = 0; index < rows_.size(); ++index) {
+        const DownloadKey key = rows_[index].key;
+        auto found = std::ranges::find_if(
+            views_, [key](const std::unique_ptr<RowViews>& views) { return views->key == key; });
+        if (found == views_.end()) {
+            std::unique_ptr<RowViews> views = MakeRow(key);
+            list_->AddChildViewAt(views->panel, static_cast<int>(index));
+            views_.insert(views_.begin() + static_cast<std::ptrdiff_t>(index), std::move(views));
+            continue;
+        }
+        if (static_cast<std::size_t>(found - views_.begin()) != index) {
+            list_->ReorderChildView((*found)->panel, static_cast<int>(index));
+            std::rotate(views_.begin() + static_cast<std::ptrdiff_t>(index), found, found + 1);
+        }
+    }
+    if (rows_.empty() && empty_ == nullptr) {
         empty_ = CefLabelButton::CreateLabelButton(button_delegate_, "No downloads");
         empty_->SetEnabled(false);
         empty_->SetFocusable(false);
@@ -257,67 +385,15 @@ void DownloadsCardOverlay::BuildViews() {
         empty_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
         empty_->SetMinimumSize(CefSize(0, kEmptyHeightDip));
         list_->AddChildView(empty_);
+        PaintEmpty();
     }
-
-    for (std::size_t index = 0; index < rows_.size(); ++index) {
-        auto views = std::make_unique<RowViews>();
-        views->panel = CefPanel::CreatePanel(surface(CefSize(kContentWidthDip, kRowHeightDip)));
-        CefBoxLayoutSettings row;
-        row.horizontal = static_cast<int>(true);
-        row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
-        row.inside_border_insets = CefInsets(0, kSideInsetDip, 0, kEndInsetDip);
-        CefRefPtr<CefBoxLayout> row_layout = views->panel->SetToBoxLayout(row);
-
-        views->column = CefPanel::CreatePanel(surface(CefSize(kColumnWidthDip, 0)));
-        CefBoxLayoutSettings lines;
-        lines.horizontal = static_cast<int>(false);
-        lines.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
-        lines.main_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
-        lines.inside_border_insets = CefInsets(0, 0, 0, 0);
-        views->column->SetToBoxLayout(lines);
-        const auto add_line = [this, &views](int height) {
-            CefRefPtr<CefLabelButton> line =
-                CefLabelButton::CreateLabelButton(button_delegate_, "");
-            line->SetEnabled(false);
-            line->SetFocusable(false);
-            line->SetInsets(CefInsets());
-            line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-            line->SetMinimumSize(CefSize(0, height));
-            line->SetMaximumSize(CefSize(0, height));
-            views->column->AddChildView(line);
-            return line;
-        };
-        views->name = add_line(kNameHeightDip);
-        views->detail = add_line(kDetailHeightDip);
-        views->bar = add_line(kBarRowHeightDip);
-        views->panel->AddChildView(views->column);
-        row_layout->SetFlexForView(views->column, 1);
-
-        const auto add_action = [this, &views](int id) {
-            CefRefPtr<CefLabelButton> button =
-                CefLabelButton::CreateLabelButton(button_delegate_, "");
-            button->SetID(id);
-            button->SetFocusable(true);
-            button->SetInkDropEnabled(true);
-            button->SetInsets(CefInsets());
-            button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
-            button->SetMinimumSize(CefSize(kActionSizeDip, kActionSizeDip));
-            button->SetMaximumSize(CefSize(kActionSizeDip, kActionSizeDip));
-            views->panel->AddChildView(button);
-            return button;
-        };
-        const int id = kFirstRowId + 2 * static_cast<int>(index);
-        views->first = add_action(id);
-        views->second = add_action(id + 1);
-
-        list_->AddChildView(views->panel);
-        views_.push_back(std::move(views));
-    }
-
-    scroll_->SetContentView(list_);
-    panel_->AddChildView(scroll_);
-    panel_layout->SetFlexForView(scroll_, 1);
-    overlay_root_ = card_.Wrap(panel_, tokens_);
+    const int height = ContentHeight(rows_.size());
+    panel_delegate_->SetPreferredSize(CefSize(kContentWidthDip, height));
+    scroll_delegate_->SetPreferredSize(
+        CefSize(kContentWidthDip, height - kHeaderHeightDip - kBottomInsetDip));
+    list_delegate_->SetPreferredSize(
+        CefSize(kContentWidthDip,
+                rows_.empty() ? kEmptyHeightDip : static_cast<int>(rows_.size()) * kRowHeightDip));
 }
 
 void DownloadsCardOverlay::Create() {
@@ -369,23 +445,61 @@ void DownloadsCardOverlay::Show(const std::vector<DownloadRow>& rows, const DipR
 
 void DownloadsCardOverlay::Update(const std::vector<DownloadRow>& rows) {
     CEF_REQUIRE_UI_THREAD();
-    if (detached_ || !visible()) {
+    if (detached_ || !visible() || !overlay_.has_overlay()) {
         return;
     }
     const bool same = std::ranges::equal(
         rows, rows_, [](const DownloadRow& a, const DownloadRow& b) { return a.key == b.key; });
     rows_ = rows;
-    if (same) {
-        Refresh();
-        return;
+    const CefRefPtr<CefLabelButton> focused = FocusedButton();
+    if (!same) {
+        SyncRows();
     }
-    Rebuild();
+    Refresh();
+    if (!same) {
+        list_->InvalidateLayout();
+        Place();
+        Round();
+    }
+    KeepFocus(focused);
 }
 
-// The set of rows changed: a new overlay, so its size and views match.
-void DownloadsCardOverlay::Rebuild() {
-    Destroy();
-    Create();
+CefRefPtr<CefLabelButton> DownloadsCardOverlay::FocusedButton() const {
+    for (const CefRefPtr<CefLabelButton>& button : {clear_, close_}) {
+        if (button != nullptr && button->HasFocus()) {
+            return button;
+        }
+    }
+    for (const std::unique_ptr<RowViews>& views : views_) {
+        for (const CefRefPtr<CefLabelButton>& button : {views->first, views->second}) {
+            if (button->HasFocus()) {
+                return button;
+            }
+        }
+    }
+    return nullptr;
+}
+
+void DownloadsCardOverlay::KeepFocus(const CefRefPtr<CefLabelButton>& focused) {
+    if (focused == nullptr) {
+        return;
+    }
+    CefRefPtr<CefLabelButton> target = close_;
+    if (focused->IsSame(clear_) && clear_->IsEnabled()) {
+        target = clear_;
+    }
+    for (const std::unique_ptr<RowViews>& views : views_) {
+        if (focused->IsSame(views->first) || focused->IsSame(views->second)) {
+            if (focused->IsFocusable()) {
+                target = focused;
+            } else if (views->second->IsFocusable()) {
+                target = views->second;
+            }
+        }
+    }
+    if (!target->HasFocus()) {
+        target->RequestFocus();
+    }
 }
 
 void DownloadsCardOverlay::Hide() {
@@ -479,28 +593,17 @@ void DownloadsCardOverlay::Press(int button_id) {
         host_->OnDownloadsClear();
         return;
     }
-    const int offset = button_id - kFirstRowId;
-    if (offset < 0 || static_cast<std::size_t>(offset / 2) >= views_.size()) {
+    for (const std::unique_ptr<RowViews>& views : views_) {
+        const int first = kFirstRowId + 2 * views->serial;
+        if (button_id != first && button_id != first + 1) {
+            continue;
+        }
+        const std::optional<DownloadAction> action =
+            button_id == first ? views->actions.first : views->actions.second;
+        if (action.has_value()) {
+            host_->OnDownloadAction(views->key, *action);
+        }
         return;
-    }
-    const std::size_t index = static_cast<std::size_t>(offset / 2);
-    const RowActions actions = views_[index]->actions;
-    const DownloadKey key = rows_[index].key;
-    switch (offset % 2 == 0 ? actions.first : actions.second) {
-        case RowButton::kPause:
-            host_->OnDownloadAction(key, DownloadAction::kPause);
-            return;
-        case RowButton::kResume:
-            host_->OnDownloadAction(key, DownloadAction::kResume);
-            return;
-        case RowButton::kCancel:
-            host_->OnDownloadAction(key, DownloadAction::kCancel);
-            return;
-        case RowButton::kReveal:
-            host_->OnDownloadAction(key, DownloadAction::kReveal);
-            return;
-        case RowButton::kNone:
-            return;
     }
 }
 
@@ -517,74 +620,90 @@ void DownloadsCardOverlay::HandleMouseDown(bool in_view, CefPoint point) {
 
 // Everything that can change while the card is up: text, bars and buttons.
 void DownloadsCardOverlay::Refresh() {
-    const bool finished = std::ranges::any_of(
-        rows_, [](const DownloadRow& row) { return IsDownloadOver(row.state); });
-    clear_->SetEnabled(finished);
+    clear_->SetEnabled(std::ranges::any_of(
+        rows_, [](const DownloadRow& row) { return IsDownloadClearable(row); }));
     for (std::size_t index = 0; index < views_.size() && index < rows_.size(); ++index) {
-        RowViews& views = *views_[index];
-        DownloadRow row = rows_[index];
-        const std::string name = ElideDownloadName(row.name, kNameCharacters);
-        row.site = ElideDownloadName(row.site, kSiteCharacters);
-        const std::string detail = DownloadDetailText(row);
-        views.name->SetText(name);
-        views.name->SetTooltipText(rows_[index].name);
-        views.name->SetAccessibleName(rows_[index].name);
-        views.detail->SetText(detail);
-        views.detail->SetAccessibleName(detail);
-
-        const bool bar = !IsDownloadOver(row.state) && row.reporting && row.total > 0;
-        views.bar->SetVisible(bar);
-        if (bar) {
-            views.bar->SetImage(
-                CEF_BUTTON_STATE_DISABLED,
-                DownloadBarImage(
-                    kColumnWidthDip, kBarHeightDip,
-                    static_cast<double>(row.received) / static_cast<double>(row.total),
-                    tokens_.fill,
-                    row.state == DownloadState::kPaused ? tokens_.text_secondary : tokens_.accent));
+        if (views_[index]->shown != rows_[index]) {
+            RefreshRow(*views_[index], rows_[index]);
         }
-
-        views.actions = ActionsFor(rows_[index]);
-        const auto apply = [this, &rows_name = rows_[index].name](
-                               const CefRefPtr<CefLabelButton>& button, RowButton what) {
-            // The slot keeps its width when empty, so names line up from row to row.
-            button->SetEnabled(what != RowButton::kNone);
-            button->SetFocusable(what != RowButton::kNone);
-            const std::string label = NameOf(what);
-            button->SetTooltipText(label);
-            button->SetAccessibleName(label.empty() ? label : label + " " + rows_name);
-            std::optional<ChromeIcon> icon;
-            switch (what) {
-                case RowButton::kPause:
-                    icon = ChromeIcon::kPause;
-                    break;
-                case RowButton::kResume:
-                    icon = ChromeIcon::kPlay;
-                    break;
-                case RowButton::kCancel:
-                    icon = ChromeIcon::kClose;
-                    break;
-                case RowButton::kReveal:
-                    icon = ChromeIcon::kFolder;
-                    break;
-                case RowButton::kNone:
-                    break;
-            }
-            CefRefPtr<CefImage> image;
-            if (icon.has_value()) {
-                if (const auto loaded =
-                        icons_.LoadTinted(*icon, tokens_.text_secondary, ChromeIconSize::k16)) {
-                    image = *loaded;
-                }
-            }
-            button->SetImage(CEF_BUTTON_STATE_NORMAL, image);
-            button->SetImage(CEF_BUTTON_STATE_DISABLED, image);
-        };
-        apply(views.first, views.actions.first);
-        apply(views.second, views.actions.second);
-        views.column->Layout();
-        views.panel->Layout();
     }
+}
+
+void DownloadsCardOverlay::RefreshRow(RowViews& views, const DownloadRow& row) {
+    views.shown = row;
+    DownloadRow elided = row;
+    elided.site = ElideDownloadSite(row.site, kSiteCharacters);
+    const std::string detail = DownloadDetailText(elided);
+    views.name->SetText(ElideDownloadName(row.name, kNameCharacters));
+    views.name->SetTooltipText(row.name);
+    views.name->SetAccessibleName(row.name);
+    views.detail->SetText(detail);
+    views.detail->SetTooltipText(row.site);
+    views.detail->SetAccessibleName(detail);
+
+    const bool bar = !IsDownloadClearable(row) && row.total > 0;
+    views.bar->SetVisible(bar);
+    if (bar) {
+        views.bar->SetImage(
+            CEF_BUTTON_STATE_DISABLED,
+            DownloadBarImage(
+                kColumnWidthDip, kBarHeightDip,
+                static_cast<double>(row.received) / static_cast<double>(row.total), tokens_.fill,
+                row.state == DownloadState::kPaused ? tokens_.text_secondary : tokens_.accent));
+    }
+
+    views.actions = DownloadActionsFor(row);
+    const auto apply = [this, &row](const CefRefPtr<CefLabelButton>& button,
+                                    std::optional<DownloadAction> action) {
+        // The slot keeps its width when empty, so names line up from row to row.
+        button->SetEnabled(action.has_value());
+        button->SetFocusable(action.has_value());
+        const std::string label = NameOf(action);
+        button->SetTooltipText(label);
+        button->SetAccessibleName(label.empty() ? label : label + " " + row.name);
+        CefRefPtr<CefImage> image;
+        if (action.has_value()) {
+            if (const auto loaded = icons_.LoadTinted(IconOf(*action), tokens_.text_secondary,
+                                                      ChromeIconSize::k16)) {
+                image = *loaded;
+            }
+        }
+        button->SetImage(CEF_BUTTON_STATE_NORMAL, image);
+        button->SetImage(CEF_BUTTON_STATE_DISABLED, image);
+    };
+    apply(views.first, views.actions.first);
+    apply(views.second, views.actions.second);
+    views.column->Layout();
+    views.panel->Layout();
+}
+
+void DownloadsCardOverlay::PaintEmpty() {
+    if (empty_ == nullptr) {
+        return;
+    }
+    const ArgbColor surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_);
+    empty_->SetBackgroundColor(surface.argb);
+    empty_->SetFontList(BrowserChrome::FontListForTokens(tokens_, 13, ChromeFontWeight::kRegular));
+    empty_->SetEnabledTextColors(tokens_.text_secondary.argb);
+    empty_->SetTextColor(CEF_BUTTON_STATE_DISABLED, tokens_.text_secondary.argb);
+}
+
+void DownloadsCardOverlay::PaintRow(RowViews& views) {
+    const ArgbColor surface = PaletteSurfaceRoleForTokens(PaletteSurfaceSlot::kPanel, tokens_);
+    const auto paint = [&](const CefRefPtr<CefLabelButton>& button, int size,
+                           ChromeFontWeight weight, ArgbColor color) {
+        button->SetBackgroundColor(surface.argb);
+        button->SetFontList(BrowserChrome::FontListForTokens(tokens_, size, weight));
+        button->SetEnabledTextColors(color.argb);
+        button->SetTextColor(CEF_BUTTON_STATE_DISABLED, color.argb);
+    };
+    views.panel->SetBackgroundColor(surface.argb);
+    views.column->SetBackgroundColor(surface.argb);
+    paint(views.name, 13, ChromeFontWeight::kMedium, tokens_.text);
+    paint(views.detail, 12, ChromeFontWeight::kRegular, tokens_.text_secondary);
+    views.bar->SetBackgroundColor(surface.argb);
+    views.first->SetBackgroundColor(surface.argb);
+    views.second->SetBackgroundColor(surface.argb);
 }
 
 void DownloadsCardOverlay::ApplyColors() {
@@ -612,17 +731,10 @@ void DownloadsCardOverlay::ApplyColors() {
             icons_.LoadTinted(ChromeIcon::kClose, tokens_.text_secondary, ChromeIconSize::k13)) {
         close_->SetImage(CEF_BUTTON_STATE_NORMAL, *icon);
     }
-    if (empty_ != nullptr) {
-        paint(empty_, 13, ChromeFontWeight::kRegular, tokens_.text_secondary);
-    }
+    PaintEmpty();
     for (const std::unique_ptr<RowViews>& views : views_) {
-        views->panel->SetBackgroundColor(surface.argb);
-        views->column->SetBackgroundColor(surface.argb);
-        paint(views->name, 13, ChromeFontWeight::kMedium, tokens_.text);
-        paint(views->detail, 12, ChromeFontWeight::kRegular, tokens_.text_secondary);
-        views->bar->SetBackgroundColor(surface.argb);
-        views->first->SetBackgroundColor(surface.argb);
-        views->second->SetBackgroundColor(surface.argb);
+        PaintRow(*views);
+        views->shown = {};  // colors are in the images too, so every row is drawn again
     }
     Refresh();
 }

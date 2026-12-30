@@ -70,6 +70,12 @@ void BrowserWindow::RecordDownloadUpdate(int browser_id, CefDownloadItem& item) 
     RefreshDownloads();
 }
 
+void BrowserWindow::ForgetDownloadPage(int browser_id) {
+    download_list_.PageGone(browser_id);
+    download_list_.CheckFiles();
+    RefreshDownloads();
+}
+
 // The button and, if it is up, the card.
 void BrowserWindow::RefreshDownloads() {
     if (closing_ || chrome_ == nullptr) {

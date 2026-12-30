@@ -78,7 +78,9 @@ void DownloadList::Start(DownloadKey key, std::filesystem::path path, std::strin
 
 void DownloadList::Update(DownloadKey key, const DownloadReport& report) {
     DownloadRow* row = Mutable(key);
-    if (row == nullptr || IsDownloadOver(row->state)) {
+    // A failed download is not final: Chromium can resume an interrupted one by itself.
+    if (row == nullptr || row->state == DownloadState::kDone ||
+        row->state == DownloadState::kCancelled) {
         return;
     }
     if (!report.path.empty() && report.path != row->path) {
@@ -129,7 +131,7 @@ void DownloadList::CheckFiles() {
 }
 
 void DownloadList::ClearFinished() {
-    std::erase_if(rows_, [](const DownloadRow& row) { return IsDownloadOver(row.state); });
+    std::erase_if(rows_, [](const DownloadRow& row) { return IsDownloadClearable(row); });
 }
 
 const DownloadRow* DownloadList::Find(DownloadKey key) const {
@@ -143,13 +145,9 @@ DownloadRow* DownloadList::Mutable(DownloadKey key) {
 }
 
 bool DownloadList::Running() const {
-    return std::ranges::any_of(
-        rows_, [](const DownloadRow& row) { return row.state == DownloadState::kRunning; });
-}
-
-bool DownloadList::HasFinished() const {
-    return std::ranges::any_of(rows_,
-                               [](const DownloadRow& row) { return IsDownloadOver(row.state); });
+    return std::ranges::any_of(rows_, [](const DownloadRow& row) {
+        return row.state == DownloadState::kRunning && row.reporting;
+    });
 }
 
 std::optional<double> DownloadList::Progress() const {
@@ -165,6 +163,18 @@ std::optional<double> DownloadList::Progress() const {
         return std::nullopt;
     }
     return received / total;
+}
+
+DownloadRowActions DownloadActionsFor(const DownloadRow& row) {
+    if (row.state == DownloadState::kDone && !row.missing) {
+        return {.first = std::nullopt, .second = DownloadAction::kReveal};
+    }
+    if (IsDownloadClearable(row)) {
+        return {};
+    }
+    return {.first = row.state == DownloadState::kPaused ? DownloadAction::kResume
+                                                         : DownloadAction::kPause,
+            .second = DownloadAction::kCancel};
 }
 
 std::string DownloadSizeText(std::int64_t received, std::int64_t total) {
@@ -219,6 +229,18 @@ std::string ElideDownloadName(std::string_view name, std::size_t max_characters)
     const std::size_t head = max_characters - 1 - tail;
     return std::string(name.substr(0, starts[head])) + "\xE2\x80\xA6" +
            std::string(name.substr(starts[starts.size() - tail]));
+}
+
+std::string ElideDownloadSite(std::string_view site, std::size_t max_characters) {
+    std::vector<std::size_t> starts;
+    for (std::size_t at = 0; at < site.size();
+         at += SequenceLength(static_cast<unsigned char>(site[at]))) {
+        starts.push_back(at);
+    }
+    if (starts.size() <= max_characters || max_characters < 2) {
+        return std::string(site);
+    }
+    return "\xE2\x80\xA6" + std::string(site.substr(starts[starts.size() - (max_characters - 1)]));
 }
 
 }  // namespace island

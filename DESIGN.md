@@ -372,7 +372,8 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   rows are 52 DIP: name (13 medium), "site · 12 of 48 MB" (12, `text_secondary`), a 4 DIP
   rounded bar while the size is known (`accent`, `text_secondary` when paused), and two 28 DIP
   icon slots (pause or resume, then cancel or show in folder). Six rows show before it scrolls.
-  There is no Open button. It is in no collapsed rail or hidden sidebar in Arc and Graphite; the
+  There is no Open button. A long site is cut at its start, so the domain stays whole. The list
+  and a Peek card are not shown together: opening the list closes Peek. It is in no collapsed rail or hidden sidebar in Arc and Graphite; the
   shortcut, menu and palette open it at the page's top right corner there.
 - **Command palette (native overlay):** Cmd/Ctrl+K opens a 640 DIP card over a 20% black scrim.
   Sentence-case group headers divide the results; each 36 DIP row has a 16 DIP favicon or a

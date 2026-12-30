@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "browser_chrome.h"
@@ -19,8 +20,6 @@ class CefScrollView;
 class CefWindow;
 
 namespace island {
-
-enum class DownloadAction { kPause, kResume, kCancel, kReveal };
 
 class DownloadsCardHost {
   public:
@@ -45,7 +44,7 @@ class DownloadsCardOverlay final {
 
     // `anchor` is the button the card hangs from and `area` the window, both in window DIP.
     void Show(const std::vector<DownloadRow>& rows, const DipRect& anchor, const DipRect& area);
-    // New state for a shown card. `controllable` rows can still be paused and cancelled.
+    // New state for a shown card. The overlay stays, so focus and the scroll position do too.
     void Update(const std::vector<DownloadRow>& rows);
     void Hide();
     void UpdateBounds(const DipRect& anchor, const DipRect& area);
@@ -82,9 +81,18 @@ class DownloadsCardOverlay final {
     struct RowViews;
 
     void BuildViews();
+    [[nodiscard]] std::unique_ptr<RowViews> MakeRow(DownloadKey key);
+    [[nodiscard]] CefRefPtr<SurfaceDelegate> Surface(CefSize size);
+    // Adds, removes and orders the row views to match `rows_`.
+    void SyncRows();
+    void RefreshRow(RowViews& views, const DownloadRow& row);
+    void PaintRow(RowViews& views);
+    void PaintEmpty();
+    [[nodiscard]] CefRefPtr<CefLabelButton> FocusedButton() const;
+    // Puts the keyboard back in the card when the button that had it is gone or has nothing to do.
+    void KeepFocus(const CefRefPtr<CefLabelButton>& focused);
     void Create();
     void Destroy();
-    void Rebuild();
     void Refresh();
     void Place();
     void ApplyColors();
@@ -117,6 +125,10 @@ class DownloadsCardOverlay final {
     OverlayLifetime lifetime_;
     CefRefPtr<ButtonDelegate> button_delegate_;
     CefRefPtr<SurfaceDelegate> panel_delegate_;
+    CefRefPtr<SurfaceDelegate> scroll_delegate_;
+    CefRefPtr<SurfaceDelegate> list_delegate_;
+    // Gives each row's buttons ids that stay theirs while other rows come and go.
+    int next_row_ = 0;
     std::vector<CefRefPtr<SurfaceDelegate>> surface_delegates_;
     bool detached_ = false;
 };
@@ -124,6 +136,12 @@ class DownloadsCardOverlay final {
 // A rounded progress bar, `width` x `height` DIP, filled to `fraction` (0 to 1).
 [[nodiscard]] CefRefPtr<CefImage> DownloadBarImage(int width, int height, double fraction,
                                                    ArgbColor track, ArgbColor fill);
+
+// The toolbar button: `arrow`, and under it a progress bar while something runs. Both are one
+// image, so the arrow stays in place when the bar comes and goes. Null if `arrow` has no pixels.
+[[nodiscard]] CefRefPtr<CefImage> DownloadsButtonImage(const CefRefPtr<CefImage>& arrow,
+                                                       bool running, std::optional<double> progress,
+                                                       ArgbColor track, ArgbColor fill);
 
 }  // namespace island
 

@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "downloads_card_overlay.h"
 #include "include/base/cef_bind.h"
 #include "include/base/cef_callback.h"
 #include "include/cef_image.h"
@@ -2119,8 +2120,6 @@ std::optional<DipRect> BrowserChrome::DownloadsButtonBoundsInWindow() const {
     return DipRect{.x = origin.x, .y = origin.y, .width = size.width, .height = size.height};
 }
 
-// The arrow, and under it the progress while something runs. Both are one image, so the arrow
-// stays in place when the bar comes and goes.
 void BrowserChrome::ApplyDownloadsButton() {
     const bool native = tokens_.look == LookPreset::kNative;
     downloads_button_->SetBackgroundColor(
@@ -2143,40 +2142,11 @@ void BrowserChrome::ApplyDownloadsButton() {
     if (!arrow.has_value()) {
         return;
     }
-    constexpr int kWidth = 16;
-    constexpr int kHeight = 22;
-    constexpr int kArrowTop = 3;
-    constexpr int kBarTop = 19;
-    constexpr int kBarHeight = 3;
-    CefRefPtr<CefImage> image = CefImage::CreateImage();
-    for (const int scale : {1, 2}) {
-        RasterBitmap bitmap = NewRasterBitmap(kWidth, kHeight, scale);
-        int width = 0;
-        int height = 0;
-        const CefRefPtr<CefBinaryValue> pixels =
-            (*arrow)->GetAsBitmap(static_cast<float>(scale), CEF_COLOR_TYPE_BGRA_8888,
-                                  CEF_ALPHA_TYPE_PREMULTIPLIED, width, height);
-        if (pixels == nullptr) {
-            return;
-        }
-        std::vector<std::uint8_t> data(pixels->GetSize());
-        pixels->GetData(data.data(), data.size(), 0);
-        CompositePremultiplied(bitmap, data.data(), width, height, 0, kArrowTop * scale);
-        if (downloads_state_.running) {
-            constexpr CornerRadii kRound{1, 1, 1, 1};
-            FillRoundedRect(bitmap, 0, kBarTop, kWidth, kBarHeight, kRound, tokens_.border_strong);
-            if (downloads_state_.progress) {
-                const int filled = std::max(
-                    kBarHeight,
-                    static_cast<int>(std::clamp(*downloads_state_.progress, 0.0, 1.0) * kWidth));
-                FillRoundedRect(bitmap, 0, kBarTop, filled, kBarHeight, kRound, tokens_.accent);
-            }
-        }
-        image->AddBitmap(static_cast<float>(scale), bitmap.width_px, bitmap.height_px,
-                         CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bitmap.bgra.data(),
-                         bitmap.bgra.size());
+    if (CefRefPtr<CefImage> image =
+            DownloadsButtonImage(*arrow, downloads_state_.running, downloads_state_.progress,
+                                 tokens_.border_strong, tokens_.accent)) {
+        downloads_button_->SetImage(CEF_BUTTON_STATE_NORMAL, image);
     }
-    downloads_button_->SetImage(CEF_BUTTON_STATE_NORMAL, image);
 }
 
 void BrowserChrome::SetReaderState(bool available, bool active) {

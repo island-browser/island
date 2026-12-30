@@ -17,6 +17,9 @@ namespace island {
 
 enum class DownloadState { kRunning, kPaused, kDone, kCancelled, kFailed };
 
+// What a button on a row asks for.
+enum class DownloadAction { kPause, kResume, kCancel, kReveal };
+
 // Download numbers repeat between profiles, so a download is known by its page and number.
 struct DownloadKey {
     int browser = 0;
@@ -41,6 +44,8 @@ struct DownloadRow {
     bool reporting = true;
     // The file of a finished download is no longer where it was saved.
     bool missing = false;
+
+    bool operator==(const DownloadRow&) const = default;
 };
 
 // One report about a running download.
@@ -63,7 +68,7 @@ class DownloadList {
     // Looks at the files: a finished download whose file is gone is missing, and one that
     // reports no more is done once its file has the full size.
     void CheckFiles();
-    // Drops every row that is over. The files stay.
+    // Drops every row that is over, or whose page is gone. The files stay.
     void ClearFinished();
 
     // Newest first.
@@ -71,8 +76,9 @@ class DownloadList {
     [[nodiscard]] const DownloadRow* Find(DownloadKey key) const;
     // Whether anything was ever downloaded: the toolbar button stays from then on.
     [[nodiscard]] bool used() const noexcept { return used_; }
+    // A download that is still reporting. One whose page is gone does not count, so the button
+    // cannot stay lit over something that will never be heard from again.
     [[nodiscard]] bool Running() const;
-    [[nodiscard]] bool HasFinished() const;
     // How far the running downloads are, from 0 to 1. Empty when nothing runs or when no
     // running download has a known size.
     [[nodiscard]] std::optional<double> Progress() const;
@@ -88,6 +94,19 @@ class DownloadList {
     return state != DownloadState::kRunning && state != DownloadState::kPaused;
 }
 
+// Whether Clear removes this row.
+[[nodiscard]] constexpr bool IsDownloadClearable(const DownloadRow& row) noexcept {
+    return IsDownloadOver(row.state) || !row.reporting;
+}
+
+// A row's two buttons: the leading one and the trailing one.
+struct DownloadRowActions {
+    std::optional<DownloadAction> first;
+    std::optional<DownloadAction> second;
+};
+
+[[nodiscard]] DownloadRowActions DownloadActionsFor(const DownloadRow& row);
+
 // "12 of 48 MB", or only what has arrived while the size is unknown. Decimal units, as Finder.
 [[nodiscard]] std::string DownloadSizeText(std::int64_t received, std::int64_t total);
 
@@ -100,6 +119,9 @@ class DownloadList {
 
 // `name` cut in the middle to at most `max_characters`, keeping its end and so its extension.
 [[nodiscard]] std::string ElideDownloadName(std::string_view name, std::size_t max_characters);
+
+// `site` cut at the start, so that the domain it ends with stays whole.
+[[nodiscard]] std::string ElideDownloadSite(std::string_view site, std::size_t max_characters);
 
 }  // namespace island
 

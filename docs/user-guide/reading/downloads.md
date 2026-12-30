@@ -13,4 +13,4 @@ the list:
 * **Clear** removes finished rows from the list. The files stay.
 * A file you have moved or deleted since is marked as such.
 
-Press Escape or click elsewhere to close the list. The list is kept only until you quit Island.
+Press Escape to close the list. On macOS a click elsewhere closes it too. The list is kept only until you quit Island.

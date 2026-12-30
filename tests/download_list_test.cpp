@@ -96,6 +96,50 @@ TEST_F(DownloadListTest, ClosedPageShowsNoInventedPercentAndFinishesByItsFile) {
     EXPECT_EQ(list_.rows()[0].state, DownloadState::kDone);
 }
 
+TEST_F(DownloadListTest, ClosedPageThatStoppedShortIsNotRunningAndCanBeCleared) {
+    list_.Start({1, 1}, Write("half.bin", 40), "example.com");
+    list_.Update({1, 1}, {.received = 10, .total = 100});
+    list_.PageGone(1);
+    list_.CheckFiles();
+    EXPECT_FALSE(list_.Running());
+    EXPECT_TRUE(IsDownloadClearable(list_.rows()[0]));
+    list_.ClearFinished();
+    EXPECT_TRUE(list_.rows().empty());
+}
+
+TEST_F(DownloadListTest, AFailedDownloadComesBackWhenItIsReportedAgain) {
+    list_.Start({1, 1}, Write("a.bin", 4), "example.com");
+    list_.Update({1, 1}, {.state = DownloadState::kFailed, .reason = "network error"});
+    list_.Update({1, 1}, {.received = 4, .total = 8});
+    EXPECT_EQ(list_.rows()[0].state, DownloadState::kRunning);
+    list_.Update({1, 1}, {.received = 8, .total = 8, .state = DownloadState::kDone});
+    EXPECT_EQ(list_.rows()[0].state, DownloadState::kDone);
+}
+
+TEST(DownloadActionsTest, ARowOffersWhatCanStillBeDone) {
+    DownloadRow row;
+    EXPECT_EQ(DownloadActionsFor(row).first, DownloadAction::kPause);
+    EXPECT_EQ(DownloadActionsFor(row).second, DownloadAction::kCancel);
+    row.state = DownloadState::kPaused;
+    EXPECT_EQ(DownloadActionsFor(row).first, DownloadAction::kResume);
+    row.reporting = false;
+    EXPECT_FALSE(DownloadActionsFor(row).first.has_value());
+    EXPECT_FALSE(DownloadActionsFor(row).second.has_value());
+    row.state = DownloadState::kDone;
+    EXPECT_EQ(DownloadActionsFor(row).second, DownloadAction::kReveal);
+    row.missing = true;
+    EXPECT_FALSE(DownloadActionsFor(row).second.has_value());
+    row.state = DownloadState::kFailed;
+    EXPECT_FALSE(DownloadActionsFor(row).first.has_value());
+}
+
+TEST(DownloadTextTest, LongSitesKeepTheDomainTheyEndWith) {
+    EXPECT_EQ(ElideDownloadSite("example.com", 24), "example.com");
+    EXPECT_EQ(ElideDownloadSite("paypal.com.account-check.attacker-example.net", 24),
+              "\xE2\x80\xA6"
+              "ck.attacker-example.net");
+}
+
 TEST_F(DownloadListTest, ClosedPageWhoseFileIsGoneHasStopped) {
     list_.Start({1, 1}, folder_ / "never-written", "");
     list_.PageGone(1);

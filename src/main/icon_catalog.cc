@@ -203,6 +203,10 @@ std::optional<CefRefPtr<CefImage>> IconCatalog::Load(ChromeIcon icon, ChromeIcon
 
 std::optional<CefRefPtr<CefImage>> IconCatalog::LoadTinted(ChromeIcon icon, ArgbColor color,
                                                            ChromeIconSize size) const {
+    const auto key = std::make_tuple(icon, color.argb, size);
+    if (const auto found = tinted_cache_.find(key); found != tinted_cache_.end()) {
+        return found->second;
+    }
     const std::optional<CefRefPtr<CefImage>> source =
         ReadImagePair(VariantPath(resource_root_, icon, ChromeIconTone::kText, size, "1"),
                       VariantPath(resource_root_, icon, ChromeIconTone::kText, size, "2"));
@@ -214,6 +218,7 @@ std::optional<CefRefPtr<CefImage>> IconCatalog::LoadTinted(ChromeIcon icon, Argb
         !AddTintedRepresentation(*source, tinted, kTwoXScale, color)) {
         return std::nullopt;
     }
+    tinted_cache_.emplace(key, tinted);
     return tinted;
 }
 
