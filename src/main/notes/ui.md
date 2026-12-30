@@ -160,6 +160,10 @@ Template cache of rasterized space icons keyed by id, size and color (`SpaceIcon
   `address_inner_`, which takes the ring inset. While the field is focused `ComputeCornerPatches`
   rounds that panel's corners to the inner radius (8 - 2 = 6) with the accent as the outside color,
   so the 2 DIP ring keeps one width at the ends; square child corners would cut a notch into it.
+- In every look the textfield sits 2 DIP inside `address_inner_` on all four sides: Chromium's
+  plate-colored textfield ring is drawn there and would otherwise thin the outline. The inner
+  corner patch (`AddressRingCornerPatch`) is painted before the outer one, which trims it;
+  `ApplyCornerPatches` stacks patches in order.
 - Native address focus ring: Chromium's inner textfield ring is `CEF_ColorFocusableBorderFocused`,
   clamped to a minimum contrast against `CEF_ColorWindowBackground`; a dark ring is lifted to a
   grey (94,94,94). While the Native address field is focused `BrowserWindow::ApplyAddressFocusColors`
