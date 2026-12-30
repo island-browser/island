@@ -2146,8 +2146,10 @@ void BrowserChrome::StyleSiteSearch() {
         site_chip_->SetTooltipText("Backspace in an empty field cancels");
     }
     site_chip_->SetFontList(FontList(12, ChromeFontWeight::kMedium));
-    site_chip_->SetEnabledTextColors(tokens_.text.argb);
-    site_chip_->SetBackgroundColor(tokens_.selected.argb);
+    // Native's selected fill is the solid accent, so its chip takes the soft accent pair instead.
+    const bool native = tokens_.look == LookPreset::kNative;
+    site_chip_->SetEnabledTextColors((native ? tokens_.accent_text : tokens_.text).argb);
+    site_chip_->SetBackgroundColor((native ? tokens_.accent_soft : tokens_.selected).argb);
     site_chip_holder_->SetBackgroundColor(well.argb);
     site_chip_holder_->SetVisible(chip);
     if (hint) {

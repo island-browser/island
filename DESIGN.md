@@ -399,8 +399,8 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   focusing the field keeps the query.
 - **Site search in the address field:** while the typed text names a known site, a hint
   "Tab: search <site>" sits at the right of the field in `text_secondary`, 11 px. Tab turns it into
-  a chip at the left of the field: the site name, 12 px medium in `text` on a `selected` plate with
-  radius 6, inset 3 DIP, and the field's placeholder reads "Search <site>". Arc and Graphite hide
+  a chip at the left of the field: the site name, 12 px medium, `accent_text` on `accent_soft` in
+  Native and `text` on `selected` in Arc and Graphite, with radius 6, inset 3 DIP, and the field's placeholder reads "Search <site>". Arc and Graphite hide
   Reload and Reader while the hint or chip is shown, because the sidebar field is narrow.
   Backspace in an empty field or Escape brings the typed text back.
 - **Address-field indicators (Native):** 20 DIP glyph buttons inside the 30 DIP address field, at
