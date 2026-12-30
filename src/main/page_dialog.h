@@ -46,6 +46,9 @@ class PageDialogs {
     [[nodiscard]] CefJSDialogCallback* PendingCallback(int browser) const;
     // Drops a password or link question: its page is leaving.
     void DropSiteQuestion(int browser);
+    // Refuses an alert, confirm or prompt: the tab is going elsewhere, and the page's process
+    // cannot take the new page while it waits.
+    void DropPageQuestion(int browser);
     // The person moved on in this tab, so a page they said no to may ask again.
     void Allow(int browser);
     // Answers the page. `stop` silences it from now on. False when `serial` is no longer asked.

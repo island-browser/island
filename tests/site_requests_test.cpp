@@ -168,5 +168,30 @@ TEST_F(SiteQuestionsTest, LeavingThePageDropsTheQuestionButKeepsAPageDialog) {
     EXPECT_NE(dialogs_.Pending(1), nullptr);
 }
 
+TEST_F(SiteQuestionsTest, ANavigationRefusesAPageQuestionAndKeepsTheOthers) {
+    const auto of = [](PageDialogKind kind) {
+        PageDialog dialog;
+        dialog.kind = kind;
+        return dialog;
+    };
+    for (const auto kind :
+         {PageDialogKind::kAlert, PageDialogKind::kConfirm, PageDialogKind::kPrompt}) {
+        log_.clear();
+        EXPECT_TRUE(Ask(1, of(kind)));
+        dialogs_.DropPageQuestion(1);
+        dialogs_.DropPageQuestion(1);
+        EXPECT_EQ(dialogs_.Pending(1), nullptr);
+        EXPECT_EQ(log_, "no;");
+    }
+    int browser = 2;
+    for (const auto kind : {PageDialogKind::kLeave, PageDialogKind::kReload,
+                            PageDialogKind::kPassword, PageDialogKind::kOpenLink}) {
+        EXPECT_TRUE(Ask(browser, of(kind)));
+        dialogs_.DropPageQuestion(browser);
+        EXPECT_NE(dialogs_.Pending(browser), nullptr);
+        ++browser;
+    }
+}
+
 }  // namespace
 }  // namespace island
