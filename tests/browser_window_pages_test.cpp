@@ -1815,6 +1815,26 @@ TEST(BrowserWindowPagesTest, ATypedCommandSendsItsTextAndAnUnknownOneGoesAsTyped
     }
 }
 
+// The page's context would push the slash away from the start of the prompt, where the agent
+// looks for its own commands.
+TEST(BrowserWindowPagesTest, ASlashCommandOfTheAgentGoesWithoutThePageWhetherTypedOrSaved) {
+    const ScopedAgentCommand command("true");
+    for (const auto& [typed, with_page] :
+         {std::pair{"/compact", false}, std::pair{"/mine", false}, std::pair{"why", true}}) {
+        CefRefPtr<BrowserWindow> window = MakeWindow();
+        window->SetAgentSendForTest([](std::string) { return true; });
+        ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://page.test/"));
+        window->HandleAgentPageMessageForTest(SaveCommandMessage("mine", "/review the diff"));
+        Value send = SendMessage(typed);
+        send.object_val.back().second = Value::Bool(true);
+        window->HandleAgentPageMessageForTest(send);
+        ASSERT_EQ(window->agent_queue().tasks().size(), 1U) << typed;
+        const agent::AgentTask& task = window->agent_queue().tasks()[0];
+        EXPECT_EQ(!task.context.empty(), with_page) << typed;
+        EXPECT_TRUE(task.typed) << typed;
+    }
+}
+
 TEST(BrowserWindowPagesTest, CommandsAreSavedAcrossWindowsAndADamagedFileIsKept) {
     const testing::ScopedDataHome home;
     const auto path = DefaultAgentCommandsFilePath();
@@ -4031,6 +4051,7 @@ TEST(BrowserWindowPagesTest, CollectTaskOpensACollectionReport) {
 
     ASSERT_TRUE(window.CollectFromTabs("price", {{0, "https://a.test/one"}}));
     ASSERT_EQ(qw.sent.size(), 1U);
+    EXPECT_FALSE(window.agent_queue().tasks()[0].typed);  // Island wrote this request
     EXPECT_NE(qw.sent[0].find("What to collect: price"), std::string::npos);
     EXPECT_NE(qw.sent[0].find("<page_url>https://a.test/one</page_url>"), std::string::npos);
     ASSERT_EQ(window.agent_queue().tasks().size(), 1U);

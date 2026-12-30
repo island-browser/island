@@ -119,7 +119,7 @@ header { position: relative; }
 .item { min-width: 0; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #log { scroll-behavior: auto; } }
 .user { display: flex; justify-content: flex-end; }
-.user-turn { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; width: 100%; min-width: 0; }
+.user-turn { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; width: 100%; min-width: 0; }
 .sent-chips { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px; max-width: 88%; }
 .sent-page-chip { border: 1px solid var(--border); }
 .user .bubble {
@@ -363,7 +363,7 @@ textarea::placeholder { color: var(--text-3); }
 .slash-row.save:not(:first-child) { border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
 .slash-note { padding: 5px 8px; font-size: 11.5px; line-height: 1.4; color: var(--text-2); }
 /* Under each sent message, out of sight until the message is hovered or the button has focus. */
-.save-command { opacity: 0; }
+.save-command { position: absolute; top: 100%; right: 0; padding: 0 4px; line-height: 12px; opacity: 0; }
 .user-turn:hover .save-command, .save-command:focus-visible { opacity: 1; }
 .collect-sheet label.field-label { font: 600 11px/1.4 var(--font); color: var(--text-2); }
 .collect-sheet textarea.collect-what { display: block; min-height: 108px; max-height: 40vh; resize: vertical; }
@@ -721,10 +721,13 @@ body.full-agent .composer { margin-bottom: 24px; }
           turn.appendChild(chips);
         }
         turn.appendChild(el("div", "bubble", item.text));
-        var save = el("button", "link-btn save-command", "Save as command");
-        save.type = "button";
-        save.addEventListener("click", function () { openCommandForm("", item.text); });
-        turn.appendChild(save);
+        // Only under the person's own words: a request Island wrote can hold tab titles.
+        if (item.typed) {
+          var save = el("button", "link-btn save-command", "Save as command");
+          save.type = "button";
+          save.addEventListener("click", function () { openCommandForm("", item.text); });
+          turn.appendChild(save);
+        }
         wrap.appendChild(turn);
         break;
       case "agent": wrap.appendChild(agentNode(item.text)); break;
@@ -1245,7 +1248,8 @@ body.full-agent .composer { margin-bottom: 24px; }
   var commandRequest = "";  // the save this form is waiting for
 
   function commandFormState() {
-    commandSubmit.disabled = !commandName.value.trim() || !commandText.value.trim();
+    // A request on its way keeps it off: a second send would find the name already taken.
+    commandSubmit.disabled = !!commandRequest || !commandName.value.trim() || !commandText.value.trim();
   }
   function openCommandForm(name, text) {
     commandName.value = name;
@@ -1265,6 +1269,8 @@ body.full-agent .composer { margin-bottom: 24px; }
     var result = state.commands && state.commands.result;
     if (commandScrim.hidden || !commandRequest || !result || result.request !== commandRequest) return;
     if (!result.error) { closeCommandForm(); return; }
+    commandRequest = "";
+    commandFormState();
     commandError.textContent = result.error;
     commandError.hidden = false;
   }
@@ -1272,6 +1278,7 @@ body.full-agent .composer { margin-bottom: 24px; }
     if (commandSubmit.disabled) return;
     commandError.hidden = true;
     commandRequest = "panel-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    commandFormState();
     post({ type: "save_command", request: commandRequest, name: commandName.value, text: commandText.value });
   }
   commandName.addEventListener("input", commandFormState);

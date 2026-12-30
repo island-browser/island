@@ -79,15 +79,15 @@ void BrowserWindow::ShowCommandsFixtureForDev(bool form) {
 
 void BrowserWindow::SubmitTypedAgentPrompt(std::string text, bool include_context) {
     if (std::optional<std::string> expanded = ExpandAgentCommand(agent_commands_, text)) {
-        static_cast<void>(SubmitAgentPrompt(std::move(*expanded), include_context));
-        return;
+        text = std::move(*expanded);
     }
     // A slash command of the agent's own ("/compact") is recognised only at the very start of a
-    // prompt, so the page context does not go with it. A chip the person attached still does.
+    // prompt, so the page context does not go with it, whether it was typed or a saved command
+    // holds it. A chip the person attached still does.
     if (LooksLikeSlashCommand(text) && !context_chip_.has_value()) {
         include_context = false;
     }
-    static_cast<void>(SubmitAgentPrompt(std::move(text), include_context));
+    static_cast<void>(SubmitAgentPrompt(std::move(text), include_context, /*typed=*/true));
 }
 
 }  // namespace island

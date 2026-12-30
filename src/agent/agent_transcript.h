@@ -33,6 +33,8 @@ struct TranscriptItem {
     std::string context_title;
     std::string context_url;
     std::string context_selection;
+    // The person's own words, not a request Island wrote.
+    bool typed = false;
     std::string tool_call_id;
     std::string tool_kind;
     std::string status;
@@ -47,7 +49,7 @@ struct TranscriptItem {
 
 class AgentTranscript {
   public:
-    void AddUserPrompt(std::string text, std::string context = {});
+    void AddUserPrompt(std::string text, std::string context = {}, bool typed = false);
     void AddNotice(std::string text);
     void Apply(const AcpEvent& event);
     // Marks a permission prompt answered with the given label.

@@ -80,7 +80,8 @@ and delete commands in **Settings > Agent & tools > Commands**.
 
 A name holds up to 32 letters (Latin or Cyrillic), digits and hyphens. A text holds up to 4000
 bytes, and you can keep up to 50 commands. A `/word` that is not one of your commands, such as
-`/compact` in Claude Code, is sent to the agent as you typed it, without the page context.
+`/compact` in Claude Code, is sent to the agent as you typed it, without the page context. So is a
+command whose own text starts with such a word.
 
 ## Confirmations
 

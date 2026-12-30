@@ -19,8 +19,9 @@ struct BackupEntry {
     BackupEntryKind kind;
     bool (*validate)(const std::filesystem::path&);
     std::string_view empty_contents;
-    // Added after version 1 shipped: a backup without it is still valid, and restoring that
-    // backup leaves the current file alone.
+    // Added after version 1 shipped, JSON only. It is written under "optional" instead of
+    // "files", because older versions refuse an extra entry there and ignore unknown keys of
+    // the backup. A backup without it is valid, and restoring it leaves the current file alone.
     bool optional = false;
 };
 

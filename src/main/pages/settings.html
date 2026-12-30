@@ -988,12 +988,12 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
   // --- Agent commands ---
   // The editor is static markup, so a render in the middle of typing leaves it alone.
   var editingCommand = "";  // the name being edited, empty for a new one
-  var commandRequest = "";  // the save or delete this page is waiting for
+  var commandRequest = "";  // the save this page is waiting for
+  var deleteRequest = "";   // the delete this page is waiting for
   var commandsSignature = null;
 
   function commandRequestId() {
-    commandRequest = "settings-" + Date.now() + "-" + Math.random().toString(36).slice(2);
-    return commandRequest;
+    return "settings-" + Date.now() + "-" + Math.random().toString(36).slice(2);
   }
   function openCommandEditor(command) {
     editingCommand = command ? command.name : "";
@@ -1002,15 +1002,24 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     $("command-error").hidden = true;
     $("command-editor").hidden = false;
     $("command-new").hidden = true;
+    setSaving("");
     $("command-name").focus();
   }
   function closeCommandEditor() {
     $("command-editor").hidden = true;
     $("command-new").hidden = false;
+    setSaving("");
+  }
+  // Saving stays off until the answer comes: a second send would find the name already taken.
+  function setSaving(request) {
+    commandRequest = request;
+    $("command-save").disabled = !!request;
   }
   function saveCommand() {
+    if (commandRequest) return;
     $("command-error").hidden = true;
-    post({ type: "save_command", request: commandRequestId(), original: editingCommand,
+    setSaving(commandRequestId());
+    post({ type: "save_command", request: commandRequest, original: editingCommand,
            name: $("command-name").value, text: $("command-text").value });
   }
   function renderCommands(commands) {
@@ -1039,17 +1048,23 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
         remove.addEventListener("click", function () {
           if (!window.confirm("Delete the command /" + command.name + "?")) return;
           if (editingCommand === command.name) closeCommandEditor();
-          post({ type: "delete_command", request: commandRequestId(), name: command.name });
+          deleteRequest = commandRequestId();
+          post({ type: "delete_command", request: deleteRequest, name: command.name });
         });
         row.appendChild(remove);
         box.appendChild(row);
       });
     }
     var result = commands.result || {};
+    // A delete never closes the editor: it may hold another command's unsaved text.
+    if (deleteRequest && result.request === deleteRequest) {
+      deleteRequest = "";
+      if (result.error) toast(result.error);
+      return;
+    }
     if (!commandRequest || result.request !== commandRequest) return;
-    commandRequest = "";
+    setSaving("");
     if (!result.error) { closeCommandEditor(); return; }
-    if ($("command-editor").hidden) { toast(result.error); return; }
     $("command-error").textContent = result.error;
     $("command-error").hidden = false;
   }

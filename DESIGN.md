@@ -509,7 +509,8 @@ between the groups; the active tab is the same soft `selected` fill as the selec
     selected row has `--fill`. The last row, "Save as command", sits under a hairline.
   - *Command form:* the Collect sheet's dialog with a name field, a text area (at least 108 px),
     Cancel and Save; a refusal is one line in `--danger` above the buttons. Under each sent message
-    "Save as command" is a quiet link, shown on hover and on keyboard focus.
+    "Save as command" is a quiet link, shown on hover and on keyboard focus in the gap below a
+    message the person typed, so it takes no line of its own.
   - *Settings > Agent & tools > Commands:* one row per command (`/name`, its text on two lines,
     Edit and Delete), then "New command"; the editor is a card below the list.
 - **Settings > Agent & tools > Trusted sites:** a `--surface` card listing each host with a Remove

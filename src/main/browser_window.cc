@@ -3520,7 +3520,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
     ScheduleLocalPagesRender();
 }
 
-bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context) {
+bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context, bool typed) {
     if (closing_ || TrimmedCopy(text).empty()) {
         return false;
     }
@@ -3538,7 +3538,7 @@ bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context) {
                                      : agent::TaskKind::kChat;
     context_chip_.reset();
     const agent::AgentTask task = agent_queue_.Enqueue(kind, std::move(text), std::move(context),
-                                                       static_cast<std::int64_t>(UnixNowMs()));
+                                                       static_cast<std::int64_t>(UnixNowMs()), typed);
     ScheduleLocalPagesRender();
     return task.state != agent::TaskState::kFailed;
 }
@@ -3582,7 +3582,7 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
                                                                : agent_session_->error();
             }
         } else {
-            started = SendToAgent(task.prompt, task.context);
+            started = SendToAgent(task.prompt, task.context, task.typed);
             research_read_only_ = research_read_only_ && !started;
             if (!started) {
                 start_error_ = agent_session_->error().empty() ? "The agent could not be started."
@@ -4358,7 +4358,7 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
         remember_mode(kStartModeAgent);
         // The same path as typing in the panel: open it, then send the turn.
         SetAgentPanelOpen(true);
-        const bool sent = SubmitAgentPrompt(std::string(prompt), /*include_context=*/true);
+        const bool sent = SubmitAgentPrompt(std::string(prompt), /*include_context=*/true, /*typed=*/true);
         // Tell the page whether the agent took the task, so a busy agent never
         // silently swallows what the user typed.
         const CefRefPtr<CefFrame> frame = source != nullptr ? source->GetMainFrame() : nullptr;

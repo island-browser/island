@@ -190,17 +190,20 @@ std::optional<std::string> Unpack(const fs::path& file, const fs::path& target,
         !UniqueKeys(*files) || !UniqueKeys(*binary)) {
         return "The backup does not have the expected entries.";
     }
-    std::size_t expected = 0;
-    for (const auto& entry : kBackupEntries) {
-        const auto* section = entry.kind == BackupEntryKind::kJson ? files : binary;
-        if (!entry.optional || section->FindMember(entry.path) != nullptr) ++expected;
+    const auto* optional = root->FindMember("optional");
+    if (optional != nullptr && (!optional->IsObject() || !UniqueKeys(*optional))) {
+        return "The backup does not have the expected entries.";
     }
-    if (files->object_val.size() + binary->object_val.size() != expected) {
+    const auto expected = std::count_if(kBackupEntries.begin(), kBackupEntries.end(),
+                                        [](const auto& entry) { return !entry.optional; });
+    if (files->object_val.size() + binary->object_val.size() !=
+        static_cast<std::size_t>(expected)) {
         return "The backup does not have the expected entries.";
     }
     for (const auto& entry : kBackupEntries) {
         const bool is_json = entry.kind == BackupEntryKind::kJson;
-        const auto* value = (is_json ? files : binary)->FindMember(entry.path);
+        const Value* section = entry.optional ? optional : is_json ? files : binary;
+        const auto* value = section != nullptr ? section->FindMember(entry.path) : nullptr;
         if (value == nullptr && entry.optional) continue;
         std::optional<std::string> content;
         if (value && is_json && value->IsObject() && UniqueKeys(*value)) {
@@ -322,6 +325,7 @@ std::optional<std::string> WriteBackup(const fs::path& data_dir, const fs::path&
     if (scratch.path().empty()) return "Cannot create a private directory for the backup.";
     Value files = Value::MakeObject();
     Value binary = Value::MakeObject();
+    Value optional = Value::MakeObject();
     std::size_t input_bytes = 0;
     for (const auto& entry : kBackupEntries) {
         const PathKind kind = EntryKindAt(data_dir, entry.path);
@@ -341,7 +345,7 @@ std::optional<std::string> WriteBackup(const fs::path& data_dir, const fs::path&
             if (!parsed || !parsed->IsObject() || !UniqueKeys(*parsed)) {
                 return "Invalid profile entry: " + std::string(entry.path);
             }
-            files.Set(std::string(entry.path), std::move(*parsed));
+            (entry.optional ? optional : files).Set(std::string(entry.path), std::move(*parsed));
         } else {
             binary.Set(std::string(entry.path), Value::String(Base64Encode(*content)));
         }
@@ -353,7 +357,8 @@ std::optional<std::string> WriteBackup(const fs::path& data_dir, const fs::path&
                             .Set("app_version", Value::String(std::string(app_version)))
                             .Set("created", Value::String(UtcTimestamp()))
                             .Set("files", std::move(files))
-                            .Set("binary", std::move(binary)));
+                            .Set("binary", std::move(binary))
+                            .Set("optional", std::move(optional)));
     if (contents.size() > kMaxBackupBytes) return "The backup exceeds 256 MiB.";
 
     const auto temporary = scratch.path() / "backup";

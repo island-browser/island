@@ -1557,7 +1557,8 @@ class BrowserWindow : public CefClient,
     // Returns false when the session refused the turn (it is busy with another one).
     // Queues the prompt as a chat task (it starts at once when nothing else is live). Returns
     // false when the prompt is blank or the agent could not take it.
-    bool SubmitAgentPrompt(std::string text, bool include_context);
+    // `typed` marks words of the person's own, which the panel offers to save as a command.
+    bool SubmitAgentPrompt(std::string text, bool include_context, bool typed = false);
     // Queue plumbing. StartQueuedTask is the queue's StartFn: it sends one task's prompt.
     void StartQueuedTask(const agent::AgentTask& task);
     // Stops the live task: cancels the turn, withdraws its confirmation cards and lets the
@@ -1645,7 +1646,7 @@ class BrowserWindow : public CefClient,
     // Takes the newest plan from the agent transcript (when it has one) and keeps the edits.
     void RefreshPlanFromTranscript();
     // Sends one user turn to the research agent (through the test seam when set).
-    bool SendToAgent(std::string text, std::string context = {});
+    bool SendToAgent(std::string text, std::string context = {}, bool typed = false);
     // Sends the plan turn of a Run, a branch, or an expand: only while the plan waits for
     // approval, and it becomes the turn the research classifies next. `approves_plan` is true
     // for a Run, whose turn may end with a plain report. `continues_run` (a failed-step retry)

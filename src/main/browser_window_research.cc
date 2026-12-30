@@ -442,11 +442,11 @@ void BrowserWindow::NoteResearchRefusal(const std::string& message) {
     }
 }
 
-bool BrowserWindow::SendToAgent(std::string text, std::string context) {
+bool BrowserWindow::SendToAgent(std::string text, std::string context, bool typed) {
     if (agent_send_for_test_) {
         return agent_send_for_test_(std::move(text));
     }
-    return agent_session_ != nullptr && agent_session_->Send(std::move(text), std::move(context));
+    return agent_session_ != nullptr && agent_session_->Send(std::move(text), std::move(context), typed);
 }
 
 std::uint64_t BrowserWindow::TurnsEnded() const {
