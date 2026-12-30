@@ -142,6 +142,53 @@ TEST(AgentSessionTest, AgentCrashSurfacesStderrAndRestartsOnNextSend) {
     ASSERT_TRUE(loop.PumpUntil([&] { return session.state() == AcpState::kReady; }));
 }
 
+TEST(AgentSessionTest, ALateAgentStillGetsTheWaitingMessage) {
+    TaskLoop loop;
+    AgentSession session(loop.dispatcher(), [] {});
+    AgentSessionConfig config = FakeAgentConfig();
+    config.command += " --late 1";
+    ASSERT_TRUE(session.Start(config));
+    ASSERT_TRUE(session.Send("hello"));
+    ASSERT_TRUE(loop.PumpUntil([&] { return OpenPermission(session) != nullptr; }));
+}
+
+TEST(AgentSessionTest, StopConnectingEndsASilentAgentAndSaysWhy) {
+    TaskLoop loop;
+    AgentSession session(loop.dispatcher(), [] {});
+    AgentSessionConfig config = FakeAgentConfig();
+    config.command += " --silent";
+    ASSERT_TRUE(session.Start(config));
+    ASSERT_TRUE(session.Send("hello"));
+    EXPECT_EQ(session.state(), AcpState::kInitializing);
+    session.StopConnecting();
+    EXPECT_EQ(session.state(), AcpState::kFailed);
+    EXPECT_FALSE(session.running());
+    EXPECT_FALSE(session.busy());
+    EXPECT_EQ(session.error(), "You stopped waiting before the agent connected.");
+}
+
+TEST(AgentSessionTest, StopConnectingLeavesAConnectedAgentAlone) {
+    TaskLoop loop;
+    AgentSession session(loop.dispatcher(), [] {});
+    ASSERT_TRUE(session.Start(FakeAgentConfig()));
+    ASSERT_TRUE(loop.PumpUntil([&] { return session.state() == AcpState::kReady; }));
+    session.StopConnecting();
+    EXPECT_EQ(session.state(), AcpState::kReady);
+    EXPECT_TRUE(session.error().empty());
+}
+
+TEST(AgentSessionTest, ARefusedStartShowsWhyAndDoesNotStayBusy) {
+    TaskLoop loop;
+    AgentSession session(loop.dispatcher(), [] {});
+    AgentSessionConfig config = FakeAgentConfig();
+    config.command += " --refuse";
+    ASSERT_TRUE(session.Start(config));
+    ASSERT_TRUE(session.Send("hello"));
+    ASSERT_TRUE(loop.PumpUntil([&] { return session.state() == AcpState::kFailed; }));
+    EXPECT_NE(session.error().find("no licence"), std::string::npos) << session.error();
+    EXPECT_FALSE(session.busy());
+}
+
 TEST(AgentSessionTest, NewChatClearsTheTranscriptAndBadCommandsReportErrors) {
     TaskLoop loop;
     AgentSession session(loop.dispatcher(), [] {});

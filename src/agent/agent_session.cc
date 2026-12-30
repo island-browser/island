@@ -157,6 +157,15 @@ void AgentSession::Cancel() {
     Changed();
 }
 
+void AgentSession::StopConnecting() {
+    const AcpState current = state();
+    if (current != AcpState::kInitializing && current != AcpState::kCreatingSession) return;
+    if (queued_prompt_.has_value()) transcript_.NoteTurnEnded("cancelled");
+    Stop();
+    error_ = "You stopped waiting before the agent connected.";
+    Changed();
+}
+
 void AgentSession::ResolvePermission(std::int64_t request_id,
                                      std::optional<std::string> option_id) {
     std::string label = "Denied";
@@ -267,6 +276,10 @@ void AgentSession::OnExit(int exit_code, std::string stderr_tail) {
 void AgentSession::OnEvent(const AcpEvent& event) {
     transcript_.Apply(event);
     if (event.type == AcpEvent::Type::kError) error_ = event.text;
+    if (event.type == AcpEvent::Type::kStateChanged && event.state == AcpState::kFailed) {
+        // It will never be sent: left in place, the turn would look open for good.
+        queued_prompt_.reset();
+    }
     if (event.type == AcpEvent::Type::kStateChanged && event.state == AcpState::kReady) {
         if (!queued_prompt_.has_value()) error_.clear();
         FlushQueuedPrompt();

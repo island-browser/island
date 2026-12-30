@@ -58,6 +58,9 @@ class AgentSession {
     // While the agent is still connecting the turn is queued. False when the
     // text is blank or a turn is already running.
     bool Send(std::string text, std::string context = {}, bool typed = false);
+    // Gives up on an agent that has not connected yet: ends its process, drops the message
+    // waiting for it and leaves the session failed with that reason. No effect otherwise.
+    void StopConnecting();
     void Cancel();
     // Developer capture only (`agent_fixture:thread`): records a user turn and agent events in the
     // transcript as if the agent had answered. An empty context uses the fixture's page and long
