@@ -7,6 +7,7 @@
 
 #include "design_tokens.h"
 #include "include/internal/cef_types_wrappers.h"
+#include "include/views/cef_label_button.h"
 #include "mouse_down_monitor.h"
 #include "overlay_card.h"
 #include "overlay_lifetime.h"
@@ -49,6 +50,9 @@ class PageDialogOverlay final {
     // The card's field has the keyboard.
     [[nodiscard]] bool has_keyboard() const;
 
+    // The colors the card was built with.
+    [[nodiscard]] const ChromeTokens& tokens() const noexcept { return tokens_; }
+
     static constexpr int kContentWidthDip = 420;
     static constexpr int kTopDip = 64;
 
@@ -57,6 +61,7 @@ class PageDialogOverlay final {
     class ButtonDelegate;
     class FieldDelegate;
 
+    void Paint(CefRefPtr<CefLabelButton> button);
     void Answer(bool ok, bool stop);
 
     PageDialogHost* host_;
