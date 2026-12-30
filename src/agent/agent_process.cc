@@ -76,7 +76,7 @@ bool AgentProcess::Start(const std::vector<std::string>&, const std::filesystem:
 }
 
 bool AgentProcess::WriteLine(std::string_view) { return false; }
-void AgentProcess::Terminate() {}
+void AgentProcess::Terminate(std::chrono::milliseconds) {}
 void AgentProcess::ReadStdout(LineCallback, ExitCallback) {}
 void AgentProcess::ReadStderr() {}
 
@@ -288,7 +288,7 @@ void AgentProcess::ReadStderr() {
     }
 }
 
-void AgentProcess::Terminate() {
+void AgentProcess::Terminate(std::chrono::milliseconds eof_grace) {
     {
         std::lock_guard<std::mutex> lock(write_mutex_);
         CloseFd(stdin_fd_);
@@ -301,7 +301,7 @@ void AgentProcess::Terminate() {
     };
     if (pid_ > 0 && running_.load()) {
         // EOF on stdin is the polite request; most agents exit on it.
-        wait_for_exit(std::chrono::milliseconds(1000));
+        wait_for_exit(eof_grace);
     }
     if (pid_ > 0 && running_.load()) {
         ::kill(-pid_, SIGTERM);

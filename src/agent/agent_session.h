@@ -115,7 +115,7 @@ class AgentSession {
     void FlushQueuedPrompt();
     void Changed();
     // Ends process_ on another thread and leaves it null.
-    void RetireProcess();
+    void RetireProcess(bool connected);
 
     Dispatcher dispatcher_;
     ChangeCallback on_change_;
@@ -125,6 +125,8 @@ class AgentSession {
     // Processes still being ended. Destroying a future waits for its thread, so quitting does not
     // leave an agent behind.
     std::vector<std::future<void>> retiring_;
+    // Gives up the keys of the running agent.
+    std::vector<std::function<void()>> revoke_;
     std::unique_ptr<AcpClient> client_;
     AgentTranscript transcript_;
     std::string error_;

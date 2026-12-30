@@ -6,6 +6,7 @@
 // Start() reports failure.
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <mutex>
@@ -39,10 +40,10 @@ class AgentProcess {
                LineCallback on_line, ExitCallback on_exit, std::string* error = nullptr);
     // Writes `line` plus '\n' to the child's stdin. Thread-safe.
     bool WriteLine(std::string_view line);
-    // Closes stdin and waits briefly for the child to exit on EOF, then sends
+    // Closes stdin and waits up to `eof_grace` for the child to exit on EOF, then sends
     // SIGTERM, then SIGKILL, to the child's process group. Joins the stdout
     // reader.
-    void Terminate();
+    void Terminate(std::chrono::milliseconds eof_grace = std::chrono::milliseconds(1000));
     [[nodiscard]] bool running() const noexcept { return running_.load(); }
 
     // The last bytes the agent wrote to stderr, for error reporting.

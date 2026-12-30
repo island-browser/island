@@ -76,7 +76,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
-- The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running.
+- The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools.
 - A slow agent start no longer shows only "Connecting...": after a few seconds the panel says a first start may be downloading the agent and offers to stop waiting. A start the agent refuses no longer leaves your message looking unsent forever.
 - macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
   agent panel.

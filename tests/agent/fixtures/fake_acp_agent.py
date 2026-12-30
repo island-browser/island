@@ -6,7 +6,7 @@ session/new, and for each session/prompt streams an echo of the last text
 block, asks for one permission, and ends the turn with the outcome.
 A prompt of "crash" exits with status 3 after writing to stderr.
 "--silent" never answers, "--refuse" rejects initialize, and "--late N"
-answers it after N seconds. "--stubborn" outlives closed input and SIGTERM,
+answers it after N seconds. "--stubborn" outlives closed input and SIGTERM (and says something when it gets the latter),
 and "--pidfile F" writes its process id to F.
 """
 import json
@@ -38,7 +38,9 @@ def update(session_id, payload):
 
 def main():
     if "--stubborn" in sys.argv:
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, lambda *_: update("s1", {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": "from the old agent"}}))
     if "--pidfile" in sys.argv:
         Path(sys.argv[sys.argv.index("--pidfile") + 1]).write_text(str(os.getpid()))
     print("fake agent booting (not JSON-RPC)", flush=True)

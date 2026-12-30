@@ -230,6 +230,50 @@ TEST(AgentSessionTest, StopDoesNotWaitForAStubbornAgentAndDestructionEndsIt) {
     std::filesystem::remove(pidfile);
 }
 
+TEST(AgentSessionTest, ANewAgentIsNotDisturbedByAStubbornOneStillEnding) {
+    const std::filesystem::path pidfile =
+        std::filesystem::temp_directory_path() / ("island-old-" + std::to_string(::getpid()));
+    std::filesystem::remove(pidfile);
+    TaskLoop loop;
+    AgentSession session(loop.dispatcher(), [] {});
+    AgentSessionConfig old = FakeAgentConfig();
+    old.command += " --silent --stubborn --pidfile " + pidfile.string();
+    ASSERT_TRUE(session.Start(old));
+    const int pid = AgentPid(pidfile);
+    ASSERT_GT(pid, 0);
+    session.StopConnecting();
+    ASSERT_TRUE(session.Start(FakeAgentConfig()));
+    ASSERT_TRUE(session.Send("hello"));
+    ASSERT_TRUE(loop.PumpUntil([&] { return OpenPermission(session) != nullptr; }));
+    EXPECT_EQ(::kill(pid, 0), 0);  // the old one is still being ended
+    // Past the SIGKILL, so that whatever it said has been delivered.
+    ASSERT_FALSE(loop.PumpUntil([] { return false; }, std::chrono::seconds(5)));
+    EXPECT_EQ(session.transcript().ToJson().find("from the old agent"), std::string::npos);
+    EXPECT_TRUE(session.error().empty()) << session.error();
+    std::filesystem::remove(pidfile);
+}
+
+TEST(AgentSessionTest, EachAgentStartGetsItsOwnKey) {
+    TaskLoop loop;
+    AgentSession session(loop.dispatcher(), [] {});
+    AgentSessionConfig config = FakeAgentConfig();
+    int issued = 0;
+    int revoked = 0;
+    config.mcp_servers[0].issue_token = [&] { return "key-" + std::to_string(++issued); };
+    config.mcp_servers[0].revoke_token = [&] { ++revoked; };
+    ASSERT_TRUE(session.Start(config));
+    EXPECT_EQ(issued, 1);
+    EXPECT_EQ(revoked, 0);
+    session.StopConnecting();
+    EXPECT_EQ(revoked, 1);  // at once, not when the process has ended
+    ASSERT_TRUE(session.Send("hello"));
+    EXPECT_EQ(issued, 2);
+    ASSERT_TRUE(loop.PumpUntil([&] { return OpenPermission(session) != nullptr; }));
+    session.NewChat();
+    EXPECT_EQ(revoked, 2);
+    EXPECT_EQ(issued, 3);
+}
+
 TEST(AgentSessionTest, NewChatClearsTheTranscriptAndBadCommandsReportErrors) {
     TaskLoop loop;
     AgentSession session(loop.dispatcher(), [] {});
