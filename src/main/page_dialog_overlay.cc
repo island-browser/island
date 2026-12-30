@@ -14,6 +14,7 @@
 #include "include/views/cef_textfield_delegate.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
+#include "native_handle.h"
 #include "search_palette_model.h"
 
 namespace island {
@@ -193,6 +194,19 @@ PageDialogOverlay::PageDialogOverlay(PageDialogHost& host, CefRefPtr<CefWindow> 
     gate_.Start(std::chrono::steady_clock::now());
     UpdateBounds();
     overlay_.get()->SetVisible(true);
+    // The window drops presses while a card is open, so they are read before it does.
+    if (void* handle = NativeHandlePointer(window_->GetWindowHandle());
+        field_ != nullptr && handle != nullptr) {
+        mouse_monitor_ = std::make_unique<MouseDownMonitor>(
+            handle, [this](bool in_view, CefPoint point, bool primary) {
+                const CefRect& card = content_bounds_;
+                const bool on_card = point.x >= card.x && point.x < card.x + card.width &&
+                                     point.y >= card.y && point.y < card.y + card.height;
+                if (host_ != nullptr && in_view && primary && !on_card) {
+                    host_->OnPageDialogPressOutside(point);
+                }
+            });
+    }
     if (field_ != nullptr && take_keyboard) {
         field_->RequestFocus();
         field_->SelectAll(/*reversed=*/false);
@@ -221,8 +235,8 @@ void PageDialogOverlay::UpdateBounds() {
     const int window_width = window_->GetBounds().width;
     const int width = std::max(0, std::min(kContentWidthDip, window_width - 2 * kInsetDip));
     card_.SetContentSize(width, height_);
-    overlay_.get()->SetBounds(OverlayCard::OverlayBoundsForContent(
-        CefRect((window_width - width) / 2, kTopDip, width, height_)));
+    content_bounds_ = CefRect((window_width - width) / 2, kTopDip, width, height_);
+    overlay_.get()->SetBounds(OverlayCard::OverlayBoundsForContent(content_bounds_));
 }
 
 void PageDialogOverlay::Detach() {
@@ -231,6 +245,7 @@ void PageDialogOverlay::Detach() {
         return;
     }
     host_ = nullptr;
+    mouse_monitor_.reset();
     button_delegate_->Detach();
     if (field_delegate_ != nullptr) {
         field_delegate_->Detach();

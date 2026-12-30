@@ -177,6 +177,43 @@ void BrowserWindow::TakeKeyboardFromPageCard() {
     window_->Activate();
 }
 
+void BrowserWindow::OnPageDialogPressOutside(CefPoint point) {
+    // Posted: what follows can remove the card whose monitor is still running.
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::PressedOutsidePageCard,
+                                                            CefRefPtr<BrowserWindow>(this), point)));
+}
+
+void BrowserWindow::PressedOutsidePageCard(CefPoint point) {
+    if (closing_ || window_ == nullptr || chrome_ == nullptr) {
+        return;
+    }
+    // Posted after the press, so a palette, the find bar or Peek that was clicked has the focus
+    // by now and the card does not.
+    const bool overlay_open = find_bar_open() ||
+                              (command_palette_ != nullptr && command_palette_->visible()) ||
+                              (search_palette_ != nullptr && search_palette_->visible());
+    const bool card_has_keys = page_dialog_card_ != nullptr && page_dialog_card_->has_keyboard();
+    const DipRect address = chrome_->AddressBoundsInWindow();
+    if (point.x >= address.x && point.x < address.x + address.width && point.y >= address.y &&
+        point.y < address.y + address.height) {
+        if (card_has_keys || !overlay_open) {
+            chrome_->BeginAddressEditing();
+        }
+        return;
+    }
+    if (!card_has_keys) {
+        return;
+    }
+    // Activating brings the card's field back as the focused view, so the focus is moved on. A
+    // hidden view cannot take it: with the conversation across the window it goes to the panel.
+    TakeKeyboardFromPageCard();
+    if (full_agent_ && agent_panel_ != nullptr) {
+        agent_panel_->Focus();
+    } else {
+        FocusBrowserView();
+    }
+}
+
 bool BrowserWindow::ShortcutsSkipPage() {
     if (window_ == nullptr) {
         return false;

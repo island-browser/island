@@ -2227,6 +2227,8 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::optional<int> DialogBrowserToShow() const;
     [[nodiscard]] bool MayPromptTakeKeyboard(int browser);
     void TakeKeyboardFromPageCard();
+    void OnPageDialogPressOutside(CefPoint point) override;
+    void PressedOutsidePageCard(CefPoint point);
     void RefreshPageDialog();
     void AnswerPageDialog(int browser, std::uint64_t serial, bool ok, std::string input,
                           bool stop);

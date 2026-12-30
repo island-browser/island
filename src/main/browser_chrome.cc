@@ -2005,7 +2005,7 @@ ChromeGeometrySnapshot BrowserChrome::view_bounds_snapshot() const {
 
 DipRect BrowserChrome::AddressBoundsInWindow() const {
     CEF_REQUIRE_UI_THREAD();
-    if (address_row_ == nullptr) {
+    if (address_row_ == nullptr || !address_row_->IsDrawn()) {
         return {};
     }
     CefPoint origin(0, 0);
