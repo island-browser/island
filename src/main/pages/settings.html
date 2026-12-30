@@ -150,6 +150,12 @@ pre.code { margin: 10px 0 0; background: var(--fill); border-radius: 6px; paddin
 .shortcuts-top .filter { flex: 1; margin-bottom: 0; }
 .filter { margin-bottom: 0; }
 input.field.filter { font: inherit; }
+textarea.field { display: block; width: 100%; min-height: 96px; resize: vertical; font: 13px/1.45 var(--font);
+  color: var(--text); background: var(--surface); border: 1px solid var(--border-2); border-radius: 6px; padding: 6px 10px; }
+textarea.field:focus { outline: 2px solid var(--text-2); outline-offset: 2px; }
+#command-error { color: var(--danger); }
+#commands-list .label small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .key-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; align-items: start; }
 @media (max-width: 900px) { .key-grid { grid-template-columns: minmax(0, 1fr); } }
 .key-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
@@ -614,6 +620,26 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
             </div>
           </div>
           <div class="group">
+            <h3 class="group-title">Commands</h3>
+            <p class="group-note">Type / in the agent panel to run one. A command only sends its text: the agent still asks before the same actions.</p>
+            <p class="group-note" id="commands-problem" role="alert" hidden></p>
+            <div class="card" id="commands-list"></div>
+            <div class="card" id="command-editor" hidden>
+              <div class="row row-block">
+                <label class="label" for="command-name">Name<small>1 to 32 letters, digits or hyphens.</small></label>
+                <input class="field" id="command-name" spellcheck="false" autocomplete="off">
+                <label class="label" for="command-text" style="display:block;margin:12px 0 8px">Text to send</label>
+                <textarea class="field" id="command-text" rows="5"></textarea>
+                <p class="note" id="command-error" role="alert" hidden></p>
+                <div class="inline" style="margin-top:12px">
+                  <button class="btn primary" id="command-save">Save</button>
+                  <button class="btn quiet" id="command-cancel">Cancel</button>
+                </div>
+              </div>
+            </div>
+            <div class="inline" style="margin-top:8px"><button class="btn" id="command-new">New command</button></div>
+          </div>
+          <div class="group">
             <h3 class="group-title">MCP endpoint</h3>
             <div class="card">
               <div class="row row-block">
@@ -957,6 +983,90 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       grid.appendChild(columns[1]);
     }
     applySearch();
+  }
+
+  // --- Agent commands ---
+  // The editor is static markup, so a render in the middle of typing leaves it alone.
+  var editingCommand = "";  // the name being edited, empty for a new one
+  var commandRequest = "";  // the save this page is waiting for
+  var deleteRequest = "";   // the delete this page is waiting for
+  var commandsSignature = null;
+
+  function commandRequestId() {
+    return "settings-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+  }
+  function openCommandEditor(command) {
+    editingCommand = command ? command.name : "";
+    $("command-name").value = command ? command.name : "";
+    $("command-text").value = command ? command.text : "";
+    $("command-error").hidden = true;
+    $("command-editor").hidden = false;
+    $("command-new").hidden = true;
+    setSaving("");
+    $("command-name").focus();
+  }
+  function closeCommandEditor() {
+    $("command-editor").hidden = true;
+    $("command-new").hidden = false;
+    setSaving("");
+  }
+  // Saving stays off until the answer comes: a second send would find the name already taken.
+  function setSaving(request) {
+    commandRequest = request;
+    $("command-save").disabled = !!request;
+  }
+  function saveCommand() {
+    if (commandRequest) return;
+    $("command-error").hidden = true;
+    setSaving(commandRequestId());
+    post({ type: "save_command", request: commandRequest, original: editingCommand,
+           name: $("command-name").value, text: $("command-text").value });
+  }
+  function renderCommands(commands) {
+    var list = commands.list || [];
+    $("commands-problem").textContent = commands.problem || "";
+    $("commands-problem").hidden = !commands.problem;
+    var signature = JSON.stringify(list);
+    if (signature !== commandsSignature) {
+      commandsSignature = signature;
+      var box = $("commands-list");
+      box.textContent = "";
+      if (!list.length) box.appendChild(el("p", "empty-state", "No commands yet."));
+      list.forEach(function (command) {
+        var row = el("div", "row");
+        var label = el("div", "label", "/" + command.name);
+        var text = el("small", "", command.text);
+        text.title = command.text;
+        label.appendChild(text);
+        row.appendChild(label);
+        var edit = el("button", "btn quiet", "Edit");
+        edit.setAttribute("aria-label", "Edit /" + command.name);
+        edit.addEventListener("click", function () { openCommandEditor(command); });
+        row.appendChild(edit);
+        var remove = el("button", "btn quiet", "Delete");
+        remove.setAttribute("aria-label", "Delete /" + command.name);
+        remove.addEventListener("click", function () {
+          if (!window.confirm("Delete the command /" + command.name + "?")) return;
+          if (editingCommand === command.name) closeCommandEditor();
+          deleteRequest = commandRequestId();
+          post({ type: "delete_command", request: deleteRequest, name: command.name });
+        });
+        row.appendChild(remove);
+        box.appendChild(row);
+      });
+    }
+    var result = commands.result || {};
+    // A delete never closes the editor: it may hold another command's unsaved text.
+    if (deleteRequest && result.request === deleteRequest) {
+      deleteRequest = "";
+      if (result.error) toast(result.error);
+      return;
+    }
+    if (!commandRequest || result.request !== commandRequest) return;
+    setSaving("");
+    if (!result.error) { closeCommandEditor(); return; }
+    $("command-error").textContent = result.error;
+    $("command-error").hidden = false;
   }
 
   function renderTrustedSites() {
@@ -1490,6 +1600,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     $("endpoint-config").textContent = endpoint.config_json || "The endpoint is off.";
     $("copy-config").disabled = !endpoint.config_json;
     $("bridge-note").textContent = endpoint.bridge_path ? "stdio bridge: " + endpoint.bridge_path : "";
+    renderCommands(s.commands || {});
     renderTrustedSites();
     renderReports();
     renderShortcuts();
@@ -1515,6 +1626,16 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
       showPane(s.focus);
     }
     applySearch();
+    showCommandFixture((s.commands || {}).fixture);
+  }
+
+  // Developer capture: the commands group in view, with the editor open for "form".
+  var commandFixtureShown = false;
+  function showCommandFixture(fixture) {
+    if (!fixture || commandFixtureShown || currentPane !== "agent") return;
+    commandFixtureShown = true;
+    if (fixture === "form") openCommandEditor((state.settings.commands.list || [])[0]);
+    $("commands-list").parentNode.scrollIntoView({ block: "start" });
   }
 
   Array.prototype.forEach.call($("theme").querySelectorAll("button"), function (button) {
@@ -1552,6 +1673,12 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
   });
   $("agent-command").addEventListener("keydown", function (event) {
     if (event.key === "Enter") { post({ type: "set_agent_command", command: $("agent-command").value }); toast("Saved"); }
+  });
+  $("command-new").addEventListener("click", function () { openCommandEditor(null); });
+  $("command-cancel").addEventListener("click", closeCommandEditor);
+  $("command-save").addEventListener("click", saveCommand);
+  $("command-name").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") saveCommand();
   });
   $("agent-open").addEventListener("click", function () { post({ type: "open_agent" }); });
   $("copy-config").addEventListener("click", function () { copyText($("endpoint-config").textContent); });
@@ -1649,6 +1776,11 @@ dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all
     if (event.key === "Escape" && state.settings && state.settings.shortcut_conflict) {
       event.preventDefault();
       post({ type: "cancel_shortcut" });
+      return;
+    }
+    if (event.key === "Escape" && !$("command-editor").hidden) {
+      event.preventDefault();
+      closeCommandEditor();
       return;
     }
     if (event.key === "Escape" && document.activeElement && document.activeElement.tagName !== "INPUT") {

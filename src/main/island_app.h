@@ -90,6 +90,10 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     void ShowQuoteFixture();
     // Developer capture only: the Collect sheet over the panel (`agent_fixture:collect`).
     void ShowCollectFixture();
+    // Developer capture only: the "/" command list or the save form in the panel
+    // (`agent_fixture:commands`, `agent_fixture:command_form`).
+    void ShowCommandsFixture();
+    void ShowCommandFormFixture();
     // Developer capture only: a sample conversation with tool rows, a Markdown reply and a queued
     // message (`agent_fixture:thread`).
     void ShowThreadFixture();

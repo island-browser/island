@@ -56,12 +56,13 @@ std::string_view TranscriptKindName(TranscriptItem::Kind kind) {
     return "notice";
 }
 
-void AgentTranscript::AddUserPrompt(std::string text, std::string context) {
+void AgentTranscript::AddUserPrompt(std::string text, std::string context, bool typed) {
     Push({.kind = TranscriptItem::Kind::kUser,
           .text = std::move(text),
           .context_title = DecodeEscapedCloseTags(TaggedValue(context, "page_title")),
           .context_url = DecodeEscapedCloseTags(TaggedValue(context, "page_url")),
-          .context_selection = DecodeEscapedCloseTags(TaggedValue(context, "selection"))});
+          .context_selection = DecodeEscapedCloseTags(TaggedValue(context, "selection")),
+          .typed = typed});
 }
 
 void AgentTranscript::AddNotice(std::string text) {
@@ -224,6 +225,7 @@ std::string AgentTranscript::ToJson() const {
                                      .Set("url", Value::String(item.context_url))
                                      .Set("selection", Value::String(item.context_selection)));
         }
+        if (item.typed) entry.Set("typed", Value::Bool(true));
         if (item.kind == TranscriptItem::Kind::kTool) {
             entry.Set("id", Value::String(item.tool_call_id))
                 .Set("tool_kind", Value::String(item.tool_kind))

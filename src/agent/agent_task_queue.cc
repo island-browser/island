@@ -54,8 +54,9 @@ bool IsFinished(TaskState state) {
 AgentTaskQueue::AgentTaskQueue(StartFn start) : start_(std::move(start)) {}
 
 AgentTask AgentTaskQueue::Enqueue(TaskKind kind, std::string prompt, std::string context,
-                                  std::int64_t now_ms) {
+                                  std::int64_t now_ms, bool typed) {
     AgentTask task;
+    task.typed = typed;
     task.id = "t" + std::to_string(next_id_++);
     task.kind = kind;
     task.title = MakeTitle(prompt);

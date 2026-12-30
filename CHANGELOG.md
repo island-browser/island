@@ -15,6 +15,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
+  command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
+  `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups.
 - Island's own cards for the messages a page shows (alert, confirm, prompt and leaving the page),
   headed with the site that asks, with a way to stop a page that keeps asking.
 - A site with an invalid certificate shows a page that says why. There is no way past it.
