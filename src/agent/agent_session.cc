@@ -131,12 +131,12 @@ void AgentSession::Stop() {
     }
 }
 
-bool AgentSession::Send(std::string text, std::string context) {
+bool AgentSession::Send(std::string text, std::string context, bool typed) {
     if (IsBlank(text) || busy()) return false;
     if (client_ == nullptr || client_->state() == AcpState::kFailed) {
         if (!Start(config_)) return false;
     }
-    transcript_.AddUserPrompt(text, context);
+    transcript_.AddUserPrompt(text, context, typed);
     if (client_->state() == AcpState::kReady) {
         client_->Prompt(text, context);
     } else {
@@ -292,7 +292,7 @@ void AgentSession::AddDevUserPrompt(std::string text, std::string context) {
             "this domain in literature without prior coordination or asking for "
             "permission.</selection>";
     }
-    transcript_.AddUserPrompt(std::move(text), std::move(context));
+    transcript_.AddUserPrompt(std::move(text), std::move(context), /*typed=*/true);
     Changed();
 }
 

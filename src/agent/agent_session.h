@@ -57,7 +57,7 @@ class AgentSession {
     // Sends a user turn, starting the agent first when it is not running.
     // While the agent is still connecting the turn is queued. False when the
     // text is blank or a turn is already running.
-    bool Send(std::string text, std::string context = {});
+    bool Send(std::string text, std::string context = {}, bool typed = false);
     void Cancel();
     // Developer capture only (`agent_fixture:thread`): records a user turn and agent events in the
     // transcript as if the agent had answered. An empty context uses the fixture's page and long

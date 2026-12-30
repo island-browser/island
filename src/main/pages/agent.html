@@ -119,7 +119,7 @@ header { position: relative; }
 .item { min-width: 0; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #log { scroll-behavior: auto; } }
 .user { display: flex; justify-content: flex-end; }
-.user-turn { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; width: 100%; min-width: 0; }
+.user-turn { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; width: 100%; min-width: 0; }
 .sent-chips { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px; max-width: 88%; }
 .sent-page-chip { border: 1px solid var(--border); }
 .user .bubble {
@@ -347,6 +347,28 @@ textarea::placeholder { color: var(--text-3); }
 .collect-btn:hover:not(:disabled) { background: var(--border); }
 .collect-btn.primary { background: var(--text); border-color: var(--text); color: var(--surface); }
 .collect-btn:disabled { opacity: .45; cursor: default; }
+/* The "/" list sits over the composer and never moves it. */
+.composer { position: relative; }
+.slash { position: absolute; left: -1px; right: -1px; bottom: calc(100% + 6px); z-index: 9; padding: 4px;
+  max-height: min(264px, 50vh); overflow-y: auto; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow); }
+.slash-row { display: flex; align-items: baseline; gap: 8px; min-height: 28px; padding: 5px 8px;
+  border-radius: var(--radius-sm); cursor: pointer; }
+.slash-row[aria-selected="true"] { background: var(--fill); }
+.slash-name { flex: none; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 12px/1.45 var(--mono); color: var(--text); }
+.slash-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 12px; color: var(--text-2); }
+.slash-row.save { color: var(--text-2); font-size: 12px; }
+.slash-row.save:not(:first-child) { border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.slash-note { padding: 5px 8px; font-size: 11.5px; line-height: 1.4; color: var(--text-2); }
+/* Under each sent message, out of sight until the message is hovered or the button has focus. */
+.save-command { position: absolute; top: 100%; right: 0; padding: 0 4px; line-height: 12px; opacity: 0; }
+.user-turn:hover .save-command, .save-command:focus-visible { opacity: 1; }
+.collect-sheet label.field-label { font: 600 11px/1.4 var(--font); color: var(--text-2); }
+.collect-sheet textarea.collect-what { display: block; min-height: 108px; max-height: 40vh; resize: vertical; }
+.collect-sheet textarea.collect-what:focus-visible { border-color: var(--text-2); }
+.form-error { margin: 0; font-size: 12px; line-height: 1.4; color: var(--danger); }
 body.full-agent { padding-inline: max(0px, (100% - 800px) / 2); }
 body.full-agent header { padding-left: max(14px, 84px - max(0px, (100vw - 800px) / 2)); }
 body.full-agent #log { padding-block: 24px; gap: 18px; }
@@ -377,7 +399,8 @@ body.full-agent .composer { margin-bottom: 24px; }
 <footer>
   <div id="confirmations" role="alertdialog" aria-label="The agent needs your approval" hidden></div>
   <div class="composer">
-    <textarea id="input" rows="1" placeholder="Ask about this tab or anything" aria-label="Message the agent"></textarea>
+    <div class="slash" id="slash" role="listbox" aria-label="Commands" hidden></div>
+    <textarea id="input" rows="1" placeholder="Ask about this tab or anything" aria-label="Message the agent" aria-controls="slash" aria-autocomplete="list"></textarea>
     <div class="composer-row">
       <div class="chiprow" id="chiprow" hidden>
         <div class="context-plate" id="context-plate">
@@ -405,6 +428,21 @@ body.full-agent .composer { margin-bottom: 24px; }
     <div class="collect-actions">
       <button class="collect-btn" id="collect-cancel" type="button">Cancel</button>
       <button class="collect-btn primary" id="collect-submit" type="submit" disabled>Collect</button>
+    </div>
+  </form>
+</div>
+<div class="collect-scrim" id="command-scrim" hidden>
+  <form class="collect-sheet" id="command-sheet" role="dialog" aria-modal="true" aria-labelledby="command-title">
+    <h2 id="command-title">Save as command</h2>
+    <label class="field-label" for="command-name">Name</label>
+    <input class="collect-what" id="command-name" type="text" autocomplete="off" spellcheck="false"
+      placeholder="letters, digits and hyphens">
+    <label class="field-label" for="command-text">Text to send</label>
+    <textarea class="collect-what" id="command-text" rows="6"></textarea>
+    <p class="form-error" id="command-error" role="alert" hidden></p>
+    <div class="collect-actions">
+      <button class="collect-btn" id="command-cancel" type="button">Cancel</button>
+      <button class="collect-btn primary" id="command-submit" type="submit" disabled>Save</button>
     </div>
   </form>
 </div>
@@ -683,6 +721,13 @@ body.full-agent .composer { margin-bottom: 24px; }
           turn.appendChild(chips);
         }
         turn.appendChild(el("div", "bubble", item.text));
+        // Only under the person's own words: a request Island wrote can hold tab titles.
+        if (item.typed) {
+          var save = el("button", "link-btn save-command", "Save as command");
+          save.type = "button";
+          save.addEventListener("click", function () { openCommandForm("", item.text); });
+          turn.appendChild(save);
+        }
         wrap.appendChild(turn);
         break;
       case "agent": wrap.appendChild(agentNode(item.text)); break;
@@ -1080,11 +1125,207 @@ body.full-agent .composer { margin-bottom: 24px; }
     root.setAttribute("data-theme", theme.dark ? "dark" : "light");
   }
 
+  // --- Commands ---
+  // "/" at the start of an otherwise empty word lists the person's commands. Island expands
+  // "/name" itself when the message is sent, so the page only fills in the name.
+  var slashBox = document.getElementById("slash");
+  var slashMatches = [];
+  var slashIndex = -1;       // slashMatches.length is the "Save as command" row
+  var slashQuery = null;     // null while the list is closed
+  var slashDismissed = null; // the text Esc closed the list on
+  var slashSignature = "";
+
+  function commandList() { return (state.commands && state.commands.list) || []; }
+
+  function closeSlash() {
+    slashQuery = null;
+    slashSignature = "";
+    slashBox.hidden = true;
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function updateSlash() {
+    var value = input.value;
+    if (value !== slashDismissed) slashDismissed = null;
+    if (!/^\/\S*$/.test(value) || slashDismissed !== null || document.activeElement !== input) {
+      closeSlash();
+      return;
+    }
+    var query = value.slice(1).toLowerCase();
+    var matches = commandList().filter(function (command) {
+      return command.name.toLowerCase().indexOf(query) === 0;
+    });
+    var problem = (state.commands && state.commands.problem) || "";
+    var signature = JSON.stringify([query, matches, problem]);
+    if (signature === slashSignature) return;
+    if (query !== slashQuery) slashIndex = matches.length ? 0 : -1;
+    else if (slashIndex > matches.length) slashIndex = matches.length;
+    slashSignature = signature;
+    slashQuery = query;
+    slashMatches = matches;
+    renderSlash(problem);
+  }
+
+  function renderSlash(problem) {
+    slashBox.textContent = "";
+    if (problem) slashBox.appendChild(el("div", "slash-note", problem));
+    function row(index, className) {
+      var node = el("div", "slash-row" + (className ? " " + className : ""));
+      node.id = "slash-" + index;
+      node.setAttribute("role", "option");
+      // The composer keeps the focus.
+      node.addEventListener("mousedown", function (event) { event.preventDefault(); });
+      node.addEventListener("click", function () { chooseSlash(index); });
+      node.addEventListener("mousemove", function () {
+        if (slashIndex !== index) { slashIndex = index; markSlash(); }
+      });
+      slashBox.appendChild(node);
+      return node;
+    }
+    slashMatches.forEach(function (command, index) {
+      var node = row(index);
+      node.appendChild(el("span", "slash-name", "/" + command.name));
+      node.appendChild(el("span", "slash-text", command.text));
+      node.title = command.text;
+    });
+    row(slashMatches.length, "save").textContent = "Save as command\u2026";
+    slashBox.hidden = false;
+    markSlash();
+  }
+
+  function markSlash() {
+    var active = "";
+    Array.prototype.forEach.call(slashBox.querySelectorAll(".slash-row"), function (node, index) {
+      var selected = index === slashIndex;
+      node.setAttribute("aria-selected", selected ? "true" : "false");
+      if (selected) {
+        active = node.id;
+        node.scrollIntoView({ block: "nearest" });
+      }
+    });
+    if (active) input.setAttribute("aria-activedescendant", active);
+    else input.removeAttribute("aria-activedescendant");
+  }
+
+  function chooseSlash(index) {
+    var command = slashMatches[index];
+    var typed = input.value.slice(1);
+    closeSlash();
+    input.value = command ? "/" + command.name + " " : "";
+    autosize();
+    render();
+    if (!command) openCommandForm(slashMatches.length ? "" : typed, "");
+  }
+
+  // True when the list used the key.
+  function slashKey(event) {
+    if (slashQuery === null || event.isComposing) return false;
+    var count = slashMatches.length + 1;
+    if (event.key === "ArrowDown") {
+      slashIndex = (slashIndex + 1) % count;
+      markSlash();
+    } else if (event.key === "ArrowUp") {
+      slashIndex = slashIndex <= 0 ? count - 1 : slashIndex - 1;
+      markSlash();
+    } else if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && slashIndex >= 0) {
+      chooseSlash(slashIndex);
+    } else if (event.key === "Escape") {
+      slashDismissed = input.value;
+      closeSlash();
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  var commandScrim = document.getElementById("command-scrim");
+  var commandName = document.getElementById("command-name");
+  var commandText = document.getElementById("command-text");
+  var commandError = document.getElementById("command-error");
+  var commandSubmit = document.getElementById("command-submit");
+  var commandRequest = "";  // the save this form is waiting for
+
+  function commandFormState() {
+    // A request on its way keeps it off: a second send would find the name already taken.
+    commandSubmit.disabled = !!commandRequest || !commandName.value.trim() || !commandText.value.trim();
+  }
+  function openCommandForm(name, text) {
+    commandName.value = name;
+    commandText.value = text;
+    commandError.hidden = true;
+    commandRequest = "";
+    commandScrim.hidden = false;
+    commandFormState();
+    (name ? commandText : commandName).focus();
+  }
+  function closeCommandForm() {
+    commandScrim.hidden = true;
+    commandRequest = "";
+    input.focus();
+  }
+  function showCommandResult() {
+    var result = state.commands && state.commands.result;
+    if (commandScrim.hidden || !commandRequest || !result || result.request !== commandRequest) return;
+    if (!result.error) { closeCommandForm(); return; }
+    commandRequest = "";
+    commandFormState();
+    commandError.textContent = result.error;
+    commandError.hidden = false;
+  }
+  function saveCommand() {
+    if (commandSubmit.disabled) return;
+    commandError.hidden = true;
+    commandRequest = "panel-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    commandFormState();
+    post({ type: "save_command", request: commandRequest, name: commandName.value, text: commandText.value });
+  }
+  commandName.addEventListener("input", commandFormState);
+  commandText.addEventListener("input", commandFormState);
+  commandText.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); saveCommand(); }
+  });
+  document.getElementById("command-sheet").addEventListener("submit", function (event) {
+    event.preventDefault();
+    saveCommand();
+  });
+  document.getElementById("command-cancel").addEventListener("click", closeCommandForm);
+  commandScrim.addEventListener("click", function (event) {
+    if (event.target === commandScrim) closeCommandForm();
+  });
+  commandScrim.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeCommandForm();
+    }
+  }, true);
+
+  // Developer capture: Island asks for the list or the form to be shown.
+  var shownFixture = "";
+  function showCommandFixture() {
+    var fixture = (state.commands && state.commands.fixture) || "";
+    if (!fixture || fixture === shownFixture) return;
+    shownFixture = fixture;
+    if (fixture === "form") {
+      openCommandForm("shorter", "Rewrite your last answer in half the words.");
+      return;
+    }
+    input.value = "/";
+    input.focus();
+    autosize();
+    render();
+    updateSlash();
+  }
+
   function submit(text) {
     text = (text || "").trim();
     if (!text) return;
     post({ type: "send", text: text, include_context: includeContext });
     input.value = "";
+    slashDismissed = null;
+    closeSlash();
     autosize();
     render();
   }
@@ -1096,13 +1337,17 @@ body.full-agent .composer { margin-bottom: 24px; }
 
   // Esc answers "cancel" to the oldest pending confirmation before anything else uses it.
   document.addEventListener("keydown", function (event) {
+    if (slashQuery !== null) return;  // Esc closes only the "/" list, further down
     if (event.key === "Escape" && menu.hidden && !event.isComposing && cancelFirstConfirmation()) {
       event.preventDefault();
       event.stopPropagation();
     }
   }, true);
-  input.addEventListener("input", function () { autosize(); render(); });
+  input.addEventListener("input", function () { autosize(); render(); updateSlash(); });
+  input.addEventListener("focus", updateSlash);
+  input.addEventListener("blur", closeSlash);
   input.addEventListener("keydown", function (event) {
+    if (slashKey(event)) return;
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       submit(input.value);
@@ -1228,7 +1473,11 @@ body.full-agent .composer { margin-bottom: 24px; }
     if ("providers" in next) state.providers = next.providers || [];
     if ("env_override" in next) state.env_override = !!next.env_override;
     if ("env_command" in next) state.env_command = next.env_command || "";
+    if (next.commands) state.commands = next.commands;
     render();
+    updateSlash();
+    showCommandResult();
+    showCommandFixture();
     if (next.focus_task) {
       tasksBox.querySelectorAll("[data-task]").forEach(function (row) {
         if (row.dataset.task === next.focus_task) {

@@ -1,6 +1,11 @@
 # Agent and tools settings
 
-The Agent & tools section sets up the sidebar agent and the MCP endpoint, and lists your research reports.
+The Agent & tools section sets up the sidebar agent and the MCP endpoint, holds your agent commands, and lists your research reports.
+
+## Commands
+
+The commands you run by typing `/` in the agent panel. **New command** adds one, **Edit** changes its
+name or text, and **Delete** removes it. See [Commands](../agent/agent-panel.md#commands).
 
 {% hint style="warning" %}
 **The agent does not work on Windows yet.** The sidebar agent and the MCP endpoint need macOS or Linux.

@@ -25,7 +25,9 @@
 //       `agent_fixture:collect` opens the Collect sheet. `agent_fixture:thread` fills the panel
 //       with a sample conversation (a user message, three tool rows, a Markdown reply) and one
 //       queued message. `agent_fixture:article` shows one finished question about an article
-//       on tides. `report_fixture:collection` opens a collection report with its Export
+//       on tides. `agent_fixture:commands` opens the "/" command list and
+//       `agent_fixture:command_form` the save form. After either, `settings:agent` shows the
+//       commands group. `report_fixture:collection` opens a collection report with its Export
 //       menu open.
 //       `address_type:<text>` puts text in the address field. `press:<key>` (tab, shift_tab,
 //       caps_tab, backspace, escape, return, down) and `type:<text>` send key events to the

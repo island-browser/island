@@ -339,6 +339,7 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
         history_ = std::make_unique<HistoryRecorder>(std::move(history_options));
         reports_path_ = ReportStore::DefaultReportsFilePath();
         reports_ = ReportStore::Load(reports_path_).state;
+        LoadAgentCommandsFrom(DefaultAgentCommandsFilePath());
     }
     keymap_ = Keymap::WithOverrides(prefs_.keybindings);
     sleep_policy_.SetMinutes(prefs_.tab_sleep_minutes);
@@ -1628,7 +1629,8 @@ std::string BrowserWindow::AgentPanelStateJson() const {
             .Set("confirmations", ConfirmationsStateJson())
             .Set("tasks", TasksStateJson())
             .Set("focus_task", json::Value::String(focus_task_))
-            .Set("collect", CollectSheetStateJson());
+            .Set("collect", CollectSheetStateJson())
+            .Set("commands", AgentCommandsStateJson());
     json::Value providers = AgentProvidersStateJson();
     for (auto& [key, value] : providers.object_val) {
         if (key == "provider" || key == "providers" || key == "env_override" ||
@@ -2037,6 +2039,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("platform", Value::String(platform))
             .Set("agent", std::move(agent))
             .Set("trusted_sites", TrustedSitesJson())
+            .Set("commands", AgentCommandsStateJson())
             .Set("endpoint", std::move(endpoint))
             .Set("shortcuts", std::move(shortcuts))
             .Set("reports", ReportsListJson())
@@ -2565,6 +2568,9 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
     }
     if (HandleUpdateMessage(type, message)) {
         ScheduleLocalPagesRender();
+        return;
+    }
+    if (HandleAgentCommandMessage(type, message)) {
         return;
     }
     if (type == "set_theme") {
@@ -3458,10 +3464,13 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
         HandleConfirmMessage(message);
         return;
     }
+    if (HandleAgentCommandMessage(type, message)) {
+        return;
+    }
     EnsureAgentSession();
     if (type == "send") {
-        SubmitAgentPrompt(std::string(message.StringOr("text", "")),
-                          message.BoolOr("include_context", true));
+        SubmitTypedAgentPrompt(std::string(message.StringOr("text", "")),
+                               message.BoolOr("include_context", true));
     } else if (type == "clear_context") {
         context_chip_.reset();
     } else if (type == "collect") {
@@ -3511,7 +3520,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
     ScheduleLocalPagesRender();
 }
 
-bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context) {
+bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context, bool typed) {
     if (closing_ || TrimmedCopy(text).empty()) {
         return false;
     }
@@ -3529,7 +3538,7 @@ bool BrowserWindow::SubmitAgentPrompt(std::string text, bool include_context) {
                                      : agent::TaskKind::kChat;
     context_chip_.reset();
     const agent::AgentTask task = agent_queue_.Enqueue(kind, std::move(text), std::move(context),
-                                                       static_cast<std::int64_t>(UnixNowMs()));
+                                                       static_cast<std::int64_t>(UnixNowMs()), typed);
     ScheduleLocalPagesRender();
     return task.state != agent::TaskState::kFailed;
 }
@@ -3573,7 +3582,7 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
                                                                : agent_session_->error();
             }
         } else {
-            started = SendToAgent(task.prompt, task.context);
+            started = SendToAgent(task.prompt, task.context, task.typed);
             research_read_only_ = research_read_only_ && !started;
             if (!started) {
                 start_error_ = agent_session_->error().empty() ? "The agent could not be started."
@@ -4349,7 +4358,7 @@ void BrowserWindow::HandleStartPageMessage(const json::Value& message,
         remember_mode(kStartModeAgent);
         // The same path as typing in the panel: open it, then send the turn.
         SetAgentPanelOpen(true);
-        const bool sent = SubmitAgentPrompt(std::string(prompt), /*include_context=*/true);
+        const bool sent = SubmitAgentPrompt(std::string(prompt), /*include_context=*/true, /*typed=*/true);
         // Tell the page whether the agent took the task, so a busy agent never
         // silently swallows what the user typed.
         const CefRefPtr<CefFrame> frame = source != nullptr ? source->GetMainFrame() : nullptr;

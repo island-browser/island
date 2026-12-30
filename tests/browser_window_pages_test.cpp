@@ -1781,6 +1781,85 @@ TEST(BrowserWindowPagesTest, TheReadOnlyRuleOutlastsAResearchUntilAnotherMessage
     EXPECT_EQ(window->ResearchReadOnlyRun(), 0U);
 }
 
+Value SendMessage(std::string text) {
+    return Value::MakeObject()
+        .Set("type", Value::String("send"))
+        .Set("text", Value::String(std::move(text)))
+        .Set("include_context", Value::Bool(false));
+}
+
+Value SaveCommandMessage(std::string name, std::string text) {
+    return Value::MakeObject()
+        .Set("type", Value::String("save_command"))
+        .Set("request", Value::String("r1"))
+        .Set("original", Value::String(""))
+        .Set("name", Value::String(std::move(name)))
+        .Set("text", Value::String(std::move(text)));
+}
+
+TEST(BrowserWindowPagesTest, ATypedCommandSendsItsTextAndAnUnknownOneGoesAsTyped) {
+    const ScopedAgentCommand command("true");
+    for (const auto& [typed, expected] :
+         {std::pair{"/Кратко and the price", "Be brief.\n\nand the price"},
+          std::pair{"/compact", "/compact"}}) {
+        CefRefPtr<BrowserWindow> window = MakeWindow();
+        std::vector<std::string> sent;
+        window->SetAgentSendForTest([&sent](std::string text) {
+            sent.push_back(std::move(text));
+            return true;
+        });
+        window->HandleAgentPageMessageForTest(SaveCommandMessage("кратко", "Be brief."));
+        window->HandleAgentPageMessageForTest(SendMessage(typed));
+        ASSERT_EQ(sent.size(), 1U) << typed;
+        EXPECT_EQ(sent[0], expected);
+    }
+}
+
+// The page's context would push the slash away from the start of the prompt, where the agent
+// looks for its own commands.
+TEST(BrowserWindowPagesTest, ASlashCommandOfTheAgentGoesWithoutThePageWhetherTypedOrSaved) {
+    const ScopedAgentCommand command("true");
+    for (const auto& [typed, with_page] :
+         {std::pair{"/compact", false}, std::pair{"/mine", false}, std::pair{"why", true}}) {
+        CefRefPtr<BrowserWindow> window = MakeWindow();
+        window->SetAgentSendForTest([](std::string) { return true; });
+        ASSERT_TRUE(window->SetTabAddressForTest(0, 0, "https://page.test/"));
+        window->HandleAgentPageMessageForTest(SaveCommandMessage("mine", "/review the diff"));
+        Value send = SendMessage(typed);
+        send.object_val.back().second = Value::Bool(true);
+        window->HandleAgentPageMessageForTest(send);
+        ASSERT_EQ(window->agent_queue().tasks().size(), 1U) << typed;
+        const agent::AgentTask& task = window->agent_queue().tasks()[0];
+        EXPECT_EQ(!task.context.empty(), with_page) << typed;
+        EXPECT_TRUE(task.typed) << typed;
+    }
+}
+
+TEST(BrowserWindowPagesTest, CommandsAreSavedAcrossWindowsAndADamagedFileIsKept) {
+    const testing::ScopedDataHome home;
+    const auto path = DefaultAgentCommandsFilePath();
+    WriteFile(path, "not json");
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetAgentCommandsPathForTest(path);
+    EXPECT_TRUE(window->agent_commands().empty());
+
+    window->HandleAgentPageMessageForTest(SaveCommandMessage("bad name", "text"));
+    EXPECT_TRUE(window->agent_commands().empty());
+    EXPECT_TRUE(std::filesystem::exists(path));
+
+    window->HandleSettingsMessageForTest(SaveCommandMessage("mine", "text"));
+    EXPECT_TRUE(std::filesystem::exists(path.parent_path() / "commands.damaged-1.json"));
+    CefRefPtr<BrowserWindow> next = MakeWindow();
+    next->SetAgentCommandsPathForTest(path);
+    EXPECT_EQ(next->agent_commands(), (std::vector<AgentCommand>{{"mine", "text"}}));
+
+    next->HandleSettingsMessageForTest(Value::MakeObject()
+                                           .Set("type", Value::String("delete_command"))
+                                           .Set("name", Value::String("mine")));
+    EXPECT_TRUE(next->agent_commands().empty());
+    EXPECT_TRUE(LoadAgentCommands(path).commands.empty());
+}
+
 TEST(BrowserWindowPagesTest, APlanWithoutAReportWaitsForApprovalWithoutCompleting) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     window->SetPlanPageUrlForTest(std::string(kPlanUrl));
@@ -3972,6 +4051,7 @@ TEST(BrowserWindowPagesTest, CollectTaskOpensACollectionReport) {
 
     ASSERT_TRUE(window.CollectFromTabs("price", {{0, "https://a.test/one"}}));
     ASSERT_EQ(qw.sent.size(), 1U);
+    EXPECT_FALSE(window.agent_queue().tasks()[0].typed);  // Island wrote this request
     EXPECT_NE(qw.sent[0].find("What to collect: price"), std::string::npos);
     EXPECT_NE(qw.sent[0].find("<page_url>https://a.test/one</page_url>"), std::string::npos);
     ASSERT_EQ(window.agent_queue().tasks().size(), 1U);

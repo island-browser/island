@@ -24,6 +24,7 @@ add_library(island_browser_core STATIC
     browser_window_session.cc
     browser_window_workflows.cc
     browser_window_backup.cc
+    browser_window_commands.cc
     browser_window_print.cc
     notice_overlay.cc
     browser_window_web_data.cc
@@ -57,6 +58,7 @@ add_library(island_browser_core STATIC
     browser_window_retire.cc
     icon_catalog.cc
     history_recorder.cc
+    agent_commands.cc
     backup.cc
     island_app.cc
     remote_debugging.cc

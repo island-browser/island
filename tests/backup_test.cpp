@@ -5,8 +5,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
+#include <vector>
 
+#include "agent_commands.h"
 #include "json_util.h"
 #include "prefs_store.h"
 #include "session_store.h"
@@ -50,9 +53,14 @@ TEST_F(BackupTest, ExportsOnlyTheDeclaredEntriesInAPrivateFile) {
     const auto* binary = envelope->FindMember("binary");
     ASSERT_NE(files, nullptr);
     ASSERT_NE(binary, nullptr);
-    EXPECT_EQ(files->object_val.size() + binary->object_val.size(), kBackupEntries.size());
+    const auto* optional = envelope->FindMember("optional");
+    ASSERT_NE(optional, nullptr);
+    EXPECT_EQ(files->object_val.size() + binary->object_val.size() + optional->object_val.size(),
+              kBackupEntries.size());
     for (const auto& entry : kBackupEntries) {
-        const auto* bucket = entry.kind == BackupEntryKind::kJson ? files : binary;
+        const auto* bucket = entry.optional                           ? optional
+                             : entry.kind == BackupEntryKind::kJson ? files
+                                                                     : binary;
         EXPECT_NE(bucket->FindMember(entry.path), nullptr);
     }
 #ifndef _WIN32
@@ -135,6 +143,56 @@ TEST_F(BackupTest, RejectsReplacementAfterInspectingBackup) {
     Write(file_, Read(file_) + "\n");
     EXPECT_TRUE(StageRestore(file_, data_, {}, digest).has_value());
     EXPECT_FALSE(RestorePending(data_));
+}
+
+TEST_F(BackupTest, CarriesTheAgentCommands) {
+    const auto commands = data_ / "commands.json";
+    Write(commands, R"({"version":1,"commands":[{"name":"mine","text":"Do it."}]})");
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.12.0").has_value());
+    Write(commands, R"({"version":1,"commands":[]})");
+    ASSERT_FALSE(StageRestore(file_, data_, {}).has_value());
+    ASSERT_TRUE(ApplyPendingRestore(data_, kTimestamp));
+    const auto restored = LoadAgentCommands(commands);
+    ASSERT_TRUE(restored.ok);
+    EXPECT_EQ(restored.commands, (std::vector<AgentCommand>{{"mine", "Do it."}}));
+}
+
+// 0.11.2 counts the entries of "files" and "binary" and refuses any other, so these must stay
+// exactly its own for a newer backup to restore there.
+TEST_F(BackupTest, AnOlderVersionSeesOnlyTheEntriesItKnows) {
+    Write(data_ / "commands.json", R"({"version":1,"commands":[]})");
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.12.0").has_value());
+    const auto backup = json::Parser(Read(file_)).Parse();
+    ASSERT_TRUE(backup);
+    std::set<std::string> entries;
+    for (const char* section : {"files", "binary"}) {
+        for (const auto& member : backup->FindMember(section)->object_val) {
+            entries.insert(member.first);
+        }
+    }
+    EXPECT_EQ(entries, (std::set<std::string>{"prefs.json", "session.json", "bookmarks.json",
+                                              "reports.json", "history/index.seg"}));
+    EXPECT_EQ(backup->IntOr("version", 0), 1);
+    EXPECT_NE(backup->FindMember("optional")->FindMember("commands.json"), nullptr);
+}
+
+TEST_F(BackupTest, ABackupMadeBeforeAgentCommandsStillRestoresAndKeepsThem) {
+    Write(data_ / "prefs.json", R"({"version":1,"onboarding_completed":true,"theme":"dark"})");
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.11.2").has_value());
+    auto backup = json::Parser(Read(file_)).Parse();
+    ASSERT_TRUE(backup);
+    std::erase_if(backup->object_val,
+                  [](const auto& member) { return member.first == "optional"; });
+    Write(file_, json::Serialize(*backup));
+
+    constexpr std::string_view mine =
+        R"({"version":1,"commands":[{"name":"mine","text":"Do it."}]})";
+    Write(data_ / "commands.json", mine);
+    ASSERT_TRUE(std::holds_alternative<RestoreSummary>(InspectBackup(file_, data_)));
+    ASSERT_FALSE(StageRestore(file_, data_, {}).has_value());
+    ASSERT_TRUE(ApplyPendingRestore(data_, kTimestamp));
+    EXPECT_FALSE(RestorePending(data_));
+    EXPECT_EQ(Read(data_ / "commands.json"), mine);
 }
 
 TEST_F(BackupTest, StagesRestoresAndResumesWithoutLosingTheOriginal) {

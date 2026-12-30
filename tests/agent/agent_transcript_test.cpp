@@ -186,4 +186,15 @@ TEST(AgentTranscriptTest, CountsEndedTurnsAndKeepsTheLastReasonAcrossClear) {
 }
 
 }  // namespace
+// The panel offers "Save as command" only under these: a request Island wrote can hold the
+// titles of the person's tabs.
+TEST(AgentTranscriptTest, OnlyAPromptThePersonTypedIsMarkedAsTyped) {
+    AgentTranscript transcript;
+    transcript.AddUserPrompt("mine", {}, /*typed=*/true);
+    transcript.AddUserPrompt("written by Island");
+    const std::string json = transcript.ToJson();
+    EXPECT_NE(json.find("\"typed\":true"), std::string::npos);
+    EXPECT_EQ(json.find("\"typed\""), json.rfind("\"typed\""));
+}
+
 }  // namespace island::agent

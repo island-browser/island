@@ -47,6 +47,7 @@ add_executable(island_tests
     download_path_test.cpp
     favicon_policy_test.cpp
     history_recorder_test.cpp
+    agent_commands_test.cpp
     backup_test.cpp
     find_bar_model_test.cpp
     page_fullscreen_test.cpp
@@ -113,6 +114,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_session.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_workflows.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_commands.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_print.cc"
     "${CMAKE_SOURCE_DIR}/src/main/notice_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
@@ -147,6 +149,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_retire.cc"
     "${CMAKE_SOURCE_DIR}/src/main/icon_catalog.cc"
     "${CMAKE_SOURCE_DIR}/src/main/history_recorder.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/agent_commands.cc"
     "${CMAKE_SOURCE_DIR}/src/main/backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/keymap.cc"
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_model.cc"
