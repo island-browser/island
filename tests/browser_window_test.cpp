@@ -259,6 +259,18 @@ TEST(BrowserWindowTest, GivenArcAddressWhenPatchedThenItKeepsTheRailPillOnlyWhil
         BrowserChrome::AddressCornerPatch(tokens, address, /*sidebar_expanded=*/false).has_value());
 }
 
+TEST(BrowserWindowTest, GivenAnyLookWhenTheRingIsPatchedThenItsInnerEdgeFollowsTheOuterRadius) {
+    for (const LookPreset look : {LookPreset::kNative, LookPreset::kArc, LookPreset::kGraphite}) {
+        const ChromeTokens tokens = ChromeTokens::ForLook(look, ChromeTheme::kLight);
+        const AddressPlateStyle style = BrowserChrome::AddressPlateStyleFor(tokens);
+        const std::optional<CornerPatch> patch = BrowserChrome::AddressRingCornerPatch(
+            tokens, {.x = 14, .y = 42, .width = 256, .height = 28}, /*focused=*/true);
+        ASSERT_TRUE(patch.has_value());
+        EXPECT_EQ(patch->radius, style.radius_dip - style.outline_dip);
+        EXPECT_EQ(patch->outside, tokens.accent);
+    }
+}
+
 TEST(BrowserWindowTest, GivenNativeAddressWhenFocusedThenATwoDipAccentRingIsPainted) {
     const ChromeTokens native = ChromeTokens::ForLook(LookPreset::kNative, ChromeTheme::kDark);
     const ChromeTokens arc = ChromeTokens::ForTheme(ChromeTheme::kDark);
@@ -3487,6 +3499,67 @@ TEST(BrowserWindowTest, AddressSuggestionsFollowTypingAndEndWithTheEdit) {
 
     window->CancelAddressEditing();
     EXPECT_TRUE(window->address_suggestions().rows().empty());
+}
+
+TEST(BrowserWindowTest, TabOnASiteNameTakesAQueryForThatSite) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    // Tab means nothing until the field is being edited and names a site.
+    EXPECT_FALSE(window->EnterSiteSearch("youtube"));
+    window->BeginAddressEditing();
+    // Text that is in the field with no hint (a kept search query) leaves Tab alone.
+    EXPECT_FALSE(window->EnterSiteSearch("youtube"));
+    window->OnAddressTextEdited("youtu");
+    EXPECT_EQ(window->site_search_hint(), "");
+    EXPECT_FALSE(window->EnterSiteSearch("youtu"));
+    window->OnAddressTextEdited("youtube");
+    EXPECT_EQ(window->site_search_hint(), "YouTube");
+
+    ASSERT_TRUE(window->EnterSiteSearch("youtube"));
+    EXPECT_EQ(window->site_search_name(), "YouTube");
+    EXPECT_EQ(window->site_search_hint(), "");
+    // Nothing is suggested for the query, and a second Tab is an ordinary Tab.
+    window->OnAddressTextEdited("wiki");
+    EXPECT_TRUE(window->address_suggestions().rows().empty());
+    EXPECT_EQ(window->site_search_hint(), "");
+    EXPECT_FALSE(window->EnterSiteSearch("wiki"));
+
+    // A blank query goes nowhere and keeps the chip.
+    window->SubmitAddressDraft("  ");
+    EXPECT_EQ(window->site_search_name(), "YouTube");
+
+    window->SubmitAddressDraft("кот");
+    EXPECT_EQ(window->site_search_name(), "");
+    EXPECT_EQ(window->address_bar_snapshot().display_text,
+              "https://www.youtube.com/results?search_query=%D0%BA%D0%BE%D1%82");
+}
+
+TEST(BrowserWindowTest, LeavingSiteSearchBringsTheTypedTextAndHintBack) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    EXPECT_FALSE(window->LeaveSiteSearch());
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("gh");
+    ASSERT_TRUE(window->EnterSiteSearch("gh"));
+
+    EXPECT_TRUE(window->LeaveSiteSearch());
+    EXPECT_EQ(window->site_search_name(), "");
+    EXPECT_EQ(window->site_search_hint(), "GitHub");
+    EXPECT_FALSE(window->LeaveSiteSearch());
+}
+
+TEST(BrowserWindowTest, TheSiteChipEndsWithTheEditAndWithItsTab) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("gh");
+    ASSERT_TRUE(window->EnterSiteSearch("gh"));
+    window->CancelAddressEditing();
+    EXPECT_EQ(window->site_search_name(), "");
+    EXPECT_EQ(window->site_search_hint(), "");
+
+    window->BeginAddressEditing();
+    window->OnAddressTextEdited("yt");
+    ASSERT_TRUE(window->EnterSiteSearch("yt"));
+    ASSERT_TRUE(window->OpenNewTab("https://second.test/"));
+    EXPECT_EQ(window->site_search_name(), "");
 }
 
 TEST(BrowserWindowTest, AcceptingASuggestedTabSwitchesToItWithoutListingTheShownOne) {

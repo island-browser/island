@@ -264,6 +264,16 @@ double ContrastRatio(ArgbColor a, ArgbColor b) noexcept {
     return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
 }
 
+ArgbColor SelectionFill(ArgbColor field, ArgbColor accent, ArgbColor text) noexcept {
+    for (int percent = 40; percent > 0; --percent) {
+        const ArgbColor fill = MixColor(field, accent, percent / 100.0);
+        if (ContrastRatio(text, fill) >= 4.5) {
+            return fill;
+        }
+    }
+    return field;
+}
+
 namespace {
 
 // Walks `fg` toward `anchor` until it keeps `target` contrast against every background.

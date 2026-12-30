@@ -30,6 +30,20 @@ namespace {
 
 constexpr int kReturnKeyCode = 0x0D;
 constexpr int kEscapeKeyCode = 0x1B;
+constexpr int kBackspaceKeyCode = 0x08;
+// The site chip is inset from the address plate and rounded inside it.
+constexpr int kSiteChipInsetDip = 3;
+// Spacing inside the address field, one rule for every look (DESIGN.md §5): kAddressEdgeDip from
+// the plate's edge to the first and the last glyph, kAddressGapDip from the location glyph to what
+// follows it and from the site chip to the text. The text gap is the textfield's ring gap (2) plus
+// Chromium's own textfield padding (10), which cannot be narrowed.
+constexpr int kAddressEdgeDip = 8;
+constexpr int kAddressGapDip = 12;
+constexpr int kAddressGlyphDip = 16;
+// A button cell at the end of the field: its glyph and kAddressCellPadDip on each side.
+constexpr int kAddressCellPadDip = 6;
+constexpr int kAddressCellDip = kAddressGlyphDip + 2 * kAddressCellPadDip;
+constexpr int kSiteChipRadiusDip = 6;
 constexpr int kArrowUpKeyCode = 0x26;
 constexpr int kArrowDownKeyCode = 0x28;
 
@@ -73,21 +87,20 @@ constexpr int kStripFocusInsetDip = 4;
 // at the left or right sides in the capture); the row uses the strip icons' 4 DIP inset.
 constexpr int kNewTabFocusInsetDip = kStripFocusInsetDip;
 
-// Gap between the address outline and the textfield. Native's field already sits inside a 2 DIP
-// accent ring. Arc and Graphite put the field straight on their 1 DIP outline, and Chromium's
-// 2 DIP textfield ring (plate-colored, see TextfieldFocusRingColor) would cover the outline's top
-// and bottom edges, so those looks inset the field by the ring width.
-int AddressFieldRingGapDip(const ChromeTokens& tokens) {
-    return tokens.look == LookPreset::kNative ? 0 : kNativeFocusRingDip;
-}
+// Gap between the address plate's edge and the textfield, on all four sides and in every look.
+// Chromium draws its 2 DIP textfield ring around the field, plate-colored (see
+// TextfieldFocusRingColor), and it would cover whatever it touches: the accent outline, which then
+// looks thin in the middle and thick at the ends.
+constexpr int kAddressFieldRingGapDip = kNativeFocusRingDip;
 
-CefBoxLayoutSettings AddressHolderLayoutSettings(const ChromeTokens& tokens) {
+CefBoxLayoutSettings AddressHolderLayoutSettings() {
     CefBoxLayoutSettings holder_settings;
     holder_settings.horizontal = static_cast<int>(true);
     // The field fills the holder's full height, so its edges line up with the controls beside it.
     holder_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
-    const int gap = AddressFieldRingGapDip(tokens);
-    holder_settings.inside_border_insets = CefInsets(gap, 0, gap, 0);
+    holder_settings.inside_border_insets =
+        CefInsets(kAddressFieldRingGapDip, kAddressFieldRingGapDip, kAddressFieldRingGapDip,
+                  kAddressFieldRingGapDip);
     return holder_settings;
 }
 
@@ -102,7 +115,9 @@ DipRect ToDipRect(const CefRect& bounds) {
 void SelectAllWhenFocused(CefRefPtr<CefTextfield> textfield) {
     CEF_REQUIRE_UI_THREAD();
     if (textfield != nullptr && textfield->HasFocus()) {
-        textfield->SelectAll(false);
+        // Reversed puts the caret at the start, so a long address shows its beginning instead of
+        // being cut off at the left.
+        textfield->SelectAll(true);
     }
 }
 
@@ -666,6 +681,21 @@ std::optional<CornerPatch> BrowserChrome::AddressCornerPatch(const ChromeTokens&
                        .height = bounds.height,
                        .radius = style.radius_dip,
                        .outside = tokens.look == LookPreset::kNative ? style.outside : ArgbColor{}};
+}
+
+std::optional<CornerPatch> BrowserChrome::AddressRingCornerPatch(const ChromeTokens& tokens,
+                                                                 const DipRect& plate,
+                                                                 bool focused) {
+    if (plate.width <= 0 || plate.height <= 0) {
+        return std::nullopt;
+    }
+    const AddressPlateStyle style = AddressPlateStyleFor(tokens);
+    return CornerPatch{.x = plate.x,
+                       .y = plate.y,
+                       .width = plate.width,
+                       .height = plate.height,
+                       .radius = style.radius_dip - style.outline_dip,
+                       .outside = AddressOutlineColor(tokens, focused)};
 }
 
 std::string BrowserChrome::FontListForTokens(const ChromeTokens& tokens, int size_px,
@@ -1443,6 +1473,8 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     inner_settings.horizontal = static_cast<int>(true);
     inner_settings.between_child_spacing = 0;
     inner_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+    inner_settings.inside_border_insets =
+        CefInsets(0, kAddressEdgeDip, 0, kAddressEdgeDip - kAddressCellPadDip);
     CefRefPtr<CefBoxLayout> inner_layout = address_inner_->SetToBoxLayout(inner_settings);
 
     address_location_icon_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
@@ -1450,8 +1482,9 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     address_location_icon_->SetAccessibleName("Location");
     address_location_icon_->SetTooltipText("Location");
     address_location_icon_->SetFocusable(false);
+    address_location_icon_->SetInsets(CefInsets());
     address_location_icon_->SetMinimumSize(
-        CefSize(control_height - kHairlineDip * 2, control_height - kHairlineDip * 2));
+        CefSize(kAddressGlyphDip, control_height - kHairlineDip * 2));
     address_inner_->AddChildView(address_location_icon_);
 
     // Native address indicators (spec §3): the shield sits at the left edge, the agent dot at the
@@ -1465,9 +1498,27 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     address_shield_button_->SetVisible(false);
     address_inner_->AddChildView(address_shield_button_);
 
+    // Site search: the chip sits before the field, the hint after it. Both stay hidden until
+    // SetSiteSearch names a site.
+    site_chip_holder_ = CefPanel::CreatePanel(new PanelDelegate(this, CefSize()));
+    {
+        CefBoxLayoutSettings chip_settings;
+        chip_settings.horizontal = static_cast<int>(true);
+        chip_settings.inside_border_insets = {kSiteChipInsetDip, kAddressGapDip, kSiteChipInsetDip,
+                                              0};
+        chip_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+        site_chip_holder_->SetToBoxLayout(chip_settings);
+        site_chip_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
+        site_chip_->SetID(static_cast<int>(ChromeViewId::kAddressSiteChip));
+        site_chip_->SetFocusable(false);
+        site_chip_holder_->AddChildView(site_chip_);
+    }
+    site_chip_holder_->SetVisible(false);
+    address_inner_->AddChildView(site_chip_holder_);
+
     textfield_delegate_ = new TextfieldDelegate(
         this, CefSize(tokens_.spacing_6_dip * 4,
-                      control_height - kHairlineDip * 2 - 2 * AddressFieldRingGapDip(tokens_)));
+                      control_height - kHairlineDip * 2 - 2 * kAddressFieldRingGapDip));
     address_field_ = CefTextfield::CreateTextfield(textfield_delegate_);
     address_field_->SetID(static_cast<int>(ChromeViewId::kAddress));
     address_field_->SetAccessibleName("Address");
@@ -1479,7 +1530,7 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     address_field_holder_ = CefPanel::CreatePanel(new PanelDelegate(this, CefSize()));
     {
         CefRefPtr<CefBoxLayout> holder_layout =
-            address_field_holder_->SetToBoxLayout(AddressHolderLayoutSettings(tokens_));
+            address_field_holder_->SetToBoxLayout(AddressHolderLayoutSettings());
         address_field_holder_->AddChildView(address_field_);
         holder_layout->SetFlexForView(address_field_, 1);
         // CEF 150's CefTextfield has no horizontal-alignment API. Native therefore projects the
@@ -1497,13 +1548,22 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     address_inner_->AddChildView(address_field_holder_);
     inner_layout->SetFlexForView(address_field_holder_, 1);
 
+    site_hint_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
+    site_hint_->SetID(static_cast<int>(ChromeViewId::kAddressSiteHint));
+    site_hint_->SetFocusable(false);
+    site_hint_->SetVisible(false);
+    // The hint ends where the last button's glyph would.
+    site_hint_->SetInsets(CefInsets(0, 0, 0, kAddressCellPadDip));
+    address_inner_->AddChildView(site_hint_);
+
     reload_button_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
     reload_button_->SetID(static_cast<int>(ChromeViewId::kReload));
     reload_button_->SetAccessibleName("Reload");
     reload_button_->SetTooltipText("Reload");
     reload_button_->SetFocusable(true);
-    reload_button_->SetMinimumSize(
-        CefSize(control_height - kHairlineDip * 2, control_height - kHairlineDip * 2));
+    reload_button_->SetInsets(CefInsets());
+    reload_button_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    reload_button_->SetMinimumSize(CefSize(kAddressCellDip, control_height - kHairlineDip * 2));
     address_inner_->AddChildView(reload_button_);
 
     // Reader view toggle: a quiet "Aa" cell at the end of the pill (no icon asset is needed, and
@@ -1514,8 +1574,9 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     reader_button_->SetTooltipText("Reader view");
     reader_button_->SetFocusable(true);
     reader_button_->SetEnabled(false);
-    reader_button_->SetMinimumSize(
-        CefSize(control_height - kHairlineDip * 2, control_height - kHairlineDip * 2));
+    reader_button_->SetInsets(CefInsets());
+    reader_button_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    reader_button_->SetMinimumSize(CefSize(kAddressCellDip, control_height - kHairlineDip * 2));
     address_inner_->AddChildView(reader_button_);
 
     address_agent_dot_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
@@ -2062,7 +2123,10 @@ void BrowserChrome::ApplyAddressIndicators() {
         address_shield_button_->SetBackgroundColor(well.argb);
     }
 
-    reader_button_->SetVisible(!native || indicators.show_reader);
+    // The narrow sidebar field gives up Reload and Reader to the site chip and hint.
+    const bool site_ui = !site_chip_name_.empty() || !site_hint_name_.empty();
+    reload_button_->SetVisible(native || !site_ui);
+    reader_button_->SetVisible(native ? indicators.show_reader : !site_ui);
 
     const bool dot = native && indicators.agent != AgentTabState::kIdle;
     address_agent_dot_->SetVisible(dot);
@@ -2074,6 +2138,73 @@ void BrowserChrome::ApplyAddressIndicators() {
         address_agent_dot_->SetTooltipText(name);
         address_agent_dot_->SetAccessibleName(name);
         address_agent_dot_->SetBackgroundColor(well.argb);
+    }
+    StyleSiteSearch();
+}
+
+void BrowserChrome::SetSiteSearch(std::string_view chip, std::string_view hint) {
+    CEF_REQUIRE_UI_THREAD();
+    if (detached_ || (chip == site_chip_name_ && hint == site_hint_name_)) {
+        return;
+    }
+    site_chip_name_ = std::string(chip);
+    site_hint_name_ = std::string(hint);
+    ApplySiteSearch();
+}
+
+void BrowserChrome::SetAddressText(const std::string& text) {
+    CEF_REQUIRE_UI_THREAD();
+    if (!detached_) {
+        SetTextfieldText(address_field_, text);
+    }
+}
+
+std::string BrowserChrome::address_text() const {
+    CEF_REQUIRE_UI_THREAD();
+    return address_field_->GetText().ToString();
+}
+
+void BrowserChrome::ApplySiteSearch() {
+    ApplyAddressIndicators();
+    address_inner_->Layout();
+    PushCornerPatches();
+}
+
+// The chip and hint, restyled with the rest of the address field so a theme reset keeps them.
+void BrowserChrome::StyleSiteSearch() {
+    const ArgbColor well = AddressPlateStyleFor(tokens_).fill;
+    const bool chip = !site_chip_name_.empty();
+    const bool hint = !chip && !site_hint_name_.empty();
+    const std::string search_name = chip ? "Search " + site_chip_name_ : std::string();
+    // An empty label cannot be set, so a label with nothing to say keeps its text while hidden.
+    if (chip) {
+        site_chip_->SetText(site_chip_name_);
+        site_chip_->SetAccessibleName(search_name);
+        site_chip_->SetTooltipText("Backspace in an empty field cancels");
+    }
+    site_chip_->SetFontList(FontList(12, ChromeFontWeight::kMedium));
+    // Native's selected fill is the solid accent, so its chip takes the soft accent pair, and
+    // Graphite's is all but the field's own color, so its chip takes the neutral fill.
+    const bool native = tokens_.look == LookPreset::kNative;
+    const ArgbColor plate = native                                  ? tokens_.accent_soft
+                            : tokens_.look == LookPreset::kGraphite ? tokens_.fill
+                                                                    : tokens_.selected;
+    site_chip_->SetEnabledTextColors((native ? tokens_.accent_text : tokens_.text).argb);
+    site_chip_->SetBackgroundColor(plate.argb);
+    site_chip_holder_->SetBackgroundColor(well.argb);
+    site_chip_holder_->SetVisible(chip);
+    if (hint) {
+        const std::string text = "Tab: search " + site_hint_name_;
+        site_hint_->SetText(text);
+        site_hint_->SetAccessibleName(text);
+    }
+    site_hint_->SetFontList(FontList(11, ChromeFontWeight::kRegular));
+    site_hint_->SetEnabledTextColors(tokens_.text_secondary.argb);
+    site_hint_->SetBackgroundColor(well.argb);
+    site_hint_->SetVisible(hint);
+    address_field_->SetPlaceholderText(chip ? search_name : std::string(kAddressPlaceholderText));
+    if (chip) {
+        address_field_->SetAccessibleName(search_name);
     }
 }
 
@@ -3445,6 +3576,7 @@ void BrowserChrome::ApplyTheme(ChromeTokens tokens) {
     ApplyDensity();
     ApplyLayoutTokens();
     ApplyControlTheme();
+    ApplySiteSearch();
     rail_delegate_->SetFixedWidth(sidebar_expanded_ ? tokens_.rail_width_dip : 0);
     root_delegate_->OnLayoutChanged(root_, root_->GetBounds());
     // Native's address patch carries the toolbar color, so a theme change repaints it now.
@@ -3585,24 +3717,20 @@ void BrowserChrome::ApplyLookStructure() {
     navigation_row_delegate_->SetPreferredSize(
         CefSize(native ? 2 * navigation_size + tokens_.spacing_1_dip : 0, navigation_size));
     address_row_delegate_->SetPreferredSize(CefSize(0, AddressHeight()));
-    textfield_delegate_->SetPreferredSize(CefSize(
-        tokens_.spacing_6_dip * 4,
-        AddressHeight() - address_style.outline_dip * 2 - 2 * AddressFieldRingGapDip(tokens_)));
+    textfield_delegate_->SetPreferredSize(
+        CefSize(tokens_.spacing_6_dip * 4,
+                AddressHeight() - address_style.outline_dip * 2 - 2 * kAddressFieldRingGapDip));
     // The holder's insets follow the look too (SetToBoxLayout replaces the layout, so the field
     // and the idle label take their flex again).
     if (CefRefPtr<CefBoxLayout> holder_layout =
-            address_field_holder_->SetToBoxLayout(AddressHolderLayoutSettings(tokens_))) {
+            address_field_holder_->SetToBoxLayout(AddressHolderLayoutSettings())) {
         holder_layout->SetFlexForView(address_field_, 1);
         holder_layout->SetFlexForView(address_idle_label_, 1);
     }
     for (const CefRefPtr<CefLabelButton>& button : {back_button_, forward_button_}) {
         button->SetMinimumSize(CefSize(navigation_size, navigation_size));
     }
-    for (const CefRefPtr<CefLabelButton>& button :
-         {address_location_icon_, reload_button_, reader_button_}) {
-        const int cell = AddressHeight() - address_style.outline_dip * 2;
-        button->SetMinimumSize(CefSize(cell, cell));
-    }
+    ApplyAddressCellSizes(AddressHeight() - address_style.outline_dip * 2);
     // ApplyDensity sizes the footer buttons for Arc and Graphite; Native's Agent entry and
     // switcher buttons have their own sizes.
     const int control = tokens_.control_height_dip;
@@ -3653,6 +3781,12 @@ void BrowserChrome::ArrangeClassicSwitcherRow() {
     space_switcher_->SetToBoxLayout(collection);
 }
 
+void BrowserChrome::ApplyAddressCellSizes(int height) {
+    address_location_icon_->SetMinimumSize(CefSize(kAddressGlyphDip, height));
+    reload_button_->SetMinimumSize(CefSize(kAddressCellDip, height));
+    reader_button_->SetMinimumSize(CefSize(kAddressCellDip, height));
+}
+
 void BrowserChrome::ApplyDensity() {
     const int h = tokens_.control_height_dip;
     if (h == applied_control_height_) {
@@ -3663,13 +3797,11 @@ void BrowserChrome::ApplyDensity() {
     address_row_delegate_->SetPreferredSize(CefSize(0, h));
     const int outline = AddressPlateStyleFor(tokens_).outline_dip;
     textfield_delegate_->SetPreferredSize(
-        CefSize(tokens_.spacing_6_dip * 4, h - outline * 2 - 2 * AddressFieldRingGapDip(tokens_)));
+        CefSize(tokens_.spacing_6_dip * 4, h - outline * 2 - 2 * kAddressFieldRingGapDip));
     for (const CefRefPtr<CefLabelButton>& button : {back_button_, forward_button_}) {
         button->SetMinimumSize(CefSize(h, h));
     }
-    for (const CefRefPtr<CefLabelButton>& button : {address_location_icon_, reload_button_}) {
-        button->SetMinimumSize(CefSize(h - outline * 2, h - outline * 2));
-    }
+    ApplyAddressCellSizes(h - outline * 2);
     agent_button_->SetMinimumSize(CefSize(0, h));
     for (const CefRefPtr<CefLabelButton>& button :
          {tabs_button_, settings_button_, new_space_button_}) {
@@ -4156,6 +4288,9 @@ bool BrowserChrome::HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield,
     if (event.windows_key_code == kArrowUpKeyCode || event.windows_key_code == kArrowDownKeyCode) {
         return host_->MoveAddressSuggestion(event.windows_key_code == kArrowUpKeyCode ? -1 : 1);
     }
+    if (event.windows_key_code == kBackspaceKeyCode && textfield->GetText().empty()) {
+        return host_->LeaveSiteSearch();
+    }
     if (event.windows_key_code == kReturnKeyCode) {
         if (host_->AcceptAddressSuggestion()) {
             return true;
@@ -4166,7 +4301,7 @@ bool BrowserChrome::HandleAddressKeyEvent(CefRefPtr<CefTextfield> textfield,
     }
     if (event.windows_key_code == kEscapeKeyCode) {
         // The first Escape closes the list, the next one gives up the edit.
-        if (host_->CloseAddressSuggestions()) {
+        if (host_->CloseAddressSuggestions() || host_->LeaveSiteSearch()) {
             return true;
         }
         host_->CancelAddressEditing();
@@ -4250,6 +4385,9 @@ void BrowserChrome::ProjectAddress(const AddressBarSnapshot& snapshot) {
     validation_message_->SetVisible(!validation_message.empty());
     address_field_->SetAccessibleName(
         validation_message.empty() ? "Address" : "Address, invalid: " + validation_message);
+    if (!site_chip_name_.empty()) {
+        address_field_->SetAccessibleName("Search " + site_chip_name_);
+    }
 }
 
 void BrowserChrome::ScheduleAddressSelection() {
@@ -4670,24 +4808,34 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
                 (tokens_.look != LookPreset::kNative && !rail_visible_)
             ? WindowRect{}
             : InWindow(address_row_);
+    // The ring is the outline color between two rounded edges. The inner one is painted first, so
+    // the outer patch trims whatever of it reaches past the outline.
+    if (address.width > 0 && address_inner_ != nullptr && address_field_ != nullptr &&
+        (tokens_.look == LookPreset::kNative || sidebar_expanded_)) {
+        const WindowRect plate = InWindow(address_inner_);
+        if (const std::optional<CornerPatch> patch = AddressRingCornerPatch(
+                tokens_, {.x = plate.x, .y = plate.y, .width = plate.width, .height = plate.height},
+                address_field_->HasFocus())) {
+            patches.push_back(*patch);
+        }
+    }
     if (const std::optional<CornerPatch> patch = AddressCornerPatch(
             tokens_,
             {.x = address.x, .y = address.y, .width = address.width, .height = address.height},
             sidebar_expanded_)) {
         patches.push_back(*patch);
     }
-    if (tokens_.look == LookPreset::kNative && address_inner_ != nullptr &&
-        address_field_ != nullptr && address_field_->HasFocus()) {
-        // The focused ring is the accent behind the inner panel: round its corners to the ring's
-        // inner radius so the ring keeps one even width around the globe and reload ends.
-        const WindowRect inner = InWindow(address_inner_);
-        if (inner.width > 0 && inner.height > 0) {
-            patches.push_back({.x = inner.x,
-                               .y = inner.y,
-                               .width = inner.width,
-                               .height = inner.height,
-                               .radius = NativeAddressRadiusDip() - kNativeFocusRingDip,
-                               .outside = AddressOutlineColor(tokens_, /*focused=*/true)});
+    if (site_chip_holder_ != nullptr && !site_chip_name_.empty() && toolbar_ != nullptr &&
+        (tokens_.look == LookPreset::kNative ? toolbar_->IsVisible() && !full_agent_
+                                             : rail_visible_ && sidebar_expanded_)) {
+        const WindowRect chip = InWindow(site_chip_);
+        if (chip.width > 0 && chip.height > 0) {
+            patches.push_back({.x = chip.x,
+                               .y = chip.y,
+                               .width = chip.width,
+                               .height = chip.height,
+                               .radius = kSiteChipRadiusDip,
+                               .outside = AddressPlateStyleFor(tokens_).fill});
         }
     }
     if (!rail_host_->IsVisible()) return patches;

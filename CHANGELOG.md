@@ -25,6 +25,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   remembered for that site in that space; Not now saves nothing. Before this, every request was
   refused without a word. Settings lists the saved answers and removes them.
 - A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
+- macOS: search a site from the address field: type its name (`youtube`, `yt`, `github`, `wiki` and seven
+  more), press Tab, then type the query and press Return.
 - Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
   from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
 - A History page: visits by day with search, forget one address, or clear everything (#111).
@@ -72,6 +74,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- macOS: the focused address field's ring has one width all the way round and follows its rounded
+  corners in every look.
+- Even gaps inside the address field, a lighter text selection in text fields, and a focused long
+  address shows its beginning.
 - A slow agent start no longer shows only "Connecting...": after a few seconds the panel says a first start may be downloading the agent and offers to stop waiting. A start the agent refuses no longer leaves your message looking unsent forever.
 - macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
   agent panel.
