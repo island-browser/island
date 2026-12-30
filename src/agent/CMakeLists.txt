@@ -71,6 +71,7 @@ add_library(island_agent STATIC
     http_server.cc
     jsonrpc.cc
     mcp_server.cc
+    plain_text.cc
     plan_edits.cc
     plan_graph.cc
 )
@@ -109,6 +110,7 @@ if(TARGET GTest::gtest_main)
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/research_readonly_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/json_util_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/mcp_server_test.cpp"
+        "${ISLAND_AGENT_REPO_ROOT}/tests/agent/plain_text_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/plan_edits_test.cpp"
         "${ISLAND_AGENT_REPO_ROOT}/tests/agent/plan_graph_test.cpp"
     )

@@ -7,6 +7,7 @@
 #endif
 
 #include <chrono>
+#include <cstdlib>
 #include <condition_variable>
 #include <filesystem>
 #include <mutex>
@@ -100,6 +101,19 @@ TEST(AgentProcessTest, ChildInheritsOnlyStdio) {
     ::close(leaky[0]);
     ::close(leaky[1]);
     EXPECT_EQ(collector.lines, (std::vector<std::string>{"done"}));
+}
+
+TEST(AgentProcessTest, AgentStartsWithFileMentionsTurnedOff) {
+    // Whatever Island's own environment says.
+    ASSERT_EQ(::setenv("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "0", 1), 0);
+    Collector collector;
+    AgentProcess process;
+    ASSERT_TRUE(process.Start({"/bin/sh", "-c", "env | grep ^CLAUDE_CODE_DISABLE_FILE_MENTIONS="},
+                              {}, collector.OnLine(), collector.OnExit()));
+    ASSERT_TRUE(collector.WaitExit());
+    ::unsetenv("CLAUDE_CODE_DISABLE_FILE_MENTIONS");
+    EXPECT_EQ(collector.lines,
+              (std::vector<std::string>{"CLAUDE_CODE_DISABLE_FILE_MENTIONS=1"}));
 }
 
 TEST(AgentProcessTest, ReportsMissingExecutable) {

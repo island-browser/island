@@ -1,5 +1,7 @@
 #include "agent_context.h"
 
+#include "plain_text.h"
+
 namespace island {
 
 namespace {
@@ -12,8 +14,10 @@ bool IsBlank(std::string_view text) {
 
 bool IsContinuation(char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) == 0x80U; }
 
-// Untrusted text must not close one of our tags early: "</" becomes "&lt;/".
-std::string Escaped(std::string_view text) {
+// Untrusted text must not close one of our tags early ("</" becomes "&lt;/"), and its "@" stays
+// plain text.
+std::string Escaped(std::string_view raw) {
+    const std::string text = agent::PlainAtSigns(raw);
     std::string out;
     out.reserve(text.size());
     for (std::size_t i = 0; i < text.size(); ++i) {
