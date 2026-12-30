@@ -183,9 +183,10 @@ TEST(AppearanceTokensTest, GivenAnySpaceColorAndTintThenTextStaysReadableOnEvery
 
 TEST(AppearanceTokensTest, GivenAnySpaceColorThenSelectedTextStaysReadable) {
     for (const ChromeTheme theme : {ChromeTheme::kLight, ChromeTheme::kDark}) {
-        for (const LookPreset look : {LookPreset::kNative, LookPreset::kArc, LookPreset::kGraphite}) {
-            for (const std::uint32_t space : {0xFF0090FFU, 0xFFFFB224U, 0xFFFFFF00U, 0xFFFFFFFFU,
-                                              0xFF000000U, 0xFFE5484DU}) {
+        for (const LookPreset look :
+             {LookPreset::kNative, LookPreset::kArc, LookPreset::kGraphite}) {
+            for (const std::uint32_t space :
+                 {0xFF0090FFU, 0xFFFFB224U, 0xFFFFFF00U, 0xFFFFFFFFU, 0xFF000000U, 0xFFE5484DU}) {
                 const ChromeTokens t =
                     ChromeTokens::ForLook(look, theme).Customized({space}, theme, {.look = look});
                 SCOPED_TRACE(testing::Message() << std::hex << space);
