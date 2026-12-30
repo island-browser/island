@@ -3698,9 +3698,9 @@ void BrowserChrome::ApplyLookStructure() {
     navigation_row_delegate_->SetPreferredSize(
         CefSize(native ? 2 * navigation_size + tokens_.spacing_1_dip : 0, navigation_size));
     address_row_delegate_->SetPreferredSize(CefSize(0, AddressHeight()));
-    textfield_delegate_->SetPreferredSize(CefSize(
-        tokens_.spacing_6_dip * 4,
-        AddressHeight() - address_style.outline_dip * 2 - 2 * kAddressFieldRingGapDip));
+    textfield_delegate_->SetPreferredSize(
+        CefSize(tokens_.spacing_6_dip * 4,
+                AddressHeight() - address_style.outline_dip * 2 - 2 * kAddressFieldRingGapDip));
     // The holder's insets follow the look too (SetToBoxLayout replaces the layout, so the field
     // and the idle label take their flex again).
     if (CefRefPtr<CefBoxLayout> holder_layout =
@@ -4795,8 +4795,7 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
         (tokens_.look == LookPreset::kNative || sidebar_expanded_)) {
         const WindowRect plate = InWindow(address_inner_);
         if (const std::optional<CornerPatch> patch = AddressRingCornerPatch(
-                tokens_,
-                {.x = plate.x, .y = plate.y, .width = plate.width, .height = plate.height},
+                tokens_, {.x = plate.x, .y = plate.y, .width = plate.width, .height = plate.height},
                 address_field_->HasFocus())) {
             patches.push_back(*patch);
         }

@@ -4,9 +4,9 @@
 #import <QuartzCore/QuartzCore.h>
 
 #include <cstdint>
+#include <unordered_map>
 #include <utility>
 #include <vector>
-#include <unordered_map>
 
 // A mouse-transparent view hosting the card's frame: a canvas-colored ring (so the page's square
 // corners are repainted round) and, above it, one soft shadow cast into the margin.
