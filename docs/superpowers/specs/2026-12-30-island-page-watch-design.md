@@ -46,7 +46,9 @@ Read from the code on `main` (`6075f80`). Nothing here was tried in a running wi
    If no line changed, nothing is sent.
 5. Otherwise the agent gets the condition, the changed lines with one line around each, what those
    lines said before, and the quote from its last answer. Each side is at most 8 KiB. Only the first
-   check sends the page's text, up to 32 KiB. All of it is marked as web content.
+   check sends the page's text, up to 32 KiB. All of it is marked as web content. Only the lines
+   that were sent count as judged: the rest goes with the next question, and until then the list
+   says that the page is too long to check at once.
 6. The agent answers in a fixed form: met, not met or cannot tell, one sentence, and a quote.
    **Met** counts only if the quote is in the new text. Anything else is "cannot tell".
 
@@ -58,11 +60,13 @@ agent program that is still being downloaded is waited for, and this is not a fa
 Many pages change on every load, so the schedule alone is not a limit:
 
 - at most 6 questions per watch and 30 for all watches in 24 hours, **Check now** included;
-- after three answers of "not met" in a row, at least 4 hours between questions for that watch;
+- after two answers of "not met" in a row, at least 5 hours between questions for that watch, so
+  the six are spread over the day;
 - at most 15 watches.
 
 Between questions Island keeps comparing. Since it compares with the text the agent last judged, a
-change that waited is in the next question. The list says when a watch is waiting for this.
+change that waited is in the next question. The list says when a watch is waiting for this, and
+**How often** says that on a page that changes all the time an answer can come up to 5 hours late.
 
 ### Telling the person
 
