@@ -1412,11 +1412,7 @@ void BrowserWindow::ContinueReportInAgent(const ResearchReport& report,
                          "The agent is busy. The panel is open; send the report once it is free.");
         return;
     }
-    std::string text =
-        "We researched a question earlier and this is the finished report. Use it as the "
-        "context for my follow-up questions and do not repeat it. Reply with one short "
-        "sentence saying you are ready.\n\nQuestion: " +
-        report.question + "\n\n" + report.markdown;
+    std::string text = BuildReportFollowUp(report.question, report.markdown);
     if (agent_session_->Send(std::move(text), {})) {
         research_read_only_ = false;
         report_in_session_ = report.id;

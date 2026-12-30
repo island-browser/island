@@ -1,4 +1,5 @@
 #include "agent_context.h"
+#include "research_prompt.h"
 
 #include <gtest/gtest.h>
 
@@ -105,4 +106,22 @@ TEST(AgentContextTest, ContextMenuHasAgentItemsOnlyWithAnAgent) {
 }
 
 }  // namespace
+TEST(AgentContextTest, PageTextKeepsAtSignsAsText) {
+    const std::string context =
+        BuildAgentContext("https://x.test/@/a", "@note.txt", "@\"n.txt\" @/a @~/b me@x.test");
+    EXPECT_NE(context.find("<page_title>@ note.txt</page_title>"), std::string::npos) << context;
+    EXPECT_NE(context.find("@ \"n.txt\" @ /a @ ~/b me@x.test"), std::string::npos) << context;
+    EXPECT_NE(context.find("https://x.test/%40/a"), std::string::npos) << context;
+    EXPECT_NE(BuildLinkAgentContext("https://x.test/@/a").find("https://x.test/%40/a"),
+              std::string::npos);
+    // Notes, project memory, sources and earlier answers go through this.
+    EXPECT_EQ(EscapeUntrusted("@note.txt"), "@ note.txt");
+}
+
+TEST(AgentContextTest, AReportHandedBackKeepsAtSignsAsText) {
+    const std::string text = BuildReportFollowUp("@/q", "see @note.txt, @\"n.txt\" and @~/b");
+    EXPECT_NE(text.find("@ /q"), std::string::npos) << text;
+    EXPECT_NE(text.find("see @ note.txt, @ \"n.txt\" and @ ~/b"), std::string::npos) << text;
+}
+
 }  // namespace island

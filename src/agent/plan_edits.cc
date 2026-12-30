@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "json_util.h"
+#include "plain_text.h"
 #include "plan_graph.h"
 
 namespace island::agent {
@@ -83,19 +84,19 @@ std::string BuildPlanRunMessage(const std::vector<AcpPlanEntry>& plan, const Pla
     for (const json::Value& entry : entries.array_val) {
         message += json::Serialize(entry) + "\n";
     }
-    return message;
+    return PlainAtSigns(message);
 }
 
 std::string BuildExpandMessage(std::string_view node_id) {
-    return "Expand step " + std::string(node_id);
+    return PlainAtSigns("Expand step " + std::string(node_id));
 }
 
 std::string BuildBranchFromMessage(std::string_view node_id) {
-    return "Add a branch after step " + std::string(node_id);
+    return PlainAtSigns("Add a branch after step " + std::string(node_id));
 }
 
 std::string BuildRetryMessage(std::string_view node_id) {
-    return "Retry step " + std::string(node_id) + ".";
+    return PlainAtSigns("Retry step " + std::string(node_id) + ".");
 }
 
 PlanEdits CarryEditsOver(const PlanEdits& edits, const std::vector<AcpPlanEntry>& next_plan) {
