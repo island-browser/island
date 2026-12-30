@@ -137,10 +137,10 @@ bool BrowserWindow::EnterSiteSearch(std::string_view typed) {
     }
     static_cast<void>(CloseAddressSuggestions());
     const Tab* shown = ShownTab();
-    site_search_ = SiteSearchChip{.site = site,
-                                  .typed = std::string(typed),
-                                  .tab = shown != nullptr ? std::optional<TabId>(shown->id())
-                                                          : std::nullopt};
+    site_search_ =
+        SiteSearchChip{.site = site,
+                       .typed = std::string(typed),
+                       .tab = shown != nullptr ? std::optional<TabId>(shown->id()) : std::nullopt};
     site_search_hint_ = nullptr;
     if (chrome_ != nullptr) {
         chrome_->SetAddressText("");

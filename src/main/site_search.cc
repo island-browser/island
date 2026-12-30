@@ -16,8 +16,8 @@ constexpr std::array<std::string_view, 4> kWikipedia = {"wikipedia", "wiki", "wi
 constexpr std::array<std::string_view, 2> kReddit = {"reddit", "reddit.com"};
 constexpr std::array<std::string_view, 5> kMaps = {"google maps", "maps", "gmaps",
                                                    "maps.google.com", "google.com/maps"};
-constexpr std::array<std::string_view, 4> kStackOverflow = {"stack overflow", "stackoverflow",
-                                                            "so", "stackoverflow.com"};
+constexpr std::array<std::string_view, 4> kStackOverflow = {"stack overflow", "stackoverflow", "so",
+                                                            "stackoverflow.com"};
 constexpr std::array<std::string_view, 2> kAmazon = {"amazon", "amazon.com"};
 constexpr std::array<std::string_view, 4> kKinopoisk = {"кинопоиск", "kinopoisk", "kp",
                                                         "kinopoisk.ru"};
@@ -39,11 +39,10 @@ constexpr std::array<SiteSearchSite, 10> kSites = {{
 
 // Wikipedia editions with a large enough article count to be worth opening.
 constexpr std::array<std::string_view, 62> kWikipediaLanguages = {
-    "af", "ar", "az", "be", "bg", "bn", "ca", "cs", "cy", "da", "de", "el", "en",
-    "es", "et", "eu", "fa", "fi", "fr", "ga", "gl", "he", "hi", "hr", "hu", "hy",
-    "id", "is", "it", "ja", "ka", "kk", "ko", "lt", "lv", "mk", "ml", "mr", "ms",
-    "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "sw", "ta",
-    "te", "th", "tl", "tr", "uk", "ur", "uz", "vi", "zh", "la"};
+    "af", "ar", "az", "be", "bg", "bn", "ca", "cs", "cy", "da", "de", "el", "en", "es", "et", "eu",
+    "fa", "fi", "fr", "ga", "gl", "he", "hi", "hr", "hu", "hy", "id", "is", "it", "ja", "ka", "kk",
+    "ko", "lt", "lv", "mk", "ml", "mr", "ms", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sq",
+    "sr", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "uz", "vi", "zh", "la"};
 
 // Lower case for ASCII and the basic Cyrillic capitals, which is all the keywords use.
 std::string Fold(std::string_view text) {
