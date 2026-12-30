@@ -318,7 +318,7 @@ bool ValidateHistory(const fs::path& path) {
 }  // namespace backup_detail
 
 std::optional<std::string> WriteBackup(const fs::path& data_dir, const fs::path& out_file,
-                                       std::string_view app_version) {
+                                       std::string_view app_version, bool* left_out) {
     auto parent = out_file.parent_path();
     if (parent.empty()) parent = ".";
     const ScratchDirectory scratch(parent);
@@ -337,6 +337,10 @@ std::optional<std::string> WriteBackup(const fs::path& data_dir, const fs::path&
         }
         const auto copy = scratch.path() / entry.path;
         if (!content || !WritePrivateFile(copy, *content) || !entry.validate(copy)) {
+            if (entry.optional) {
+                if (left_out != nullptr) *left_out = true;
+                continue;
+            }
             return "Cannot back up: " + std::string(entry.path);
         }
         input_bytes += content->size();

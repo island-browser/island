@@ -68,9 +68,11 @@ struct RestoreChoices {
     bool restore_mcp_config = false;
 };
 
+// An optional entry whose file cannot be read or is damaged is left out rather than failing the
+// backup; `left_out`, when given, says that this happened.
 std::optional<std::string> WriteBackup(const std::filesystem::path& data_dir,
                                        const std::filesystem::path& out_file,
-                                       std::string_view app_version);
+                                       std::string_view app_version, bool* left_out = nullptr);
 std::variant<RestoreSummary, std::string> InspectBackup(
     const std::filesystem::path& file, const std::filesystem::path& current_data_dir);
 std::optional<std::string> StageRestore(const std::filesystem::path& file,

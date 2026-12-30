@@ -36,7 +36,7 @@ Preferences JSON (theme, history capture, agent provider + custom command with m
   lock, before constructing the window or loading preferences. An entry added after version 1
   shipped is `optional`: it is written under the backup's top-level `optional` object, not `files`
   (0.11.2 refuses an extra entry there), and a backup without it restores and leaves the current
-  file (`commands.json`).
+  file (`commands.json`). An optional file that is damaged is left out of the backup, which says so.
 - `browser_window_arc_import.cc` owns the Arc import merge. Space identities use the source's Arc ID.
   `browser_window_routing.cc` connects the CEF-free routing rules to foreground tab creation.
 - Developer action `confirm_delete_space` opens the deletion confirmation for captures.

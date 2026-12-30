@@ -176,6 +176,20 @@ TEST_F(BackupTest, AnOlderVersionSeesOnlyTheEntriesItKnows) {
     EXPECT_NE(backup->FindMember("optional")->FindMember("commands.json"), nullptr);
 }
 
+TEST_F(BackupTest, ADamagedCommandsFileIsLeftOutInsteadOfFailingTheBackup) {
+    Write(data_ / "prefs.json", R"({"version":1,"onboarding_completed":true,"theme":"dark"})");
+    Write(data_ / "commands.json", "{ not json");
+    bool left_out = false;
+    ASSERT_FALSE(WriteBackup(data_, file_, "0.12.0", &left_out).has_value());
+    EXPECT_TRUE(left_out);
+    constexpr std::string_view mine =
+        R"({"version":1,"commands":[{"name":"mine","text":"Do it."}]})";
+    Write(data_ / "commands.json", mine);
+    ASSERT_FALSE(StageRestore(file_, data_, {}).has_value());
+    ASSERT_TRUE(ApplyPendingRestore(data_, kTimestamp));
+    EXPECT_EQ(Read(data_ / "commands.json"), mine);
+}
+
 TEST_F(BackupTest, ABackupMadeBeforeAgentCommandsStillRestoresAndKeepsThem) {
     Write(data_ / "prefs.json", R"({"version":1,"onboarding_completed":true,"theme":"dark"})");
     ASSERT_FALSE(WriteBackup(data_, file_, "0.11.2").has_value());
