@@ -610,6 +610,9 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static ArgbColor NewTabRowFill(const ChromeTokens& tokens, bool hovered);
     // The rounded corner patch for a hovered "+ New tab" row at `bounds` (window DIP), with the
     // tab rows' radius. Nullopt while the row is idle or has no area.
+    // The focus ring's inner edge: rounds the address plate inside the outline.
+    [[nodiscard]] static std::optional<CornerPatch> AddressRingCornerPatch(
+        const ChromeTokens& tokens, const DipRect& plate, bool focused);
     [[nodiscard]] static std::optional<CornerPatch> NewTabCornerPatch(const DipRect& bounds,
                                                                       bool hovered);
     // Where a click on a space segment (or its rail icon) goes: the active space opens its menu

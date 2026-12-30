@@ -259,6 +259,18 @@ TEST(BrowserWindowTest, GivenArcAddressWhenPatchedThenItKeepsTheRailPillOnlyWhil
         BrowserChrome::AddressCornerPatch(tokens, address, /*sidebar_expanded=*/false).has_value());
 }
 
+TEST(BrowserWindowTest, GivenAnyLookWhenTheRingIsPatchedThenItsInnerEdgeFollowsTheOuterRadius) {
+    for (const LookPreset look : {LookPreset::kNative, LookPreset::kArc, LookPreset::kGraphite}) {
+        const ChromeTokens tokens = ChromeTokens::ForLook(look, ChromeTheme::kLight);
+        const AddressPlateStyle style = BrowserChrome::AddressPlateStyleFor(tokens);
+        const std::optional<CornerPatch> patch = BrowserChrome::AddressRingCornerPatch(
+            tokens, {.x = 14, .y = 42, .width = 256, .height = 28}, /*focused=*/true);
+        ASSERT_TRUE(patch.has_value());
+        EXPECT_EQ(patch->radius, style.radius_dip - style.outline_dip);
+        EXPECT_EQ(patch->outside, tokens.accent);
+    }
+}
+
 TEST(BrowserWindowTest, GivenNativeAddressWhenFocusedThenATwoDipAccentRingIsPainted) {
     const ChromeTokens native = ChromeTokens::ForLook(LookPreset::kNative, ChromeTheme::kDark);
     const ChromeTokens arc = ChromeTokens::ForTheme(ChromeTheme::kDark);

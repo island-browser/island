@@ -77,21 +77,20 @@ constexpr int kStripFocusInsetDip = 4;
 // at the left or right sides in the capture); the row uses the strip icons' 4 DIP inset.
 constexpr int kNewTabFocusInsetDip = kStripFocusInsetDip;
 
-// Gap between the address outline and the textfield. Native's field already sits inside a 2 DIP
-// accent ring. Arc and Graphite put the field straight on their 1 DIP outline, and Chromium's
-// 2 DIP textfield ring (plate-colored, see TextfieldFocusRingColor) would cover the outline's top
-// and bottom edges, so those looks inset the field by the ring width.
-int AddressFieldRingGapDip(const ChromeTokens& tokens) {
-    return tokens.look == LookPreset::kNative ? 0 : kNativeFocusRingDip;
-}
+// Gap between the address plate's edge and the textfield, on all four sides and in every look.
+// Chromium draws its 2 DIP textfield ring around the field, plate-colored (see
+// TextfieldFocusRingColor), and it would cover whatever it touches: the accent outline, which then
+// looks thin in the middle and thick at the ends.
+constexpr int kAddressFieldRingGapDip = kNativeFocusRingDip;
 
-CefBoxLayoutSettings AddressHolderLayoutSettings(const ChromeTokens& tokens) {
+CefBoxLayoutSettings AddressHolderLayoutSettings() {
     CefBoxLayoutSettings holder_settings;
     holder_settings.horizontal = static_cast<int>(true);
     // The field fills the holder's full height, so its edges line up with the controls beside it.
     holder_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
-    const int gap = AddressFieldRingGapDip(tokens);
-    holder_settings.inside_border_insets = CefInsets(gap, 0, gap, 0);
+    holder_settings.inside_border_insets =
+        CefInsets(kAddressFieldRingGapDip, kAddressFieldRingGapDip, kAddressFieldRingGapDip,
+                  kAddressFieldRingGapDip);
     return holder_settings;
 }
 
@@ -670,6 +669,21 @@ std::optional<CornerPatch> BrowserChrome::AddressCornerPatch(const ChromeTokens&
                        .height = bounds.height,
                        .radius = style.radius_dip,
                        .outside = tokens.look == LookPreset::kNative ? style.outside : ArgbColor{}};
+}
+
+std::optional<CornerPatch> BrowserChrome::AddressRingCornerPatch(const ChromeTokens& tokens,
+                                                                 const DipRect& plate,
+                                                                 bool focused) {
+    if (plate.width <= 0 || plate.height <= 0) {
+        return std::nullopt;
+    }
+    const AddressPlateStyle style = AddressPlateStyleFor(tokens);
+    return CornerPatch{.x = plate.x,
+                       .y = plate.y,
+                       .width = plate.width,
+                       .height = plate.height,
+                       .radius = style.radius_dip - style.outline_dip,
+                       .outside = AddressOutlineColor(tokens, focused)};
 }
 
 std::string BrowserChrome::FontListForTokens(const ChromeTokens& tokens, int size_px,
@@ -1489,7 +1503,7 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
 
     textfield_delegate_ = new TextfieldDelegate(
         this, CefSize(tokens_.spacing_6_dip * 4,
-                      control_height - kHairlineDip * 2 - 2 * AddressFieldRingGapDip(tokens_)));
+                      control_height - kHairlineDip * 2 - 2 * kAddressFieldRingGapDip));
     address_field_ = CefTextfield::CreateTextfield(textfield_delegate_);
     address_field_->SetID(static_cast<int>(ChromeViewId::kAddress));
     address_field_->SetAccessibleName("Address");
@@ -1501,7 +1515,7 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     address_field_holder_ = CefPanel::CreatePanel(new PanelDelegate(this, CefSize()));
     {
         CefRefPtr<CefBoxLayout> holder_layout =
-            address_field_holder_->SetToBoxLayout(AddressHolderLayoutSettings(tokens_));
+            address_field_holder_->SetToBoxLayout(AddressHolderLayoutSettings());
         address_field_holder_->AddChildView(address_field_);
         holder_layout->SetFlexForView(address_field_, 1);
         // CEF 150's CefTextfield has no horizontal-alignment API. Native therefore projects the
@@ -3686,11 +3700,11 @@ void BrowserChrome::ApplyLookStructure() {
     address_row_delegate_->SetPreferredSize(CefSize(0, AddressHeight()));
     textfield_delegate_->SetPreferredSize(CefSize(
         tokens_.spacing_6_dip * 4,
-        AddressHeight() - address_style.outline_dip * 2 - 2 * AddressFieldRingGapDip(tokens_)));
+        AddressHeight() - address_style.outline_dip * 2 - 2 * kAddressFieldRingGapDip));
     // The holder's insets follow the look too (SetToBoxLayout replaces the layout, so the field
     // and the idle label take their flex again).
     if (CefRefPtr<CefBoxLayout> holder_layout =
-            address_field_holder_->SetToBoxLayout(AddressHolderLayoutSettings(tokens_))) {
+            address_field_holder_->SetToBoxLayout(AddressHolderLayoutSettings())) {
         holder_layout->SetFlexForView(address_field_, 1);
         holder_layout->SetFlexForView(address_idle_label_, 1);
     }
@@ -3762,7 +3776,7 @@ void BrowserChrome::ApplyDensity() {
     address_row_delegate_->SetPreferredSize(CefSize(0, h));
     const int outline = AddressPlateStyleFor(tokens_).outline_dip;
     textfield_delegate_->SetPreferredSize(
-        CefSize(tokens_.spacing_6_dip * 4, h - outline * 2 - 2 * AddressFieldRingGapDip(tokens_)));
+        CefSize(tokens_.spacing_6_dip * 4, h - outline * 2 - 2 * kAddressFieldRingGapDip));
     for (const CefRefPtr<CefLabelButton>& button : {back_button_, forward_button_}) {
         button->SetMinimumSize(CefSize(h, h));
     }
@@ -4775,6 +4789,18 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
                 (tokens_.look != LookPreset::kNative && !rail_visible_)
             ? WindowRect{}
             : InWindow(address_row_);
+    // The ring is the outline color between two rounded edges. The inner one is painted first, so
+    // the outer patch trims whatever of it reaches past the outline.
+    if (address.width > 0 && address_inner_ != nullptr && address_field_ != nullptr &&
+        (tokens_.look == LookPreset::kNative || sidebar_expanded_)) {
+        const WindowRect plate = InWindow(address_inner_);
+        if (const std::optional<CornerPatch> patch = AddressRingCornerPatch(
+                tokens_,
+                {.x = plate.x, .y = plate.y, .width = plate.width, .height = plate.height},
+                address_field_->HasFocus())) {
+            patches.push_back(*patch);
+        }
+    }
     if (const std::optional<CornerPatch> patch = AddressCornerPatch(
             tokens_,
             {.x = address.x, .y = address.y, .width = address.width, .height = address.height},
@@ -4792,20 +4818,6 @@ std::vector<CornerPatch> BrowserChrome::ComputeCornerPatches() const {
                                .height = chip.height,
                                .radius = kSiteChipRadiusDip,
                                .outside = AddressPlateStyleFor(tokens_).fill});
-        }
-    }
-    if (tokens_.look == LookPreset::kNative && address_inner_ != nullptr &&
-        address_field_ != nullptr && address_field_->HasFocus()) {
-        // The focused ring is the accent behind the inner panel: round its corners to the ring's
-        // inner radius so the ring keeps one even width around the globe and reload ends.
-        const WindowRect inner = InWindow(address_inner_);
-        if (inner.width > 0 && inner.height > 0) {
-            patches.push_back({.x = inner.x,
-                               .y = inner.y,
-                               .width = inner.width,
-                               .height = inner.height,
-                               .radius = NativeAddressRadiusDip() - kNativeFocusRingDip,
-                               .outside = AddressOutlineColor(tokens_, /*focused=*/true)});
         }
     }
     if (!rail_host_->IsVisible()) return patches;
