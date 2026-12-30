@@ -1,6 +1,6 @@
 # Watching a page: design
 
-Status: **accepted** by the owner on 2026-12-30. The two checks in §5 can still change it.
+Status: **proposed**. An earlier version was accepted on 2026-12-30; this one changes how checks run.
 Issue: #289. Plan: `../plans/2026-12-30-island-page-watch.md`.
 
 A person says what to wait for on a page ("tell me when it costs less than 300"). Island reloads the

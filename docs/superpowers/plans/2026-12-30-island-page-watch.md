@@ -1,6 +1,6 @@
 # Watching a page: plan
 
-Spec: `../specs/2026-12-30-island-page-watch-design.md`. The spec was accepted on 2026-12-30.
+Spec: `../specs/2026-12-30-island-page-watch-design.md`. Code starts after the owner accepts the current spec.
 One small pull request per unit, `Part of #289`, with `ctest` tests that open no window.
 
 | Unit | Work | Done when |
