@@ -17,6 +17,7 @@ explicitly out of scope — before any code is written.
 | `2026-08-12-island-sidebar-palette-design.md` | Sidebar + command palette — accepted spec, not yet implemented |
 | `2026-10-27-island-0.10-data-migration-design.md` | 0.10 "Data and migration": persistent per-space web data, CDP off by default, debounced session save, Arc import completion, space routing, backup/restore, second-launch handling — accepted 2026-10-27; plan `../plans/2026-10-27-island-0.10-data-migration.md` |
 | `2026-12-23-island-browser-basics-design.md` | Basic browser functions (#86 to #92) — accepted |
+| `2026-12-30-island-page-watch-design.md` | Watching a page with the agent (#289) — proposed, waits for the owner |
 
 Phase 0–2 specs are in `../../archive/specs/`.
 
