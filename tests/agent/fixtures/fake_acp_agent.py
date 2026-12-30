@@ -6,9 +6,12 @@ session/new, and for each session/prompt streams an echo of the last text
 block, asks for one permission, and ends the turn with the outcome.
 A prompt of "crash" exits with status 3 after writing to stderr.
 "--silent" never answers, "--refuse" rejects initialize, and "--late N"
-answers it after N seconds.
+answers it after N seconds. "--stubborn" outlives closed input and SIGTERM,
+and "--pidfile F" writes its process id to F.
 """
 import json
+import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -22,6 +25,8 @@ def send(message):
 def read():
     line = sys.stdin.readline()
     if not line:
+        while "--stubborn" in sys.argv:
+            time.sleep(1)
         sys.exit(0)
     return json.loads(line)
 
@@ -32,6 +37,10 @@ def update(session_id, payload):
 
 
 def main():
+    if "--stubborn" in sys.argv:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    if "--pidfile" in sys.argv:
+        Path(sys.argv[sys.argv.index("--pidfile") + 1]).write_text(str(os.getpid()))
     print("fake agent booting (not JSON-RPC)", flush=True)
     while True:
         message = read()

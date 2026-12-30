@@ -128,10 +128,17 @@ void AgentSession::Stop() {
     ++generation_;
     queued_prompt_.reset();
     client_.reset();
-    if (process_ != nullptr) {
-        process_->Terminate();
-        process_.reset();
-    }
+    RetireProcess();
+}
+
+void AgentSession::RetireProcess() {
+    std::erase_if(retiring_, [](const std::future<void>& done) {
+        return done.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    });
+    if (process_ == nullptr) return;
+    // Ending it can take seconds (a download ignores closed input), so not on this thread.
+    retiring_.push_back(std::async(std::launch::async,
+                                   [process = std::move(process_)] { process->Terminate(); }));
 }
 
 bool AgentSession::Send(std::string text, std::string context, bool typed) {
@@ -270,10 +277,7 @@ void AgentSession::OnExit(int exit_code, std::string stderr_tail) {
     if (!summary.empty()) message += "\n" + summary;
     queued_prompt_.reset();
     if (client_ != nullptr) client_->OnTransportClosed(message);
-    if (process_ != nullptr) {
-        process_->Terminate();
-        process_.reset();
-    }
+    RetireProcess();
     Changed();
 }
 
@@ -283,6 +287,8 @@ void AgentSession::OnEvent(const AcpEvent& event) {
     if (event.type == AcpEvent::Type::kStateChanged && event.state == AcpState::kFailed) {
         // It will never be sent: left in place, the turn would look open for good.
         queued_prompt_.reset();
+        // An agent that refused to start would otherwise run until the next start or quit.
+        RetireProcess();
     }
     if (event.type == AcpEvent::Type::kStateChanged && event.state == AcpState::kReady) {
         if (!queued_prompt_.has_value()) error_.clear();
