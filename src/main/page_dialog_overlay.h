@@ -5,6 +5,7 @@
 #include <string>
 
 #include "design_tokens.h"
+#include "include/views/cef_label_button.h"
 #include "overlay_card.h"
 #include "overlay_lifetime.h"
 #include "page_dialog.h"
@@ -42,6 +43,9 @@ class PageDialogOverlay final {
 
     [[nodiscard]] std::uint64_t serial() const noexcept { return serial_; }
 
+    // The colors the card was built with.
+    [[nodiscard]] const ChromeTokens& tokens() const noexcept { return tokens_; }
+
     static constexpr int kContentWidthDip = 420;
     static constexpr int kTopDip = 64;
 
@@ -50,6 +54,7 @@ class PageDialogOverlay final {
     class ButtonDelegate;
     class FieldDelegate;
 
+    void Paint(CefRefPtr<CefLabelButton> button);
     void Answer(bool ok, bool stop);
 
     PageDialogHost* host_;

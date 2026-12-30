@@ -7483,8 +7483,11 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (close_card_ != nullptr) {
         close_card_->ApplyTheme(tokens);
     }
-    // The cards take their colors when built.
-    page_dialog_card_.reset();
+    // The cards take their colors when built. The page card stays while they are the same, with
+    // what is typed in it: opening the agent panel for the first time reports a theme change.
+    if (page_dialog_card_ != nullptr && page_dialog_card_->tokens() != tokens) {
+        page_dialog_card_.reset();
+    }
     RefreshPageDialog();
     notice_.reset();
     RefreshNotice();

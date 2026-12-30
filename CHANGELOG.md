@@ -71,6 +71,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- Text typed into a page question stays when the agent panel is opened for the first time.
 - A long tab list in the sidebar no longer scrolls sideways as well when macOS shows scrollbars at
   all times.
 - The `+N` button after the favorite icons is no longer cut off in a Native sidebar; one icon fewer
