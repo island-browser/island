@@ -13,6 +13,12 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- A downloads list. A button appears with the first download and opens the list, from Cmd/Ctrl+Shift+J
+  too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
+  never opened from it.
+
 ### Fixed
 
 - A tab that is using the camera or the microphone, or that the agent is working with, no longer

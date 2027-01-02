@@ -2440,7 +2440,7 @@ TEST(BrowserWindowTest, GivenBookmarkPaletteCommandsThenTheyIncludeLibraryAction
         if (command.id == "open_history" || command.id == "sleep_inactive_tabs" ||
             command.id == "agent_tasks" || command.id == "summarize_page" ||
             command.id == "ask_about_page" || command.id == "collect_from_tabs" ||
-            command.id == "print_page" || command.id == "save_pdf" ||
+            command.id == "print_page" || command.id == "save_pdf" || command.id == "downloads" ||
             command.id == std::string(kChangeSpaceIconCommandId)) {
             EXPECT_FALSE(command.bookmark_group) << command.id;
         } else {

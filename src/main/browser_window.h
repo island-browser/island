@@ -45,6 +45,8 @@
 #include "devtools_bridge.h"
 #include "displayed_tab.h"
 #include "download_guard.h"
+#include "download_list.h"
+#include "downloads_card_overlay.h"
 #include "favorite_tabs.h"
 #include "find_bar_model.h"
 #include "find_bar_overlay.h"
@@ -187,6 +189,7 @@ class BrowserWindow : public CefClient,
                       public PermissionCardHost,
                       public CefPermissionHandler,
                       public CheatsheetOverlayHost,
+                      public DownloadsCardHost,
                       public WelcomeFlowHost,
                       public LocalPageDelegate,
                       public NavigationObserver {
@@ -1181,6 +1184,9 @@ class BrowserWindow : public CefClient,
     void OnFindMatchCaseChanged(bool match_case) override;
     void OnFindCloseRequested() override;
     void OnCheatsheetCloseRequested(bool refocus_page) override;
+    void OnDownloadAction(DownloadKey key, DownloadAction action) override;
+    void OnDownloadsClear() override;
+    void OnDownloadsCardCloseRequested(bool refocus_page) override;
 
     void OnWelcomeThemeChanged(ThemePreference preference) override;
     void OnWelcomeCompleted(const std::vector<ImportSource>& sources) override;
@@ -1543,6 +1549,22 @@ class BrowserWindow : public CefClient,
     void UpdateAnchoredOverlayBounds();
     void ScheduleAnchoredOverlayBounds();
     void ToggleCheatsheet();
+    // --- The downloads list (browser_window_downloads.cc) ---
+    void RecordDownloadStart(CefRefPtr<CefBrowser> browser, CefDownloadItem& item,
+                             const std::filesystem::path& target);
+    void RecordDownloadUpdate(int browser_id, CefDownloadItem& item);
+    // Nothing more will be heard of this page's downloads.
+    void ForgetDownloadPage(int browser_id);
+    void RefreshDownloads();
+    void ToggleDownloadsCard();
+    void CloseDownloadsCard(bool refocus_page);
+    void RunDownloadAction(DownloadKey key, DownloadAction action);
+    void ClearDownloads();
+    [[nodiscard]] DipRect DownloadsAnchorBounds() const;
+    [[nodiscard]] DipRect DownloadsAreaBounds() const;
+    [[nodiscard]] bool downloads_card_open() const noexcept {
+        return downloads_card_ != nullptr && downloads_card_->visible();
+    }
     // Escape, the close button and ⌘/ hand the keyboard back to the page; a click elsewhere
     // (a palette opening, a click in the page) keeps the focus it moved.
     void CloseCheatsheet(bool refocus_page);
@@ -2284,6 +2306,11 @@ class BrowserWindow : public CefClient,
     std::optional<std::uint32_t> tinted_space_color_;
 
     DownloadGuard downloads_;
+    // What the downloads card lists, until Island quits.
+    DownloadList download_list_;
+    std::unique_ptr<DownloadsCardOverlay> downloads_card_;
+    // Set while the toolbar's Downloads button is being handled.
+    bool downloads_button_pressed_ = false;
     // The pages that started downloads, to notice the ones that have since closed (Peek too).
     std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
     // Destroys a page its tab no longer holds. With `keep_downloads`, a page with a running
