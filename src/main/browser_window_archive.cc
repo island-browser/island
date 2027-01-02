@@ -187,7 +187,8 @@ bool BrowserWindow::RestoreArchivedTab(std::string_view entry) {
     const auto& tabs = tab_archive_.tabs();
     const auto found = std::ranges::find_if(
         tabs, [entry](const ArchivedTab& tab) { return std::to_string(tab.id) == entry; });
-    if (closing_ || found == tabs.end() || (address_validator_ && !address_validator_(found->url).is_valid())) {
+    if (closing_ || found == tabs.end() ||
+        (address_validator_ && !address_validator_(found->url).is_valid())) {
         return false;
     }
     const ArchivedTab tab = *found;
