@@ -57,6 +57,9 @@ enum class BrowserCommand : std::uint8_t {
     kPrintPage,
     kShowDownloads,
     kSaveAsPdf,
+    // The sound of the tab on screen, and of every other tab that is making one.
+    kToggleTabMute,
+    kMuteOtherTabs,
 };
 
 // Whether a command leaves a full-screen page as it is: the ones that act on the page itself.
@@ -75,6 +78,8 @@ enum class BrowserCommand : std::uint8_t {
         case BrowserCommand::kFindNext:
         case BrowserCommand::kFindPrevious:
         case BrowserCommand::kCopyTabUrl:
+        case BrowserCommand::kToggleTabMute:
+        case BrowserCommand::kMuteOtherTabs:
         case BrowserCommand::kCopyCleanTabUrl:
             return true;
         default:

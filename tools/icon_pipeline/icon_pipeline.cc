@@ -30,7 +30,7 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr std::string_view kLockHash =
-    "3ab2224d4fce6208d2766af8139598c38ec818158b905b2a888765e2f2ee761e";
+    "57846111087344972c4b3ee0dc89bbffd71a3ce9170fe1368d88c7f51f1bf5c4";
 constexpr std::array<int, 4> kDips = {13, 15, 16, 17};
 constexpr std::array<int, 2> kScales = {1, 2};
 
@@ -45,7 +45,7 @@ struct Tone {
     std::string_view hex;
 };
 
-constexpr std::array<Icon, 46> kIcons = {
+constexpr std::array<Icon, 48> kIcons = {
     {{"chevron-left", "chevron-left.svg",
       "83b0681aa38bf55e9d52a1e4b4cced624abe1fe7678ecafda133a574f1161d93"},
      {"chevron-right", "chevron-right.svg",
@@ -95,7 +95,11 @@ constexpr std::array<Icon, 46> kIcons = {
      {"rocket", "rocket.svg", "2b7887d9a5623f2e5e4a5d32716f93829d61b458e03b6eae33a6df648b9eb855"},
      {"leaf", "leaf.svg", "a6cd15ecfaed579da29311eedc19302209e82515be83bfeca114183b0318a56f"},
      {"folder", "folder.svg", "f0d92b94b797a8ab7d4c4ae33c3236c47f64068351b4e14bdb5014ee42898a39"},
-     // Island's own drawings for the rare space icons (src/main/rare_space_icons.h).
+     {"sound-on", "sound-on.svg",
+     "c63e94041c11c4c42afb0487f8e103c74653668ef82fe0f7796d34a850bde51c"},
+    {"sound-off", "sound-off.svg",
+     "0d1d73f089f07f14b2b73edbde8c3b5211f3b29bbc56b6f0e2697be4175172d1"},
+    // Island's own drawings for the rare space icons (src/main/rare_space_icons.h).
      {"rare-island", "rare-island.svg",
       "2bcc1ba8e78f9ebc60d50654ef7f862e9acfe34d88fb3153f9b11ed705be989d"},
      {"rare-lighthouse", "rare-lighthouse.svg",

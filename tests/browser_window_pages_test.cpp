@@ -792,8 +792,8 @@ TEST(BrowserWindowPagesTest, ArcFileImportMergesAndPreservesRenamedSpaces) {
     const auto window = MakeWindow();
     const auto fixture = std::filesystem::path(ISLAND_ARC_FIXTURE_DIR) / "synthetic-folders.json";
     window->SetArcFileChooserForTest([fixture] { return std::optional(fixture); });
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("import_arc_file")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("import_arc_file")));
     ASSERT_GT(window->space_count(), 1U);
     const auto first = window->BuildSessionState();
     const auto bookmark_count = window->bookmarks().state().bookmarks.size();
@@ -801,8 +801,8 @@ TEST(BrowserWindowPagesTest, ArcFileImportMergesAndPreservesRenamedSpaces) {
     ASSERT_GT(bookmark_count, 0U);
     ASSERT_GT(favorite_count, 0U);
     ASSERT_TRUE(window->RenameSpace(1, "My Work"));
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("import_arc_file")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("import_arc_file")));
     EXPECT_EQ(window->space_count(), first.spaces.size());
     EXPECT_EQ(window->spaces()[1].name(), "My Work");
     EXPECT_EQ(window->spaces()[1].tab_count(), first.spaces[1].tabs.size());
@@ -821,15 +821,15 @@ TEST(BrowserWindowPagesTest, ArcFileImportMergesAndPreservesRenamedSpaces) {
 
 TEST(BrowserWindowPagesTest, ArcImportDisabledWhileRestorePending) {
     const island::testing::ScopedDataHome home;
-    std::filesystem::create_directories(
-        SessionStore::DefaultSessionFilePath().parent_path() / "restore-pending");
+    std::filesystem::create_directories(SessionStore::DefaultSessionFilePath().parent_path() /
+                                        "restore-pending");
     const auto window = MakeWindow();
     window->SetArcFileChooserForTest([] {
         ADD_FAILURE() << "Import must wait for the pending restore";
         return std::optional<std::filesystem::path>{};
     });
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("import_arc_file")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("import_arc_file")));
     EXPECT_EQ(window->space_count(), 1U);
     EXPECT_NE(window->SettingsStateJson().find("Finish restoring"), std::string::npos);
 }
@@ -846,8 +846,8 @@ TEST(BrowserWindowPagesTest, BackupSetsDateAndRestoreDefaultsToCurrentAgentSetti
     auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", session_path);
     ASSERT_TRUE(window->RenameSpace(0, "Work"));
     window->SetBackupPathChooserForTest([file] { return std::optional(file); });
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("backup_now")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("backup_now")));
     ASSERT_TRUE(std::filesystem::exists(file));
     EXPECT_TRUE(PrefsStore::Load(data / "prefs.json").state.last_backup_at.has_value());
 
@@ -856,12 +856,12 @@ TEST(BrowserWindowPagesTest, BackupSetsDateAndRestoreDefaultsToCurrentAgentSetti
     ASSERT_EQ(PrefsStore::Save(data / "prefs.json", source), PrefsError::kNone);
     ASSERT_TRUE(window->RenameSpace(0, "Scratch"));
     window->SetRestorePathChooserForTest([file] { return std::optional(file); });
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("restore_choose")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("restore_choose")));
     EXPECT_NE(window->SettingsStateJson().find("backup agent"), std::string::npos);
     EXPECT_NE(window->SettingsStateJson().find("backup.test"), std::string::npos);
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("restore_confirm")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("restore_confirm")));
     ASSERT_TRUE(RestorePending(data));
     EXPECT_EQ(window->spaces()[0].name(), "Scratch");
     window = nullptr;
@@ -4285,6 +4285,262 @@ TEST(BrowserWindowPagesTest, OpeningHistoryAgainAsksForTheListAgain) {
     const std::optional<Value> second = json::Parse(window->HistoryStateJson());
     ASSERT_TRUE(first.has_value() && second.has_value());
     EXPECT_GT(second->FindMember("opened")->int_val, first->FindMember("opened")->int_val);
+}
+
+constexpr std::int64_t kArchiveStart = 1'700'000'000'000;  // in the past
+constexpr std::int64_t kHourMs = 60LL * 60 * 1000;
+
+// Hourly ticks, so the sweep is past its hold and sees no gap. Returns the last time.
+std::int64_t SweepFor(BrowserWindow& window, std::int64_t from, int hours) {
+    for (int hour = 0; hour <= hours; ++hour) {
+        window.SweepArchive(from + hour * kHourMs);
+    }
+    return from + hours * kHourMs;
+}
+
+// A space with one tab of every kind the cleanup must leave alone, and one plain old tab (40).
+SessionState ArchiveSession() {
+    SessionState saved;
+    saved.active_space_id = SpaceId{20};
+    SpaceState& space = saved.spaces.emplace_back();
+    space.id = SpaceId{20};
+    space.name = "Work";
+    space.color_argb = 0xFF0090FFU;
+    const auto tab = [](std::uint64_t id) {
+        return TabState{.id = TabId{id},
+                        .url = "https://" + std::to_string(id) + ".test/",
+                        .shown_ms = kArchiveStart};
+    };
+    space.tabs = {tab(30), tab(31), tab(32), tab(33), tab(34), tab(40)};
+    space.tabs[0].pinned = true;
+    space.tabs[2].group_parent = TabId{31};  // 31 and 32: a research group
+    space.tabs[2].group_label = "Branch A";
+    space.tabs[3].url.clear();  // the start page
+    space.active_tab_id = TabId{34};
+    return saved;
+}
+
+TEST(TabArchiveWindowTest, ArchivesOnlyThePlainOldTabAndBringsItBack) {
+    const island::testing::ScopedDataHome home;
+    const auto file = home.home() / "tab_archive.json";
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(file);
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    EXPECT_FALSE(window->SetTabArchiveDays(2));
+
+    std::int64_t now = SweepFor(*window, kArchiveStart, 48);
+    EXPECT_TRUE(window->tab_archive().tabs().empty()) << "off by default";
+
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    window->SweepArchive(now + kHourMs);
+    EXPECT_TRUE(window->tab_archive().tabs().empty()) << "an hour to change one's mind";
+    window->SweepArchive(now + 2 * kHourMs);
+    ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
+    EXPECT_EQ(window->tab_archive().tabs()[0].url, "https://40.test/");
+    EXPECT_EQ(SpaceAt(*window, 0).tab_count(), 5U);
+    EXPECT_EQ(TabArchive::Load(file).tabs().size(), 1U);
+    EXPECT_NE(window->TabOverviewStateForTest().find("https://40.test/"), std::string::npos);
+
+    const std::string entry = std::to_string(window->tab_archive().tabs()[0].id);
+    EXPECT_FALSE(window->RestoreArchivedTab("999"));
+    ASSERT_TRUE(window->RestoreArchivedTab(entry));
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+    EXPECT_TRUE(TabArchive::Load(file).tabs().empty());
+    EXPECT_EQ(SpaceAt(*window, 0).tab_count(), 6U);
+    EXPECT_EQ(SpaceAt(*window, 0).tabs().back().startup_url(), "https://40.test/");
+}
+
+TEST(TabArchiveWindowTest, NothingGoesInTheFirstHourOrRightAfterTheComputerSlept) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    // A start long after the tab was shown.
+    window->SweepArchive(kArchiveStart + 100 * kHourMs);
+    window->SweepArchive(kArchiveStart + 100 * kHourMs + 30'000);
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+    window->SweepArchive(kArchiveStart + 200 * kHourMs);
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+    window->SweepArchive(kArchiveStart + 201 * kHourMs);
+    EXPECT_EQ(window->tab_archive().tabs().size(), 1U);
+}
+
+TEST(TabArchiveWindowTest, AClockSetBackStartsTheCountAgain) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    static_cast<void>(SweepFor(*window, kArchiveStart - 100 * kHourMs, 3));
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+    EXPECT_EQ(SpaceAt(*window, 0).tabs().back().shown_ms(), kArchiveStart - 100 * kHourMs);
+}
+
+TEST(TabArchiveWindowTest, ClearingHistoryAndDeletingTheSpaceEmptyTheArchive) {
+    const island::testing::ScopedDataHome home;
+    const auto file = home.home() / "tab_archive.json";
+    for (const bool delete_space : {false, true}) {
+        CefRefPtr<BrowserWindow> window = MakeWindow();
+        window->SetTabArchiveFileForTest(file);
+        window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+        ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+        ASSERT_TRUE(window->SetTabArchiveDays(1));
+        static_cast<void>(SweepFor(*window, kArchiveStart, 25));
+        ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
+        if (delete_space) {
+            window->ExecuteCommand(BrowserCommand::kCloseSpace);
+        } else {
+            window->HandleSettingsMessageForTest(
+                Value::MakeObject().Set("type", Value::String("clear_history")));
+        }
+        EXPECT_TRUE(window->tab_archive().tabs().empty()) << delete_space;
+        EXPECT_TRUE(TabArchive::Load(file).tabs().empty()) << delete_space;
+    }
+}
+
+TEST(TabArchiveWindowTest, ATabLookedAtBrieflyCountsAsShown) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    // Tab 40 is selected and left again at once, with no tick in between.
+    ASSERT_TRUE(window->ActivateTabAt(0, 5));
+    ASSERT_TRUE(window->ActivateTabAt(0, 4));
+    EXPECT_GT(SpaceAt(*window, 0).tabs()[5].shown_ms(), kArchiveStart + 24 * kHourMs);
+}
+
+TEST(TabArchiveWindowTest, AFavoriteOnScreenStaysWhileATabIsArchived) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    const BookmarkResult docs =
+        window->AddFavoriteByUrl(std::nullopt, "Docs", "https://docs.test/");
+    ASSERT_TRUE(docs.ok());
+    ASSERT_TRUE(window->ActivateFavorite(std::nullopt, docs.id));
+    const std::size_t attaches = window->AttachCountForTest();
+    static_cast<void>(SweepFor(*window, kArchiveStart, 25));
+    ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
+    EXPECT_TRUE(window->displayed_favorite().has_value());
+    EXPECT_EQ(window->AttachCountForTest(), attaches);
+}
+
+TEST(TabArchiveWindowTest, SplitSoundProjectAndAgentTabsStay) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    SessionState saved = ArchiveSession();
+    SpaceState& space = saved.spaces[0];
+    for (const std::uint64_t id : {41U, 42U, 43U, 44U, 45U}) {
+        space.tabs.push_back({.id = TabId{id},
+                              .url = "https://" + std::to_string(id) + ".test/",
+                              .shown_ms = kArchiveStart});
+    }
+    space.tabs.back().opened_by_agent = true;  // 45
+    // A split is on screen only while one of its two is selected.
+    space.split = SplitState{TabId{41}, TabId{42}};
+    space.active_tab_id = TabId{41};
+    space.tabs[4].pinned = true;  // 34, selected in the other tests
+    ASSERT_TRUE(window->RestoreSessionStateForTest(saved));
+    window->HandleOverviewMessageForTest(*json::Parse(
+        R"({"type":"workspace","action":"save","space_id":"20","original":"","name":"P",)"
+        R"("project":true,"notes":"","members":["43"],"reports":[]})"));
+    ASSERT_NE(SpaceAt(*window, 0).workspace().ForTab(TabId{43}), nullptr);
+    for (Tab& tab : const_cast<Space&>(SpaceAt(*window, 0)).tabs()) {
+        if (tab.id() == TabId{44}) tab.SetUnexplainedSound(true);
+    }
+    window->ShowQueueFixtureForDev();  // an agent task is running
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    static_cast<void>(SweepFor(*window, kArchiveStart, 25));
+    ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
+    EXPECT_EQ(window->tab_archive().tabs()[0].url, "https://40.test/");
+}
+
+TEST(TabArchiveWindowTest, ATabOnACallStaysAndCountsFromTheEndOfTheCall) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    const auto set_call = [&window](bool on) {
+        for (Tab& tab : const_cast<Space&>(SpaceAt(*window, 0)).tabs()) {
+            if (tab.id() == TabId{40}) tab.SetCapturing(on);
+        }
+    };
+    const auto archived = [&window] {
+        return std::ranges::any_of(window->tab_archive().tabs(), [](const auto& entry) {
+            return entry.url == "https://40.test/";
+        });
+    };
+    set_call(true);
+    const std::int64_t ended = SweepFor(*window, kArchiveStart, 30);
+    EXPECT_FALSE(archived());
+    set_call(false);
+    static_cast<void>(SweepFor(*window, ended, 23));
+    EXPECT_FALSE(archived());
+    static_cast<void>(SweepFor(*window, ended + 23 * kHourMs, 2));
+    EXPECT_TRUE(archived());
+}
+
+TEST(TabArchiveWindowTest, ARenamedTabKeepsItsNameAndLastShowingThroughARestart) {
+    const island::testing::ScopedDataHome home;
+    SessionState saved = ArchiveSession();
+    saved.spaces[0].tabs.back().custom_title = "Read later";
+    const auto path = home.home() / "session.json";
+    ASSERT_EQ(SessionStore::Save(path, saved), SessionError::kNone);
+    const LoadResult loaded = SessionStore::Load(path);
+    ASSERT_EQ(loaded.error, SessionError::kNone);
+
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    ASSERT_TRUE(window->RestoreSessionStateForTest(loaded.state));
+    const SessionState built = window->BuildSessionState();
+    const TabState& tab = built.spaces[0].tabs.back();
+    EXPECT_EQ(tab.custom_title, "Read later");
+    EXPECT_EQ(tab.shown_ms, kArchiveStart);
+}
+
+TEST(TabArchiveWindowTest, ARenamedTabComesBackWithItsName) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    const auto path = home.home() / "tab_archive.json";
+    window->SetTabArchiveFileForTest(path);
+    SessionState saved = ArchiveSession();
+    saved.spaces[0].tabs.back().custom_title = "Read later";
+    ASSERT_TRUE(window->RestoreSessionStateForTest(saved));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    static_cast<void>(SweepFor(*window, kArchiveStart, 25));
+    ASSERT_EQ(TabArchive::Load(path).tabs().size(), 1U);
+    EXPECT_EQ(TabArchive::Load(path).tabs()[0].custom_title, "Read later");
+    EXPECT_NE(window->TabOverviewStateForTest().find("\"title\":\"Read later\""),
+              std::string::npos);
+    EXPECT_NE(window->TabOverviewStateForTest().find("\"page_title\":\"40.test\""),
+              std::string::npos);
+    const std::string id = std::to_string(window->tab_archive().tabs()[0].id);
+    ASSERT_TRUE(window->RestoreArchivedTab(id));
+    EXPECT_EQ(SpaceAt(*window, 0).tabs().back().custom_title(), "Read later");
+}
+
+TEST(TabArchiveWindowTest, RestoreUsesTheCurrentSpaceWhenItsOwnIsGone) {
+    const island::testing::ScopedDataHome home;
+    const auto file = home.home() / "tab_archive.json";
+    TabArchive before;
+    before.Add({.space_id = 999, .url = "https://gone.test/", .title = "Gone", .archived_ms = 1});
+    ASSERT_TRUE(before.Save(file));
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(file);
+    ASSERT_TRUE(window->RestoreArchivedTab("1"));
+    EXPECT_EQ(window->spaces()[window->active_space_index()].tabs().back().startup_url(),
+              "https://gone.test/");
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+}
+
+TEST(TabArchiveWindowTest, TheLastShowingSurvivesARestart) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    const SessionState saved = window->BuildSessionState();
+    ASSERT_FALSE(saved.spaces.empty());
+    EXPECT_EQ(saved.spaces[0].tabs.back().shown_ms, kArchiveStart);
 }
 
 }  // namespace

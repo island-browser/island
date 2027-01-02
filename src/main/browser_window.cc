@@ -30,9 +30,11 @@
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
+#include "data_paths.h"
 #include "design_tokens.h"
 #include "download_path.h"
 #include "favicon_policy.h"
+#include "hex_token.h"
 #include "include/base/cef_bind.h"
 #include "include/base/cef_build.h"
 #include "include/base/cef_callback.h"
@@ -151,17 +153,6 @@ constexpr int kSleepProbeTimeoutMs = 500;
 // and busy, and a missed answer keeps the tab awake, while sleep is minutes away.
 constexpr int kSoundCheckTimeoutMs = 10 * 1000;
 constexpr std::string_view kSleepProbePrefix = "\x01island-sleep:";
-
-std::string RandomHexToken() {
-    std::random_device device;
-    std::mt19937_64 engine((static_cast<std::uint64_t>(device()) << 32U) ^ device());
-    static constexpr char kHex[] = "0123456789abcdef";
-    std::string token;
-    for (int index = 0; index < 24; ++index) {
-        token += kHex[engine() & 0xFU];
-    }
-    return token;
-}
 
 // One script answers all three questions the sleep decision needs: where the page is scrolled,
 // whether an input holds text the user typed (or a contenteditable has focus with content), and
@@ -341,6 +332,8 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
         history_ = std::make_unique<HistoryRecorder>(std::move(history_options));
         reports_path_ = ReportStore::DefaultReportsFilePath();
         reports_ = ReportStore::Load(reports_path_).state;
+        archive_path_ = IslandDataDirectory() / "tab_archive.json";
+        tab_archive_ = TabArchive::Load(archive_path_);
         LoadAgentCommandsFrom(DefaultAgentCommandsFilePath());
     }
     keymap_ = Keymap::WithOverrides(prefs_.keybindings);
@@ -476,6 +469,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
             tab.SetPinned(tab_state.pinned && !stale_parents.contains(tab_state.id));
             tab.SetCustomTitle(tab_state.custom_title);
             tab.SetOpenedByAgent(tab_state.opened_by_agent);
+            tab.SetShownMs(tab_state.shown_ms);
             tab.SetAsksAgain(tab_state.confirm_saved_access);
             if (tab_state.group_parent.has_value() &&
                 restored_ids.contains(*tab_state.group_parent) &&
@@ -549,7 +543,7 @@ SessionState BrowserWindow::BuildSessionState() const {
             space_state.tabs.push_back(
                 TabState{tab.id(), std::move(url), tab.pinned(), group_parent,
                          group_parent.has_value() ? tab.group_label() : "", tab.opened_by_agent(),
-                         tab.asks_again(), tab.custom_title()});
+                         tab.asks_again(), tab.custom_title(), tab.shown_ms()});
         }
         if (space_state.tabs.empty()) {
             continue;
@@ -728,6 +722,14 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             return;
         }
+        case BrowserCommand::kToggleTabMute:
+            if (const Tab* shown = ShownTab()) {
+                SetTabMuted(shown->id(), !shown->sound().muted());
+            }
+            return;
+        case BrowserCommand::kMuteOtherTabs:
+            MuteOtherTabs();
+            return;
         case BrowserCommand::kRenameTab:
             BeginTabRenaming();
             return;
@@ -1605,6 +1607,10 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
         if (const auto pattern = CurrentMatchedRoutePattern()) {
             static_cast<void>(StopRoutingHost(*pattern));
         }
+    } else if (id == "toggle_tab_mute") {
+        ExecuteCommand(BrowserCommand::kToggleTabMute);
+    } else if (id == "mute_other_tabs") {
+        ExecuteCommand(BrowserCommand::kMuteOtherTabs);
     } else if (id == "rename_tab") {
         // After the palette has closed and handed focus back.
         CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::BeginTabRenaming,
@@ -2068,6 +2074,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("tabs",
                  Value::MakeObject()
                      .Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes))
+                     .Set("archive_days", Value::Int(prefs_.tab_archive_days))
                      .Set("site_routes", SiteRoutingJson()))
             .Set("site_permissions", SitePermissionsJson())
             .Set("reader", Value::MakeObject()
@@ -2198,6 +2205,7 @@ std::string BrowserWindow::TabOverviewStateJson() const {
                                  .Set("project", Value::String(overview_project_))
                                  .Set("spaces", std::move(spaces))
                                  .Set("reports", ReportsListJson())
+                                 .Set("archive", TabArchiveJson())
                                  .Set("providers", std::move(providers))
                                  .Set("run", project_runs_.Details())
                                  .Set("tasks", std::move(tasks))));
@@ -2641,6 +2649,11 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
             SavePrefs();
             RenderStartPages();
         }
+    } else if (type == "set_tab_archive") {
+        const json::Value* days = message.FindMember("days");
+        if (days != nullptr && days->IsInt()) {
+            static_cast<void>(SetTabArchiveDays(static_cast<int>(days->int_val)));
+        }
     } else if (type == "set_remember_history") {
         const json::Value* remember = message.FindMember("value");
         if (remember != nullptr && remember->IsBool()) {
@@ -2648,6 +2661,7 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
             SavePrefs();
         }
     } else if (type == "clear_history") {
+        ClearTabArchive();
         if (history_ != nullptr) {
             history_->ClearAsync([window = CefRefPtr<BrowserWindow>(this)](bool cleared) {
                 CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
@@ -3088,6 +3102,16 @@ void BrowserWindow::HandleOverviewMessage(const json::Value& message) {
         static_cast<void>(OpenNewTab(message.StringOr("url", ""), /*route=*/false));
         return;
     }
+    if (type == "archive_restore") {
+        if (!RestoreArchivedTab(message.StringOr("id", ""))) {
+            ScheduleLocalPagesRender();
+        }
+        return;
+    }
+    if (type == "archive_clear") {
+        ClearTabArchive();
+        return;
+    }
     if (type == "all_projects") {
         overview_project_.clear();
         ScheduleLocalPagesRender();
@@ -3321,6 +3345,7 @@ bool BrowserWindow::MoveTabToSpace(std::size_t from_space, std::size_t tab, std:
         moved.SetStartupUrl(address.url);
     }
     moved.SetPinned(pinned);
+    moved.sound().SetMuted(source.sound().muted());
     // The mark is not carried over: moving a tab is the person's act, so the tab is theirs now
     // and the agent must ask before it navigates or closes it.
     for (std::size_t index = 0; index < spaces_.size(); ++index) {
@@ -4249,6 +4274,9 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
     // logs as ordinary console output. (An ask_agent message from a site would otherwise be a
     // prompt-injection channel.)
     const std::string text = message.ToString();
+    if (!closing_ && HandleSoundMessage(browser, text)) {
+        return true;
+    }
     if (!closing_ && text.rfind(kSleepProbePrefix, 0) == 0) {
         // The pre-sleep probe's reply: accepted only with the right token from the probed
         // browser, and never routed to the start-page bridge below.
@@ -5498,6 +5526,9 @@ void BrowserWindow::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     }
     if (owner != nullptr) {
         owner->SetBrowser(browser);
+        if (owner->sound().muted()) {
+            browser->GetHost()->SetAudioMuted(true);  // woken from sleep, or moved
+        }
         owner->MarkBrowserCreated(ViewSwapNow());
         SchedulePendingViewSwap();
     }
@@ -5637,6 +5668,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     owner->ResetBlockedRequests();
     // The old page's sound ends with it, and so does any question about it.
     owner->SetUnexplainedSound(false);
+    StartSoundDocument(*owner);
     std::erase_if(sleep_probes_, [id = owner->id()](const auto& entry) {
         return entry.second.tab == id && entry.second.sound_check;
     });
@@ -7540,6 +7572,7 @@ SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
              .favicon = tab.favicon(),
              .fallback_icon = settings ? std::optional(ChromeIcon::kSettings) : std::nullopt,
              .sleeping = tab.sleeping(),
+             .sound = tab.sound().indicator(),
              .group_parent = tab.group_parent(),
              .group_label = tab.group_label(),
              // R15: the shown tab is the favorite, not this selected tab.
@@ -7840,6 +7873,19 @@ void BrowserWindow::TouchActiveTabs() {
         return;
     }
     const TabSleepPolicy::Clock::time_point now = TabSleepPolicy::Clock::now();
+    // The archive counts from the last showing, so selecting and leaving a tab are both noted.
+    const auto unix_now = static_cast<std::int64_t>(UnixNowMs());
+    Space& shown_space = active_space();
+    for (Tab& tab : shown_space.tabs()) {
+        const bool selected =
+            shown_space.has_active_tab() && shown_space.active_tab_id() == tab.id();
+        const bool split = shown_space.split().has_value() &&
+                           (shown_space.split()->first == tab.id() ||
+                            shown_space.split()->second == tab.id());
+        if (selected || split) {
+            NoteShown(tab, unix_now);
+        }
+    }
     const Space& space = active_space();
     if (space.has_active_tab()) {
         sleep_policy_.Touch(space.active_tab_id(), now);
@@ -7904,6 +7950,8 @@ void BrowserWindow::RunSleepTick() {
     for (const auto& [key, tab] : virtual_tabs_) {
         sleep_policy_.Observe(tab.id(), now);
     }
+    // Before sleep: a tab due for both is asked once and archived.
+    SweepArchive(static_cast<std::int64_t>(UnixNowMs()));
     for (const TabId id : ExpiredSleepTabs(now)) {
         if (Tab* tab = FindTabById(id)) {
             static_cast<void>(BeginSleepProbe(*tab));
@@ -7930,6 +7978,9 @@ std::size_t BrowserWindow::SleepInactiveTabsNow() {
 bool BrowserWindow::GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioParameters&) {
     CEF_REQUIRE_UI_THREAD();
     Tab* tab = closing_ ? nullptr : FindTabByBrowser(browser);
+    if (tab != nullptr) {
+        OnTabAudible(tab->id());
+    }
     if (tab != nullptr && !tab->unexplained_sound() &&
         !BeginSleepProbe(*tab, /*sound_check=*/true)) {
         FinishSoundCheck(tab->id(), std::nullopt);
@@ -7946,7 +7997,7 @@ void BrowserWindow::FinishSoundCheck(TabId id, std::optional<bool> element_playi
     }
 }
 
-bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check) {
+bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check, bool archive) {
     const CefRefPtr<CefBrowser> browser = tab.browser();
     const CefRefPtr<CefFrame> frame = browser != nullptr ? browser->GetMainFrame() : nullptr;
     if (frame == nullptr) {
@@ -7959,7 +8010,10 @@ bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check) {
     }
     const std::string token = RandomHexToken();
     sleep_probes_[token] = {
-        .tab = tab.id(), .browser_id = browser->GetIdentifier(), .sound_check = sound_check};
+        .tab = tab.id(),
+        .browser_id = browser->GetIdentifier(),
+        .sound_check = sound_check,
+        .archive = archive};
     frame->ExecuteJavaScript(SleepProbeScript(token), frame->GetURL(), 0);
     CefPostDelayedTask(TID_UI,
                        CefCreateClosureTask(base::BindOnce(&BrowserWindow::ExpireSleepProbe,
@@ -8020,6 +8074,10 @@ bool BrowserWindow::HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser,
     if (fields[2] != 0.0 || fields[3] != 0.0) {
         return true;  // unsaved input or playing media: skip this round
     }
+    if (probe.archive) {
+        static_cast<void>(ArchiveTab(probe.tab, static_cast<std::int64_t>(UnixNowMs())));
+        return true;
+    }
     // The tab may have been selected, split or closed while the probe was in flight.
     for (const TabSleepInput& input : CollectSleepInputs()) {
         if (input.id == probe.tab) {
@@ -8054,6 +8112,8 @@ bool BrowserWindow::SleepTab(TabId id, double scroll_x, double scroll_y) {
     tab->SetStartupUrl(url);
     tab->SetSavedScroll(scroll_x, scroll_y);
     tab->SetSleeping(true);
+    tab->sound().Silence();
+    sound_questions_.erase(tab->id().value);
     // Order matters: OnBrowserDestroyed tears the chrome down for any browser it can still map
     // to a tab, so the tab forgets the browser and view before the close is requested.
     const CefRefPtr<CefBrowser> browser = tab->browser();
@@ -8176,6 +8236,13 @@ void BrowserWindow::ShowCommandPalette() {
                            .kind = report.kind});
     }
     std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState(), CurrentRoutingCommandState());
+    const Tab* shown_tab = ShownTab();
+    const bool shown_muted = shown_tab != nullptr && shown_tab->sound().muted();
+    commands.push_back({.id = "toggle_tab_mute",
+                        .title = shown_muted ? "Unmute tab" : "Mute tab",
+                        .icon = PaletteRowIcon::kGlobe});
+    commands.push_back(
+        {.id = "mute_other_tabs", .title = "Mute other tabs", .icon = PaletteRowIcon::kGlobe});
     for (PaletteCommandEntry& command : commands) {
         const std::optional<KeyAction> action = KeyActionFromId(command.shortcut_action_id);
         const std::optional<KeyBinding> binding =

@@ -96,6 +96,7 @@
 #include "start_tiles.h"
 #include "suggestion_overlay.h"
 #include "tab.h"
+#include "tab_archive.h"
 #include "tab_sleep_policy.h"
 #include "unsaved_probe.h"
 #include "updater.h"
@@ -901,6 +902,19 @@ class BrowserWindow : public CefClient,
 
     // Welcome flow (first-run import + appearance). ShowWelcomeFlow is a
     // no-op without a window, like the palette seams.
+    // The optional cleanup of old tabs (see tab_archive.h). SweepArchive runs with the sleep
+    // tick; |now_ms| is Unix time.
+    void SweepArchive(std::int64_t now_ms);
+    [[nodiscard]] bool SetTabArchiveDays(int days);
+    [[nodiscard]] bool RestoreArchivedTab(std::string_view entry);
+    void ClearTabArchive();
+    [[nodiscard]] const TabArchive& tab_archive() const noexcept { return tab_archive_; }
+    void SetTabArchiveFileForTest(std::filesystem::path path);
+    void HandleOverviewMessageForTest(const json::Value& message) {
+        HandleOverviewMessage(message);
+    }
+    [[nodiscard]] std::string TabOverviewStateForTest() const { return TabOverviewStateJson(); }
+
     // Tab sleep (see tab_sleep_policy.h). SleepInactiveTabsNow probes every tab the policy
     // allows to sleep right now and closes the ones whose page says they are idle (no unsaved
     // input, no playing media); it returns how many probes started. The timed sweep runs the
@@ -909,6 +923,16 @@ class BrowserWindow : public CefClient,
     // Puts |id| to sleep unconditionally (exclusions are the caller's job): the model keeps
     // its URL, title and favicon, the browser and view are released. False when it cannot.
     bool SleepTab(TabId id, double scroll_x = 0.0, double scroll_y = 0.0);
+    // A tab became audible: its row shows it until the rounds stop finding a playing element.
+    void OnTabAudible(TabId id);
+    // Mutes a tab until it is closed or unmuted. The choice is never saved.
+    void SetTabMuted(TabId id, bool muted);
+    // Every other tab that is making a sound now, in all spaces.
+    void MuteOtherTabs();
+    // One round of asking the audible tabs whether anything still plays (posted; tests call it).
+    void RunSoundRound();
+    // What a frame of the tab's current page answered.
+    void OnSoundAnswer(TabId id, bool playing);
     // What the check after a tab became audible found: whether an audio or video element is
     // playing, or nothing when the page did not answer.
     void FinishSoundCheck(TabId id, std::optional<bool> element_playing);
@@ -1166,6 +1190,7 @@ class BrowserWindow : public CefClient,
     }
     void FocusBrowserView() override;
     void SetTabPinned(std::size_t index, bool pinned) override;
+    void ToggleTabSoundMuted(std::size_t index) override;
     // Bookmarks 0.9 sidebar collection (BrowserChromeHost). OpenMoreGlobalFavorites is a stub until
     // the Bookmarks page exists; it logs and does nothing.
     void ActivateFavoriteFromSidebar(FavoriteScope scope, std::uint64_t bookmark_id) override;
@@ -1938,11 +1963,19 @@ class BrowserWindow : public CefClient,
         int browser_id = 0;
         // Asked because the tab became audible, not to put it to sleep.
         bool sound_check = false;
+        // Asked before the cleanup of old tabs takes it.
+        bool archive = false;
     };
+    void NoteShown(Tab& tab, std::int64_t now_ms);
+    [[nodiscard]] bool ArchiveAllows(const Space& space, const Tab& tab);
+    bool ArchiveTab(TabId id, std::int64_t now_ms);
+    void NoteArchived();
+    void ShowArchiveNotice();
+    [[nodiscard]] json::Value TabArchiveJson() const;
     [[nodiscard]] std::vector<TabSleepInput> CollectSleepInputs() const;
     [[nodiscard]] Tab* FindTabById(TabId id) noexcept;
     [[nodiscard]] const Tab* FindTabById(TabId id) const noexcept;
-    bool BeginSleepProbe(Tab& tab, bool sound_check = false);
+    bool BeginSleepProbe(Tab& tab, bool sound_check = false, bool archive = false);
     void ExpireSleepProbe(const std::string& token);
     bool HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
     bool HandleWorkflow(const json::Value& message, std::string id);
@@ -2075,6 +2108,11 @@ class BrowserWindow : public CefClient,
     std::string report_in_session_;
     ReportState reports_;
     std::filesystem::path reports_path_;
+    // Empty when nothing is persisted: then no tab is ever archived.
+    std::filesystem::path archive_path_;
+    TabArchive tab_archive_;
+    TabArchiveHold archive_hold_;
+    std::size_t archived_for_notice_ = 0;
     std::vector<AgentCommand> agent_commands_ = DefaultAgentCommands();
     std::filesystem::path agent_commands_path_;
     bool agent_commands_damaged_ = false;
@@ -2108,6 +2146,21 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<PeekOverlay> peek_;
     TabSleepPolicy sleep_policy_;
     std::unordered_map<std::string, SleepProbe> sleep_probes_;
+    // "Is anything still playing", per audible tab (browser_window_sound.cc). The token is the
+    // document's, so a busy page may answer late.
+    struct SoundQuestion {
+        std::string token;
+        int browser_id = 0;
+        bool answered = false;  // by the main frame, this round
+        bool playing = false;   // by any frame, this round
+    };
+    std::unordered_map<std::uint64_t, SoundQuestion> sound_questions_;
+    bool sound_round_scheduled_ = false;
+    void ScheduleSoundRound();
+    void AskSound(const Tab& tab);
+    void StartSoundDocument(Tab& tab);
+    // False when the console message is not a sound answer.
+    bool HandleSoundMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
     // Identifiers of browsers given up on purpose: their OnBeforeClose is neither a tab teardown
     // nor, during shutdown, the window's final close.
     std::unordered_set<int> retired_browser_ids_;

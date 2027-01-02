@@ -104,6 +104,7 @@ void BrowserWindow::HandleHistoryMessage(const json::Value& message) {
         if (history_ == nullptr) {
             return;
         }
+        ClearTabArchive();
         history_->ClearAsync([window = CefRefPtr<BrowserWindow>(this)](bool ok) {
             CefPostTask(TID_UI, CefCreateClosureTask(
                                     base::BindOnce(&BrowserWindow::FinishHistoryDeletion, window,

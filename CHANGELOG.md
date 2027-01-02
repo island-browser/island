@@ -23,9 +23,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - A tab that plays sound shows a speaker in the sidebar; click it to mute the tab without selecting
   it. Mute Tab and Mute Other Tabs are in the Tab menu and the command palette. A muted tab stays
   muted until it is closed.
-- Old tabs can move to an archive after a day, a week or a month without being shown (Settings > Tabs, off by default). The All tabs page lists them for 30 days, to search, restore or clear.
 - Rename a tab: Tab > Rename Tab, or "Rename tab" in the command palette, then type in the
   sidebar row. An empty name brings the page's title back.
+- Old tabs can move to an archive after a day, a week or a month without being shown (Settings > Tabs, off by default). The All tabs page lists them for 30 days, to search, restore or clear.
 - Copy a clean link: "Copy clean link" and "Copy clean page link" in the page menu, and the
   "Copy clean tab URL" command (no shortcut by default). Known tracking parameters (`utm_*`,
   `fbclid`, `gclid`, `dclid`, `msclkid`, `yclid`, `mc_eid`, `igshid`) are left out; every other

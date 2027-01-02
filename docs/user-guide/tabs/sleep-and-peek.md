@@ -23,6 +23,16 @@ current tab.
 
 Pop-ups that a page opens without a click are blocked.
 
+## Sound
+
+A tab that plays sound shows a speaker in the sidebar. Click the speaker to mute the tab; click it again to turn the sound back on. The tab is not selected. With the sidebar folded to icons, the speaker sits on the corner of the site icon.
+
+A muted tab keeps a crossed-out speaker, even while it is silent, until you unmute it or close it. Island does not save the choice.
+
+**Mute or Unmute Tab** and **Mute Other Tabs** are in the Tab menu (macOS) and the command palette. **Mute Other Tabs** mutes the other tabs that are making sound at that moment, in every space. It leaves favorites alone.
+
+On some sites the speaker stays after the sound ends, until the page changes. This happens with sound Island cannot follow: a game's sounds, and some music players and notification sounds. Favorite rows show no speaker; mute a favorite from the menu while it is on screen.
+
 ## Tab sleep
 
 A tab you have not used for a while goes to sleep. Island closes the page behind it to free memory. The tab stays in the sidebar, dimmed, with its title and icon.
@@ -50,3 +60,12 @@ Some sound does not come from an audio or video player in the page: a script mak
 ### Sleeping favorites
 
 A favorite you open from the sidebar has its own tab. When you switch to another tab, that favorite's tab follows the same sleep timer as any other tab. While the favorite is on screen it never sleeps, and neither does the tab you had selected before it. When you open the favorite again, it wakes at the page where you left it.
+
+## Tab archive
+
+Island can put tabs you no longer use out of the way. It is off until you choose a time in [Tabs settings](../settings/tabs.md). A tab that has not been on screen for that long leaves the sidebar and goes to **Archive** at the bottom of the All tabs page. There you can search it, **Restore** it to the same space (or the current one, if that space is gone), or **Clear archive**.
+
+These tabs stay: the selected tab of each space, pinned tabs, favorites, split view, groups and projects, tabs that are playing, tabs with unsaved form input or a running download, and tabs the agent uses for its current task.
+
+Island checks only while it runs, and not during the first hour after it starts or wakes. The archive keeps the address, title, space and time on this computer for 30 days, even when **Remember history** is off. It holds up to 1000 tabs; when it is full, tabs stay where they are. Choosing a time starts an hour of waiting, so a wrong click can be taken back. It is not part of a backup. Clearing browsing history empties it, and deleting a space removes that space's entries.
+
