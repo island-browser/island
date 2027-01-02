@@ -94,12 +94,16 @@ void BrowserWindow::UpdateAnchoredOverlayBounds() {
     if (cheatsheet_open()) {
         cheatsheet_->UpdateBounds(FindAnchorBounds());
     }
+    if (downloads_card_open() && chrome_ != nullptr) {
+        downloads_card_->UpdateBounds(DownloadsAnchorBounds(), DownloadsAreaBounds());
+    }
 }
 
 void BrowserWindow::ScheduleAnchoredOverlayBounds() {
     if (closing_ ||
         ((find_overlay_ == nullptr || !find_overlay_->visible()) &&
-         (permission_card_ == nullptr || !permission_card_->visible()) && !cheatsheet_open())) {
+         (permission_card_ == nullptr || !permission_card_->visible()) && !cheatsheet_open() &&
+         !downloads_card_open())) {
         return;
     }
     // The layout that moves the page card runs after this call; re-anchor once it has.
@@ -120,6 +124,7 @@ void BrowserWindow::ToggleCheatsheet() {
             *this, window_, ResolvedTokens(ResolvedChromeTheme()), icon_resource_root_);
     }
     static_cast<void>(CloseAddressSuggestions());
+    CloseDownloadsCard(/*refocus_page=*/false);
     const bool was_open = cheatsheet_->visible();
     cheatsheet_->Toggle(CheatsheetRows(keymap_), FindAnchorBounds());
     if (was_open) {

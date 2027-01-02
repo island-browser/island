@@ -344,6 +344,10 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
     width. In compact density the step is 12 DIP and the title drops its own side padding, so it is
     as wide as outside a group. Research branches step the same way outside a
     group, and one step more inside one. Named groups come before the ungrouped tabs.
+- **Renaming a tab:** the row's title becomes a single-line field on the address well fill, in the
+  13 px regular row font, with the whole name selected; the favicon and the trailing control stay.
+  Return or leaving the field keeps the name, Escape cancels, an empty name restores the page's
+  title. A renamed row's tooltip is the page's title.
 - **Collapsed rail, Arc and Graphite:** the rail shows only tabs and spaces (no Back, Forward or
   address controls). This is the intended toolbar-less rail for those looks, not a defect.
 - **Collapsed icon rail (native):** Cmd/Ctrl+B swaps the 286 DIP sidebar for a 52 DIP rail on the
@@ -367,6 +371,21 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   controls cannot paint through it. Readable browsers remain outlined toggle rows, followed by a
   right-aligned secondary Import button and the black/white Start browsing primary button. Arc and
   Graphite keep their original square hairline card and segmented control.
+- **Downloads button and card:** the button appears with the first download and stays until quit,
+  28 DIP in the Native toolbar before Share, at the footer's control height in Arc and Graphite.
+  The arrow is `text_secondary`; while something downloads it is `accent` with a 3 DIP rounded bar
+  under it (`border_strong` track), empty while no size is known. The card is 344 DIP, radius 12,
+  on the palette panel surface, hanging 6 DIP from the button with their right edges aligned, at
+  least 11 DIP inside the window (the room its shadow needs). A header holds "Downloads", a quiet Clear and the close button;
+  rows are 52 DIP: name (13 medium), "site · 12 of 48 MB" (12, `text_secondary`), a 4 DIP
+  rounded bar while the size is known (`accent`, `text_secondary` when paused), and two 28 DIP
+  icon slots (pause or resume, then cancel or show in folder). Six rows show before it scrolls.
+  There is no Open button. A long site is cut at its start, so the domain stays whole. The list
+  and a Peek card are not shown together: opening the list closes Peek. It is in no collapsed rail or hidden sidebar in Arc and Graphite; the
+  shortcut, menu and palette open it at the page's top right corner there.
+  Opened from the shortcut, menu or palette, the close button takes the focus and shows its ring.
+  Opened by pressing the toolbar or footer button, the card itself takes the keyboard, so Escape
+  and Tab work and no button is ringed.
 - **Command palette (native overlay):** Cmd/Ctrl+K opens a 640 DIP card over a 20% black scrim.
   Sentence-case group headers divide the results; each 36 DIP row has a 16 DIP favicon or a
   meaning-specific Lucide icon, a sentence-case kind label, and a shortcut keycap resolved from the

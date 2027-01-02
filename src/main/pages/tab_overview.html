@@ -262,7 +262,7 @@ dialog [hidden], #problem:empty { display: none; }
   }
   function matches(tab, needle) {
     if (!needle) return true;
-    return (tab.title + " " + tab.url).toLowerCase().indexOf(needle) >= 0;
+    return (tab.title + " " + (tab.page_title || "") + " " + tab.url).toLowerCase().indexOf(needle) >= 0;
   }
 
   function card(space, tab) {
@@ -285,7 +285,9 @@ dialog [hidden], #problem:empty { display: none; }
     top.appendChild(fav);
     top.appendChild(el("span", "host", host(tab.url)));
     node.appendChild(top);
-    node.appendChild(el("div", "title", tab.title || "New Tab"));
+    var title = el("div", "title", tab.title || "New Tab");
+    if (tab.page_title) title.title = tab.page_title;
+    node.appendChild(title);
     if (tab.blocked) node.appendChild(el("div", "blocked-note", tab.blocked + " blocked"));
     var tools = el("div", "tools");
     var pin = el("button", "tool");

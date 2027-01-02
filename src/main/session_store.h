@@ -40,6 +40,8 @@ struct TabState {
     // Optional in the file (absent = false): the agent opened this tab itself.
     bool opened_by_agent = false;
     bool confirm_saved_access = false;
+    // Optional in the file (absent = none): the name the person gave the tab.
+    std::string custom_title;
 
     bool operator==(const TabState&) const = default;
 };

@@ -26,8 +26,10 @@ class McpServer {
 
     McpServer(BrowserToolbox& toolbox, Dispatcher dispatcher);
 
+    // `admitted`, when given, is asked on the toolbox's thread before a tool runs.
     void HandleMessage(std::string_view text, Reply reply,
-                       AgentCaller caller = AgentCaller::kOutside);
+                       AgentCaller caller = AgentCaller::kOutside,
+                       std::function<bool()> admitted = {});
 
     static constexpr std::string_view kServerName = "island-browser";
     static constexpr std::string_view kLatestProtocolVersion = "2025-06-18";

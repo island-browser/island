@@ -18,6 +18,7 @@
 #include <system_error>
 #include <utility>
 
+#include "address_list.h"
 #include "agent_context.h"
 #include "app_icon.h"
 #include "app_resources.h"
@@ -25,6 +26,7 @@
 #include "cef_address_parser.h"
 #include "cef_update_fetcher.h"
 #include "cert_error_page.h"
+#include "clean_link.h"
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
@@ -462,6 +464,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
                 tab.SetStartupUrl(address.url);
             }
             tab.SetPinned(tab_state.pinned && !stale_parents.contains(tab_state.id));
+            tab.SetCustomTitle(tab_state.custom_title);
             tab.SetOpenedByAgent(tab_state.opened_by_agent);
             tab.SetAsksAgain(tab_state.confirm_saved_access);
             if (tab_state.group_parent.has_value() &&
@@ -536,7 +539,7 @@ SessionState BrowserWindow::BuildSessionState() const {
             space_state.tabs.push_back(
                 TabState{tab.id(), std::move(url), tab.pinned(), group_parent,
                          group_parent.has_value() ? tab.group_label() : "", tab.opened_by_agent(),
-                         tab.asks_again()});
+                         tab.asks_again(), tab.custom_title()});
         }
         if (space_state.tabs.empty()) {
             continue;
@@ -723,6 +726,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kMuteOtherTabs:
             MuteOtherTabs();
             return;
+        case BrowserCommand::kRenameTab:
+            BeginTabRenaming();
+            return;
         case BrowserCommand::kSelectLastTab: {
             const std::size_t count = active_space().tab_count();
             if (count > 0) {
@@ -770,6 +776,10 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             if (notice_ != nullptr) {
                 DismissNotice();
+                return;
+            }
+            if (downloads_card_open()) {
+                CloseDownloadsCard(/*refocus_page=*/true);
                 return;
             }
             // Escape closes the cheatsheet first, then a peek, and only then stops loading.
@@ -825,6 +835,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
         case BrowserCommand::kShowCheatsheet:
             ToggleCheatsheet();
             return;
+        case BrowserCommand::kShowDownloads:
+            ToggleDownloadsCard();
+            return;
         case BrowserCommand::kPrintPage:
             PrintShownPage();
             return;
@@ -836,6 +849,14 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             const std::string url = tab != nullptr ? WebUrlOf(*tab) : std::string();
             if (!url.empty()) {
                 static_cast<void>(clipboard_writer_(url));
+            }
+            return;
+        }
+        case BrowserCommand::kCopyCleanTabUrl: {
+            const Tab* tab = ShownTab();
+            const std::string url = tab != nullptr ? WebUrlOf(*tab) : std::string();
+            if (!url.empty()) {
+                static_cast<void>(clipboard_writer_(CleanTrackingParameters(url)));
             }
             return;
         }
@@ -1205,7 +1226,9 @@ agent::AcpMcpServer BrowserWindow::PanelMcpServer(const agent::AgentEndpoint& en
     return {.name = "island-browser",
             .url = endpoint.url(),
             .bearer_token = endpoint.panel_token(),
-            .bridge_command = std::move(bridge_command)};
+            .bridge_command = std::move(bridge_command),
+            .issue_token = [key = endpoint.panel_key()] { return key->Issue(); },
+            .revoke_token = [key = endpoint.panel_key()] { key->Revoke(); }};
 }
 
 std::string BrowserWindow::McpClientConfigJson(const agent::AgentEndpoint& endpoint) {
@@ -1287,6 +1310,7 @@ bool BrowserWindow::SetAgentProvider(std::string_view id) {
             AbandonInFlightTurn([this, &config] {
                 static_cast<void>(agent_session_->SwitchAgent(std::move(config)));
             });
+            CancelPendingConfirmations();
         }
     }
     RefreshAgentEntry();
@@ -1471,9 +1495,14 @@ bool BrowserWindow::CollectFromTabs(std::string_view what,
     }
     EnsureAgentSession();
     SetAgentPanelOpen(true);
-    const agent::AgentTask task =
-        agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, BuildCollectPrompt(asked, tabs),
-                             static_cast<std::int64_t>(UnixNowMs()));
+    const std::string prompt = BuildCollectPrompt(asked, tabs);
+    std::vector<TabId>& chosen = collect_tabs_[prompt];
+    chosen.clear();
+    for (const CollectTab& tab : tabs) {
+        chosen.push_back(space_tabs[tab.index].id());
+    }
+    const agent::AgentTask task = agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, prompt,
+                                                       static_cast<std::int64_t>(UnixNowMs()));
     ScheduleLocalPagesRender();
     return task.state != agent::TaskState::kFailed;
 }
@@ -1532,10 +1561,16 @@ bool BrowserWindow::RunAgentMenuCommand(int offset, const AgentContextChip& page
 }
 
 void BrowserWindow::RunPaletteCommand(std::string_view id) {
+    if (id == "downloads") {
+        ExecuteCommand(BrowserCommand::kShowDownloads);
+        return;
+    }
     if (id == "print_page") {
         ExecuteCommand(BrowserCommand::kPrintPage);
     } else if (id == "save_pdf") {
         ExecuteCommand(BrowserCommand::kSaveAsPdf);
+    } else if (id == "copy_clean_url") {
+        ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
     } else if (id == "open_history") {
         OpenHistoryPage();
     } else if (id == "open_bookmarks" || id == "import_bookmarks") {
@@ -1572,6 +1607,10 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
         ExecuteCommand(BrowserCommand::kToggleTabMute);
     } else if (id == "mute_other_tabs") {
         ExecuteCommand(BrowserCommand::kMuteOtherTabs);
+    } else if (id == "rename_tab") {
+        // After the palette has closed and handed focus back.
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::BeginTabRenaming,
+                                                                CefRefPtr<BrowserWindow>(this))));
     } else if (id == "sleep_inactive_tabs") {
         static_cast<void>(SleepInactiveTabsNow());
     } else if (id == "agent_tasks") {
@@ -1679,9 +1718,8 @@ void BrowserWindow::FlushLocalPagesRender() {
     }
     project_runs_.Reap();
     RenderStartShortcuts();
-    if (RenderSettingsPages()) {
-        return;
-    }
+    // An open Settings tab must not keep the page in front from its own state.
+    RenderSettingsPages();
     if (internal_page_ == LocalPageKind::kTabOverview && overview_page_ != nullptr) {
         overview_page_->Render(TabOverviewStateJson());
     } else if (internal_page_ == LocalPageKind::kBookmarks && bookmarks_page_ != nullptr) {
@@ -2125,8 +2163,13 @@ std::string BrowserWindow::TabOverviewStateJson() const {
                 Value::MakeObject()
                     .Set("id", Value::String(std::to_string(tab.id().value)))
                     .Set("index", Value::Int(static_cast<std::int64_t>(tab_index)))
-                    .Set("title", Value::String(nav.page_title.empty() ? std::string("New Tab")
-                                                                       : nav.page_title))
+                    .Set("title",
+                         Value::String(!tab.custom_title().empty() ? tab.custom_title()
+                                       : nav.page_title.empty()    ? std::string("New Tab")
+                                                                   : nav.page_title))
+                    .Set("page_title", Value::String(tab.custom_title().empty()
+                                                         ? std::string()
+                                                         : nav.page_title))
                     .Set("url",
                          Value::String(OverviewUrl(nav.url.empty() ? tab.startup_url() : nav.url)))
                     // The overview marks the persisted/tab-strip selection, even if a favorite
@@ -3388,7 +3431,11 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
-    if (close_card_asking() || DialogBrowserToShow().has_value() || notice_ != nullptr) {
+    if (renaming_tab_.has_value()) {
+        return false;  // Escape cancels the name being typed.
+    }
+    if (close_card_asking() || DialogBrowserToShow().has_value() || notice_ != nullptr ||
+        downloads_card_open()) {
         return true;
     }
     if (page_fullscreen_.tab().has_value() && !OverlayShown()) {
@@ -3521,6 +3568,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
             SavePrefs();
         }
         static_cast<void>(agent_session_->Start(AgentConfig()));
+        CancelPendingConfirmations();  // they were the replaced agent's
     }
     ScheduleLocalPagesRender();
 }
@@ -3563,6 +3611,9 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
         // A grant ("allow for this task") never outlives the task that earned it.
         if (agent_host_ != nullptr) {
             agent_host_->toolbox().ResetTaskGrants();
+        }
+        if (!AgentTurnOpen()) {
+            agent_task_tabs_.clear();
         }
         if (!queue_fixture_ && AgentTurnOpen()) {
             // A turn runs outside the queue (plan continuation): the task is live and sent when
@@ -4175,23 +4226,20 @@ bool BrowserWindow::RenderSettingsFrame(Tab& tab, CefRefPtr<CefFrame> frame) {
     return true;
 }
 
-bool BrowserWindow::RenderSettingsPages() {
+void BrowserWindow::RenderSettingsPages() {
     if (closing_) {
-        return false;
+        return;
     }
-    bool rendered = false;
     for (Space& space : spaces_) {
         for (Tab& tab : space.tabs()) {
             const CefRefPtr<CefBrowser> browser = tab.browser();
             const CefRefPtr<CefFrame> frame =
                 browser != nullptr ? browser->GetMainFrame() : nullptr;
-            if (frame != nullptr && IsSettingsPageUrl(frame->GetURL().ToString()) &&
-                RenderSettingsFrame(tab, frame)) {
-                rendered = true;
+            if (frame != nullptr && IsSettingsPageUrl(frame->GetURL().ToString())) {
+                static_cast<void>(RenderSettingsFrame(tab, frame));
             }
         }
     }
-    return rendered;
 }
 
 bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t,
@@ -4761,7 +4809,12 @@ void BrowserWindow::RequestClose() {
     }
 }
 
-void BrowserWindow::ExecuteBrowserCommand(BrowserCommand command) { ExecuteCommand(command); }
+// Only the chrome's own buttons come through here; keys, menus and the palette do not.
+void BrowserWindow::ExecuteBrowserCommand(BrowserCommand command) {
+    downloads_button_pressed_ = command == BrowserCommand::kShowDownloads;
+    ExecuteCommand(command);
+    downloads_button_pressed_ = false;
+}
 
 void BrowserWindow::BeginAddressEditing() {
     CEF_REQUIRE_UI_THREAD();
@@ -4861,6 +4914,42 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     }
 
     static_cast<void>(CloseAddressSuggestions());
+    if (!site_search_.has_value()) {
+        AddressList list = ParseAddressList(draft);
+        // A line that is not accepted as it stands makes the text not a list: OpenNewTab would
+        // turn it into a search for the address, and say nothing.
+        if (list.kind == AddressListKind::kList &&
+            !std::ranges::all_of(list.urls, [this](const std::string& url) {
+                return address_validator_(url).is_valid();
+            })) {
+            list.kind = AddressListKind::kNotAList;
+        }
+        if (list.kind == AddressListKind::kTooLong) {
+            address_bar_model_.SetEditText(std::string(draft));
+            static_cast<void>(address_bar_model_.Submit(
+                ValidatedAddress{.url = {}, .error = AddressError::kTooManyAddresses}));
+            if (chrome_ != nullptr) {
+                chrome_->OnAddressChanged(address_bar_model_.snapshot());
+            }
+            return;  // the field keeps the text and says why nothing opened
+        }
+        if (list.kind == AddressListKind::kList) {
+            DropSiteSearch();
+            const bool opens_now = !AddressListNeedsConfirmation(list.urls.size());
+            RequestOpenAddressList(list.urls);
+            // The list has been taken: leave editing, so the field shows its committed text.
+            address_bar_model_.Blur();
+            if (chrome_ != nullptr) {
+                chrome_->OnAddressChanged(address_bar_model_.snapshot());
+            }
+            // With a card up, the palette keeps the keyboard; focusing the page here would cut
+            // it off.
+            if (opens_now) {
+                FocusBrowserView();
+            }
+            return;
+        }
+    }
     std::string input(draft);
     if (site_search_.has_value()) {
         input = BuildSiteSearchUrl(*site_search_->site, draft, SystemLocale());
@@ -5222,6 +5311,9 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
     const bool has_link = IsWebUrl(params->GetLinkUrl().ToString());
     if (has_link) {
         model->AddItem(MENU_ID_USER_FIRST, "Open in peek");
+#if defined(OS_MAC)  // copying does nothing elsewhere yet (#92)
+        model->AddItem(MENU_ID_USER_FIRST + kCopyCleanLinkMenuOffset, "Copy clean link");
+#endif
     }
     const Tab* tab = FindTabByBrowser(browser);
     const bool on_web_page = tab != nullptr && IsWebUrl(tab->navigation_state().snapshot().url);
@@ -5230,6 +5322,9 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
         if (!label.empty()) {
             model->AddItem(MENU_ID_USER_FIRST + kRouteMenuOffset, label);
         }
+#if defined(OS_MAC)
+        model->AddItem(MENU_ID_USER_FIRST + kCopyCleanPageMenuOffset, "Copy clean page link");
+#endif
     }
     const bool has_selection =
         on_web_page && !TrimmedCopy(params->GetSelectionText().ToString()).empty();
@@ -5256,6 +5351,13 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
         DeferPeek(params->GetLinkUrl().ToString());
         return true;
     }
+    if (command_id == MENU_ID_USER_FIRST + kCopyCleanLinkMenuOffset) {
+        const std::string link = params->GetLinkUrl().ToString();
+        if (IsWebUrl(link)) {
+            static_cast<void>(clipboard_writer_(CleanTrackingParameters(link)));
+        }
+        return true;
+    }
     const Tab* tab = FindTabByBrowser(browser);
     if (tab == nullptr) {
         return false;
@@ -5263,6 +5365,10 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
     const NavigationSnapshot& nav = tab->navigation_state().snapshot();
     if (command_id == MENU_ID_USER_FIRST + kRouteMenuOffset) {
         return RunRoutingMenuCommand(kRouteMenuOffset, nav.url);
+    }
+    if (command_id == MENU_ID_USER_FIRST + kCopyCleanPageMenuOffset) {
+        static_cast<void>(clipboard_writer_(CleanTrackingParameters(nav.url)));
+        return true;
     }
     return RunAgentMenuCommand(command_id - MENU_ID_USER_FIRST,
                                {.title = nav.page_title,
@@ -5277,6 +5383,7 @@ bool BrowserWindow::IsPeekLinkSource(CefRefPtr<CefBrowser> browser) const {
 }
 
 void BrowserWindow::DeferPeek(const std::string& url) {
+    CloseDownloadsCard(/*refocus_page=*/false);
     // The popup and menu callbacks run inside CEF's own dispatch: open the card on the next
     // UI task instead of building views there.
     CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
@@ -5445,6 +5552,7 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
     if (download_item != nullptr) {
         downloads_.Start(browser != nullptr ? browser->GetIdentifier() : 0, download_item->GetId(),
                          target, DownloadSpace(browser));
+        RecordDownloadStart(browser, *download_item, target);
     }
     callback->Continue(CefString(target.native()), false);
     return true;
@@ -5471,6 +5579,7 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         RefreshPageDialog();
         load_counts_.erase(browser->GetIdentifier());
         person_downloads_.Forget(browser->GetIdentifier());
+        ForgetDownloadPage(browser->GetIdentifier());
     }
 
     if (browser != nullptr) {
@@ -6142,6 +6251,9 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
         case KeyAction::kCopyTabUrl:
             ExecuteCommand(BrowserCommand::kCopyTabUrl);
             return;
+        case KeyAction::kCopyCleanTabUrl:
+            ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
+            return;
         case KeyAction::kFindInPage:
             ExecuteCommand(BrowserCommand::kFindInPage);
             return;
@@ -6156,6 +6268,9 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
             return;
         case KeyAction::kShowCheatsheet:
             ExecuteCommand(BrowserCommand::kShowCheatsheet);
+            return;
+        case KeyAction::kShowDownloads:
+            ExecuteCommand(BrowserCommand::kShowDownloads);
             return;
         case KeyAction::kPrintPage:
             ExecuteCommand(BrowserCommand::kPrintPage);
@@ -6849,6 +6964,7 @@ bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
 void BrowserWindow::UpdateChromeCollections() {
     CEF_REQUIRE_UI_THREAD();
     CancelStaleConfirmations();
+    EndStaleTabRename();
     MarkSessionDirty();
     if (chrome_ == nullptr || closing_) {
         return;
@@ -7428,7 +7544,7 @@ SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
         const bool settings = IsSettingsPageUrl(EffectiveUrl(tab));
         const auto* group = space.workspace().ForTab(tab.id());
         snapshot.tabs.push_back(
-            {.title = settings ? "Settings" : tab.DisplayTitle(),
+            {.title = RowTitle(tab),
              .active = is_active,
              .pinned = tab.pinned(),
              .favicon = tab.favicon(),
@@ -7440,7 +7556,9 @@ SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
              // R15: the shown tab is the favorite, not this selected tab.
              .behind_favorite = is_active && favorite_shown,
              .collection = group ? group->name : "",
-             .folded = group && group->collapsed});
+             .folded = group && group->collapsed,
+             .page_title = tab.custom_title().empty() ? "" : tab.DisplayTitle(),
+             .renaming = renaming_tab_ == tab.id()});
     }
     if (const std::optional<BookmarkablePage> page = CurrentBookmarkablePage(); page.has_value()) {
         // The cheap http(s) check comes first, so internal pages never reach the validator. The
@@ -7554,6 +7672,9 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     if (cheatsheet_ != nullptr) {
         cheatsheet_->ApplyTheme(tokens);
     }
+    if (downloads_card_ != nullptr) {
+        downloads_card_->ApplyTheme(tokens);
+    }
     if (permission_card_ != nullptr) {
         permission_card_->ApplyTheme(tokens);
     }
@@ -7631,6 +7752,10 @@ void BrowserWindow::DetachChromeAndObservers() {
         cheatsheet_->Detach();
         cheatsheet_.reset();
     }
+    if (downloads_card_ != nullptr) {
+        downloads_card_->Detach();
+        downloads_card_.reset();
+    }
     if (find_overlay_ != nullptr) {
         find_overlay_->Detach();
         find_overlay_.reset();
@@ -7699,6 +7824,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
             input.has_browser = tab.browser() != nullptr;
             input.web_page = !WebUrlOf(tab).empty();
             input.playing_audio = tab.unexplained_sound();
+            input.capturing = tab.capturing();
+            input.agent_busy = AgentTaskUses(tab.id());
             inputs.push_back(input);
         }
     }
@@ -7712,6 +7839,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
         input.has_browser = tab.browser() != nullptr;
         input.web_page = !WebUrlOf(tab).empty();
         input.playing_audio = tab.unexplained_sound();
+        input.capturing = tab.capturing();
+        input.agent_busy = AgentTaskUses(tab.id());
         inputs.push_back(input);
     }
     return inputs;
@@ -7786,7 +7915,7 @@ void BrowserWindow::RunSleepTick() {
     for (const auto& [key, tab] : virtual_tabs_) {
         sleep_policy_.Observe(tab.id(), now);
     }
-    for (const TabId id : sleep_policy_.Expired(CollectSleepInputs(), now)) {
+    for (const TabId id : ExpiredSleepTabs(now)) {
         if (Tab* tab = FindTabById(id)) {
             static_cast<void>(BeginSleepProbe(*tab));
         }
@@ -8004,6 +8133,7 @@ void BrowserWindow::ShowSearchPalette() {
         return;
     }
     CloseCheatsheet(/*refocus_page=*/false);
+    CloseDownloadsCard(/*refocus_page=*/false);
     if (search_palette_ == nullptr) {
         // Lazily created on the first Cmd/Ctrl+Shift+K, then only shown and hidden.
         search_palette_ =
@@ -8015,6 +8145,7 @@ void BrowserWindow::ShowSearchPalette() {
 void BrowserWindow::ShowCommandPalette() {
     CEF_REQUIRE_UI_THREAD();
     pending_space_delete_.reset();
+    pending_address_list_.reset();
     // The palette opens in its ordinary mode. A flag left over from the icon picker or the space
     // menu would make the next submit act on that old listing and drop a normal command.
     space_icon_picker_open_ = false;
@@ -8023,6 +8154,7 @@ void BrowserWindow::ShowCommandPalette() {
         return;
     }
     CloseCheatsheet(/*refocus_page=*/false);
+    CloseDownloadsCard(/*refocus_page=*/false);
     if (command_palette_ == nullptr) {
         // Lazily created on the first Cmd/Ctrl+K, then only shown and hidden.
         command_palette_ = std::make_unique<CommandPaletteView>(
@@ -8037,9 +8169,12 @@ void BrowserWindow::ShowCommandPalette() {
     tab_visuals.reserve(active_space().tab_count());
     for (const Tab& tab : active_space().tabs()) {
         const NavigationSnapshot& nav = tab.navigation_state().snapshot();
+        const std::string page_title = nav.page_title.empty() ? "Island" : nav.page_title;
+        const bool renamed = !tab.custom_title().empty();
         tabs.push_back({.id = tab.id(),
-                        .title = nav.page_title.empty() ? "Island" : nav.page_title,
-                        .url = nav.url});
+                        .title = renamed ? tab.custom_title() : page_title,
+                        .url = nav.url,
+                        .page_title = renamed ? page_title : std::string()});
         tab_visuals.push_back({.id = tab.id(), .favicon = tab.favicon()});
     }
     std::vector<PaletteSpaceEntry> spaces;
@@ -8160,6 +8295,10 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                                 .icon = PaletteRowIcon::kGlobe});
         }
     }
+    commands.push_back({.id = "downloads",
+                        .title = "Downloads",
+                        .icon = PaletteRowIcon::kDownload,
+                        .shortcut_action_id = "downloads"});
     commands.push_back({.id = "print_page",
                         .title = "Print\xE2\x80\xA6",
                         .icon = PaletteRowIcon::kGlobe,
@@ -8168,8 +8307,13 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                         .title = "Save as PDF\xE2\x80\xA6",
                         .icon = PaletteRowIcon::kGlobe,
                         .shortcut_action_id = "save_pdf"});
+    commands.push_back({.id = "copy_clean_url",
+                        .title = "Copy clean tab URL",
+                        .icon = PaletteRowIcon::kGlobe,
+                        .shortcut_action_id = "copy_clean_url"});
     commands.push_back(
         {.id = "open_history", .title = "Open History", .icon = PaletteRowIcon::kHistory});
+    commands.push_back({.id = "rename_tab", .title = "Rename tab"});
     commands.push_back({.id = "sleep_inactive_tabs",
                         .title = "Sleep inactive tabs now",
                         .icon = PaletteRowIcon::kMoon});
@@ -8363,6 +8507,21 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
     if (closing_) {
         return;
     }
+    if (pending_address_list_.has_value()) {
+        const bool list_card_row =
+            selection.kind == PaletteEntryKind::kCommand &&
+            (selection.command.id == kAddressListOpenCommand ||
+             selection.command.id == kAddressListCancelCommand);
+        // Any other card or command replaces the list card, so the list is dropped.
+        const auto pending_list = std::exchange(pending_address_list_, std::nullopt);
+        if (list_card_row) {
+            if (selection.command.id == kAddressListOpenCommand && pending_list.has_value()) {
+                OpenAddressList(*pending_list);
+            }
+            FocusBrowserView();
+            return;
+        }
+    }
     if (const auto pending = std::exchange(pending_space_delete_, std::nullopt)) {
         if (selection.kind == PaletteEntryKind::kCommand &&
             selection.command.id == kConfirmDeleteSpaceCommand) {
@@ -8428,6 +8587,7 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
 void BrowserWindow::OnCommandPaletteDismissed() {
     CEF_REQUIRE_UI_THREAD();
     pending_space_delete_.reset();
+    pending_address_list_.reset();
     space_icon_picker_open_ = false;
     space_menu_open_ = false;
     // Escape restores focus to the invocation point, which is the browser view
@@ -8947,6 +9107,7 @@ void BrowserWindow::ShowWelcomeFlow() {
             std::make_unique<WelcomeFlow>(*this, window_, ResolvedTokens(ResolvedChromeTheme()),
                                           prefs_.theme, DetectInstalledSources(UserBaseHome()));
     }
+    CloseDownloadsCard(/*refocus_page=*/false);
     welcome_->Show();
 }
 
@@ -9177,7 +9338,7 @@ void BrowserWindow::BeginTransientSidebarExpand() {
 
 void BrowserWindow::ScheduleTransientSidebarCollapse() {
     constexpr int kTransientCollapseGraceMs = 200;
-    if (closing_ || !sidebar_state_.transient_expanded()) {
+    if (closing_ || !sidebar_state_.transient_expanded() || !ui_tasks_enabled_for_test_) {
         return;
     }
     CefPostDelayedTask(
@@ -9188,8 +9349,10 @@ void BrowserWindow::ScheduleTransientSidebarCollapse() {
 }
 
 void BrowserWindow::FinishTransientSidebarCollapse() {
-    // A new edit started inside the grace period keeps the sidebar open.
-    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
+    // A new edit started inside the grace period keeps the sidebar open, and so does a tab
+    // rename, whose end then closes it.
+    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting &&
+        !renaming_tab_.has_value()) {
         EndTransientSidebarExpand();
     }
 }

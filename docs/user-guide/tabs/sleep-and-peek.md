@@ -47,6 +47,8 @@ The default time is 30 minutes. To choose 15, 30 or 60 minutes, or **Never**, op
 * Pinned tabs.
 * Both tabs of a split view.
 * A tab that is playing sound.
+* A tab that is using the camera or the microphone.
+* A tab the agent is working with, until its current task ends.
 * A tab where you have typed into a form, or in which an editable area with text has focus.
 * Island's own pages, such as Settings.
 * A page that does not answer when Island checks it.

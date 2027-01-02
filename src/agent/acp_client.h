@@ -101,6 +101,9 @@ struct AcpMcpServer {
     std::string url;
     std::string bearer_token;
     std::string bridge_command;  // absolute path to island_mcp_bridge; optional
+    // When set, the session asks for a key at each agent start and gives it up at the stop.
+    std::function<std::string()> issue_token = {};
+    std::function<void()> revoke_token = {};
 };
 
 class AcpClient {

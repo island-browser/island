@@ -164,6 +164,7 @@
 - (void)closeSpace:(id)sender;
 - (void)routeCurrentSite:(id)sender;
 - (void)beginSpaceRenaming:(id)sender;
+- (void)beginTabRenaming:(id)sender;
 - (void)openSpaceMenu:(id)sender;
 - (void)setActiveSpaceIcon:(id)sender;
 - (void)moveSpaceLeft:(id)sender;
@@ -223,6 +224,12 @@
 - (void)openCommandPalette:(id)sender {
     if (app_ != nullptr) {
         app_->ShowCommandPalette();
+    }
+}
+
+- (void)beginTabRenaming:(id)sender {
+    if (app_ != nullptr) {
+        app_->ExecuteCommand(island::BrowserCommand::kRenameTab);
     }
 }
 
@@ -1010,6 +1017,7 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     run(view_menu, @"Show or Hide Sidebar", island::KeyAction::kHideSidebar);
     bound(view_menu, @"Toggle Agent", @selector(toggleAgentPanel:),
           island::KeyAction::kToggleAgentPanel);
+    run(view_menu, @"Downloads", island::KeyAction::kShowDownloads);
     AddSeparator(view_menu);
     bound(view_menu, @"Reload", @selector(reload:), island::KeyAction::kReload);
     run(view_menu, @"Reload Ignoring Cache", island::KeyAction::kReloadIgnoringCache);
@@ -1064,6 +1072,7 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
           island::KeyAction::kTogglePinTab);
     item(tab_menu, @"Mute or Unmute Tab", @selector(toggleTabMute:), @"", 0);
     item(tab_menu, @"Mute Other Tabs", @selector(muteOtherTabs:), @"", 0);
+    item(tab_menu, @"Rename Tab…", @selector(beginTabRenaming:), @"", 0);
     item(tab_menu, @"Always Open This Site in Current Space", @selector(routeCurrentSite:), @"", 0);
     AddSeparator(tab_menu);
     bound(tab_menu, @"Split with Adjacent Tab", @selector(toggleSplit:),
