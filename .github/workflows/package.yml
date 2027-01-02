@@ -152,7 +152,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-logs
-          cmake --build build --config Release --parallel 2 2>&1 | tee ci-logs/build-${{ matrix.target }}.log
+          cmake --build build --config Release --parallel "$(getconf _NPROCESSORS_ONLN)" 2>&1 | tee ci-logs/build-${{ matrix.target }}.log
       - name: Verify the Liquid Glass icon is in the bundle
         shell: bash
         run: |
@@ -384,7 +384,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-logs
-          cmake --build build --config Release --parallel 2 2>&1 | tee ci-logs/build-${{ matrix.target }}.log
+          cmake --build build --config Release --parallel "$(getconf _NPROCESSORS_ONLN)" 2>&1 | tee ci-logs/build-${{ matrix.target }}.log
       - name: Run native tests
         shell: bash
         run: |
@@ -516,7 +516,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path ci-logs | Out-Null
-          cmake --build build --config Release --parallel 2 2>&1 | Tee-Object -FilePath ci-logs/build-${{ matrix.target }}.log
+          # --parallel counts projects; /MP also compiles the files of one project side by side.
+          $env:CL = '/MP'
+          cmake --build build --config Release --parallel $env:NUMBER_OF_PROCESSORS 2>&1 | Tee-Object -FilePath ci-logs/build-${{ matrix.target }}.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run native tests
         shell: pwsh
