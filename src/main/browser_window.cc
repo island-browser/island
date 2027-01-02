@@ -1693,9 +1693,8 @@ void BrowserWindow::FlushLocalPagesRender() {
     }
     project_runs_.Reap();
     RenderStartShortcuts();
-    if (RenderSettingsPages()) {
-        return;
-    }
+    // An open Settings tab must not keep the page in front from its own state.
+    RenderSettingsPages();
     if (internal_page_ == LocalPageKind::kTabOverview && overview_page_ != nullptr) {
         overview_page_->Render(TabOverviewStateJson());
     } else if (internal_page_ == LocalPageKind::kBookmarks && bookmarks_page_ != nullptr) {
@@ -4192,23 +4191,20 @@ bool BrowserWindow::RenderSettingsFrame(Tab& tab, CefRefPtr<CefFrame> frame) {
     return true;
 }
 
-bool BrowserWindow::RenderSettingsPages() {
+void BrowserWindow::RenderSettingsPages() {
     if (closing_) {
-        return false;
+        return;
     }
-    bool rendered = false;
     for (Space& space : spaces_) {
         for (Tab& tab : space.tabs()) {
             const CefRefPtr<CefBrowser> browser = tab.browser();
             const CefRefPtr<CefFrame> frame =
                 browser != nullptr ? browser->GetMainFrame() : nullptr;
-            if (frame != nullptr && IsSettingsPageUrl(frame->GetURL().ToString()) &&
-                RenderSettingsFrame(tab, frame)) {
-                rendered = true;
+            if (frame != nullptr && IsSettingsPageUrl(frame->GetURL().ToString())) {
+                static_cast<void>(RenderSettingsFrame(tab, frame));
             }
         }
     }
-    return rendered;
 }
 
 bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t,

@@ -21,6 +21,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- All tabs, History and Bookmarks no longer open empty or out of date while a Settings tab is open.
 - A tab that is using the camera or the microphone, or that the agent is working with, no longer
   goes to sleep.
 
