@@ -43,12 +43,8 @@ It is for you if:
 - **It is open.** The code is MIT licensed, and other MCP clients can use the same browser tools.
 
 > **Early software.** Island is before 1.0 and its builds are **not signed**. Only macOS on Apple
-> Silicon is run by hand. **The agent does not work on Windows yet.** This page follows the current
-> code: the latest release, 0.11.2, does not have all of it yet, including read-only research,
-> camera and microphone access, printing, the History page and `⌘S`. It also has faults fixed
-> since, such as sleeping tabs that keep running, and bookmarks, history entries and typed
-> addresses that do not open from the command palette. Ads are not blocked in Peek cards there. See
-> the [changelog](CHANGELOG.md).
+> Silicon is run by hand. **The agent does not work on Windows yet.** See the
+> [changelog](CHANGELOG.md) for what each release has.
 
 ## Working with your agent
 
