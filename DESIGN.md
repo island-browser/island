@@ -342,6 +342,9 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
     group, and one step more inside one. Named groups come before the ungrouped tabs.
 - **Collapsed rail, Arc and Graphite:** the rail shows only tabs and spaces (no Back, Forward or
   address controls). This is the intended toolbar-less rail for those looks, not a defect.
+- **Folders of pinned tabs:** a folder is drawn like a tab group: a header row with a chevron, its
+  tabs one step in. Folders come first, then the loose pinned tabs, then tab groups and the other
+  tabs. A folded folder still shows the open tab. The collapsed rail lists the tabs without folders.
 - **Collapsed icon rail (native):** Cmd/Ctrl+B swaps the 286 DIP sidebar for a 52 DIP rail on the
   same `canvas` surface, never hiding the tabs. One 32 DIP square button per tab of the
 active space (16 DIP favicon on its plate, globe fallback), pinned tabs first with a hairline

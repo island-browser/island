@@ -2432,7 +2432,7 @@ void BrowserChrome::AddWorkspaceHeader(const TabStripEntrySnapshot& entry, std::
     CefRefPtr<CefLabelButton> button =
         CefLabelButton::CreateLabelButton(delegate, TruncateCollectionTitle(entry.collection));
     button->SetID(static_cast<int>(ChromeViewId::kWorkspaceHeader));
-    button->SetAccessibleName((entry.folded ? "Expand " : "Collapse ") + entry.collection);
+    button->SetAccessibleName((entry.header_folded ? "Expand " : "Collapse ") + entry.collection);
     button->SetTooltipText(entry.collection);
     button->SetFocusable(true);
     // Hover is the row plate (RefreshRowHover), as on the tab rows.
@@ -2440,7 +2440,7 @@ void BrowserChrome::AddWorkspaceHeader(const TabStripEntrySnapshot& entry, std::
     button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
     button->SetMinimumSize(CefSize(0, RowHeight()));
     tab_strip_->AddChildView(button);
-    workspace_headers_.push_back({.button = button, .folded = entry.folded});
+    workspace_headers_.push_back({.button = button, .folded = entry.header_folded});
     ApplyWorkspaceHeaderVisual(workspace_headers_.back());
 }
 

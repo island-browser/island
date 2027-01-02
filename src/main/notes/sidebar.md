@@ -12,6 +12,12 @@ Native chrome layout; declares the `ChromeViewId` enum (`kRoot = 1001` …). Nat
 
 CEF-free expand/collapse state (persistent choice in prefs `sidebar_collapsed`, transient expansion while editing the address from the icon rail) and the icon rail's metrics plus the space-dot raster
 
+### `tab_folders.{h,cc}`, `browser_window_folders.cc`
+
+Folders of pinned tabs: a `TabCollection` with `folder` set (`workspace.*`), so it shares names,
+saving and header rows with groups and projects, and All tabs does not list it. The palette rows and
+their ids are CEF-free; `BrowserChrome::WorkspaceRows` orders the sidebar.
+
 ### `page_card.h`, `macos/page_card_mac.mm`
 
 Native macOS overlay that rounds and shadows the page card and repaints row/pill corners (`PageCardStyle`, `CornerPatch`); no-op elsewhere. `BrowserChrome::PushCornerPatches` runs on layout, pointer, tab-strip, space-switcher and sidebar changes and starts a 150 ms poll burst (8 quiet ticks), then a 1 s tick (`CornerPatchPollDelayMs`), because CEF reports no scroll events

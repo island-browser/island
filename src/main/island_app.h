@@ -36,6 +36,8 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     [[nodiscard]] bool dev_display_refused() const { return dev_display_refused_; }
 
     void ExecuteCommand(BrowserCommand command);
+    // A palette row of tab_folders.h, for the macOS Tab menu.
+    void RunFolderCommand(std::string_view id);
     // Keyboard shortcut dispatch for the macOS menu (the same path the
     // accelerators take on other platforms).
     void RouteCurrentSite();

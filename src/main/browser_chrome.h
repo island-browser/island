@@ -258,7 +258,11 @@ struct TabStripEntrySnapshot {
     // closes. `active` keeps its meaning (the space's selected tab).
     bool behind_favorite = false;
     std::string collection;
+    // The row is hidden. The header says whether its collection is folded, which differs for the
+    // open tab of a folded folder.
     bool folded = false;
+    bool folder = false;
+    bool header_folded = false;
 
     bool operator==(const TabStripEntrySnapshot&) const = default;
 };
@@ -542,19 +546,29 @@ class BrowserChrome final : public NavigationObserver {
     [[nodiscard]] static std::vector<WorkspaceRow> WorkspaceRows(
         const std::vector<TabStripEntrySnapshot>& tabs) {
         std::map<std::string, std::size_t> first;
+        std::vector<std::vector<WorkspaceRow>> folders;
         std::vector<std::vector<WorkspaceRow>> groups;
+        std::vector<WorkspaceRow> pinned;
         std::vector<WorkspaceRow> standalone;
+        bool any_folder = false;
+        for (const TabStripEntrySnapshot& tab : tabs) {
+            any_folder = any_folder || tab.folder;
+        }
         for (std::size_t i = 0; i < tabs.size(); ++i) {
             if (tabs[i].collection.empty()) {
-                standalone.push_back({i, false});
+                // With folders, the loose pinned tabs stay with them, above the groups.
+                (any_folder && tabs[i].pinned ? pinned : standalone).push_back({i, false});
                 continue;
             }
-            const auto [it, added] = first.emplace(tabs[i].collection, groups.size());
-            if (added) groups.emplace_back();
-            groups[it->second].push_back({i, added});
+            std::vector<std::vector<WorkspaceRow>>& list = tabs[i].folder ? folders : groups;
+            const auto [it, added] = first.emplace(tabs[i].collection, list.size());
+            if (added) list.emplace_back();
+            list[it->second].push_back({i, added});
         }
         std::vector<WorkspaceRow> rows;
         rows.reserve(tabs.size());
+        for (const auto& folder : folders) rows.insert(rows.end(), folder.begin(), folder.end());
+        rows.insert(rows.end(), pinned.begin(), pinned.end());
         for (const auto& group : groups) rows.insert(rows.end(), group.begin(), group.end());
         rows.insert(rows.end(), standalone.begin(), standalone.end());
         return rows;

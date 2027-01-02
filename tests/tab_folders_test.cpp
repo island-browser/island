@@ -1,8 +1,11 @@
+#include "tab_folders.h"
+
 #include <gtest/gtest.h>
 
 #include <string>
 #include <vector>
 
+#include "browser_chrome.h"
 #include "space.h"
 
 namespace island {
@@ -73,6 +76,42 @@ TEST(TabFoldersTest, AFolderSurvivesEncodingAndOlderSessionsLoadAsBefore) {
     const Workspace loaded = Workspace::Decode(old, {TabId{1}, TabId{2}});
     ASSERT_NE(loaded.ForTab(TabId{1}), nullptr);
     EXPECT_FALSE(loaded.ForTab(TabId{1})->folder);
+}
+
+TEST(TabFoldersTest, ThePaletteOffersOnlyWhatCanBeDone) {
+    Space space = MakeSpace(2);
+    ASSERT_TRUE(space.MoveTabToFolder(TabId{1}, "Reading"));
+    const auto titles = [&](std::optional<TabId> tab) {
+        std::vector<std::string> result;
+        for (const auto& row : FolderPaletteCommands(space.workspace(), tab)) {
+            result.push_back(row.title);
+        }
+        return result;
+    };
+    EXPECT_EQ(titles(TabId{1}),
+              (std::vector<std::string>{"Move tab to new folder", "Remove tab from folder",
+                                        "Rename folder Reading", "Delete folder Reading"}));
+    EXPECT_EQ(titles(TabId{2}),
+              (std::vector<std::string>{"Move tab to new folder", "Move tab to folder Reading",
+                                        "Rename folder Reading", "Delete folder Reading"}));
+    const auto command = ParseFolderCommandId("folder:move:Reading");
+    ASSERT_TRUE(command.has_value());
+    EXPECT_EQ(command->name, "Reading");
+    EXPECT_FALSE(ParseFolderCommandId("folder:move:").has_value());
+}
+
+TEST(TabFoldersTest, FoldersAndLoosePinnedTabsComeBeforeGroups) {
+    std::vector<TabStripEntrySnapshot> tabs(4);
+    tabs[0].pinned = true;  // loose pinned
+    tabs[1].pinned = true;
+    tabs[1].collection = "Reading";
+    tabs[1].folder = true;
+    tabs[2].collection = "Group";
+    std::vector<std::size_t> order;
+    for (const auto& row : BrowserChrome::WorkspaceRows(tabs)) {
+        order.push_back(row.index);
+    }
+    EXPECT_EQ(order, (std::vector<std::size_t>{1, 0, 2, 3}));
 }
 
 }  // namespace

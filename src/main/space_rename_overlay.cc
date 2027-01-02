@@ -99,11 +99,13 @@ class SpaceRenameOverlay::RenameTextfieldDelegate final : public CefTextfieldDel
 };
 
 SpaceRenameOverlay::SpaceRenameOverlay(SpaceRenameOverlayHost& host, CefRefPtr<CefWindow> window,
-                                       ChromeTokens tokens, std::string current_name)
+                                       ChromeTokens tokens, std::string current_name,
+                                       std::string label)
     : host_(&host),
       window_(std::move(window)),
       tokens_(tokens),
-      current_name_(std::move(current_name)) {
+      current_name_(std::move(current_name)),
+      label_(std::move(label)) {
     CEF_REQUIRE_UI_THREAD();
     BuildViews();
     ApplySurfaceColors();
@@ -135,8 +137,8 @@ void SpaceRenameOverlay::BuildViews() {
         this, CefSize(kSpaceRenameWidthDip, kSpaceRenameFieldHeightDip));
     name_field_ = CefTextfield::CreateTextfield(textfield_delegate_);
     name_field_->SetID(static_cast<int>(ChromeViewId::kSpaceRenameField));
-    name_field_->SetAccessibleName("Space name");
-    name_field_->SetPlaceholderText("Space name");
+    name_field_->SetAccessibleName(label_);
+    name_field_->SetPlaceholderText(label_);
     name_field_->SetFocusable(true);
     name_field_->SetFontList("Geist, 14px");
     panel_->AddChildView(name_field_);

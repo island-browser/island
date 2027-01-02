@@ -1534,6 +1534,10 @@ bool BrowserWindow::RunAgentMenuCommand(int offset, const AgentContextChip& page
 }
 
 void BrowserWindow::RunPaletteCommand(std::string_view id) {
+    if (const std::optional<FolderCommand> folder = ParseFolderCommandId(id)) {
+        RunFolderCommand(*folder);
+        return;
+    }
     if (id == "print_page") {
         ExecuteCommand(BrowserCommand::kPrintPage);
     } else if (id == "save_pdf") {
@@ -2091,6 +2095,14 @@ std::string FaviconDataUrl(const CefRefPtr<CefImage>& favicon) {
 
 namespace {
 
+// Folders belong to the sidebar; All tabs lists groups and projects.
+json::Value OverviewCollections(const Workspace& workspace) {
+    json::Value collections = workspace.Encode();
+    std::erase_if(collections.array_val,
+                  [](const json::Value& record) { return record.BoolOr("folder", false); });
+    return collections;
+}
+
 // Island's own pages are base64 data: documents; the overview neither shows nor
 // searches that blob.
 std::string OverviewUrl(const std::string& url) {
@@ -2142,7 +2154,7 @@ std::string BrowserWindow::TabOverviewStateJson() const {
         spaces.Push(Value::MakeObject()
                         .Set("index", Value::Int(static_cast<std::int64_t>(space_index)))
                         .Set("id", Value::String(std::to_string(space.id().value)))
-                        .Set("collections", space.workspace().Encode())
+                        .Set("collections", OverviewCollections(space.workspace()))
                         .Set("name", Value::String(space.name()))
                         .Set("color", Value::String(CssColor(space.color())))
                         .Set("active", Value::Bool(space_index == active_space_index_))
@@ -7429,7 +7441,10 @@ SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
              // R15: the shown tab is the favorite, not this selected tab.
              .behind_favorite = is_active && favorite_shown,
              .collection = group ? group->name : "",
-             .folded = group && group->collapsed});
+             // The open tab of a folded folder stays in sight.
+             .folded = group && group->collapsed && !(group->folder && is_active),
+             .folder = group && group->folder,
+             .header_folded = group && group->collapsed});
     }
     if (const std::optional<BookmarkablePage> page = CurrentBookmarkablePage(); page.has_value()) {
         // The cheap http(s) check comes first, so internal pages never reach the validator. The
@@ -8041,6 +8056,12 @@ void BrowserWindow::ShowCommandPalette() {
                            .kind = report.kind});
     }
     std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState(), CurrentRoutingCommandState());
+    if (!spaces_.empty()) {
+        const Tab* tab = active_tab();
+        std::vector<PaletteCommandEntry> folders = FolderPaletteCommands(
+            active_space().workspace(), tab != nullptr ? std::optional(tab->id()) : std::nullopt);
+        std::move(folders.begin(), folders.end(), std::back_inserter(commands));
+    }
     for (PaletteCommandEntry& command : commands) {
         const std::optional<KeyAction> action = KeyActionFromId(command.shortcut_action_id);
         const std::optional<KeyBinding> binding =
@@ -9007,11 +9028,8 @@ void BrowserWindow::BeginSpaceRenaming() {
     if (closing_ || window_ == nullptr) {
         return;
     }
-    if (space_rename_overlay_ == nullptr) {
-        space_rename_overlay_ = std::make_unique<SpaceRenameOverlay>(
-            *this, window_, ResolvedTokens(ResolvedChromeTheme()), active_space().name());
-    }
-    space_rename_overlay_->Show();
+    renaming_folder_.reset();
+    ShowRenameOverlay(active_space().name(), "Space name");
 }
 
 void BrowserWindow::OnSpaceRenameCommitted(std::string name) {
@@ -9019,12 +9037,15 @@ void BrowserWindow::OnSpaceRenameCommitted(std::string name) {
     if (closing_) {
         return;
     }
-    static_cast<void>(RenameSpace(active_space_index_, std::move(name)));
+    if (!CommitFolderRename(name)) {
+        static_cast<void>(RenameSpace(active_space_index_, std::move(name)));
+    }
     FocusBrowserView();
 }
 
 void BrowserWindow::OnSpaceRenameCancelled() {
     CEF_REQUIRE_UI_THREAD();
+    renaming_folder_.reset();
     FocusBrowserView();
 }
 

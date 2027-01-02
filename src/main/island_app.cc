@@ -164,6 +164,13 @@ void IslandApp::ExecuteCommand(BrowserCommand command) {
     }
 }
 
+void IslandApp::RunFolderCommand(std::string_view id) {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser_window_ != nullptr) {
+        browser_window_->RunPaletteCommand(id);
+    }
+}
+
 void IslandApp::RouteCurrentSite() {
     if (browser_window_ != nullptr) {
         browser_window_->RouteCurrentSite();
