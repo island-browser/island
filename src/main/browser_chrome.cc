@@ -286,7 +286,7 @@ constexpr double kSleepingIconAlpha = 0.42;
 // Narrower than a favicon cell, so the title keeps its room.
 constexpr int kTabSoundButtonDip = 22;
 constexpr int kSoundBadgeDip = 14;
-constexpr int kSoundBadgeOverhangDip = 2;
+constexpr int kSoundBadgeOverhangDip = 0;
 constexpr double kSleepingTitleMix = 0.55;
 
 // The title color of a sleeping row: faded toward the row fill.
@@ -5031,7 +5031,7 @@ void BrowserChrome::ApplyCollapsedTabVisual(std::size_t position) {
             const std::optional<CefRefPtr<CefImage>> glyph = icon_catalog_.Load(
                 entry.sound == TabSoundIndicator::kMuted ? ChromeIcon::kSoundOff
                                                          : ChromeIcon::kSoundOn,
-                ChromeIconTone::kText, ChromeIconSize::k13);
+                ChromeIconTone::kSecondary, ChromeIconSize::k13);
             if (glyph.has_value()) {
                 image = BadgedImage(image, *glyph, bg);
             }
