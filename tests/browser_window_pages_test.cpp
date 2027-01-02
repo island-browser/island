@@ -4179,5 +4179,88 @@ TEST(BrowserWindowPagesTest, OpeningHistoryAgainAsksForTheListAgain) {
     EXPECT_GT(second->FindMember("opened")->int_val, first->FindMember("opened")->int_val);
 }
 
+// A window with three tabs, the last two of them in the folder "New folder".
+CefRefPtr<BrowserWindow> MakeWindowWithFolder() {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    EXPECT_TRUE(window->OpenNewTab("https://a.test/"));
+    window->RunPaletteCommand("folder:new");
+    EXPECT_TRUE(window->OpenNewTab("https://b.test/"));
+    window->RunPaletteCommand("folder:move:New folder");
+    return window;
+}
+
+const TabCollection* FolderOf(const BrowserWindow& window, std::size_t space, std::size_t tab) {
+    const Space& owner = SpaceAt(window, space);
+    return owner.workspace().ForTab(owner.tabs()[tab].id());
+}
+
+TEST(BrowserWindowFoldersTest, AFoldedFolderIsRestoredAndStillShowsTheOpenTab) {
+    CefRefPtr<BrowserWindow> window = MakeWindowWithFolder();
+    ASSERT_EQ(SpaceAt(*window, 0).pinned_count(), 2U);
+    window->OnLocalPageMessage(
+        LocalPageKind::kTabOverview,
+        Value::MakeObject()
+            .Set("type", Value::String("workspace"))
+            .Set("action", Value::String("fold"))
+            .Set("space_id", Value::String(std::to_string(SpaceAt(*window, 0).id().value)))
+            .Set("original", Value::String("New folder")));
+    const auto rows = window->SidebarForTest().tabs;
+    ASSERT_EQ(rows.size(), 3U);
+    // The second tab of the folder is the open one.
+    EXPECT_TRUE(rows[0].folded);
+    EXPECT_TRUE(rows[1].active);
+    EXPECT_FALSE(rows[1].folded);
+    EXPECT_TRUE(rows[1].header_folded);
+    EXPECT_TRUE(rows[1].folder);
+
+    CefRefPtr<BrowserWindow> next = MakeWindow();
+    ASSERT_TRUE(next->RestoreSessionStateForTest(window->BuildSessionState()));
+    const TabCollection* folder = FolderOf(*next, 0, 0);
+    ASSERT_NE(folder, nullptr);
+    EXPECT_TRUE(folder->folder);
+    EXPECT_TRUE(folder->collapsed);
+    EXPECT_EQ(folder->members.size(), 2U);
+}
+
+TEST(BrowserWindowFoldersTest, ATabMovedToAnotherSpaceStaysPinnedAndLeavesTheFolder) {
+    CefRefPtr<BrowserWindow> window = MakeWindowWithFolder();
+    ASSERT_TRUE(window->CreateSpace("Other"));
+    ASSERT_TRUE(window->MoveTabToSpace(0, 0, 1));
+    EXPECT_TRUE(SpaceAt(*window, 1).tabs().front().pinned());
+    EXPECT_EQ(FolderOf(*window, 1, 0), nullptr);
+    EXPECT_EQ(FolderOf(*window, 0, 0)->members.size(), 1U);
+}
+
+TEST(BrowserWindowFoldersTest, RenamingSaysWhenANameIsTakenAndLeavesTheSpaceRenameAlone) {
+    CefRefPtr<BrowserWindow> window = MakeWindowWithFolder();
+    window->RunPaletteCommand("folder:new");  // the open tab gets a folder of its own
+    SpaceRenameOverlayHost& rename = *window;
+
+    window->RunPaletteCommand("folder:rename:New folder 2");
+    rename.OnSpaceRenameCommitted("New folder");
+    EXPECT_EQ(window->NoticeForTest(), "Folder not renamed");
+    EXPECT_NE(SpaceAt(*window, 0).workspace().Find("New folder 2"), nullptr);
+
+    window->RunPaletteCommand("folder:rename:New folder 2");
+    rename.OnSpaceRenameCommitted("Docs");
+    EXPECT_NE(SpaceAt(*window, 0).workspace().Find("Docs"), nullptr);
+    EXPECT_EQ(SpaceAt(*window, 0).name(), "Default");
+
+    rename.OnSpaceRenameCommitted("Work");
+    EXPECT_EQ(SpaceAt(*window, 0).name(), "Work");
+}
+
+TEST(BrowserWindowFoldersTest, AllTabsGetsTheFolderNamesButNotTheFolders) {
+    CefRefPtr<BrowserWindow> window = MakeWindowWithFolder();
+    const std::optional<Value> state = json::Parse(window->TabOverviewStateJson());
+    ASSERT_TRUE(state.has_value());
+    const Value* overview = state->FindMember("overview");
+    ASSERT_NE(overview, nullptr);
+    const Value& space = overview->FindMember("spaces")->array_val.front();
+    EXPECT_TRUE(space.FindMember("collections")->array_val.empty());
+    ASSERT_EQ(space.FindMember("folder_names")->array_val.size(), 1U);
+    EXPECT_EQ(space.FindMember("folder_names")->array_val.front().string_val, "New folder");
+}
+
 }  // namespace
 }  // namespace island

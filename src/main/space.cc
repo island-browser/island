@@ -1,7 +1,7 @@
 #include "space.h"
 
-#include <set>
 #include <algorithm>
+#include <set>
 #include <utility>
 
 #include "certificate_policy.h"

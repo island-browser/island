@@ -2095,6 +2095,14 @@ std::string FaviconDataUrl(const CefRefPtr<CefImage>& favicon) {
 
 namespace {
 
+json::Value FolderNamesJson(const Workspace& workspace) {
+    json::Value names = json::Value::MakeArray();
+    for (const std::string& name : workspace.FolderNames()) {
+        names.Push(json::Value::String(name));
+    }
+    return names;
+}
+
 // Folders belong to the sidebar; All tabs lists groups and projects.
 json::Value OverviewCollections(const Workspace& workspace) {
     json::Value collections = workspace.Encode();
@@ -2155,6 +2163,8 @@ std::string BrowserWindow::TabOverviewStateJson() const {
                         .Set("index", Value::Int(static_cast<std::int64_t>(space_index)))
                         .Set("id", Value::String(std::to_string(space.id().value)))
                         .Set("collections", OverviewCollections(space.workspace()))
+                        // Not listed, but their names are taken.
+                        .Set("folder_names", FolderNamesJson(space.workspace()))
                         .Set("name", Value::String(space.name()))
                         .Set("color", Value::String(CssColor(space.color())))
                         .Set("active", Value::Bool(space_index == active_space_index_))
@@ -8412,6 +8422,11 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
             if (selection.command.id == kChangeSpaceIconCommandId) {
                 ScheduleSpaceIconPicker();
                 return;  // the picker keeps the focus
+            } else if (const std::optional<FolderCommand> folder =
+                           ParseFolderCommandId(selection.command.id);
+                       folder.has_value() && folder->action == FolderAction::kRename) {
+                ScheduleFolderCommand(*folder);
+                return;  // the name field keeps the keyboard
             } else {
                 RunPaletteCommand(selection.command.id);
             }

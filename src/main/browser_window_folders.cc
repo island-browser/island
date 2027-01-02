@@ -1,8 +1,10 @@
 // Folders of pinned tabs: what the palette and the Tab menu do to them.
-#include <set>
 #include <utility>
 
 #include "browser_window.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "tab_folders.h"
 
@@ -59,17 +61,41 @@ void BrowserWindow::ShowRenameOverlay(const std::string& current, const std::str
     space_rename_overlay_->Show();
 }
 
+// Renaming opens a field, which has to wait for the palette to be done with the keyboard.
+void BrowserWindow::ScheduleFolderCommand(FolderCommand command) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_) {
+        return;
+    }
+    if (!ui_tasks_enabled_for_test_) {
+        RunFolderCommand(command);
+        return;
+    }
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            [](CefRefPtr<BrowserWindow> window, FolderCommand queued) {
+                                window->RunFolderCommand(queued);
+                            },
+                            CefRefPtr<BrowserWindow>(this), std::move(command))));
+}
+
 bool BrowserWindow::CommitFolderRename(const std::string& name) {
     const auto renaming = std::exchange(renaming_folder_, std::nullopt);
     if (!renaming.has_value()) {
         return false;
     }
     for (Space& space : spaces_) {
-        if (space.id() == renaming->first &&
-            space.workspace().RenameFolder(renaming->second, name)) {
+        if (space.id() != renaming->first) {
+            continue;
+        }
+        if (space.workspace().RenameFolder(renaming->second, name)) {
             MarkSessionDirty();
             UpdateChromeCollections();
             ScheduleLocalPagesRender();
+        } else {
+            ShowNotice("Folder not renamed",
+                       space.workspace().Find(name) != nullptr
+                           ? "A folder, tab group or project already has this name."
+                           : "Use a shorter name.");
         }
     }
     return true;

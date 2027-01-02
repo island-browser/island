@@ -1050,6 +1050,13 @@ class BrowserWindow : public CefClient,
     void BeginSpaceRenaming();
     // Folders of pinned tabs (browser_window_folders.cc).
     void RunFolderCommand(const FolderCommand& command);
+    void ScheduleFolderCommand(FolderCommand command);
+    [[nodiscard]] SidebarCollectionSnapshot SidebarForTest() const {
+        return BuildSidebarCollection();
+    }
+    [[nodiscard]] std::string NoticeForTest() const {
+        return notice_text_ ? notice_text_->first : std::string();
+    }
     void ShowRenameOverlay(const std::string& current, const std::string& label);
     // True when the overlay was naming a folder rather than the space.
     [[nodiscard]] bool CommitFolderRename(const std::string& name);

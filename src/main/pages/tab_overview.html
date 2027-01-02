@@ -398,7 +398,8 @@ dialog [hidden], #problem:empty { display: none; }
       if (!title || bytes.encode(title).length > 160 || /[\x00-\x1f]/.test(title)) {
         problem.textContent = "Enter a shorter, nonempty name."; return;
       }
-      if (space.collections.some(function (c) { return c !== group && c.name === title; })) {
+      if (space.collections.some(function (c) { return c !== group && c.name === title; }) ||
+          (space.folder_names || []).indexOf(title) >= 0) {
         problem.textContent = "This name is already in use."; return;
       }
       if (!project && !ids.length) { problem.textContent = "Choose at least one tab."; return; }
