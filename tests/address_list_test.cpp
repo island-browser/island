@@ -50,6 +50,12 @@ TEST(AddressListTest, GivenThirtyAddressesWhenParsedThenTheyAreAList) {
     EXPECT_EQ(list.urls.size(), kMaxAddressListLength);
 }
 
+TEST(AddressListTest, GivenMoreThanFiveAddressesWhenPlannedThenItAsksFirst) {
+    EXPECT_FALSE(AddressListNeedsConfirmation(1));
+    EXPECT_FALSE(AddressListNeedsConfirmation(kAddressListConfirmAbove));
+    EXPECT_TRUE(AddressListNeedsConfirmation(kAddressListConfirmAbove + 1));
+}
+
 TEST(AddressListTest, GivenMoreThanTheLimitWhenParsedThenItIsTooLong) {
     std::string text;
     for (std::size_t index = 0; index <= kMaxAddressListLength; ++index) {

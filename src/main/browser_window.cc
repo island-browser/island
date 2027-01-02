@@ -18,6 +18,7 @@
 #include <system_error>
 #include <utility>
 
+#include "address_list.h"
 #include "agent_context.h"
 #include "app_icon.h"
 #include "app_resources.h"
@@ -4864,6 +4865,17 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     }
 
     static_cast<void>(CloseAddressSuggestions());
+    if (!site_search_.has_value()) {
+        const AddressList list = ParseAddressList(draft);
+        if (list.kind == AddressListKind::kTooLong) {
+            return;  // the field keeps the text; nothing opens
+        }
+        if (list.kind == AddressListKind::kList) {
+            DropSiteSearch();
+            RequestOpenAddressList(list.urls);
+            return;
+        }
+    }
     std::string input(draft);
     if (site_search_.has_value()) {
         input = BuildSiteSearchUrl(*site_search_->site, draft, SystemLocale());
@@ -8024,6 +8036,7 @@ void BrowserWindow::ShowSearchPalette() {
 void BrowserWindow::ShowCommandPalette() {
     CEF_REQUIRE_UI_THREAD();
     pending_space_delete_.reset();
+    pending_address_list_.reset();
     // The palette opens in its ordinary mode. A flag left over from the icon picker or the space
     // menu would make the next submit act on that old listing and drop a normal command.
     space_icon_picker_open_ = false;
@@ -8365,6 +8378,14 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
     if (closing_) {
         return;
     }
+    if (const auto pending_list = std::exchange(pending_address_list_, std::nullopt)) {
+        if (selection.kind == PaletteEntryKind::kCommand &&
+            selection.command.id == kAddressListOpenCommand) {
+            OpenAddressList(*pending_list);
+        }
+        FocusBrowserView();
+        return;
+    }
     if (const auto pending = std::exchange(pending_space_delete_, std::nullopt)) {
         if (selection.kind == PaletteEntryKind::kCommand &&
             selection.command.id == kConfirmDeleteSpaceCommand) {
@@ -8430,6 +8451,7 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
 void BrowserWindow::OnCommandPaletteDismissed() {
     CEF_REQUIRE_UI_THREAD();
     pending_space_delete_.reset();
+    pending_address_list_.reset();
     space_icon_picker_open_ = false;
     space_menu_open_ = false;
     // Escape restores focus to the invocation point, which is the browser view

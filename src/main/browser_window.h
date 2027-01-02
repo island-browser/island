@@ -1035,6 +1035,9 @@ class BrowserWindow : public CefClient,
     // creating it on first use. The Phase 3 design fixes Cmd/Ctrl+K on the
     // command palette; the later search palette keeps Cmd/Ctrl+Shift+K.
     void ShowCommandPalette();
+    // Opens a pasted list of addresses, in one tab each; more than five asks first.
+    void RequestOpenAddressList(const std::vector<std::string>& urls);
+    void OpenAddressList(const std::vector<std::string>& urls);
     // Developer capture only (`palette_query:<text>`): opens the palette and types `query` into it.
     void ShowCommandPaletteWithQueryForDev(std::string_view query);
     // Reopens the palette listing only the space icons (and None) for the active space.
@@ -1944,6 +1947,8 @@ class BrowserWindow : public CefClient,
     // True while the command palette is the active space's menu (space_menu.h).
     bool space_menu_open_ = false;
     std::optional<SpaceId> pending_space_delete_;
+    // Addresses waiting for the "Open N tabs?" card (address_list.h).
+    std::optional<std::vector<std::string>> pending_address_list_;
     std::function<bool(std::string_view)> delete_space_confirmation_for_test_;
     // True from a completed fullscreen transition until the window leaves fullscreen.
     bool fullscreen_ = false;

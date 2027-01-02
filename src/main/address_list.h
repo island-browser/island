@@ -21,6 +21,17 @@ enum class AddressListKind : std::uint8_t {
     kTooLong,
 };
 
+// Opening more addresses than this asks first, with a palette card.
+inline constexpr std::size_t kAddressListConfirmAbove = 5;
+
+// Command ids of that card's two rows.
+inline constexpr std::string_view kAddressListOpenCommand = "address_list:open";
+inline constexpr std::string_view kAddressListCancelCommand = "address_list:cancel";
+
+[[nodiscard]] constexpr bool AddressListNeedsConfirmation(std::size_t count) noexcept {
+    return count > kAddressListConfirmAbove;
+}
+
 struct AddressList {
     AddressListKind kind = AddressListKind::kNotAList;
     // The addresses in order, only when kind is kList.
