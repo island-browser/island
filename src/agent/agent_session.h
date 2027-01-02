@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -113,12 +114,19 @@ class AgentSession {
     void OnEvent(const AcpEvent& event);
     void FlushQueuedPrompt();
     void Changed();
+    // Ends process_ on another thread and leaves it null.
+    void RetireProcess(bool connected);
 
     Dispatcher dispatcher_;
     ChangeCallback on_change_;
     std::shared_ptr<Alive> alive_;
     AgentSessionConfig config_;
     std::unique_ptr<AgentProcess> process_;
+    // Processes still being ended. Destroying a future waits for its thread, so quitting does not
+    // leave an agent behind.
+    std::vector<std::future<void>> retiring_;
+    // Gives up the keys of the running agent.
+    std::vector<std::function<void()>> revoke_;
     std::unique_ptr<AcpClient> client_;
     AgentTranscript transcript_;
     std::string error_;

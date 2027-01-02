@@ -204,6 +204,18 @@ enum class ChromeViewId : int {
     // Site search in the address field: the chip for the chosen site and the "Tab" hint.
     kAddressSiteChip = 1104,
     kAddressSiteHint = 1105,
+    // The downloads button: in the Native toolbar, in the sidebar footer in Arc and Graphite.
+    kDownloadsButton = 1106,
+};
+
+// What the downloads button shows. It appears with the first download and stays until quit.
+struct DownloadsButtonState {
+    bool shown = false;
+    bool running = false;
+    // From 0 to 1; empty while nothing running has a known size.
+    std::optional<double> progress;
+
+    bool operator==(const DownloadsButtonState&) const = default;
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.
@@ -259,6 +271,10 @@ struct TabStripEntrySnapshot {
     bool behind_favorite = false;
     std::string collection;
     bool folded = false;
+    // The page's title when the person renamed the tab (the tooltip); else empty.
+    std::string page_title;
+    // The row's title is a field for a new name.
+    bool renaming = false;
 
     bool operator==(const TabStripEntrySnapshot&) const = default;
 };
@@ -413,6 +429,9 @@ class BrowserChromeHost {
     virtual void SubmitAddressDraft(std::string_view draft) = 0;
     // The person changed the address field's text: the window updates the suggestions.
     virtual void OnAddressTextEdited(std::string_view) {}
+    // The tab row's name field closed; std::nullopt keeps the old name.
+    virtual void OnTabRenameFinished(std::optional<std::string>, bool /*refocus_page*/) {}
+    virtual void OnTabRenameEdited(std::string_view) {}
     // Escape, or Backspace in an empty field. False when no site chip is set.
     virtual bool LeaveSiteSearch() { return false; }
     // Arrow keys in the address field. False when no suggestions are listed.
@@ -478,6 +497,9 @@ class BrowserChrome final : public NavigationObserver {
     // The Reader button in the address pill: `available` for an article-capable (http/https)
     // page, `active` while the tab shows Island's reader view of it.
     void SetReaderState(bool available, bool active);
+    void SetDownloadsState(const DownloadsButtonState& state);
+    // Empty while the button is not on screen.
+    [[nodiscard]] std::optional<DipRect> DownloadsButtonBoundsInWindow() const;
     [[nodiscard]] bool reader_available() const noexcept { return reader_available_; }
     [[nodiscard]] bool reader_active() const noexcept { return reader_active_; }
     // Site search: `chip` is the chosen site (the field then takes the query), `hint` the site
@@ -1429,6 +1451,11 @@ class BrowserChrome final : public NavigationObserver {
     class ButtonDelegate;
     class CollectionButtonDelegate;
     class TextfieldDelegate;
+    class RenameFieldDelegate;
+    void AddRenameField(const TabStripEntrySnapshot& entry, CefRefPtr<CefPanel> row,
+                        CefRefPtr<CefBoxLayout> layout, int height);
+    void FinishTabRename(bool commit, bool refocus_page);
+    void ReportTabRenameEdit();
 
   public:
     // Runs a collection-button action; posted from HandleCollectionButtonPressed so the
@@ -1594,6 +1621,9 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefLabelButton> forward_button_;
     CefRefPtr<CefLabelButton> reload_button_;
     CefRefPtr<CefLabelButton> reader_button_;
+    CefRefPtr<CefLabelButton> downloads_button_;
+    DownloadsButtonState downloads_state_;
+    void ApplyDownloadsButton();
     CefRefPtr<CefLabelButton> address_shield_button_;
     CefRefPtr<CefLabelButton> address_agent_dot_;
     AddressIndicators address_indicators_;
@@ -1716,6 +1746,10 @@ class BrowserChrome final : public NavigationObserver {
         bool more_marker = false;
     };
     std::vector<TabStripEntrySnapshot> tab_entries_;
+    // The name field of the row being renamed. The text outlives a rebuild of the rows.
+    CefRefPtr<CefTextfield> rename_field_;
+    CefRefPtr<RenameFieldDelegate> rename_delegate_;
+    std::optional<std::string> rename_text_;
     SidebarCollectionSnapshot sidebar_collection_;
     std::vector<SpaceSwitcherEntrySnapshot> space_entries_;
     std::vector<TabEntryViews> tab_entry_views_;

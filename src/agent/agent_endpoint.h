@@ -9,6 +9,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 
@@ -16,6 +17,23 @@
 #include "mcp_server.h"
 
 namespace island::agent {
+
+// The key of the panel's own agent. Each agent start gets its own, and only the latest is
+// accepted. Read by the server's threads.
+class PanelKey {
+  public:
+    PanelKey();
+    // Replaces the key and returns the new one.
+    std::string Issue();
+    // Refuses every key until the next Issue().
+    void Revoke();
+    [[nodiscard]] bool Matches(std::string_view token) const;
+    [[nodiscard]] std::string Current() const;
+
+  private:
+    mutable std::mutex mutex_;
+    std::string key_;
+};
 
 class AgentEndpoint {
   public:
@@ -33,8 +51,10 @@ class AgentEndpoint {
     [[nodiscard]] int port() const { return http_.port(); }
     [[nodiscard]] std::string url() const;
     [[nodiscard]] const std::string& token() const { return token_; }
-    // For the panel's own agent only.
-    [[nodiscard]] const std::string& panel_token() const { return panel_token_; }
+    // For the panel's own agent only; empty between a stop and the next start.
+    [[nodiscard]] std::string panel_token() const { return panel_key_->Current(); }
+    // Shared, so that a session may outlive the endpoint.
+    [[nodiscard]] std::shared_ptr<PanelKey> panel_key() const { return panel_key_; }
     // Which of the two tokens the request carries; anything else is kOutside.
     [[nodiscard]] AgentCaller CallerOf(const HttpRequest& request) const;
 
@@ -55,7 +75,7 @@ class AgentEndpoint {
     McpServer mcp_;
     LoopbackHttpServer http_;
     std::string token_;
-    std::string panel_token_;
+    std::shared_ptr<PanelKey> panel_key_;
     std::filesystem::path discovery_file_;
 };
 

@@ -67,7 +67,12 @@ bool IsSubsequence(const std::string& folded_candidate, const std::string& folde
 PaletteMatchRank RankTabEntry(const PaletteTabEntry& tab, std::string_view query) {
     // The better of the title and URL classifications; the enum's underlying
     // order is exactly the quality order.
-    return std::min(ClassifyPaletteMatch(tab.title, query), ClassifyPaletteMatch(tab.url, query));
+    PaletteMatchRank rank =
+        std::min(ClassifyPaletteMatch(tab.title, query), ClassifyPaletteMatch(tab.url, query));
+    if (!tab.page_title.empty()) {
+        rank = std::min(rank, ClassifyPaletteMatch(tab.page_title, query));
+    }
+    return rank;
 }
 
 PaletteMatchRank RankBookmarkEntry(const PaletteBookmarkEntry& bookmark, std::string_view query) {

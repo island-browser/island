@@ -2,11 +2,16 @@
 // ranking is address_suggestions.h and the card is suggestion_overlay.h. Candidates are only
 // what Island already holds on the device: the typed text is not sent anywhere.
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "address_list.h"
 #include "browser_window.h"
+#include "cef_address_parser.h"
+#include "command_palette.h"
+#include "command_palette_view.h"
 #include "include/base/cef_callback.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -281,6 +286,49 @@ void BrowserWindow::OpenAddressSuggestion(const AddressSuggestion& suggestion) {
         OpenBookmark(entry);
     }
     FocusBrowserView();
+}
+
+void BrowserWindow::RequestOpenAddressList(const std::vector<std::string>& urls) {
+    CEF_REQUIRE_UI_THREAD();
+    if (closing_ || urls.empty()) {
+        return;
+    }
+    if (!AddressListNeedsConfirmation(urls.size())) {
+        OpenAddressList(urls);
+        return;
+    }
+    if (window_ == nullptr) {
+        return;
+    }
+    if (command_palette_ == nullptr) {
+        command_palette_ = std::make_unique<CommandPaletteView>(
+            *this, window_, ResolvedTokens(ResolvedChromeTheme()), &ParseAndValidate,
+            icon_resource_root_);
+    }
+    pending_space_delete_.reset();
+    space_icon_picker_open_ = false;
+    space_menu_open_ = false;
+    pending_address_list_ = urls;
+    const std::string count = std::to_string(urls.size());
+    const std::string title = "Open " + count + " tabs?";
+    command_palette_->Show(
+        {}, {}, {},
+        {
+            {.id = std::string(kAddressListCancelCommand), .title = "Cancel", .group_title = title},
+            {.id = std::string(kAddressListOpenCommand),
+             .title = "Open " + count + " tabs",
+             .group_title = title},
+        },
+        {});
+}
+
+void BrowserWindow::OpenAddressList(const std::vector<std::string>& urls) {
+    CEF_REQUIRE_UI_THREAD();
+    // Each address goes through the same validation as a typed one; an invalid one is skipped.
+    for (const std::string& url : urls) {
+        // Not routed by site rules: the whole list opens in the space the person is in.
+        static_cast<void>(OpenNewTab(url, /*route=*/false));
+    }
 }
 
 }  // namespace island

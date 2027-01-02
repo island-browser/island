@@ -29,6 +29,8 @@ struct PaletteTabEntry {
     TabId id;
     std::string title;
     std::string url;
+    // The page's title when the person renamed the tab, so a search finds either; else empty.
+    std::string page_title;
 
     bool operator==(const PaletteTabEntry&) const = default;
 };
@@ -84,6 +86,7 @@ enum class PaletteRowIcon : std::uint8_t {
     kMoon,
     kTable,
     kPalette,
+    kDownload,
 };
 
 // A palette command: an action of the browser rather than a destination. `id` is the stable

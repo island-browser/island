@@ -48,6 +48,14 @@ Configurable shortcuts: `KeyAction` ids, `Mod+Shift+K` binding text, defaults, c
 
 The ⌘/ shortcut cheatsheet: CEF-free `CheatsheetLifetime` (toggle, detach, `OutsideMouseDownCloses` → `OverlayStep`) and the 320 DIP bottom-right card, created on show and destroyed on hide (see `overlay_lifetime.h`). A mouse press outside the card closes it through `mouse_down_monitor.h`; focus and window activation never do. Escape reaches it through the stop-loading route, where the cheatsheet comes before a peek
 
+### `download_list.{h,cc}`, `downloads_card_overlay.{h,cc}`, `browser_window_downloads.cc`
+
+`DownloadList` is the CEF-free record of this run's downloads, keyed by browser and download id; it
+is never written to disk. `DownloadGuard` stays the record of what quitting would stop. A row whose
+page stopped reporting shows no percentage, and `CheckFiles` settles it from the file. Card presses
+are posted to the next task, because they rebuild or destroy the card that is handling them.
+`reveal_file.h` shows a file in the file manager and never opens it (`macos/`, `windows/`, `linux/`).
+
 ### `mouse_down_monitor.h`, `macos/mouse_down_mac.mm`
 
 Reports every mouse press the app receives (an `NSEvent` local monitor, passed through unchanged), installed only while an overlay that closes on an outside click is shown; no-op elsewhere
@@ -109,7 +117,7 @@ Template cache of rasterized space icons keyed by id, size and color (`SpaceIcon
   `tools/icon_pipeline/icon_pipeline.cc`, so update the constant with the lock; (2) add its entry to
   `kSpaceIconChoices` in `space_icon.h` (the array size changes with it); (3) run
   `tools/icon_pipeline/run.sh generate` to regenerate the PNGs and `run.sh verify` to check them; (4) update the PNG count in the root
-  `CMakeLists.txt` (`1032` now), `scripts/package_resources.py`, `resources/island/AGENTS.md` and `tools/icon_pipeline/AGENTS.md`.
+  `CMakeLists.txt` (`1104` now), `scripts/package_resources.py`, `resources/island/AGENTS.md` and `tools/icon_pipeline/AGENTS.md`.
   Icons Island draws itself and gives by chance are listed in `rare_space_icons.h` instead.
   The command palette's picker (`kSpaceIconCommandPrefix`, `space_icon_picker_open_`) and the
   switchers read that list, so they need no edit. Sessions store only the id; unknown ids load as

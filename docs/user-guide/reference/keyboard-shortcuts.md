@@ -38,12 +38,14 @@ These are Island's default shortcuts. All of them can be changed in [Settings > 
 | Next space | ⌥⌘↓ | Ctrl+Alt+Down |
 | Previous space | ⌥⌘↑ | Ctrl+Alt+Up |
 | Copy tab URL | ⇧⌘C | Ctrl+Shift+C |
+| Copy clean tab URL | none by default | none by default |
 | Next tab (alternate) | ⌃Tab | Ctrl+Tab |
 | Previous tab (alternate) | ⌃⇧Tab | Ctrl+Shift+Tab |
 | Find in page | ⌘F | Ctrl+F |
 | Find next match | ⌘G | Ctrl+G |
 | Find previous match | ⇧⌘G | Ctrl+Shift+G |
 | Reader mode | ⌥⌘R | Ctrl+Alt+R |
+| Downloads | ⇧⌘J | Ctrl+Shift+J |
 | Print | ⌘P | Ctrl+P |
 | Show shortcut cheatsheet | ⌘/ | Ctrl+/ |
 | Select tab 1 to 8 | ⌘1 to ⌘8 | Ctrl+1 to Ctrl+8 |

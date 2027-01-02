@@ -10,6 +10,16 @@ Tabs hold pages. Spaces hold tabs. Use a space for each area of your life or wor
 * To go to the next or previous tab, press ⇧⌘] or ⇧⌘[ (Ctrl+Shift+] or Ctrl+Shift+[). Ctrl+Tab and Ctrl+Shift+Tab work too.
 * To jump to a tab by position, press ⌘1 to ⌘8. ⌘9 always selects the last tab.
 * To copy the page address of the current tab, press ⇧⌘C (Ctrl+Shift+C).
+* To copy the page address without tracking parameters such as `utm_*` or `fbclid`, choose **Copy clean page link** from the page menu, or **Copy clean link** on a link. macOS only for now.
+* To open several pages at once, paste a list of addresses into the address field, one per line, and press Enter. Each opens in its own tab. Island asks first when there are more than five, and a list of more than 30 addresses opens nothing. Pasted addresses open in the current space and do not follow site rules, the same as an address typed in the field.
+
+## Rename a tab
+
+1. Select the tab.
+2. On macOS, choose **Rename Tab…** from the Tab menu. On any system, run **Rename tab** from the command palette.
+3. Type the name in the sidebar row. Press Return to keep it or Esc to cancel. Clicking elsewhere, closing the tab or switching to another one ends the edit; what you typed is kept. A collapsed or hidden sidebar opens while you type.
+
+Your name shows in the sidebar, the command palette and All tabs. Point at the tab to see the page's own title; search finds both. The name stays until you close the tab, also after sleep, a restart or opening another page in it. History and bookmarks use the page's title. To go back to the page's title, clear the field and press Return. A name can be up to 80 characters.
 
 ## Groups and projects
 

@@ -2,6 +2,7 @@
 // base classes define inline methods taking CefRefPtr<CefWindow> by value, and
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
+#include "address_list.h"
 #include "browser_window.h"
 #include "window_agent_host.h"
 
@@ -1902,6 +1903,118 @@ TEST(BrowserWindowTest, GivenAWebTabWhenCopyTabUrlRunsThenItsURLGoesToTheClipboa
     EXPECT_EQ(copied[0], "https://example.com/copy");
 }
 
+TEST(BrowserWindowTest, GivenAPastedListWhenSubmittedThenEachAddressGetsATab) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://example.com/one\nhttps://example.com/two\n");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before + 2U);
+}
+
+TEST(BrowserWindowTest, GivenThreeAddressesWhenSubmittedThenTheTabsKeepThePastedOrder) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft(
+        "https://example.com/c\nhttps://example.com/a\nhttps://example.com/b");
+    const auto& tabs = ActiveSpace(*window).tabs();
+    ASSERT_EQ(tabs.size(), before + 3U);
+    EXPECT_EQ(tabs[before].startup_url(), "https://example.com/c");
+    EXPECT_EQ(tabs[before + 1].startup_url(), "https://example.com/a");
+    EXPECT_EQ(tabs[before + 2].startup_url(), "https://example.com/b");
+}
+
+TEST(BrowserWindowTest, GivenASiteRuleWhenAListIsSubmittedThenEveryTabOpensWhereItWasPasted) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const SpaceId source = window->active_space_id();
+    ASSERT_TRUE(window->CreateSpace("Work"));
+    const SpaceId target = window->active_space_id();
+    ASSERT_TRUE(window->AlwaysOpenHostInActiveSpace("https://example.test/"));
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+    const std::size_t in_source = window->FindSpace(source)->tab_count();
+    const std::size_t in_target = window->FindSpace(target)->tab_count();
+
+    window->SubmitAddressDraft("https://example.test/one\nhttps://example.com/two");
+
+    EXPECT_EQ(window->active_space_id(), source);
+    EXPECT_EQ(window->FindSpace(source)->tab_count(), in_source + 2U);
+    EXPECT_EQ(window->FindSpace(target)->tab_count(), in_target);
+}
+
+TEST(BrowserWindowTest, GivenARefusedAddressInAListWhenSubmittedThenNoTabsOpen) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft(
+        "https://example.com/one\nhttp://192.168.1.1/\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenAnEditWhenAListIsSubmittedThenTheFieldRests) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    window->SubmitAddressDraft("https://example.com/one\nhttps://example.com/two");
+    EXPECT_EQ(window->address_bar_snapshot().mode, AddressBarMode::kResting);
+}
+
+TEST(BrowserWindowTest, GivenAnEditWhenTooManyAddressesAreSubmittedThenTheFieldSaysWhy) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    std::string list;
+    for (std::size_t index = 0; index < kMaxAddressListLength + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(window->address_bar_snapshot().validation_error, AddressError::kTooManyAddresses);
+}
+
+TEST(BrowserWindowTest, GivenMoreThanFiveAddressesWhenSubmittedThenNothingOpensYet) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    std::string list;
+    for (std::size_t index = 0; index < kAddressListConfirmAbove + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenMoreThanThirtyAddressesWhenSubmittedThenNothingOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    std::string list;
+    for (std::size_t index = 0; index < kMaxAddressListLength + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenTextAmongTheAddressesWhenSubmittedThenNoListOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://example.com/one\nnot an address\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenABareSchemeLineWhenSubmittedThenNoListOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenTrackingParametersWhenCleanCopyIsAskedThenTheyAreLeftOut) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    std::vector<std::string> copied;
+    window->SetClipboardWriterForTest([&copied](std::string_view text) {
+        copied.emplace_back(text);
+        return true;
+    });
+
+    ASSERT_TRUE(window->OpenNewTab("https://example.com/copy?utm_source=x&id=7"));
+    window->ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
+    ASSERT_EQ(copied.size(), 1U);
+    EXPECT_EQ(copied[0], "https://example.com/copy?id=7");
+}
+
 TEST(BrowserWindowTest, GivenNoLoadingPageWhenStopLoadingIsAskedThenItIsUnavailable) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     EXPECT_FALSE(window->CanStopLoading());
@@ -2440,7 +2553,8 @@ TEST(BrowserWindowTest, GivenBookmarkPaletteCommandsThenTheyIncludeLibraryAction
         if (command.id == "open_history" || command.id == "sleep_inactive_tabs" ||
             command.id == "agent_tasks" || command.id == "summarize_page" ||
             command.id == "ask_about_page" || command.id == "collect_from_tabs" ||
-            command.id == "print_page" || command.id == "save_pdf" ||
+            command.id == "print_page" || command.id == "save_pdf" || command.id == "rename_tab" ||
+            command.id == "downloads" || command.id == "copy_clean_url" ||
             command.id == std::string(kChangeSpaceIconCommandId)) {
             EXPECT_FALSE(command.bookmark_group) << command.id;
         } else {
@@ -2786,6 +2900,111 @@ TabSleepInput SleepInputFor(const BrowserWindow& window, TabId id) {
     }
     ADD_FAILURE() << "no sleep input for tab " << id.value;
     return {};
+}
+
+TEST(BrowserWindowTest, GivenARenamedTabThenTheNameStaysUntilItIsCleared) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const TabId id = window->active_tab_id();
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    ASSERT_EQ(window->renaming_tab_for_test(), id);
+    EXPECT_FALSE(window->CanStopLoadingWithEscape());  // Escape belongs to the name field
+    window->OnTabRenameFinished("  Standup\nnotes ", /*refocus_page=*/false);
+    EXPECT_EQ(window->renaming_tab_for_test(), std::nullopt);
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].ShownName(), "Standup notes");
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->OnTabRenameFinished(std::nullopt, /*refocus_page=*/false);  // Escape
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "Standup notes");
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->OnTabRenameFinished("", /*refocus_page=*/false);
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "");
+
+    // Leaving the page's own title as it is does not freeze it.
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->OnTabRenameFinished(ActiveSpace(*window).tabs()[0].DisplayTitle(),
+                                /*refocus_page=*/false);
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "");
+}
+
+TEST(BrowserWindowTest, GivenARenameWhenItsTabStopsBeingShownThenItEndsAndKeepsWhatWasTyped) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    AppendTabs(*window, 2);
+    const TabId renamed = window->active_tab_id();
+    const auto name_of = [&window](TabId id) {
+        for (const Tab& tab : ActiveSpace(*window).tabs()) {
+            if (tab.id() == id) return tab.custom_title();
+        }
+        return std::string("no such tab");
+    };
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->OnTabRenameEdited("Typed");
+    window->ExecuteCommand(BrowserCommand::kNextTab);
+    EXPECT_EQ(window->renaming_tab_for_test(), std::nullopt);
+    EXPECT_EQ(name_of(renamed), "Typed");
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(window->renaming_tab_for_test(), std::nullopt);
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    ASSERT_TRUE(window->renaming_tab_for_test().has_value());
+    ASSERT_TRUE(window->CreateSpace("Other"));
+    EXPECT_EQ(window->renaming_tab_for_test(), std::nullopt);
+}
+
+TEST(BrowserWindowTest, GivenAnUntouchedNameFieldThenTheTabKeepsFollowingItsPage) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const auto title = [&window](const std::string& text) {
+        window->DisplayedNavigationForTest()->OnTitleChange(text);
+    };
+    const std::string long_title(100, 'a');
+    for (const std::string& start : {long_title, std::string("two  spaces")}) {
+        title(start);
+        window->ExecuteCommand(BrowserCommand::kRenameTab);
+        window->OnTabRenameFinished(start.substr(0, 80), /*refocus_page=*/false);
+        EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "") << start;
+    }
+
+    title("Inbox");
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    title("(1) Inbox");
+    window->OnTabRenameFinished("Inbox", /*refocus_page=*/false);
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "");
+}
+
+TEST(BrowserWindowTest, GivenARenameWhenTheAddressIsEditedThenTheSidebarStaysOpenForIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->DisableUiTaskPostingForTest();
+    window->SetSidebarExpanded(false);
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    ASSERT_TRUE(window->sidebar_expanded());
+    window->BeginAddressEditing();
+    window->OnTabRenameFinished(std::nullopt, /*refocus_page=*/false);  // the field lost focus
+    EXPECT_TRUE(window->sidebar_expanded());
+
+    window->CancelAddressEditing();
+    window->FinishTransientSidebarCollapseForTest();
+    EXPECT_FALSE(window->sidebar_expanded());
+}
+
+TEST(BrowserWindowTest, GivenAnEndedAddressEditWhenARenameStartsThenTheSidebarClosesAfterIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->DisableUiTaskPostingForTest();
+    window->SetSidebarExpanded(false);
+
+    window->BeginAddressEditing();
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->CancelAddressEditing();
+    window->FinishTransientSidebarCollapseForTest();  // the edit's delayed close
+    EXPECT_TRUE(window->sidebar_expanded());
+    EXPECT_TRUE(window->renaming_tab_for_test().has_value());
+
+    window->OnTabRenameFinished(std::nullopt, /*refocus_page=*/false);
+    EXPECT_FALSE(window->sidebar_expanded());
 }
 
 TEST(BrowserWindowTest, GivenASplitWhenAFavoriteIsShownThenItFillsOnlyTheFocusedPane) {
