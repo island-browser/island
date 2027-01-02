@@ -19,6 +19,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
   never opened from it.
 
+### Fixed
+
+- All tabs, History and Bookmarks no longer open empty or out of date while a Settings tab is open.
+
 ## [0.12.0] - 2027-01-02
 
 ### Added
