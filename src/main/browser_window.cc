@@ -9189,7 +9189,7 @@ void BrowserWindow::BeginTransientSidebarExpand() {
 
 void BrowserWindow::ScheduleTransientSidebarCollapse() {
     constexpr int kTransientCollapseGraceMs = 200;
-    if (closing_ || !sidebar_state_.transient_expanded()) {
+    if (closing_ || !sidebar_state_.transient_expanded() || !ui_tasks_enabled_for_test_) {
         return;
     }
     CefPostDelayedTask(
@@ -9200,8 +9200,10 @@ void BrowserWindow::ScheduleTransientSidebarCollapse() {
 }
 
 void BrowserWindow::FinishTransientSidebarCollapse() {
-    // A new edit started inside the grace period keeps the sidebar open.
-    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
+    // A new edit started inside the grace period keeps the sidebar open, and so does a tab
+    // rename, whose end then closes it.
+    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting &&
+        !renaming_tab_.has_value()) {
         EndTransientSidebarExpand();
     }
 }

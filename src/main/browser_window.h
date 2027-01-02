@@ -528,6 +528,8 @@ class BrowserWindow : public CefClient,
     // Headless windows have no CEF task queue: scheduling records the task without posting it.
     void DisableUiTaskPostingForTest() { ui_tasks_enabled_for_test_ = false; }
     void SetStartSurfaceForTest(bool start) { SetStartSurface(start); }
+    // The delayed close of a sidebar opened for an edit; headless windows post no timer.
+    void FinishTransientSidebarCollapseForTest() { FinishTransientSidebarCollapse(); }
     // Real-gate seams: headless tests identify the tab represented by the content slot and drive
     // the same creation-age, generation and fallback callbacks production uses.
     void SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch);
@@ -1981,7 +1983,6 @@ class BrowserWindow : public CefClient,
     // The shown title when the field opened, and what has been typed since (nullopt: nothing).
     std::string rename_start_;
     std::optional<std::string> rename_typed_;
-    bool rename_opened_sidebar_ = false;
     // Tabs (by TabId value) the agent's current task has worked with; they do not sleep.
     std::unordered_set<std::uint64_t> agent_task_tabs_;
     [[nodiscard]] bool AgentTaskUses(TabId tab) const;

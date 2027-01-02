@@ -1471,7 +1471,8 @@ void BrowserChrome::FinishTabRename(bool commit, bool refocus_page) {
     CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
                             [](std::shared_ptr<BrowserChrome*> alive,
                                std::optional<std::string> name, bool refocus_page) {
-                                if (BrowserChrome* chrome = *alive; chrome != nullptr && chrome->host_ != nullptr) {
+                                BrowserChrome* chrome = *alive;
+                                if (chrome != nullptr && chrome->host_ != nullptr) {
                                     chrome->host_->OnTabRenameFinished(std::move(name),
                                                                        refocus_page);
                                 }

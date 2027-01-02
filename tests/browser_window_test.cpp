@@ -2861,6 +2861,38 @@ TEST(BrowserWindowTest, GivenAnUntouchedNameFieldThenTheTabKeepsFollowingItsPage
     EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "");
 }
 
+TEST(BrowserWindowTest, GivenARenameWhenTheAddressIsEditedThenTheSidebarStaysOpenForIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->DisableUiTaskPostingForTest();
+    window->SetSidebarExpanded(false);
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    ASSERT_TRUE(window->sidebar_expanded());
+    window->BeginAddressEditing();
+    window->OnTabRenameFinished(std::nullopt, /*refocus_page=*/false);  // the field lost focus
+    EXPECT_TRUE(window->sidebar_expanded());
+
+    window->CancelAddressEditing();
+    window->FinishTransientSidebarCollapseForTest();
+    EXPECT_FALSE(window->sidebar_expanded());
+}
+
+TEST(BrowserWindowTest, GivenAnEndedAddressEditWhenARenameStartsThenTheSidebarClosesAfterIt) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->DisableUiTaskPostingForTest();
+    window->SetSidebarExpanded(false);
+
+    window->BeginAddressEditing();
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->CancelAddressEditing();
+    window->FinishTransientSidebarCollapseForTest();  // the edit's delayed close
+    EXPECT_TRUE(window->sidebar_expanded());
+    EXPECT_TRUE(window->renaming_tab_for_test().has_value());
+
+    window->OnTabRenameFinished(std::nullopt, /*refocus_page=*/false);
+    EXPECT_FALSE(window->sidebar_expanded());
+}
+
 TEST(BrowserWindowTest, GivenASplitWhenAFavoriteIsShownThenItFillsOnlyTheFocusedPane) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     AppendTabs(*window, 1);

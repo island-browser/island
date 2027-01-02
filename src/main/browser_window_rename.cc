@@ -29,10 +29,7 @@ void BrowserWindow::BeginTabRenaming() {
     rename_start_ = RowTitle(tab);
     rename_typed_.reset();
     // A collapsed or hidden sidebar opens for the length of the edit.
-    rename_opened_sidebar_ = sidebar_state_.BeginTransientExpand();
-    if (rename_opened_sidebar_) {
-        ApplySidebarState();
-    }
+    BeginTransientSidebarExpand();
     UpdateChromeCollections();
 }
 
@@ -62,7 +59,10 @@ void BrowserWindow::OnTabRenameFinished(std::optional<std::string> name, bool re
         MarkSessionDirty();
     }
     rename_typed_.reset();
-    if (std::exchange(rename_opened_sidebar_, false) && sidebar_state_.EndTransientExpand()) {
+    // The address field may share the opened sidebar: then the end of its edit closes it.
+    // Not EndTransientSidebarExpand: that also moves the keyboard to the page.
+    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting &&
+        sidebar_state_.EndTransientExpand()) {
         ApplySidebarState();
     }
     UpdateChromeCollections();
