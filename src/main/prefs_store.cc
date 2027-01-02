@@ -15,6 +15,7 @@
 #include "app_icon.h"
 #include "data_paths.h"
 #include "json_util.h"
+#include "tab_archive.h"
 #include "tab_sleep_policy.h"
 
 namespace island {
@@ -137,6 +138,19 @@ PrefsLoadResult ParsePrefsState(const json::Value& root) {
         }
         state.tab_sleep_minutes =
             NormalizeTabSleepMinutes(static_cast<int>(sleep_minutes->int_val));
+    }
+    if (const json::Value* days = root.FindMember("tab_archive_days")) {
+        if (!days->IsInt()) {
+            return Fail(PrefsError::kSchemaError);
+        }
+        const int value = static_cast<int>(days->int_val);
+        state.tab_archive_days = IsValidTabArchiveDays(value) ? value : 0;
+    }
+    if (const json::Value* shown = root.FindMember("tab_archive_notice_shown")) {
+        if (!shown->IsBool()) {
+            return Fail(PrefsError::kSchemaError);
+        }
+        state.tab_archive_notice_shown = shown->bool_val;
     }
     if (const json::Value* reader_size = root.FindMember("reader_size")) {
         if (!reader_size->IsInt()) {
@@ -264,6 +278,10 @@ std::string SerializeToJson(const PrefsState& state) {
     w.StringValue(state.search_engine);
     w.Key("tab_sleep_minutes");
     w.IntValue(state.tab_sleep_minutes);
+    w.Key("tab_archive_days");
+    w.IntValue(state.tab_archive_days);
+    w.Key("tab_archive_notice_shown");
+    w.BoolValue(state.tab_archive_notice_shown);
     w.Key("start_mode");
     w.StringValue(state.start_mode);
     w.Key("show_start_tiles");

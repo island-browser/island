@@ -96,6 +96,7 @@
 #include "start_tiles.h"
 #include "suggestion_overlay.h"
 #include "tab.h"
+#include "tab_archive.h"
 #include "tab_sleep_policy.h"
 #include "unsaved_probe.h"
 #include "updater.h"
@@ -901,6 +902,19 @@ class BrowserWindow : public CefClient,
 
     // Welcome flow (first-run import + appearance). ShowWelcomeFlow is a
     // no-op without a window, like the palette seams.
+    // The optional cleanup of old tabs (see tab_archive.h). SweepArchive runs with the sleep
+    // tick; |now_ms| is Unix time.
+    void SweepArchive(std::int64_t now_ms);
+    [[nodiscard]] bool SetTabArchiveDays(int days);
+    [[nodiscard]] bool RestoreArchivedTab(std::string_view entry);
+    void ClearTabArchive();
+    [[nodiscard]] const TabArchive& tab_archive() const noexcept { return tab_archive_; }
+    void SetTabArchiveFileForTest(std::filesystem::path path);
+    void HandleOverviewMessageForTest(const json::Value& message) {
+        HandleOverviewMessage(message);
+    }
+    [[nodiscard]] std::string TabOverviewStateForTest() const { return TabOverviewStateJson(); }
+
     // Tab sleep (see tab_sleep_policy.h). SleepInactiveTabsNow probes every tab the policy
     // allows to sleep right now and closes the ones whose page says they are idle (no unsaved
     // input, no playing media); it returns how many probes started. The timed sweep runs the
@@ -1949,11 +1963,19 @@ class BrowserWindow : public CefClient,
         int browser_id = 0;
         // Asked because the tab became audible, not to put it to sleep.
         bool sound_check = false;
+        // Asked before the cleanup of old tabs takes it.
+        bool archive = false;
     };
+    void NoteShown(Tab& tab, std::int64_t now_ms);
+    [[nodiscard]] bool ArchiveAllows(const Space& space, const Tab& tab);
+    bool ArchiveTab(TabId id, std::int64_t now_ms);
+    void NoteArchived();
+    void ShowArchiveNotice();
+    [[nodiscard]] json::Value TabArchiveJson() const;
     [[nodiscard]] std::vector<TabSleepInput> CollectSleepInputs() const;
     [[nodiscard]] Tab* FindTabById(TabId id) noexcept;
     [[nodiscard]] const Tab* FindTabById(TabId id) const noexcept;
-    bool BeginSleepProbe(Tab& tab, bool sound_check = false);
+    bool BeginSleepProbe(Tab& tab, bool sound_check = false, bool archive = false);
     void ExpireSleepProbe(const std::string& token);
     bool HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
     bool HandleWorkflow(const json::Value& message, std::string id);
@@ -2086,6 +2108,11 @@ class BrowserWindow : public CefClient,
     std::string report_in_session_;
     ReportState reports_;
     std::filesystem::path reports_path_;
+    // Empty when nothing is persisted: then no tab is ever archived.
+    std::filesystem::path archive_path_;
+    TabArchive tab_archive_;
+    TabArchiveHold archive_hold_;
+    std::size_t archived_for_notice_ = 0;
     std::vector<AgentCommand> agent_commands_ = DefaultAgentCommands();
     std::filesystem::path agent_commands_path_;
     bool agent_commands_damaged_ = false;

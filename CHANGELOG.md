@@ -15,6 +15,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Old tabs can move to an archive after a day, a week or a month without being shown (Settings > Tabs, off by default). The All tabs page lists them for 30 days, to search, restore or clear.
 - A downloads list. A button appears with the first download and opens the list, from Cmd/Ctrl+Shift+J
   too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
   never opened from it.

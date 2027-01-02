@@ -151,6 +151,10 @@ class Tab {
     [[nodiscard]] bool capturing() const noexcept { return capturing_; }
     void SetSleeping(bool sleeping) noexcept { sleeping_ = sleeping; }
     [[nodiscard]] bool sleeping() const noexcept { return sleeping_; }
+
+    // When the tab was last on screen, Unix milliseconds; 0 until known. Saved with the session.
+    void SetShownMs(std::int64_t ms) noexcept { shown_ms_ = ms; }
+    [[nodiscard]] std::int64_t shown_ms() const noexcept { return shown_ms_; }
     void SetSavedScroll(double x, double y) noexcept {
         saved_scroll_x_ = x;
         saved_scroll_y_ = y;
@@ -164,6 +168,7 @@ class Tab {
   private:
     TabId id_;
     bool sleeping_ = false;
+    std::int64_t shown_ms_ = 0;
     bool unexplained_sound_ = false;
     TabSound sound_;
     bool capturing_ = false;

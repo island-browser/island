@@ -39,6 +39,10 @@ Open **Settings > General** and turn off **Remember history**. Island records no
 
 Open **Settings > General** and click **Clear browsing history**. This removes the saved history from Island and empties the site tiles on the start page. Backups you made earlier, and the copy Island keeps after a restore, still contain it. It does not sign you out of sites. For that, see [Privacy and blocking settings](../settings/privacy.md#sign-out-of-sites-in-a-space).
 
+## Archived tabs
+
+If you turn on the [tab archive](../tabs/sleep-and-peek.md#tab-archive), Island keeps the address and title of each archived tab in a file in its data folder for 30 days, even when **Remember history** is off. **Clear browsing history** empties it too.
+
 ## Related
 
 * [Command palette](../search/command-palette.md)

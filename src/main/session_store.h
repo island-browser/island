@@ -42,6 +42,8 @@ struct TabState {
     bool confirm_saved_access = false;
     // Optional in the file (absent = none): the name the person gave the tab.
     std::string custom_title;
+    // Optional in the file (absent = 0): when the tab was last on screen, Unix milliseconds.
+    std::int64_t shown_ms = 0;
 
     bool operator==(const TabState&) const = default;
 };
