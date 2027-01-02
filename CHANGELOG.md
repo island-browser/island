@@ -13,6 +13,16 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- Copy a clean link: "Copy clean link" and "Copy clean page link" in the page menu, and the
+  "Copy clean tab URL" command (no shortcut by default). Known tracking parameters (`utm_*`,
+  `fbclid`, `gclid`, `dclid`, `msclkid`, `yclid`, `mc_eid`, `igshid`) are left out; every other
+  part of the address stays the same. The ordinary copy does not change. Copying works on macOS
+  only for now; Windows and Linux copy is tracked in #92.
+- Paste a list of addresses, one per line, into the address field and press Enter: each opens in
+  its own tab. More than five asks first, and more than 30 opens nothing and says why.
+
 ## [0.12.0] - 2027-01-02
 
 ### Added
@@ -25,13 +35,6 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   remembered for that site in that space; Not now saves nothing. Before this, every request was
   refused without a word. Settings lists the saved answers and removes them.
 - A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
-- Copy a clean link: "Copy clean link" and "Copy clean page link" in the page menu, and the
-  "Copy clean tab URL" command (no shortcut by default). Known tracking parameters (`utm_*`,
-  `fbclid`, `gclid`, `dclid`, `msclkid`, `yclid`, `mc_eid`, `igshid`) are left out; every other
-  part of the address stays the same. The ordinary copy does not change. Copying works on macOS
-  only for now; Windows and Linux copy is tracked in #92.
-- Paste a list of addresses, one per line, into the address field and press Enter: each opens in
-  its own tab. More than five asks first, and more than 30 opens nothing and says why.
 - macOS: search a site from the address field: type its name (`youtube`, `yt`, `github`, `wiki` and seven
   more), press Tab, then type the query and press Return.
 - Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
