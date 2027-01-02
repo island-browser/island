@@ -33,7 +33,8 @@ class SpaceRenameOverlayHost {
 class SpaceRenameOverlay final {
   public:
     SpaceRenameOverlay(SpaceRenameOverlayHost& host, CefRefPtr<CefWindow> window,
-                       ChromeTokens tokens, std::string current_name);
+                       ChromeTokens tokens, std::string current_name,
+                       std::string label = "Space name");
     ~SpaceRenameOverlay();
 
     SpaceRenameOverlay(const SpaceRenameOverlay&) = delete;
@@ -61,6 +62,7 @@ class SpaceRenameOverlay final {
     CefRefPtr<CefWindow> window_;
     ChromeTokens tokens_;
     std::string current_name_;
+    std::string label_;
     CefRefPtr<CefPanel> panel_;
     CefRefPtr<CefTextfield> name_field_;
     OverlaySlot overlay_;

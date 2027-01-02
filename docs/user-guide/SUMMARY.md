@@ -38,6 +38,7 @@
 
 * [Reader view and find in page](reading/reader-and-find.md)
 * [Tab sleep and Peek](tabs/sleep-and-peek.md)
+* [Folders for pinned tabs](tabs/folders.md)
 
 ## Settings
 

@@ -15,6 +15,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Folders for pinned tabs. Put a tab into one from the command palette, or from the Tab menu on
+  macOS, fold it from the sidebar, and rename or delete it from the palette. Deleting a folder
+  closes no tabs.
 - Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
   command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
   `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups. A damaged

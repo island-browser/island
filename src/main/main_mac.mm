@@ -145,6 +145,8 @@
 - (void)toggleSidebar:(id)sender;
 - (void)toggleAgentPanel:(id)sender;
 - (void)togglePinTab:(id)sender;
+- (void)moveTabToNewFolder:(id)sender;
+- (void)removeTabFromFolder:(id)sender;
 - (void)openSettings:(id)sender;
 - (void)openBookmarks:(id)sender;
 - (void)openHistory:(id)sender;
@@ -338,6 +340,18 @@
 - (void)openTabOverview:(id)sender {
     if (app_ != nullptr) {
         app_->ToggleTabOverview();
+    }
+}
+
+- (void)moveTabToNewFolder:(id)sender {
+    if (app_ != nullptr) {
+        app_->RunFolderCommand("folder:new");
+    }
+}
+
+- (void)removeTabFromFolder:(id)sender {
+    if (app_ != nullptr) {
+        app_->RunFolderCommand("folder:remove");
     }
 }
 
@@ -1048,6 +1062,8 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     AddSeparator(tab_menu);
     bound(tab_menu, @"Pin or Unpin Tab", @selector(togglePinTab:),
           island::KeyAction::kTogglePinTab);
+    item(tab_menu, @"Move Tab to New Folder", @selector(moveTabToNewFolder:));
+    item(tab_menu, @"Remove Tab from Folder", @selector(removeTabFromFolder:));
     item(tab_menu, @"Always Open This Site in Current Space", @selector(routeCurrentSite:), @"", 0);
     AddSeparator(tab_menu);
     bound(tab_menu, @"Split with Adjacent Tab", @selector(toggleSplit:),

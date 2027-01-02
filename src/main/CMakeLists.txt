@@ -102,6 +102,8 @@ add_library(island_browser_core STATIC
     workspace.cc
     peek_overlay.cc
     space_menu.cc
+    tab_folders.cc
+    browser_window_folders.cc
     link_open_policy.cc
     space_rename_overlay.cc
     startup_options.cc

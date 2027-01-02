@@ -31,6 +31,8 @@ struct TabCollection {
     std::string name;
     bool project = false;
     bool collapsed = false;
+    // A folder of pinned tabs. It is not a group or a project, and a tab is in only one of them.
+    bool folder = false;
     std::set<TabId> members;
     std::string notes;
     std::set<std::string> reports;
@@ -51,6 +53,17 @@ class Workspace {
     std::vector<ProjectWorkflow>* WorkflowsFor(std::string_view project);
     bool TouchProject(std::string_view name);
     [[nodiscard]] std::vector<const TabCollection*> RecentProjects() const;
+    // Folders share the names and the one-collection-per-tab rule with groups and projects.
+    // MoveToFolder creates the folder when no collection has the name.
+    bool MoveToFolder(TabId id, std::string_view name);
+    bool RemoveFromFolder(TabId id);
+    bool RenameFolder(std::string_view name, std::string_view next);
+    bool DeleteFolder(std::string_view name);
+    // Takes out of every folder the tabs that are not in `pinned`.
+    void KeepFolderMembers(const std::set<TabId>& pinned);
+    [[nodiscard]] std::vector<std::string> FolderNames() const;
+    // A name no collection has: "New folder", "New folder 2", ...
+    [[nodiscard]] std::string NewFolderName() const;
     void Detach(TabId id);
     void Retain(const std::set<TabId>& available);
     [[nodiscard]] json::Value Encode() const;
@@ -58,6 +71,8 @@ class Workspace {
     bool operator==(const Workspace&) const = default;
 
   private:
+    void DropEmpty();
+
     std::vector<TabCollection> collections_;
 };
 

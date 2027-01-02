@@ -188,6 +188,79 @@ std::vector<const TabCollection*> Workspace::RecentProjects() const {
     return projects;
 }
 
+void Workspace::DropEmpty() {
+    std::erase_if(collections_, [](const auto& g) { return !g.project && g.members.empty(); });
+}
+
+bool Workspace::MoveToFolder(TabId id, std::string_view name) {
+    const TabCollection* target = Find(name);
+    if (!ValidName(name) || (target != nullptr && !target->folder)) return false;
+    if (target == nullptr) {
+        TabCollection folder;
+        folder.name = name;
+        folder.folder = true;
+        collections_.push_back(std::move(folder));
+    }
+    for (auto& group : collections_) {
+        if (group.name == name) {
+            group.members.insert(id);
+        } else {
+            group.members.erase(id);
+            PauseMissingSources(group);
+        }
+    }
+    DropEmpty();
+    return true;
+}
+
+bool Workspace::RemoveFromFolder(TabId id) {
+    const TabCollection* group = ForTab(id);
+    if (group == nullptr || !group->folder) return false;
+    Detach(id);
+    return true;
+}
+
+bool Workspace::RenameFolder(std::string_view name, std::string_view next) {
+    if (!ValidName(next) || (next != name && Find(next) != nullptr)) return false;
+    for (auto& group : collections_) {
+        if (group.folder && group.name == name) {
+            group.name = next;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Workspace::DeleteFolder(std::string_view name) {
+    return std::erase_if(collections_,
+                         [&](const auto& g) { return g.folder && g.name == name; }) != 0;
+}
+
+void Workspace::KeepFolderMembers(const std::set<TabId>& pinned) {
+    for (auto& group : collections_) {
+        if (group.folder) {
+            std::erase_if(group.members, [&](TabId id) { return !pinned.contains(id); });
+        }
+    }
+    DropEmpty();
+}
+
+std::vector<std::string> Workspace::FolderNames() const {
+    std::vector<std::string> names;
+    for (const auto& group : collections_) {
+        if (group.folder) names.push_back(group.name);
+    }
+    return names;
+}
+
+std::string Workspace::NewFolderName() const {
+    std::string name = "New folder";
+    for (int number = 2; Find(name) != nullptr; ++number) {
+        name = "New folder " + std::to_string(number);
+    }
+    return name;
+}
+
 void Workspace::Detach(TabId id) {
     for (auto& group : collections_) {
         group.members.erase(id);
@@ -222,6 +295,7 @@ bool Workspace::Apply(const Value& change, const std::set<TabId>& available) {
     next.project = found == collections_.end() ? change.BoolOr("project", false) : found->project;
     if (found != collections_.end()) {
         next.collapsed = found->collapsed;
+        next.folder = found->folder;
         next.memory = found->memory;
         next.workflows = found->workflows;
     }
@@ -267,6 +341,7 @@ Value Workspace::Encode() const {
                         .Set("name", Value::String(group.name))
                         .Set("project", Value::Bool(group.project))
                         .Set("collapsed", Value::Bool(group.collapsed))
+                        .Set("folder", Value::Bool(group.folder))
                         .Set("notes", Value::String(group.notes))
                         .Set("members", std::move(members)));
     }
@@ -289,6 +364,7 @@ Workspace Workspace::Decode(const Value& data, const std::set<TabId>& available)
             group.last_used = record.IntOr("last_used", 0);
         }
         group.collapsed = record.BoolOr("collapsed", false);
+        group.folder = !group.project && record.BoolOr("folder", false);
         if (group.project) group.notes = record.StringOr("notes", "");
         if (!ValidName(group.name) || group.notes.size() > 32768 ||
             !ReadMembers(record, available, group, true) || !names.insert(group.name).second)

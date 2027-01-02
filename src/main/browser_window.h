@@ -94,6 +94,7 @@
 #include "start_tiles.h"
 #include "suggestion_overlay.h"
 #include "tab.h"
+#include "tab_folders.h"
 #include "tab_sleep_policy.h"
 #include "unsaved_probe.h"
 #include "updater.h"
@@ -1047,6 +1048,18 @@ class BrowserWindow : public CefClient,
     // Opens the rename overlay for the active space. Menu-driven on macOS (no
     // key equivalent); F2 is the cross-platform accelerator.
     void BeginSpaceRenaming();
+    // Folders of pinned tabs (browser_window_folders.cc).
+    void RunFolderCommand(const FolderCommand& command);
+    void ScheduleFolderCommand(FolderCommand command);
+    [[nodiscard]] SidebarCollectionSnapshot SidebarForTest() const {
+        return BuildSidebarCollection();
+    }
+    [[nodiscard]] std::string NoticeForTest() const {
+        return notice_text_ ? notice_text_->first : std::string();
+    }
+    void ShowRenameOverlay(const std::string& current, const std::string& label);
+    // True when the overlay was naming a folder rather than the space.
+    [[nodiscard]] bool CommitFolderRename(const std::string& name);
     // Opens the active space's menu (space_menu.h) as a palette listing: rename, change icon,
     // colour presets, new space, delete space. Shown only while open, like the icon picker. A
     // click on the active space's segment reaches it through ShowSpaceMenu; the dev action
@@ -2046,6 +2059,8 @@ class BrowserWindow : public CefClient,
     std::vector<HistoryResult> suggestion_history_;
     std::unique_ptr<CommandPaletteView> command_palette_;
     std::unique_ptr<SpaceRenameOverlay> space_rename_overlay_;
+    // The folder being renamed, by space and current name.
+    std::optional<std::pair<SpaceId, std::string>> renaming_folder_;
     std::unique_ptr<PeekOverlay> peek_;
     TabSleepPolicy sleep_policy_;
     std::unordered_map<std::string, SleepProbe> sleep_probes_;
