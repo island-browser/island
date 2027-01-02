@@ -1004,6 +1004,8 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::vector<TabSleepInput> SleepInputsForTest() const {
         return CollectSleepInputs();
     }
+    // The sleep sweep's choice at |now|, without closing anything.
+    [[nodiscard]] std::vector<TabId> ExpiredSleepTabs(TabSleepPolicy::Clock::time_point now);
     // The URL a tab recreates from (ordinary or virtual). Empty when the tab is unknown.
     [[nodiscard]] std::optional<std::string> TabStartupUrlForTest(TabId id) const;
     // Agent ownership: only an ordinary tab the agent opened belongs to the agent. A favorite's
@@ -1963,6 +1965,9 @@ class BrowserWindow : public CefClient,
     // Tabs (by TabId value) the agent's current task has worked with; they do not sleep.
     std::unordered_set<std::uint64_t> agent_task_tabs_;
     [[nodiscard]] bool AgentTaskUses(TabId tab) const;
+    void NoteAgentTaskTab(TabId tab);
+    // The tabs each "Collect from tabs" prompt names.
+    std::map<std::string, std::vector<TabId>> collect_tabs_;
     // On from the moment a Research turn is sent until another kind of message goes to the agent,
     // so a call that arrives after the run ended or was stopped is still held to the rule.
     bool research_read_only_ = false;

@@ -1784,6 +1784,34 @@ TEST(BrowserWindowPagesTest, TheAgentsPageStaysAwakeWhileItsTaskRuns) {
     EXPECT_FALSE(busy());
 }
 
+TEST(BrowserWindowPagesTest, ATabTheAgentTouchedStaysAwakeUntilTheNextTaskAndThenIdlesAnew) {
+    const ScopedAgentCommand command("true");  // pins the command; nothing is launched
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetAgentSendForTest([](std::string) { return true; });
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    const TabId used = window->SleepInputsForTest()[0].id;
+    const auto busy = [&window, used] {
+        for (const TabSleepInput& input : window->SleepInputsForTest()) {
+            if (input.id == used) return input.agent_busy;
+        }
+        return false;
+    };
+
+    ASSERT_TRUE(window->SubmitAgentPromptForTest("read that page"));
+    EXPECT_FALSE(busy());
+    window->NoteAgentPageCall(used);
+    EXPECT_TRUE(busy());
+    // Headless tabs have no browser, so nothing expires here; the sweep still runs.
+    EXPECT_TRUE(window->ExpiredSleepTabs(TabSleepPolicy::Clock::now()).empty());
+    window->FinishAgentTurnForTest(true);
+    EXPECT_FALSE(busy());
+
+    ASSERT_TRUE(window->SubmitAgentPromptForTest("now something else"));
+    EXPECT_FALSE(busy());  // the next task starts with no tabs of its own
+    window->FinishAgentTurnForTest(true);
+}
+
 TEST(BrowserWindowPagesTest, TheReadOnlyRuleOutlastsAResearchUntilAnotherMessage) {
     const ScopedAgentCommand command("true");  // pins the command; nothing is launched
     CefRefPtr<BrowserWindow> window = MakeWindow();

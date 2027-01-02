@@ -1473,9 +1473,14 @@ bool BrowserWindow::CollectFromTabs(std::string_view what,
     }
     EnsureAgentSession();
     SetAgentPanelOpen(true);
-    const agent::AgentTask task =
-        agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, BuildCollectPrompt(asked, tabs),
-                             static_cast<std::int64_t>(UnixNowMs()));
+    const std::string prompt = BuildCollectPrompt(asked, tabs);
+    std::vector<TabId>& chosen = collect_tabs_[prompt];
+    chosen.clear();
+    for (const CollectTab& tab : tabs) {
+        chosen.push_back(space_tabs[tab.index].id());
+    }
+    const agent::AgentTask task = agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, prompt,
+                                                       static_cast<std::int64_t>(UnixNowMs()));
     ScheduleLocalPagesRender();
     return task.state != agent::TaskState::kFailed;
 }
@@ -7713,27 +7718,6 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
     return inputs;
 }
 
-bool BrowserWindow::AgentTaskUses(TabId tab) const {
-    if (agent_queue_.current() == nullptr && !AgentTurnOpen()) {
-        return false;
-    }
-    if (agent_task_tabs_.contains(tab.value) || agent_tab_id_ == tab) {
-        return true;
-    }
-    // A research reads its branch pages long after it opened them in the background.
-    return research_.has_value() &&
-           std::ranges::any_of(plan_node_tabs_,
-                               [tab](const auto& entry) { return entry.second == tab; });
-}
-
-void BrowserWindow::OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool has_video_access,
-                                        bool has_audio_access) {
-    CEF_REQUIRE_UI_THREAD();
-    if (Tab* tab = closing_ ? nullptr : FindTabByBrowser(browser)) {
-        tab->SetCapturing(has_video_access || has_audio_access);
-    }
-}
-
 void BrowserWindow::TouchActiveTabs() {
     if (spaces_.empty() || active_space_index_ >= spaces_.size()) {
         return;
@@ -7803,7 +7787,7 @@ void BrowserWindow::RunSleepTick() {
     for (const auto& [key, tab] : virtual_tabs_) {
         sleep_policy_.Observe(tab.id(), now);
     }
-    for (const TabId id : sleep_policy_.Expired(CollectSleepInputs(), now)) {
+    for (const TabId id : ExpiredSleepTabs(now)) {
         if (Tab* tab = FindTabById(id)) {
             static_cast<void>(BeginSleepProbe(*tab));
         }
