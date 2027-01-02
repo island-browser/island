@@ -156,6 +156,9 @@ struct ChromeTokens {
 [[nodiscard]] ArgbColor MixColor(ArgbColor from, ArgbColor to, double amount) noexcept;
 // WCAG 2.x contrast ratio between two opaque colors (1..21).
 [[nodiscard]] double ContrastRatio(ArgbColor a, ArgbColor b) noexcept;
+// The text selection's fill: 40 % of `accent` over `field`, less where `text` on it would fall
+// below 4.5:1 (a light space color in dark Arc).
+[[nodiscard]] ArgbColor SelectionFill(ArgbColor field, ArgbColor accent, ArgbColor text) noexcept;
 
 // The CSS font-family stack the internal pages use for the resolved interface font: the bundled
 // Geist stack, the platform system stack, or the installed custom family first (quoted) with the

@@ -46,6 +46,8 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     void RunEscapeShortcut();
     [[nodiscard]] bool EscapeLeavesPageFullscreen() const;
     [[nodiscard]] bool EscapeAnswersPageDialog() const;
+    // A plain Tab in the address field while it offers a site search.
+    bool TakeAddressTab();
     [[nodiscard]] bool ShortcutsSkipPage() const;
     [[nodiscard]] bool CloseCardAsking() const;
     [[nodiscard]] void* WindowViewHandle() const;
@@ -71,6 +73,8 @@ class IslandApp final : public CefApp, public CefBrowserProcessHandler {
     bool FocusGlobalFavoriteForDev(std::size_t index);
     // Moves keyboard focus to the New tab control that is drawn (`focus:new_tab`).
     bool FocusNewTabForDev();
+    void TypeAddressForDev(const std::string& text);
+    [[nodiscard]] std::string AddressStateForDev() const;
     [[nodiscard]] std::size_t SleepingTabCount() const;
     // One-line state for the dev log: tab, sleeping-tab and peek state.
     [[nodiscard]] std::string DevStateReport() const;

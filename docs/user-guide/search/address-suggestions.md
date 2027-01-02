@@ -19,3 +19,13 @@ No row is selected at first, so Return opens what you typed. Use the arrow keys 
 The first Esc closes the list and the next one leaves the address field.
 
 History is not listed while **Remember history** is off.
+
+## Search a site
+
+This works on macOS. On Windows and Linux it is not available yet.
+
+Type a site's name, short name or address, such as `youtube`, `yt` or `youtube.com`. The field shows **Tab: search YouTube**. Press Tab, type what you are looking for and press Return: Island opens the site's own results page.
+
+The sites are YouTube, GitHub, Wikipedia, Reddit, Google Maps, Stack Overflow, Amazon, Кинопоиск, Ozon and Habr. Wikipedia opens in your system's language, or in English if it has no edition in it.
+
+Until you press Return nothing is sent, and no suggestions are listed. Backspace in an empty field or Esc brings back what you typed.

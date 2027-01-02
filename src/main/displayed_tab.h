@@ -106,6 +106,10 @@ class DisplayedTabModel {
     }
     [[nodiscard]] std::optional<TabId> favorite_tab() const noexcept { return favorite_tab_; }
     [[nodiscard]] DisplayedShutdownPlan shutdown_plan() const;
+    // The graceful tabs whose view is attached right now. A tab hidden behind a local page
+    // (History, Bookmarks, All tabs) is not: TryCloseBrowser on its detached view refuses the
+    // first window close and nothing asks again, so it is force-closed like the other tabs.
+    [[nodiscard]] std::vector<TabId> attached_graceful_tabs() const;
 
     // Records the identities just attached and advances the generation delayed work must match.
     std::uint64_t DidAttach(std::vector<DisplayedSurface> surfaces);

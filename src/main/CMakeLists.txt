@@ -87,6 +87,8 @@ add_library(island_browser_core STATIC
     search_palette.cc
     search_palette_model.cc
     search_engine.cc
+    site_search.cc
+    system_locale.cc
     search_provider.cc
     start_tiles.cc
     session_save_scheduler.cc

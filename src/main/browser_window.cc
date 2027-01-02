@@ -4837,6 +4837,7 @@ void BrowserWindow::CancelAddressEditing() {
 
     static_cast<void>(CloseAddressSuggestions());
     suggestion_query_.clear();
+    DropSiteSearch();
     address_bar_model_.Escape();
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
@@ -4858,8 +4859,16 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     }
 
     static_cast<void>(CloseAddressSuggestions());
-    address_bar_model_.SetEditText(std::string(draft));
-    const std::optional<std::string> url = address_bar_model_.Submit(ResolveAddressInput(draft));
+    std::string input(draft);
+    if (site_search_.has_value()) {
+        input = BuildSiteSearchUrl(*site_search_->site, draft, SystemLocale());
+        if (input.empty()) {
+            return;  // nothing to search for yet
+        }
+    }
+    DropSiteSearch();
+    address_bar_model_.SetEditText(input);
+    const std::optional<std::string> url = address_bar_model_.Submit(ResolveAddressInput(input));
     if (chrome_ != nullptr) {
         chrome_->OnAddressChanged(address_bar_model_.snapshot());
     }
@@ -5890,10 +5899,9 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         return false;
     }
 
-    const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
-    const auto closes_gracefully = [&shutdown](TabId id) {
-        return std::find(shutdown.graceful_tabs.begin(), shutdown.graceful_tabs.end(), id) !=
-               shutdown.graceful_tabs.end();
+    const std::vector<TabId> graceful = displayed_tabs_.attached_graceful_tabs();
+    const auto closes_gracefully = [&graceful](TabId id) {
+        return std::find(graceful.begin(), graceful.end(), id) != graceful.end();
     };
     if (!closing_) {
         // The window close begins here (CanClose is re-entered as each browser
@@ -5944,7 +5952,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         }
     }
     bool can_close = true;
-    for (const TabId id : shutdown.graceful_tabs) {
+    for (const TabId id : graceful) {
         const Tab* tab = FindTabById(id);
         if (tab != nullptr && tab->browser() != nullptr) {
             can_close = tab->browser()->GetHost()->TryCloseBrowser() && can_close;
@@ -6364,6 +6372,13 @@ void BrowserWindow::AttachActiveTabObservers() {
     }
     UpdateDisplayedOrdinaryLayout();
     ++attach_count_;
+    // A site chip belongs to the tab it was made on.
+    if (site_search_.has_value()) {
+        const Tab* shown = ShownTab();
+        if (shown == nullptr || site_search_->tab != shown->id()) {
+            CancelAddressEditing();
+        }
+    }
     CancelStaleConfirmations();
     // A peek floats over one page; changing the selection dismisses it.
     ClosePeek();
@@ -7194,6 +7209,28 @@ bool BrowserWindow::FocusNewTabForDev() {
     return chrome_ != nullptr && chrome_->FocusNewTab();
 }
 
+void BrowserWindow::TypeAddressForDev(const std::string& text) {
+    CEF_REQUIRE_UI_THREAD();
+    if (chrome_ == nullptr) {
+        return;
+    }
+    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
+        chrome_->BeginAddressEditing();
+    }
+    chrome_->SetAddressText(text);
+    OnAddressTextEdited(text);
+}
+
+std::string BrowserWindow::AddressStateForDev() const {
+    CEF_REQUIRE_UI_THREAD();
+    if (chrome_ == nullptr) {
+        return {};
+    }
+    return "focus=" + std::to_string(chrome_->address_selection_snapshot().has_focus) +
+           " chip=" + std::string(site_search_name()) + " hint=" + std::string(site_search_hint()) +
+           " text=" + chrome_->address_text();
+}
+
 bool BrowserWindow::ActivateFavoriteForDev(bool global, std::size_t index) {
     CEF_REQUIRE_UI_THREAD();
     const SidebarCollectionSnapshot collection = BuildSidebarCollection();
@@ -7468,8 +7505,8 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     window->SetThemeColor(CEF_ColorSecondaryForeground, tokens.text_secondary.argb);
     window->SetThemeColor(CEF_ColorAccent, tokens.accent.argb);
     // Textfields (the address field and both palette query fields) read their colors from the
-    // theme: the typed value in --text, the placeholder in --text-2, a selection in the accent
-    // with the page background as its text, and the field's own outline as the hairline.
+    // theme: the typed value in --text, the placeholder in --text-2, a selection in a tint of
+    // the accent with --text on it, and the field's own outline as the hairline.
     // Native's address field is flush with its fill plate. CEF textfields otherwise inherit the
     // generic surface here, leaving a visible rounded inner step inside the address focus ring.
     const ArgbColor textfield_background =
@@ -7479,8 +7516,12 @@ void BrowserWindow::ApplyTheme(CefRefPtr<CefWindow> window, ChromeTheme theme, b
     window->SetThemeColor(CEF_ColorTextfieldForeground, tokens.text.argb);
     window->SetThemeColor(CEF_ColorTextfieldForegroundDisabled, tokens.text.argb);
     window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, tokens.text_secondary.argb);
-    window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, tokens.accent.argb);
-    window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, tokens.background.argb);
+    // A tinted selection: the solid accent is a heavy square block inside a rounded field.
+    window->SetThemeColor(
+        CEF_ColorTextfieldSelectionBackground,
+        SelectionFill(BrowserChrome::AddressPlateStyleFor(tokens).fill, tokens.accent, tokens.text)
+            .argb);
+    window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, tokens.text.argb);
     window->SetThemeColor(CEF_ColorTextfieldHover, tokens.surface_secondary.argb);
     ApplyAddressFocusColors(window, tokens);
     window->SetThemeColor(CEF_ColorFocusableBorderUnfocused, tokens.border.argb);

@@ -23,6 +23,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   headed with the site that asks, with a way to stop a page that keeps asking.
 - A site with an invalid certificate shows a page that says why. There is no way past it.
 - A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
+- macOS: search a site from the address field: type its name (`youtube`, `yt`, `github`, `wiki` and seven
+  more), press Tab, then type the query and press Return.
 - Suggestions under the address field while you type: open tabs, favorites, bookmarks and history
   from this device. Arrows select a row and Return opens it; the typed text is not sent anywhere.
 - One in ten spaces you create gets a rare icon drawn for Island: an island, a lighthouse, a whale, a
@@ -77,6 +79,12 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 ### Fixed
 
 - The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools, and open permission cards close when the agent changes.
+- Quit and closing the window work the first time while History, Bookmarks or All tabs is open (#326).
+- Page text sent to the agent is treated as plain text.
+- macOS: the focused address field's ring has one width all the way round and follows its rounded
+  corners in every look.
+- Even gaps inside the address field, a lighter text selection in text fields, and a focused long
+  address shows its beginning.
 - A slow agent start no longer shows only "Connecting...": after a few seconds the panel says a first start may be downloading the agent and offers to stop waiting. A start the agent refuses no longer leaves your message looking unsent forever.
 - macOS: Cmd+L and Cmd+J move the keyboard from an open page card to the address field and the
   agent panel.
