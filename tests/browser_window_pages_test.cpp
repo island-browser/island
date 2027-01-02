@@ -1761,6 +1761,29 @@ TEST(BrowserWindowPagesTest, StartingResearchOpensAPinnedPlanTabAndSendsTheResea
     EXPECT_TRUE(space.tabs()[0].pinned());
 }
 
+TEST(BrowserWindowPagesTest, TheAgentsPageStaysAwakeWhileItsTaskRuns) {
+    const ScopedAgentCommand command("true");  // pins the command; nothing is launched
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetAgentSendForTest([](std::string) { return true; });
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    const TabId used = window->SleepInputsForTest()[0].id;
+    window->TargetAgentPageForTest(window->active_space_index(), 0);
+    const auto busy = [&window, used] {
+        for (const TabSleepInput& input : window->SleepInputsForTest()) {
+            if (input.id == used) return input.agent_busy;
+        }
+        return false;
+    };
+    EXPECT_FALSE(busy());  // no task: the page may sleep
+
+    ASSERT_TRUE(window->SubmitAgentPromptForTest("read that page"));
+    EXPECT_TRUE(busy());
+
+    window->FinishAgentTurnForTest(true);
+    EXPECT_FALSE(busy());
+}
+
 TEST(BrowserWindowPagesTest, TheReadOnlyRuleOutlastsAResearchUntilAnotherMessage) {
     const ScopedAgentCommand command("true");  // pins the command; nothing is launched
     CefRefPtr<BrowserWindow> window = MakeWindow();

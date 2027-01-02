@@ -3561,6 +3561,9 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
         if (agent_host_ != nullptr) {
             agent_host_->toolbox().ResetTaskGrants();
         }
+        if (!AgentTurnOpen()) {
+            agent_task_tabs_.clear();
+        }
         if (!queue_fixture_ && AgentTurnOpen()) {
             // A turn runs outside the queue (plan continuation): the task is live and sent when
             // that turn ends.
@@ -7688,6 +7691,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
             input.has_browser = tab.browser() != nullptr;
             input.web_page = !WebUrlOf(tab).empty();
             input.playing_audio = tab.unexplained_sound();
+            input.capturing = tab.capturing();
+            input.agent_busy = AgentTaskUses(tab.id());
             inputs.push_back(input);
         }
     }
@@ -7701,9 +7706,32 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
         input.has_browser = tab.browser() != nullptr;
         input.web_page = !WebUrlOf(tab).empty();
         input.playing_audio = tab.unexplained_sound();
+        input.capturing = tab.capturing();
+        input.agent_busy = AgentTaskUses(tab.id());
         inputs.push_back(input);
     }
     return inputs;
+}
+
+bool BrowserWindow::AgentTaskUses(TabId tab) const {
+    if (agent_queue_.current() == nullptr && !AgentTurnOpen()) {
+        return false;
+    }
+    if (agent_task_tabs_.contains(tab.value) || agent_tab_id_ == tab) {
+        return true;
+    }
+    // A research reads its branch pages long after it opened them in the background.
+    return research_.has_value() &&
+           std::ranges::any_of(plan_node_tabs_,
+                               [tab](const auto& entry) { return entry.second == tab; });
+}
+
+void BrowserWindow::OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool has_video_access,
+                                        bool has_audio_access) {
+    CEF_REQUIRE_UI_THREAD();
+    if (Tab* tab = closing_ ? nullptr : FindTabByBrowser(browser)) {
+        tab->SetCapturing(has_video_access || has_audio_access);
+    }
 }
 
 void BrowserWindow::TouchActiveTabs() {

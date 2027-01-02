@@ -179,6 +179,7 @@ std::optional<std::string> BrowserWindow::PermissionSpaceKey(TabId tab) {
 void BrowserWindow::NoteAgentAction(std::optional<TabId> tab) {
     last_agent_action_ = ConfirmationNow();
     if (Tab* used = tab ? FindTabById(*tab) : nullptr) {
+        agent_task_tabs_.insert(tab->value);
         used->SetTypedUrl({});
         used->SetTypedTarget({});
         SetTabAsksAgain(*used, true);
