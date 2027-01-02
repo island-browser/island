@@ -22,6 +22,13 @@ class PublishGateTests(unittest.TestCase):
         self.assertIn(f"  build:\n    name: {caller}\n", release)
         self.assertIn(f"  all-targets:\n    name: {called}\n", package)
 
+    def test_release_builds_use_every_core(self) -> None:
+        package = (WORKFLOWS / "package.yml").read_text(encoding="utf-8")
+        builds = [line for line in package.splitlines() if "cmake --build build" in line]
+        self.assertEqual(len(builds), 3)
+        for line in builds:
+            self.assertRegex(line, r"--parallel (\"\$\(getconf _NPROCESSORS_ONLN\)\"|\$env:NUMBER_OF_PROCESSORS) ")
+
     def test_a_push_builds_only_for_a_new_version(self) -> None:
         release = (WORKFLOWS / "build-release.yml").read_text(encoding="utf-8")
         push = release.split("\n  push:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
