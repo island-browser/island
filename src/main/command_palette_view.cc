@@ -96,6 +96,8 @@ ChromeIcon ChromeIconForPalette(PaletteRowIcon icon) {
             return ChromeIcon::kMoon;
         case PaletteRowIcon::kTable:
             return ChromeIcon::kTable;
+        case PaletteRowIcon::kDownload:
+            return ChromeIcon::kDownload;
         case PaletteRowIcon::kPalette:
             return ChromeIcon::kPalette;
         case PaletteRowIcon::kKind:

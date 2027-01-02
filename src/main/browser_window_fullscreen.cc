@@ -132,6 +132,7 @@ void BrowserWindow::EnterPageFullscreen(TabId tab) {
         }
     }
     ClosePeek();
+    CloseDownloadsCard(/*refocus_page=*/false);
     ApplyPageFullscreen();
     ShowPageFullscreenHint();
 }
