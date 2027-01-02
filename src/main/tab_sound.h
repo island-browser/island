@@ -11,6 +11,7 @@ enum class TabSoundIndicator : std::uint8_t { kNone, kPlaying, kMuted };
 // Rounds without a playing element before the icon goes, so a short gap between two tracks does
 // not blink it.
 inline constexpr int kQuietRoundsBeforeSilent = 2;
+inline constexpr int kRoundsLookingForElement = 10;
 
 // One tab's sound. CEF says only that a page became audible, never that it stopped, so the window
 // asks the page in rounds while audible() holds. Sound that no audio or video element accounts for
@@ -29,30 +30,45 @@ class TabSound {
         return audible_ ? TabSoundIndicator::kPlaying : TabSoundIndicator::kNone;
     }
 
+    // Whether another round is worth asking: sound that no element has accounted for after
+    // kRoundsLookingForElement answers has nothing to be followed by.
+    [[nodiscard]] bool ShouldAsk() const noexcept {
+        return audible_ && (element_seen_ || unseen_rounds_ < kRoundsLookingForElement);
+    }
+
     void OnAudible() noexcept {
-        if (!audible_) {
-            element_seen_ = false;
-        }
         audible_ = true;
+        element_seen_ = false;
+        quiet_rounds_ = 0;
+        unseen_rounds_ = 0;
+    }
+
+    // A frame found a playing element. It may answer late, after the icon went: a busy page.
+    void OnPlaying() noexcept {
+        audible_ = true;
+        element_seen_ = true;
         quiet_rounds_ = 0;
     }
 
-    // The answer of one round: whether any frame had a playing audio or video element.
-    void OnRound(bool element_playing) noexcept {
+    // A round in which the main frame answered and no frame found a playing element. A round
+    // with no answer says nothing.
+    void OnQuietRound() noexcept {
         if (!audible_) {
             return;
         }
-        if (element_playing) {
-            element_seen_ = true;
-            quiet_rounds_ = 0;
-        } else if (element_seen_ && ++quiet_rounds_ >= kQuietRoundsBeforeSilent) {
+        if (!element_seen_) {
+            ++unseen_rounds_;
+        } else if (++quiet_rounds_ >= kQuietRoundsBeforeSilent) {
             audible_ = false;
         }
     }
 
     // The main page changed. Chromium does not report sound that carries on across the change,
     // so the icon is not dropped here: the rounds that follow drop it if nothing plays.
-    void OnNewDocument() noexcept { element_seen_ = true; }
+    void OnNewDocument() noexcept {
+        element_seen_ = true;
+        quiet_rounds_ = 0;
+    }
 
     // The browser is gone (tab sleep).
     void Silence() noexcept { audible_ = false; }
@@ -62,6 +78,7 @@ class TabSound {
     bool audible_ = false;
     bool element_seen_ = false;
     int quiet_rounds_ = 0;
+    int unseen_rounds_ = 0;
 };
 
 }  // namespace island

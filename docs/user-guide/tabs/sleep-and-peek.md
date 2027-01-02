@@ -29,9 +29,9 @@ A tab that plays sound shows a speaker in the sidebar. Click the speaker to mute
 
 A muted tab keeps a crossed-out speaker, even while it is silent, until you unmute it or close it. Island does not save the choice.
 
-**Mute or Unmute Tab** and **Mute Other Tabs** are in the Tab menu (macOS) and the command palette. **Mute Other Tabs** mutes the other tabs that are making sound at that moment, in every space.
+**Mute or Unmute Tab** and **Mute Other Tabs** are in the Tab menu (macOS) and the command palette. **Mute Other Tabs** mutes the other tabs that are making sound at that moment, in every space. It leaves favorites alone.
 
-Sound that a page makes without an audio or video element, such as a game's, cannot be followed: its speaker stays until the page changes. Favorite rows show no speaker; mute a favorite from the menu while it is on screen.
+On some sites the speaker stays after the sound ends, until the page changes. This happens with sound Island cannot follow: a game's sounds, and some music players and notification sounds. Favorite rows show no speaker; mute a favorite from the menu while it is on screen.
 
 ## Tab sleep
 

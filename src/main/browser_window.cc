@@ -28,6 +28,7 @@
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
+#include "hex_token.h"
 #include "design_tokens.h"
 #include "download_path.h"
 #include "favicon_policy.h"
@@ -149,36 +150,6 @@ constexpr int kSleepProbeTimeoutMs = 500;
 // and busy, and a missed answer keeps the tab awake, while sleep is minutes away.
 constexpr int kSoundCheckTimeoutMs = 10 * 1000;
 constexpr std::string_view kSleepProbePrefix = "\x01island-sleep:";
-constexpr std::string_view kSoundRoundPrefix = "\x01island-sound:";
-constexpr int kSoundRoundMs = 1000;
-
-// Run in every frame of an audible tab; a frame answers only when an element in it plays.
-std::string SoundRoundScript(const std::string& token) {
-    return R"JS((function () {
-  try {
-    var media = document.querySelectorAll('audio,video');
-    for (var i = 0; i < media.length; i++) {
-      var m = media[i];
-      if (!m.paused && !m.ended && !m.muted && m.volume > 0) {
-        console.log('\u0001island-sound:)JS" +
-           token + R"JS(');
-        return;
-      }
-    }
-  } catch (e) {}
-})();)JS";
-}
-
-std::string RandomHexToken() {
-    std::random_device device;
-    std::mt19937_64 engine((static_cast<std::uint64_t>(device()) << 32U) ^ device());
-    static constexpr char kHex[] = "0123456789abcdef";
-    std::string token;
-    for (int index = 0; index < 24; ++index) {
-        token += kHex[engine() & 0xFU];
-    }
-    return token;
-}
 
 // One script answers all three questions the sleep decision needs: where the page is scrolled,
 // whether an input holds text the user typed (or a contenteditable has focus with content), and
@@ -4233,8 +4204,7 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
     // logs as ordinary console output. (An ask_agent message from a site would otherwise be a
     // prompt-injection channel.)
     const std::string text = message.ToString();
-    if (!closing_ && text.rfind(kSoundRoundPrefix, 0) == 0) {
-        HandleSoundMessage(browser, text);
+    if (!closing_ && HandleSoundMessage(browser, text)) {
         return true;
     }
     if (!closing_ && text.rfind(kSleepProbePrefix, 0) == 0) {
@@ -5567,7 +5537,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     owner->ResetBlockedRequests();
     // The old page's sound ends with it, and so does any question about it.
     owner->SetUnexplainedSound(false);
-    owner->sound().OnNewDocument();
+    StartSoundDocument(*owner);
     std::erase_if(sleep_probes_, [id = owner->id()](const auto& entry) {
         return entry.second.tab == id && entry.second.sound_check;
     });
@@ -7852,135 +7822,6 @@ bool BrowserWindow::GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioPa
     return false;  // capturing would take the sound away from the speakers
 }
 
-void BrowserWindow::OnTabAudible(TabId id) {
-    CEF_REQUIRE_UI_THREAD();
-    Tab* tab = closing_ ? nullptr : FindTabById(id);
-    if (tab == nullptr) {
-        return;
-    }
-    const TabSoundIndicator before = tab->sound().indicator();
-    tab->sound().OnAudible();
-    if (tab->sound().indicator() != before) {
-        UpdateChromeCollections();
-    }
-    if (tab->has_browser()) {  // nothing to ask without a page
-        ScheduleSoundRound();
-    }
-}
-
-void BrowserWindow::SetTabMuted(TabId id, bool muted) {
-    CEF_REQUIRE_UI_THREAD();
-    Tab* tab = closing_ ? nullptr : FindTabById(id);
-    if (tab == nullptr || tab->sound().muted() == muted) {
-        return;
-    }
-    tab->sound().SetMuted(muted);
-    if (const CefRefPtr<CefBrowser> browser = tab->browser()) {
-        browser->GetHost()->SetAudioMuted(muted);
-    }
-    UpdateChromeCollections();
-}
-
-void BrowserWindow::ToggleTabSoundMuted(std::size_t index) {
-    const Space& space = active_space();
-    if (index < space.tab_count()) {
-        const Tab& tab = space.tabs()[index];
-        SetTabMuted(tab.id(), !tab.sound().muted());
-    }
-}
-
-void BrowserWindow::MuteOtherTabs() {
-    CEF_REQUIRE_UI_THREAD();
-    const Tab* shown = ShownTab();
-    std::vector<TabId> others;
-    const auto collect = [&](const Tab& tab) {
-        if (&tab != shown && tab.sound().audible()) {
-            others.push_back(tab.id());
-        }
-    };
-    for (const Space& space : spaces_) {
-        for (const Tab& tab : space.tabs()) {
-            collect(tab);
-        }
-    }
-    for (const auto& [key, tab] : virtual_tabs_) {
-        collect(tab);
-    }
-    for (const TabId id : others) {
-        SetTabMuted(id, true);
-    }
-}
-
-void BrowserWindow::ScheduleSoundRound() {
-    if (sound_round_scheduled_ || closing_) {
-        return;
-    }
-    sound_round_scheduled_ = true;
-    CefPostDelayedTask(TID_UI,
-                       CefCreateClosureTask(base::BindOnce(&BrowserWindow::RunSoundRound,
-                                                           CefRefPtr<BrowserWindow>(this))),
-                       kSoundRoundMs);
-}
-
-// Closes the last round (a tab whose frames all stayed silent had a quiet one) and asks again.
-void BrowserWindow::RunSoundRound() {
-    CEF_REQUIRE_UI_THREAD();
-    sound_round_scheduled_ = false;
-    if (closing_) {
-        return;
-    }
-    bool changed = false;
-    for (const auto& [token, question] : sound_questions_) {
-        Tab* tab = FindTabById(question.tab);
-        if (tab == nullptr || !tab->sound().audible()) {
-            continue;
-        }
-        tab->sound().OnRound(question.playing);
-        changed = changed || !tab->sound().audible();
-    }
-    sound_questions_.clear();
-    bool again = false;
-    const auto ask = [&](const Tab& tab) {
-        const CefRefPtr<CefBrowser> browser = tab.browser();
-        if (!tab.sound().audible() || browser == nullptr) {
-            return;
-        }
-        again = true;
-        const std::string token = RandomHexToken();
-        sound_questions_[token] = {.tab = tab.id(), .browser_id = browser->GetIdentifier()};
-        const std::string script = SoundRoundScript(token);
-        std::vector<CefString> frames;
-        browser->GetFrameIdentifiers(frames);
-        for (const CefString& identifier : frames) {
-            if (const CefRefPtr<CefFrame> frame = browser->GetFrameByIdentifier(identifier)) {
-                frame->ExecuteJavaScript(script, frame->GetURL(), 0);
-            }
-        }
-    };
-    for (const Space& space : spaces_) {
-        for (const Tab& tab : space.tabs()) {
-            ask(tab);
-        }
-    }
-    for (const auto& [key, tab] : virtual_tabs_) {
-        ask(tab);
-    }
-    if (changed) {
-        UpdateChromeCollections();
-    }
-    if (again) {
-        ScheduleSoundRound();
-    }
-}
-
-void BrowserWindow::HandleSoundMessage(CefRefPtr<CefBrowser> browser, const std::string& text) {
-    const auto found = sound_questions_.find(text.substr(kSoundRoundPrefix.size()));
-    if (found != sound_questions_.end() && browser != nullptr &&
-        found->second.browser_id == browser->GetIdentifier()) {
-        found->second.playing = true;
-    }
-}
-
 void BrowserWindow::FinishSoundCheck(TabId id, std::optional<bool> element_playing) {
     CEF_REQUIRE_UI_THREAD();
     Tab* tab = closing_ ? nullptr : FindTabById(id);
@@ -8099,6 +7940,7 @@ bool BrowserWindow::SleepTab(TabId id, double scroll_x, double scroll_y) {
     tab->SetSavedScroll(scroll_x, scroll_y);
     tab->SetSleeping(true);
     tab->sound().Silence();
+    sound_questions_.erase(tab->id().value);
     // Order matters: OnBrowserDestroyed tears the chrome down for any browser it can still map
     // to a tab, so the tab forgets the browser and view before the close is requested.
     const CefRefPtr<CefBrowser> browser = tab->browser();

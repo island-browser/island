@@ -26,6 +26,7 @@ add_library(island_browser_core STATIC
     browser_window_backup.cc
     browser_window_commands.cc
     browser_window_print.cc
+    browser_window_sound.cc
     notice_overlay.cc
     browser_window_web_data.cc
     browser_window_arc_import.cc

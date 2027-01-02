@@ -912,6 +912,8 @@ class BrowserWindow : public CefClient,
     void MuteOtherTabs();
     // One round of asking the audible tabs whether anything still plays (posted; tests call it).
     void RunSoundRound();
+    // What a frame of the tab's current page answered.
+    void OnSoundAnswer(TabId id, bool playing);
     // What the check after a tab became audible found: whether an audio or video element is
     // playing, or nothing when the page did not answer.
     void FinishSoundCheck(TabId id, std::optional<bool> element_playing);
@@ -2058,16 +2060,21 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<PeekOverlay> peek_;
     TabSleepPolicy sleep_policy_;
     std::unordered_map<std::string, SleepProbe> sleep_probes_;
-    // The running round of "is anything still playing": one token per audible tab.
+    // "Is anything still playing", per audible tab (browser_window_sound.cc). The token is the
+    // document's, so a busy page may answer late.
     struct SoundQuestion {
-        TabId tab;
+        std::string token;
         int browser_id = 0;
-        bool playing = false;
+        bool answered = false;  // by the main frame, this round
+        bool playing = false;   // by any frame, this round
     };
-    std::unordered_map<std::string, SoundQuestion> sound_questions_;
+    std::unordered_map<std::uint64_t, SoundQuestion> sound_questions_;
     bool sound_round_scheduled_ = false;
     void ScheduleSoundRound();
-    void HandleSoundMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
+    void AskSound(const Tab& tab);
+    void StartSoundDocument(Tab& tab);
+    // False when the console message is not a sound answer.
+    bool HandleSoundMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
     // Identifiers of browsers given up on purpose: their OnBeforeClose is neither a tab teardown
     // nor, during shutdown, the window's final close.
     std::unordered_set<int> retired_browser_ids_;
