@@ -19,6 +19,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 - A downloads list. A button appears with the first download and opens the list, from Cmd/Ctrl+Shift+J
   too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
   never opened from it.
+- Rename a tab: Tab > Rename Tab, or "Rename tab" in the command palette, then type in the
+  sidebar row. An empty name brings the page's title back.
 
 ### Fixed
 

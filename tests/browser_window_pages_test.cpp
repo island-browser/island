@@ -4483,6 +4483,23 @@ TEST(TabArchiveWindowTest, ATabOnACallStaysAndCountsFromTheEndOfTheCall) {
     EXPECT_TRUE(archived());
 }
 
+TEST(TabArchiveWindowTest, ARenamedTabKeepsItsNameAndLastShowingThroughARestart) {
+    const island::testing::ScopedDataHome home;
+    SessionState saved = ArchiveSession();
+    saved.spaces[0].tabs.back().custom_title = "Read later";
+    const auto path = home.home() / "session.json";
+    ASSERT_EQ(SessionStore::Save(path, saved), SessionError::kNone);
+    const LoadResult loaded = SessionStore::Load(path);
+    ASSERT_EQ(loaded.error, SessionError::kNone);
+
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    ASSERT_TRUE(window->RestoreSessionStateForTest(loaded.state));
+    const SessionState built = window->BuildSessionState();
+    const TabState& tab = built.spaces[0].tabs.back();
+    EXPECT_EQ(tab.custom_title, "Read later");
+    EXPECT_EQ(tab.shown_ms, kArchiveStart);
+}
+
 TEST(TabArchiveWindowTest, RestoreUsesTheCurrentSpaceWhenItsOwnIsGone) {
     const island::testing::ScopedDataHome home;
     const auto file = home.home() / "tab_archive.json";

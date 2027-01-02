@@ -532,6 +532,8 @@ class BrowserWindow : public CefClient,
     // Headless windows have no CEF task queue: scheduling records the task without posting it.
     void DisableUiTaskPostingForTest() { ui_tasks_enabled_for_test_ = false; }
     void SetStartSurfaceForTest(bool start) { SetStartSurface(start); }
+    // The delayed close of a sidebar opened for an edit; headless windows post no timer.
+    void FinishTransientSidebarCollapseForTest() { FinishTransientSidebarCollapse(); }
     // Real-gate seams: headless tests identify the tab represented by the content slot and drive
     // the same creation-age, generation and fallback callbacks production uses.
     void SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch);
@@ -1069,6 +1071,16 @@ class BrowserWindow : public CefClient,
     // Opens the rename overlay for the active space. Menu-driven on macOS (no
     // key equivalent); F2 is the cross-platform accelerator.
     void BeginSpaceRenaming();
+    // Turns the active tab's sidebar row into a name field.
+    void BeginTabRenaming();
+    // Ends a rename whose tab was closed or is no longer the selected one, keeping what was typed.
+    void EndStaleTabRename();
+    // std::nullopt keeps the old name.
+    void OnTabRenameFinished(std::optional<std::string> name, bool refocus_page) override;
+    void OnTabRenameEdited(std::string_view text) override;
+    [[nodiscard]] std::optional<TabId> renaming_tab_for_test() const noexcept {
+        return renaming_tab_;
+    }
     // Opens the active space's menu (space_menu.h) as a palette listing: rename, change icon,
     // colour presets, new space, delete space. Shown only while open, like the icon picker. A
     // click on the active space's segment reaches it through ShowSpaceMenu; the dev action
@@ -2009,6 +2021,12 @@ class BrowserWindow : public CefClient,
     void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
+    std::optional<TabId> renaming_tab_;
+    // What the tab's row says.
+    [[nodiscard]] std::string RowTitle(const Tab& tab) const;
+    // The shown title when the field opened, and what has been typed since (nullopt: nothing).
+    std::string rename_start_;
+    std::optional<std::string> rename_typed_;
     // Tabs (by TabId value) the agent's current task has worked with; they do not sleep.
     std::unordered_set<std::uint64_t> agent_task_tabs_;
     [[nodiscard]] bool AgentTaskUses(TabId tab) const;

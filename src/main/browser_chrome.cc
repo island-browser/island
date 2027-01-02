@@ -1396,6 +1396,94 @@ class BrowserChrome::TextfieldDelegate final : public CefTextfieldDelegate {
     IMPLEMENT_REFCOUNTING(TextfieldDelegate);
 };
 
+// Enter or leaving the field keeps the name, Escape drops it.
+class BrowserChrome::RenameFieldDelegate final : public CefTextfieldDelegate {
+  public:
+    RenameFieldDelegate(BrowserChrome* chrome, CefSize preferred_size)
+        : chrome_(chrome), preferred_size_(preferred_size) {}
+
+    void Detach() { chrome_ = nullptr; }
+
+    CefSize GetPreferredSize(CefRefPtr<CefView>) override { return preferred_size_; }
+
+    bool OnKeyEvent(CefRefPtr<CefTextfield>, const CefKeyEvent& event) override {
+        CEF_REQUIRE_UI_THREAD();
+        constexpr int kEnter = 0x0D;
+        constexpr int kEscape = 0x1B;
+        if (chrome_ == nullptr || event.type != KEYEVENT_RAWKEYDOWN ||
+            (event.windows_key_code != kEnter && event.windows_key_code != kEscape)) {
+            return false;
+        }
+        chrome_->FinishTabRename(event.windows_key_code == kEnter, /*refocus_page=*/true);
+        return true;
+    }
+
+    void OnAfterUserAction(CefRefPtr<CefTextfield>) override {
+        CEF_REQUIRE_UI_THREAD();
+        if (chrome_ != nullptr) {
+            chrome_->ReportTabRenameEdit();
+        }
+    }
+
+    void OnBlur(CefRefPtr<CefView>) override {
+        CEF_REQUIRE_UI_THREAD();
+        if (chrome_ != nullptr) {
+            chrome_->FinishTabRename(true, /*refocus_page=*/false);
+        }
+    }
+
+  private:
+    BrowserChrome* chrome_;
+    CefSize preferred_size_;
+
+    IMPLEMENT_REFCOUNTING(RenameFieldDelegate);
+};
+
+void BrowserChrome::AddRenameField(const TabStripEntrySnapshot& entry, CefRefPtr<CefPanel> row,
+                                   CefRefPtr<CefBoxLayout> layout, int height) {
+    rename_delegate_ =
+        new RenameFieldDelegate(this, CefSize(tokens_.spacing_6_dip * 2, height));
+    rename_field_ = CefTextfield::CreateTextfield(rename_delegate_);
+    rename_field_->SetAccessibleName("Tab name");
+    rename_field_->SetPlaceholderText(entry.page_title.empty() ? entry.title : entry.page_title);
+    rename_field_->SetFontList(FontList(13, ChromeFontWeight::kRegular));
+    rename_field_->SetBackgroundColor(AddressPlateStyleFor(tokens_).fill.argb);
+    row->AddChildView(rename_field_);
+    layout->SetFlexForView(rename_field_, 1);
+}
+
+void BrowserChrome::ReportTabRenameEdit() {
+    if (rename_field_ != nullptr && host_ != nullptr) {
+        host_->OnTabRenameEdited(rename_field_->GetText().ToString());
+    }
+}
+
+void BrowserChrome::FinishTabRename(bool commit, bool refocus_page) {
+    CEF_REQUIRE_UI_THREAD();
+    if (rename_field_ == nullptr) {
+        return;
+    }
+    std::optional<std::string> name;
+    if (commit) {
+        name = rename_field_->GetText().ToString();
+    }
+    // Only once: removing the field blurs it. The host rebuilds the rows, so it is told after
+    // this call has left the field's own event.
+    rename_delegate_->Detach();
+    rename_field_ = nullptr;
+    rename_text_.reset();
+    CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
+                            [](std::shared_ptr<BrowserChrome*> alive,
+                               std::optional<std::string> name, bool refocus_page) {
+                                BrowserChrome* chrome = *alive;
+                                if (chrome != nullptr && chrome->host_ != nullptr) {
+                                    chrome->host_->OnTabRenameFinished(std::move(name),
+                                                                       refocus_page);
+                                }
+                            },
+                            alive_, std::move(name), refocus_page)));
+}
+
 BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> browser_view,
                              ChromeTokens tokens, std::filesystem::path icon_resource_root)
     : host_(&host),
@@ -3016,6 +3104,12 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
     if (detached_) {
         return;
     }
+    if (rename_field_ != nullptr) {
+        // The rows are rebuilt under the person's fingers (a title loaded): keep what they typed.
+        rename_text_ = rename_field_->GetText().ToString();
+        rename_delegate_->Detach();
+        rename_field_ = nullptr;
+    }
     for (const CefRefPtr<CollectionButtonDelegate>& delegate : tab_button_delegates_) {
         delegate->Detach();
     }
@@ -3132,7 +3226,7 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
             CefLabelButton::CreateLabelButton(title_delegate, TruncateCollectionTitle(entry.title));
         views.title->SetID(static_cast<int>(ChromeViewId::kTabStripEntryTitle));
         views.title->SetAccessibleName(TabEntryAccessibleName(entry));
-        views.title->SetTooltipText(entry.title);
+        views.title->SetTooltipText(entry.page_title.empty() ? entry.title : entry.page_title);
         views.title->SetFocusable(true);
         views.title->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
         views.title->SetMinimumSize(CefSize(tokens_.spacing_6_dip * 2, slot));
@@ -3144,6 +3238,10 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         }
         views.inner->AddChildView(views.title);
         row_layout->SetFlexForView(views.title, 1);
+        if (entry.renaming) {
+            views.title->SetVisible(false);
+            AddRenameField(entry, views.inner, row_layout, slot);
+        }
 
         // Regular tabs close; pinned tabs unpin (Arc keeps pinned tabs until
         // they are explicitly released).
@@ -3174,7 +3272,7 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         }
 
         entry_views[index] = views;
-        views.row->SetVisible(!entry.folded);
+        views.row->SetVisible(!entry.folded || entry.renaming);
         tab_strip_->AddChildView(views.row);
     }
     tab_entry_views_ = std::move(entry_views);
@@ -3185,6 +3283,17 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
     ApplyCollectionTheme();
     // Tab, space and sidebar changes move the patched rows without any pointer activity.
     PushCornerPatches();
+    if (rename_field_ != nullptr) {
+        const auto renamed = std::ranges::find_if(entries, &TabStripEntrySnapshot::renaming);
+        const bool fresh = !rename_text_.has_value();
+        SetTextfieldText(rename_field_, fresh ? renamed->title : *rename_text_);
+        rename_field_->RequestFocus();
+        if (fresh) {
+            rename_field_->SelectAll(false);
+        }
+    } else {
+        rename_text_.reset();
+    }
 }
 
 void BrowserChrome::RebuildCollapsedTabs() {
@@ -4164,6 +4273,10 @@ void BrowserChrome::Detach() {
     root_delegate_->Detach();
     button_delegate_->Detach();
     textfield_delegate_->Detach();
+    if (rename_delegate_ != nullptr) {
+        rename_delegate_->Detach();
+        rename_field_ = nullptr;
+    }
     for (const CefRefPtr<CollectionButtonDelegate>& delegate : tab_button_delegates_) {
         delegate->Detach();
     }
@@ -4553,6 +4666,9 @@ void BrowserChrome::ApplyControlTheme() {
     // surface fill; the row around them paints the hairline (accent on focus).
     address_location_icon_->SetBackgroundColor(address_well.argb);
     address_field_->SetBackgroundColor(address_well.argb);
+    if (rename_field_ != nullptr) {
+        rename_field_->SetBackgroundColor(address_well.argb);
+    }
     address_inner_->SetBackgroundColor(address_well.argb);
     address_field_holder_->SetBackgroundColor(address_well.argb);
     reload_button_->SetBackgroundColor(address_well.argb);

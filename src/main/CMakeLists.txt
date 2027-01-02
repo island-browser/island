@@ -73,6 +73,7 @@ add_library(island_browser_core STATIC
     page_fullscreen.cc
     browser_window_fullscreen.cc
     browser_window_sleep.cc
+    browser_window_rename.cc
     site_permissions.cc
     permission_prompts.cc
     permission_card_overlay.cc

@@ -702,6 +702,18 @@ TEST(CommandPaletteTest, GivenAReportRowWhenSubmittedThenTheSelectionCarriesItsI
     EXPECT_FALSE(palette.visible());
 }
 
+TEST(CommandPaletteTest, GivenARenamedTabThenASearchFindsItByEitherName) {
+    const std::vector<PaletteTabEntry> tabs{{.id = TabId{1},
+                                             .title = "Standup",
+                                             .url = "https://a.example/",
+                                             .page_title = "Quarterly figures"}};
+    for (const char* query : {"standup", "quarterly"}) {
+        const std::vector<PaletteEntry> found = ComposePaletteResults(query, tabs, {}, {}, {}, {});
+        ASSERT_FALSE(found.empty()) << query;
+        EXPECT_EQ(found[0].kind, PaletteEntryKind::kTab) << query;
+    }
+}
+
 TEST(CommandPaletteCommandsTest, GivenCommandsThenTheyFollowSpacesAndMatchByTitle) {
     const std::vector<PaletteTabEntry> tabs{
         {.id = TabId{1}, .title = "Sleepy docs", .url = "https://a.example/"}};

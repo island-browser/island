@@ -224,6 +224,28 @@ TEST(SessionStore, RoundTripsPinnedTabsAndLoadsSessionsWithoutThePinnedKey) {
     std::filesystem::remove(path);
 }
 
+TEST(SessionStore, RoundTripsATabsOwnNameAndLoadsSessionsWithoutOne) {
+    SessionState original = BuildSampleState();
+    original.spaces[0].tabs[0].custom_title = "Мои заметки";
+    const auto path = std::filesystem::temp_directory_path() / "island_test_tab_name.json";
+    ASSERT_EQ(SessionStore::Save(path, original), SessionError::kNone);
+    LoadResult result = SessionStore::Load(path);
+    EXPECT_EQ(result.error, SessionError::kNone);
+    EXPECT_EQ(result.state, original);
+
+    WriteFile(path,
+              R"({"version":1,"active_space_id":1,"spaces":[{"id":1,"name":"A","color_argb":1,)"
+              R"("tabs":[{"id":1,"url":"https://a.test/"},)"
+              R"({"id":2,"url":"https://b.test/","custom_title":"a\nb "},)"
+              R"({"id":3,"url":"https://c.test/","custom_title":7}]}]})");
+    result = SessionStore::Load(path);
+    ASSERT_EQ(result.error, SessionError::kNone);
+    EXPECT_EQ(result.state.spaces[0].tabs[0].custom_title, "");
+    EXPECT_EQ(result.state.spaces[0].tabs[1].custom_title, "a b");
+    EXPECT_EQ(result.state.spaces[0].tabs[2].custom_title, "");
+    std::filesystem::remove(path);
+}
+
 TEST(SessionStore, RoundTripsTabGroupParentAndLabel) {
     SessionState original = BuildSampleState();
     original.spaces[0].tabs[1].group_parent = original.spaces[0].tabs[0].id;
