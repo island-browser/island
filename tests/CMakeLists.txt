@@ -45,6 +45,7 @@ add_executable(island_tests
     design_tokens_test.cpp
     displayed_tab_test.cpp
     download_path_test.cpp
+    download_list_test.cpp
     favicon_policy_test.cpp
     history_recorder_test.cpp
     agent_commands_test.cpp
@@ -137,6 +138,9 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/devtools_bridge.cc"
     "${CMAKE_SOURCE_DIR}/src/main/download_path.cc"
     "${CMAKE_SOURCE_DIR}/src/main/download_guard.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/download_list.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/downloads_card_overlay.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_downloads.cc"
     "${CMAKE_SOURCE_DIR}/src/main/unsaved_probe.cc"
     "${CMAKE_SOURCE_DIR}/src/main/close_card_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_dialogs.cc"
@@ -245,6 +249,7 @@ if(APPLE)
                     "${CMAKE_SOURCE_DIR}/src/main/macos/media_access_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/mouse_down_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/open_external_mac.mm"
+        "${CMAKE_SOURCE_DIR}/src/main/macos/reveal_file_mac.mm"
                     "${CMAKE_SOURCE_DIR}/src/main/macos/page_card_mac.mm"
                     keymap_menu_mac_test.mm)
     target_link_libraries(island_tests PRIVATE "-framework QuartzCore" "-framework AVFoundation")
@@ -260,10 +265,12 @@ else()
     if(WIN32)
         target_sources(island_tests PRIVATE
                        "${CMAKE_SOURCE_DIR}/src/main/windows/open_external_win.cc"
+                       "${CMAKE_SOURCE_DIR}/src/main/windows/reveal_file_win.cc"
                        "${CMAKE_SOURCE_DIR}/src/main/windows/system_appearance_win.cc")
     else()
         target_sources(island_tests PRIVATE
                        "${CMAKE_SOURCE_DIR}/src/main/linux/open_external_linux.cc"
+                       "${CMAKE_SOURCE_DIR}/src/main/linux/reveal_file_linux.cc"
                        "${CMAKE_SOURCE_DIR}/src/main/linux/system_appearance_linux.cc")
     endif()
 endif()

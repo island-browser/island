@@ -2441,6 +2441,7 @@ TEST(BrowserWindowTest, GivenBookmarkPaletteCommandsThenTheyIncludeLibraryAction
             command.id == "agent_tasks" || command.id == "summarize_page" ||
             command.id == "ask_about_page" || command.id == "collect_from_tabs" ||
             command.id == "print_page" || command.id == "save_pdf" || command.id == "rename_tab" ||
+            command.id == "downloads" ||
             command.id == std::string(kChangeSpaceIconCommandId)) {
             EXPECT_FALSE(command.bookmark_group) << command.id;
         } else {

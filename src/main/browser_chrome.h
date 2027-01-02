@@ -204,6 +204,18 @@ enum class ChromeViewId : int {
     // Site search in the address field: the chip for the chosen site and the "Tab" hint.
     kAddressSiteChip = 1104,
     kAddressSiteHint = 1105,
+    // The downloads button: in the Native toolbar, in the sidebar footer in Arc and Graphite.
+    kDownloadsButton = 1106,
+};
+
+// What the downloads button shows. It appears with the first download and stays until quit.
+struct DownloadsButtonState {
+    bool shown = false;
+    bool running = false;
+    // From 0 to 1; empty while nothing running has a known size.
+    std::optional<double> progress;
+
+    bool operator==(const DownloadsButtonState&) const = default;
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.
@@ -485,6 +497,9 @@ class BrowserChrome final : public NavigationObserver {
     // The Reader button in the address pill: `available` for an article-capable (http/https)
     // page, `active` while the tab shows Island's reader view of it.
     void SetReaderState(bool available, bool active);
+    void SetDownloadsState(const DownloadsButtonState& state);
+    // Empty while the button is not on screen.
+    [[nodiscard]] std::optional<DipRect> DownloadsButtonBoundsInWindow() const;
     [[nodiscard]] bool reader_available() const noexcept { return reader_available_; }
     [[nodiscard]] bool reader_active() const noexcept { return reader_active_; }
     // Site search: `chip` is the chosen site (the field then takes the query), `hint` the site
@@ -1606,6 +1621,9 @@ class BrowserChrome final : public NavigationObserver {
     CefRefPtr<CefLabelButton> forward_button_;
     CefRefPtr<CefLabelButton> reload_button_;
     CefRefPtr<CefLabelButton> reader_button_;
+    CefRefPtr<CefLabelButton> downloads_button_;
+    DownloadsButtonState downloads_state_;
+    void ApplyDownloadsButton();
     CefRefPtr<CefLabelButton> address_shield_button_;
     CefRefPtr<CefLabelButton> address_agent_dot_;
     AddressIndicators address_indicators_;

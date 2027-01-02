@@ -61,7 +61,10 @@
     {"name": "rare-whale", "upstream_path": "original", "source": "resources/island/icons/source/rare-whale.svg", "sha256": "6469343a2cc00db59cdef8569a61fca02819f928d7734eaf2b0dabad0932a501"},
     {"name": "rare-volcano", "upstream_path": "original", "source": "resources/island/icons/source/rare-volcano.svg", "sha256": "cb7a873b4656a81ce34e4dca85b093758456043e3957eb48cb93b972287a262c"},
     {"name": "rare-bottle", "upstream_path": "original", "source": "resources/island/icons/source/rare-bottle.svg", "sha256": "f2c58b441fd1097d1654a2b624cbab1a8a7ca89ce8fd52a1a68c31b356909d2b"},
-    {"name": "rare-octopus", "upstream_path": "original", "source": "resources/island/icons/source/rare-octopus.svg", "sha256": "2691ec4e32be1a58c3bf9660d2ac6e8cbc03633fe55734d4d7cbb646f8c73efc"}
+    {"name": "rare-octopus", "upstream_path": "original", "source": "resources/island/icons/source/rare-octopus.svg", "sha256": "2691ec4e32be1a58c3bf9660d2ac6e8cbc03633fe55734d4d7cbb646f8c73efc"},
+    {"name": "download", "upstream_path": "original", "source": "resources/island/icons/source/download.svg", "sha256": "724bbe9f8862ebf96b3df5aff41c68dca55075b0632863eaf09f7ad377838ae4"},
+    {"name": "pause", "upstream_path": "original", "source": "resources/island/icons/source/pause.svg", "sha256": "2cd368c498a7a2bd55c9ab6359d4d1da849582939f1bcc733f2a68147bda1f4a"},
+    {"name": "play", "upstream_path": "original", "source": "resources/island/icons/source/play.svg", "sha256": "852a58c760cc20f176acf03056bac96fa74f0776d0e4437231306c92dfdf39dd"}
   ],
   "dips": [13, 15, 16, 17],
   "scales": [1, 2],

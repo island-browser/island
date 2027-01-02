@@ -120,10 +120,34 @@ bool IsLoopbackOrigin(std::string_view origin) {
     return IsLoopbackName(HostWithoutPort(rest));
 }
 
+PanelKey::PanelKey() : key_(GenerateToken()) {}
+
+std::string PanelKey::Issue() {
+    std::string key = GenerateToken();
+    const std::lock_guard<std::mutex> lock(mutex_);
+    key_ = key;
+    return key;
+}
+
+void PanelKey::Revoke() {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    key_.clear();
+}
+
+bool PanelKey::Matches(std::string_view token) const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return !key_.empty() && ConstantTimeEquals(token, key_);
+}
+
+std::string PanelKey::Current() const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return key_;
+}
+
 AgentEndpoint::AgentEndpoint(BrowserToolbox& toolbox, McpServer::Dispatcher dispatcher)
     : mcp_(toolbox, std::move(dispatcher)),
       token_(GenerateToken()),
-      panel_token_(GenerateToken()) {}
+      panel_key_(std::make_shared<PanelKey>()) {}
 
 AgentEndpoint::~AgentEndpoint() { Stop(); }
 
@@ -233,8 +257,7 @@ HttpResponse AgentEndpoint::CheckRequest(const HttpRequest& request) const {
 }
 
 AgentCaller AgentEndpoint::CallerOf(const HttpRequest& request) const {
-    return ConstantTimeEquals(BearerToken(request), panel_token_) ? AgentCaller::kPanel
-                                                                  : AgentCaller::kOutside;
+    return panel_key_->Matches(BearerToken(request)) ? AgentCaller::kPanel : AgentCaller::kOutside;
 }
 
 void AgentEndpoint::Handle(const HttpRequest& request, LoopbackHttpServer::Respond respond) {
@@ -242,6 +265,14 @@ void AgentEndpoint::Handle(const HttpRequest& request, LoopbackHttpServer::Respo
     if (rejected.status != 0) {
         respond(std::move(rejected));
         return;
+    }
+    const AgentCaller caller = CallerOf(request);
+    // The panel's call may wait for the toolbox's thread while its agent is stopped.
+    std::function<bool()> admitted;
+    if (caller == AgentCaller::kPanel) {
+        admitted = [key = panel_key_, token = std::string(BearerToken(request))] {
+            return key->Matches(token);
+        };
     }
     mcp_.HandleMessage(
         request.body,
@@ -256,7 +287,7 @@ void AgentEndpoint::Handle(const HttpRequest& request, LoopbackHttpServer::Respo
             response.body = std::move(*reply);
             respond(std::move(response));
         },
-        CallerOf(request));
+        caller, std::move(admitted));
 }
 
 }  // namespace island::agent

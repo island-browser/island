@@ -53,6 +53,7 @@ enum class BrowserCommand : std::uint8_t {
     kShowCheatsheet,
     // Printing the page on screen, or saving it as a PDF.
     kPrintPage,
+    kShowDownloads,
     kSaveAsPdf,
 };
 

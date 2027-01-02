@@ -46,6 +46,9 @@ add_library(island_browser_core STATIC
     devtools_bridge.cc
     download_path.cc
     download_guard.cc
+    download_list.cc
+    downloads_card_overlay.cc
+    browser_window_downloads.cc
     unsaved_probe.cc
     close_card_overlay.cc
     browser_window_dialogs.cc
@@ -139,7 +142,8 @@ if(APPLE)
                                                macos/media_access_mac.mm
                                                macos/mouse_down_mac.mm
                                                macos/open_external_mac.mm
-                                               macos/page_card_mac.mm)
+                                               macos/page_card_mac.mm
+                                               macos/reveal_file_mac.mm)
     set_source_files_properties(macos/media_access_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/dock_icon_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(macos/mouse_down_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -304,6 +308,7 @@ if(APPLE)
 elseif(WIN32)
     target_sources(island_browser_core PRIVATE windows/font_registry_win.cc windows/system_appearance_win.cc
         windows/open_external_win.cc
+        windows/reveal_file_win.cc
                    bookmark_import_stub.cc clipboard_stub.cc)
     target_link_libraries(island_browser_core PRIVATE gdi32)
     include("${CMAKE_SOURCE_DIR}/cmake/platform/windows.cmake")
@@ -312,6 +317,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Fontconfig REQUIRED)
     target_sources(island_browser_core PRIVATE linux/font_registry_linux.cc linux/system_appearance_linux.cc
         linux/open_external_linux.cc
+        linux/reveal_file_linux.cc
                    bookmark_import_stub.cc clipboard_stub.cc)
     target_link_libraries(island_browser_core PRIVATE Fontconfig::Fontconfig)
     include("${CMAKE_SOURCE_DIR}/cmake/platform/linux.cmake")

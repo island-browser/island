@@ -1,5 +1,6 @@
 #include "browser_chrome.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -8,8 +9,10 @@
 #include <utility>
 #include <vector>
 
+#include "downloads_card_overlay.h"
 #include "include/base/cef_bind.h"
 #include "include/base/cef_callback.h"
+#include "include/cef_image.h"
 #include "include/cef_task.h"
 #include "include/cef_values.h"
 #include "include/views/cef_box_layout.h"
@@ -22,6 +25,7 @@
 #include "include/views/cef_textfield_delegate.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "row_raster.h"
 #include "textfield_text.h"
 
 // allow: SIZE_OK — the CEF delegate callbacks must share one composition owner.
@@ -1801,6 +1805,15 @@ BrowserChrome::BrowserChrome(BrowserChromeHost& host, CefRefPtr<CefBrowserView> 
     agent_row_->AddChildView(agent_dot_);
     agent_row_->AddChildView(agent_spacer_);
     agent_row_->AddChildView(agent_keycap_);
+    downloads_button_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
+    downloads_button_->SetID(static_cast<int>(ChromeViewId::kDownloadsButton));
+    downloads_button_->SetAccessibleName("Downloads");
+    downloads_button_->SetTooltipText("Downloads");
+    downloads_button_->SetFocusable(true);
+    downloads_button_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    downloads_button_->SetMinimumSize(CefSize(RowHeight(), RowHeight()));
+    downloads_button_->SetVisible(false);
+    rail_footer_->AddChildView(downloads_button_);
     tabs_button_ = CefLabelButton::CreateLabelButton(button_delegate_, "");
     tabs_button_->SetID(static_cast<int>(ChromeViewId::kRailTabsButton));
     tabs_button_->SetAccessibleName("All tabs");
@@ -2167,6 +2180,61 @@ DipRect BrowserChrome::PageBoundsInWindow() const {
     CEF_REQUIRE_UI_THREAD();
     return OffsetByColumn(ToDipRect(content_column_->GetBounds()),
                           ToDipRect(browser_content_->GetBounds()));
+}
+
+void BrowserChrome::SetDownloadsState(const DownloadsButtonState& state) {
+    CEF_REQUIRE_UI_THREAD();
+    if (detached_ || state == downloads_state_) {
+        return;
+    }
+    const bool appeared = state.shown != downloads_state_.shown;
+    downloads_state_ = state;
+    ApplyDownloadsButton();
+    if (appeared) {
+        downloads_button_->SetVisible(state.shown);
+        toolbar_content_->Layout();
+        rail_footer_->Layout();
+    }
+}
+
+std::optional<DipRect> BrowserChrome::DownloadsButtonBoundsInWindow() const {
+    CEF_REQUIRE_UI_THREAD();
+    if (downloads_button_ == nullptr || !downloads_state_.shown || !downloads_button_->IsDrawn()) {
+        return std::nullopt;
+    }
+    CefPoint origin(0, 0);
+    downloads_button_->ConvertPointToWindow(origin);
+    const CefSize size = downloads_button_->GetSize();
+    return DipRect{.x = origin.x, .y = origin.y, .width = size.width, .height = size.height};
+}
+
+void BrowserChrome::ApplyDownloadsButton() {
+    const bool native = tokens_.look == LookPreset::kNative;
+    downloads_button_->SetBackgroundColor(
+        (native ? tokens_.surface_secondary
+                : ChromeSurfaceRoleForResolvedTokens(SurfaceSlot::kRail))
+            .argb);
+    downloads_button_->SetInkDropEnabled(true);
+    const std::string label =
+        downloads_state_.running
+            ? (downloads_state_.progress
+                   ? "Downloads, " +
+                         std::to_string(static_cast<int>(*downloads_state_.progress * 100)) + "%"
+                   : std::string("Downloads, in progress"))
+            : std::string("Downloads");
+    downloads_button_->SetAccessibleName(label);
+    downloads_button_->SetTooltipText(label);
+    const std::optional<CefRefPtr<CefImage>> arrow = icon_catalog_.LoadTinted(
+        ChromeIcon::kDownload, downloads_state_.running ? tokens_.accent : tokens_.text_secondary,
+        ChromeIconSize::k16);
+    if (!arrow.has_value()) {
+        return;
+    }
+    if (CefRefPtr<CefImage> image =
+            DownloadsButtonImage(*arrow, downloads_state_.running, downloads_state_.progress,
+                                 tokens_.border_strong, tokens_.accent)) {
+        downloads_button_->SetImage(CEF_BUTTON_STATE_NORMAL, image);
+    }
 }
 
 void BrowserChrome::SetReaderState(bool available, bool active) {
@@ -3718,6 +3786,8 @@ void BrowserChrome::ApplyLookStructure() {
             sidebar_->RemoveChildView(address_row_);
             toolbar_content_->AddChildViewAt(navigation_row_, 0);
             toolbar_content_->AddChildViewAt(address_row_, 1);
+            rail_footer_->RemoveChildView(downloads_button_);
+            toolbar_content_->AddChildViewAt(downloads_button_, 2);  // before Share
             // Native: the segments and the three buttons move into the switcher row, and the
             // footer stacks that row over the Agent entry. kDivider is the footer's hairline,
             // immediately above this panel.
@@ -3777,6 +3847,7 @@ void BrowserChrome::ApplyLookStructure() {
         } else if (applied_look_ == LookPreset::kNative) {
             toolbar_content_->RemoveChildView(navigation_row_);
             toolbar_content_->RemoveChildView(address_row_);
+            toolbar_content_->RemoveChildView(downloads_button_);
             sidebar_->AddChildViewAt(navigation_row_, 0);
             sidebar_->AddChildViewAt(address_row_, 1);
             // Arc and Graphite: the footer row, then the switcher row at the bottom.
@@ -3796,6 +3867,7 @@ void BrowserChrome::ApplyLookStructure() {
             agent_row_->RemoveChildView(agent_button_);
             rail_footer_->RemoveChildView(agent_row_);
             rail_footer_->AddChildViewAt(agent_button_, 0);
+            rail_footer_->AddChildView(downloads_button_);
             rail_footer_->AddChildView(tabs_button_);
             rail_footer_->AddChildView(settings_button_);
             ArrangeClassicSwitcherRow();
@@ -3849,6 +3921,8 @@ void BrowserChrome::ApplyLookStructure() {
         const NativeSwitcherMetrics metrics = BrowserChrome::NativeSwitcherSizes();
         const int footer_height = metrics.row_dip + metrics.footer_gap_dip + metrics.agent_dip;
         rail_footer_delegate_->SetPreferredSize(CefSize(0, footer_height));
+        downloads_button_->SetMinimumSize(
+            CefSize(NativeToolbarButtonDip(), NativeToolbarButtonDip()));
         agent_button_->SetMinimumSize(CefSize(0, metrics.agent_dip));
         agent_meta_->SetMinimumSize(CefSize(0, metrics.agent_dip));
         agent_keycap_->SetMinimumSize(CefSize(0, kAgentKeycapHeightDip));
@@ -3860,6 +3934,7 @@ void BrowserChrome::ApplyLookStructure() {
     } else {
         rail_footer_delegate_->SetPreferredSize(CefSize());
         agent_button_->SetMinimumSize(CefSize(0, control));
+        downloads_button_->SetMinimumSize(CefSize(control, control));
         for (const CefRefPtr<CefLabelButton>& button :
              {tabs_button_, settings_button_, new_space_button_}) {
             button->SetMinimumSize(CefSize(control, control));
@@ -4280,6 +4355,9 @@ void BrowserChrome::HandleButtonPressed(ChromeViewId view_id) {
         case ChromeViewId::kRailAgentKeycap:
             host_->ToggleAgentPanel();
             return;
+        case ChromeViewId::kDownloadsButton:
+            host_->ExecuteBrowserCommand(BrowserCommand::kShowDownloads);
+            return;
         case ChromeViewId::kToolbarShare:
             host_->ExecuteBrowserCommand(BrowserCommand::kCopyTabUrl);
             host_->FocusBrowserView();
@@ -4601,6 +4679,7 @@ void BrowserChrome::ApplyControlTheme() {
     back_button_->SetBackgroundColor(navigation_surface.argb);
     forward_button_->SetBackgroundColor(navigation_surface.argb);
     share_button_->SetBackgroundColor(tokens_.surface_secondary.argb);
+    ApplyDownloadsButton();
     // The active-page card lifts to the primary surface against the tinted rail.
     active_page_->SetBackgroundColor(active_page_fill.argb);
     active_page_indicator_->SetBackgroundColor(accent.argb);

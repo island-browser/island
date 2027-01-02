@@ -3146,6 +3146,31 @@ TEST(BrowserWindowPagesTest, ConfirmationShowsInPanelStateAndMarksTheTabWaiting)
     EXPECT_EQ(answers.size(), 1U);
 }
 
+TEST(BrowserWindowPagesTest, ChoosingAnotherAgentWithdrawsOpenCards) {
+    const ScopedNoAgentEnv no_env;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    SendAgent(*window, R"({"type":"clear_context"})");  // makes the session, starts nothing
+    std::vector<agent::ConfirmationAnswer> answers;
+    window->ShowConfirmation(MakeConfirmation("c1"),
+                             [&](agent::ConfirmationAnswer a) { answers.push_back(a); });
+    ASSERT_TRUE(window->SetAgentProvider("codex"));
+    EXPECT_EQ(answers,
+              (std::vector<agent::ConfirmationAnswer>{agent::ConfirmationAnswer::kWithdrawn}));
+    EXPECT_TRUE(ListedConfirmationIds(*window).empty());
+}
+
+TEST(BrowserWindowPagesTest, StartingTheAgentAgainWithdrawsOpenCards) {
+    const ScopedNoAgentEnv no_env;
+    const ScopedAgentCommand command("\"unbalanced");  // Start fails without a process
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    std::vector<agent::ConfirmationAnswer> answers;
+    window->ShowConfirmation(MakeConfirmation("c1"),
+                             [&](agent::ConfirmationAnswer a) { answers.push_back(a); });
+    SendAgent(*window, R"({"type":"start"})");
+    EXPECT_EQ(answers,
+              (std::vector<agent::ConfirmationAnswer>{agent::ConfirmationAnswer::kWithdrawn}));
+}
+
 TEST(BrowserWindowPagesTest, AnsweringTrustAddsTheSiteAndAllows) {
     const ScopedNoAgentEnv no_env;
     CefRefPtr<BrowserWindow> window = MakeWindow();
