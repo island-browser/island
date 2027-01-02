@@ -45,6 +45,8 @@
 #include "devtools_bridge.h"
 #include "displayed_tab.h"
 #include "download_guard.h"
+#include "download_list.h"
+#include "downloads_card_overlay.h"
 #include "favorite_tabs.h"
 #include "find_bar_model.h"
 #include "find_bar_overlay.h"
@@ -187,6 +189,7 @@ class BrowserWindow : public CefClient,
                       public PermissionCardHost,
                       public CefPermissionHandler,
                       public CheatsheetOverlayHost,
+                      public DownloadsCardHost,
                       public WelcomeFlowHost,
                       public LocalPageDelegate,
                       public NavigationObserver {
@@ -528,6 +531,8 @@ class BrowserWindow : public CefClient,
     // Headless windows have no CEF task queue: scheduling records the task without posting it.
     void DisableUiTaskPostingForTest() { ui_tasks_enabled_for_test_ = false; }
     void SetStartSurfaceForTest(bool start) { SetStartSurface(start); }
+    // The delayed close of a sidebar opened for an edit; headless windows post no timer.
+    void FinishTransientSidebarCollapseForTest() { FinishTransientSidebarCollapse(); }
     // Real-gate seams: headless tests identify the tab represented by the content slot and drive
     // the same creation-age, generation and fallback callbacks production uses.
     void SetViewSwapTimeForTest(std::chrono::milliseconds since_epoch);
@@ -1004,6 +1009,11 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::vector<TabSleepInput> SleepInputsForTest() const {
         return CollectSleepInputs();
     }
+    [[nodiscard]] const TabSleepPolicy& sleep_policy_for_test() const noexcept {
+        return sleep_policy_;
+    }
+    // The sleep sweep's choice at |now|, without closing anything.
+    [[nodiscard]] std::vector<TabId> ExpiredSleepTabs(TabSleepPolicy::Clock::time_point now);
     // The URL a tab recreates from (ordinary or virtual). Empty when the tab is unknown.
     [[nodiscard]] std::optional<std::string> TabStartupUrlForTest(TabId id) const;
     // Agent ownership: only an ordinary tab the agent opened belongs to the agent. A favorite's
@@ -1050,6 +1060,16 @@ class BrowserWindow : public CefClient,
     // Opens the rename overlay for the active space. Menu-driven on macOS (no
     // key equivalent); F2 is the cross-platform accelerator.
     void BeginSpaceRenaming();
+    // Turns the active tab's sidebar row into a name field.
+    void BeginTabRenaming();
+    // Ends a rename whose tab was closed or is no longer the selected one, keeping what was typed.
+    void EndStaleTabRename();
+    // std::nullopt keeps the old name.
+    void OnTabRenameFinished(std::optional<std::string> name, bool refocus_page) override;
+    void OnTabRenameEdited(std::string_view text) override;
+    [[nodiscard]] std::optional<TabId> renaming_tab_for_test() const noexcept {
+        return renaming_tab_;
+    }
     // Opens the active space's menu (space_menu.h) as a palette listing: rename, change icon,
     // colour presets, new space, delete space. Shown only while open, like the icon picker. A
     // click on the active space's segment reaches it through ShowSpaceMenu; the dev action
@@ -1179,6 +1199,9 @@ class BrowserWindow : public CefClient,
     void OnFindMatchCaseChanged(bool match_case) override;
     void OnFindCloseRequested() override;
     void OnCheatsheetCloseRequested(bool refocus_page) override;
+    void OnDownloadAction(DownloadKey key, DownloadAction action) override;
+    void OnDownloadsClear() override;
+    void OnDownloadsCardCloseRequested(bool refocus_page) override;
 
     void OnWelcomeThemeChanged(ThemePreference preference) override;
     void OnWelcomeCompleted(const std::vector<ImportSource>& sources) override;
@@ -1187,6 +1210,9 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override;
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override;
     CefRefPtr<CefAudioHandler> GetAudioHandler() override { return this; }
+    // A page started or stopped using the camera or the microphone; such a tab does not sleep.
+    void OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool has_video_access,
+                             bool has_audio_access) override;
     // Used only as the sign that a tab became audible; it never captures.
     bool GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioParameters& params) override;
     void OnAudioStreamStarted(CefRefPtr<CefBrowser>, const CefAudioParameters&, int) override {}
@@ -1538,6 +1564,22 @@ class BrowserWindow : public CefClient,
     void UpdateAnchoredOverlayBounds();
     void ScheduleAnchoredOverlayBounds();
     void ToggleCheatsheet();
+    // --- The downloads list (browser_window_downloads.cc) ---
+    void RecordDownloadStart(CefRefPtr<CefBrowser> browser, CefDownloadItem& item,
+                             const std::filesystem::path& target);
+    void RecordDownloadUpdate(int browser_id, CefDownloadItem& item);
+    // Nothing more will be heard of this page's downloads.
+    void ForgetDownloadPage(int browser_id);
+    void RefreshDownloads();
+    void ToggleDownloadsCard();
+    void CloseDownloadsCard(bool refocus_page);
+    void RunDownloadAction(DownloadKey key, DownloadAction action);
+    void ClearDownloads();
+    [[nodiscard]] DipRect DownloadsAnchorBounds() const;
+    [[nodiscard]] DipRect DownloadsAreaBounds() const;
+    [[nodiscard]] bool downloads_card_open() const noexcept {
+        return downloads_card_ != nullptr && downloads_card_->visible();
+    }
     // Escape, the close button and ⌘/ hand the keyboard back to the page; a click elsewhere
     // (a palette opening, a click in the page) keeps the focus it moved.
     void CloseCheatsheet(bool refocus_page);
@@ -1612,7 +1654,7 @@ class BrowserWindow : public CefClient,
     // (and each open report page its report and theme).
     void RenderStartPages();
     void RenderStartShortcuts();
-    [[nodiscard]] bool RenderSettingsPages();
+    void RenderSettingsPages();
     [[nodiscard]] bool RenderSettingsFrame(Tab& tab, CefRefPtr<CefFrame> frame);
     [[nodiscard]] std::optional<std::string> SettingsRenderState(const Tab& tab) const;
     void RenderReportFrame(CefRefPtr<CefFrame> frame, std::string_view id) const;
@@ -1962,6 +2004,18 @@ class BrowserWindow : public CefClient,
     void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
+    std::optional<TabId> renaming_tab_;
+    // What the tab's row says.
+    [[nodiscard]] std::string RowTitle(const Tab& tab) const;
+    // The shown title when the field opened, and what has been typed since (nullopt: nothing).
+    std::string rename_start_;
+    std::optional<std::string> rename_typed_;
+    // Tabs (by TabId value) the agent's current task has worked with; they do not sleep.
+    std::unordered_set<std::uint64_t> agent_task_tabs_;
+    [[nodiscard]] bool AgentTaskUses(TabId tab) const;
+    void NoteAgentTaskTab(TabId tab);
+    // The tabs each "Collect from tabs" prompt names.
+    std::map<std::string, std::vector<TabId>> collect_tabs_;
     // On from the moment a Research turn is sent until another kind of message goes to the agent,
     // so a call that arrives after the run ended or was stopped is still held to the rule.
     bool research_read_only_ = false;
@@ -2275,6 +2329,11 @@ class BrowserWindow : public CefClient,
     std::optional<std::uint32_t> tinted_space_color_;
 
     DownloadGuard downloads_;
+    // What the downloads card lists, until Island quits.
+    DownloadList download_list_;
+    std::unique_ptr<DownloadsCardOverlay> downloads_card_;
+    // Set while the toolbar's Downloads button is being handled.
+    bool downloads_button_pressed_ = false;
     // The pages that started downloads, to notice the ones that have since closed (Peek too).
     std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
     // Destroys a page its tab no longer holds. With `keep_downloads`, a page with a running

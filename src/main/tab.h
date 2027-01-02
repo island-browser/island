@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "include/cef_browser.h"
@@ -12,6 +13,7 @@
 #include "include/views/cef_browser_view.h"
 #include "navigation_state.h"
 #include "tab_id.h"
+#include "tab_name.h"
 
 class CefBrowserView;
 class CefBrowser;
@@ -46,6 +48,15 @@ class Tab {
     // The row title everyone shows (sidebar, agent tab list): the page title, else a never-shown
     // web page (a background research page) names its host, else "Island".
     [[nodiscard]] std::string DisplayTitle() const;
+
+    // The name the person gave the tab; empty when they did not. It is theirs until the tab
+    // closes: navigation, sleep and restart keep it. History and bookmarks use the page's title.
+    void SetCustomTitle(std::string_view title) { custom_title_ = SanitizeTabName(title); }
+    [[nodiscard]] const std::string& custom_title() const noexcept { return custom_title_; }
+    // What the person's own views call the tab: their name, else DisplayTitle().
+    [[nodiscard]] std::string ShownName() const {
+        return custom_title_.empty() ? DisplayTitle() : custom_title_;
+    }
 
     // Arc-style pinned tabs sit in their own group at the top of the sidebar
     // and persist with the session. Ordering is the Space's job (SetTabPinned).
@@ -131,6 +142,10 @@ class Tab {
     // frame). Nothing says when it stops, so the tab stays awake until the main page navigates.
     void SetUnexplainedSound(bool heard) noexcept { unexplained_sound_ = heard; }
     [[nodiscard]] bool unexplained_sound() const noexcept { return unexplained_sound_; }
+    // The page is using the camera or the microphone. Belongs to the browser, so SetBrowser
+    // clears it.
+    void SetCapturing(bool capturing) noexcept { capturing_ = capturing; }
+    [[nodiscard]] bool capturing() const noexcept { return capturing_; }
     void SetSleeping(bool sleeping) noexcept { sleeping_ = sleeping; }
     [[nodiscard]] bool sleeping() const noexcept { return sleeping_; }
     void SetSavedScroll(double x, double y) noexcept {
@@ -147,10 +162,12 @@ class Tab {
     TabId id_;
     bool sleeping_ = false;
     bool unexplained_sound_ = false;
+    bool capturing_ = false;
     bool has_saved_scroll_ = false;
     double saved_scroll_x_ = 0.0;
     double saved_scroll_y_ = 0.0;
     std::string startup_url_;
+    std::string custom_title_;
     bool pinned_ = false;
     bool opened_by_agent_ = false;
     bool asks_again_ = false;

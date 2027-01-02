@@ -118,7 +118,7 @@ std::optional<DipRect> DevWindowBounds(std::string_view point, std::span<const D
 }
 
 std::string_view DevActionSelectorName(std::string_view action) {
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 21> kActions = {{
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 22> kActions = {{
         {"welcome", "showWelcome:"},
         {"theme:system", "useSystemTheme:"},
         {"theme:light", "useLightTheme:"},
@@ -138,6 +138,7 @@ std::string_view DevActionSelectorName(std::string_view action) {
         {"new_space", "newSpace:"},
         {"confirm_delete_space", "closeSpace:"},
         {"rename_space", "beginSpaceRenaming:"},
+        {"rename_tab", "beginTabRenaming:"},
         {"space_menu", "openSpaceMenu:"},
         {"cheatsheet", "showCheatsheet:"},
     }};

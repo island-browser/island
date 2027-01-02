@@ -15,6 +15,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- A downloads list. A button appears with the first download and opens the list, from Cmd/Ctrl+Shift+J
+  too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
+  never opened from it.
+- Rename a tab: Tab > Rename Tab, or "Rename tab" in the command palette, then type in the
+  sidebar row. An empty name brings the page's title back.
 - Copy a clean link: "Copy clean link" and "Copy clean page link" in the page menu, and the
   "Copy clean tab URL" command (no shortcut by default). Known tracking parameters (`utm_*`,
   `fbclid`, `gclid`, `dclid`, `msclkid`, `yclid`, `mc_eid`, `igshid`) are left out; every other
@@ -22,6 +27,13 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   only for now; Windows and Linux copy is tracked in #92.
 - Paste a list of addresses, one per line, into the address field and press Enter: each opens in
   its own tab. More than five asks first, and more than 30 opens nothing and says why.
+
+### Fixed
+
+- The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools, and open permission cards close when the agent changes.
+- All tabs, History and Bookmarks no longer open empty or out of date while a Settings tab is open.
+- A tab that is using the camera or the microphone, or that the agent is working with, no longer
+  goes to sleep.
 
 ## [0.12.0] - 2027-01-02
 
