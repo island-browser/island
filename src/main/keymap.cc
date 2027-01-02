@@ -45,6 +45,7 @@ constexpr std::array<KeyActionInfo, kKeyActionCount> kActions = {{
     {KeyAction::kNextSpace, "next_space", "Next space", "Mod+Alt+Down"},
     {KeyAction::kPreviousSpace, "previous_space", "Previous space", "Mod+Alt+Up"},
     {KeyAction::kCopyTabUrl, "copy_url", "Copy tab URL", "Mod+Shift+C"},
+    {KeyAction::kCopyCleanTabUrl, "copy_clean_url", "Copy clean tab URL", ""},
     {KeyAction::kNextTabAlternate, "next_tab_alt", "Next tab (alternate)", "Control+Tab"},
     {KeyAction::kPreviousTabAlternate, "previous_tab_alt", "Previous tab (alternate)",
      "Control+Shift+Tab"},

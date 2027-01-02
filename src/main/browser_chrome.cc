@@ -582,6 +582,8 @@ std::string AddressErrorMessage(const std::optional<AddressError>& error) {
             return "Enter an allowed address host.";
         case AddressError::kInvalidPort:
             return "Enter a valid address port.";
+        case AddressError::kTooManyAddresses:
+            return "Paste up to 30 addresses at a time.";
     }
     return "";
 }

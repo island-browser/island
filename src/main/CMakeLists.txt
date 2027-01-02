@@ -6,6 +6,8 @@ add_library(island_browser_core STATIC
     address_bar_model.cc
     address_suggestions.cc
     address_input.cc
+    address_list.cc
+    clean_link.cc
     agent_context.cc
     agent_navigation.cc
     local_page.cc

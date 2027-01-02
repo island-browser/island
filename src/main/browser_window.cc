@@ -18,6 +18,7 @@
 #include <system_error>
 #include <utility>
 
+#include "address_list.h"
 #include "agent_context.h"
 #include "app_icon.h"
 #include "app_resources.h"
@@ -25,6 +26,7 @@
 #include "cef_address_parser.h"
 #include "cef_update_fetcher.h"
 #include "cert_error_page.h"
+#include "clean_link.h"
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
@@ -852,6 +854,14 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             return;
         }
+        case BrowserCommand::kCopyCleanTabUrl: {
+            const Tab* tab = ShownTab();
+            const std::string url = tab != nullptr ? WebUrlOf(*tab) : std::string();
+            if (!url.empty()) {
+                static_cast<void>(clipboard_writer_(CleanTrackingParameters(url)));
+            }
+            return;
+        }
         case BrowserCommand::kNewSpace: {
             DetachActiveTabObservers();
             const std::size_t created_index = spaces_.size();
@@ -1561,6 +1571,8 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
         ExecuteCommand(BrowserCommand::kPrintPage);
     } else if (id == "save_pdf") {
         ExecuteCommand(BrowserCommand::kSaveAsPdf);
+    } else if (id == "copy_clean_url") {
+        ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
     } else if (id == "open_history") {
         OpenHistoryPage();
     } else if (id == "open_bookmarks" || id == "import_bookmarks") {
@@ -4896,6 +4908,42 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     }
 
     static_cast<void>(CloseAddressSuggestions());
+    if (!site_search_.has_value()) {
+        AddressList list = ParseAddressList(draft);
+        // A line that is not accepted as it stands makes the text not a list: OpenNewTab would
+        // turn it into a search for the address, and say nothing.
+        if (list.kind == AddressListKind::kList &&
+            !std::ranges::all_of(list.urls, [this](const std::string& url) {
+                return address_validator_(url).is_valid();
+            })) {
+            list.kind = AddressListKind::kNotAList;
+        }
+        if (list.kind == AddressListKind::kTooLong) {
+            address_bar_model_.SetEditText(std::string(draft));
+            static_cast<void>(address_bar_model_.Submit(
+                ValidatedAddress{.url = {}, .error = AddressError::kTooManyAddresses}));
+            if (chrome_ != nullptr) {
+                chrome_->OnAddressChanged(address_bar_model_.snapshot());
+            }
+            return;  // the field keeps the text and says why nothing opened
+        }
+        if (list.kind == AddressListKind::kList) {
+            DropSiteSearch();
+            const bool opens_now = !AddressListNeedsConfirmation(list.urls.size());
+            RequestOpenAddressList(list.urls);
+            // The list has been taken: leave editing, so the field shows its committed text.
+            address_bar_model_.Blur();
+            if (chrome_ != nullptr) {
+                chrome_->OnAddressChanged(address_bar_model_.snapshot());
+            }
+            // With a card up, the palette keeps the keyboard; focusing the page here would cut
+            // it off.
+            if (opens_now) {
+                FocusBrowserView();
+            }
+            return;
+        }
+    }
     std::string input(draft);
     if (site_search_.has_value()) {
         input = BuildSiteSearchUrl(*site_search_->site, draft, SystemLocale());
@@ -5257,6 +5305,9 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
     const bool has_link = IsWebUrl(params->GetLinkUrl().ToString());
     if (has_link) {
         model->AddItem(MENU_ID_USER_FIRST, "Open in peek");
+#if defined(OS_MAC)  // copying does nothing elsewhere yet (#92)
+        model->AddItem(MENU_ID_USER_FIRST + kCopyCleanLinkMenuOffset, "Copy clean link");
+#endif
     }
     const Tab* tab = FindTabByBrowser(browser);
     const bool on_web_page = tab != nullptr && IsWebUrl(tab->navigation_state().snapshot().url);
@@ -5265,6 +5316,9 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
         if (!label.empty()) {
             model->AddItem(MENU_ID_USER_FIRST + kRouteMenuOffset, label);
         }
+#if defined(OS_MAC)
+        model->AddItem(MENU_ID_USER_FIRST + kCopyCleanPageMenuOffset, "Copy clean page link");
+#endif
     }
     const bool has_selection =
         on_web_page && !TrimmedCopy(params->GetSelectionText().ToString()).empty();
@@ -5291,6 +5345,13 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
         DeferPeek(params->GetLinkUrl().ToString());
         return true;
     }
+    if (command_id == MENU_ID_USER_FIRST + kCopyCleanLinkMenuOffset) {
+        const std::string link = params->GetLinkUrl().ToString();
+        if (IsWebUrl(link)) {
+            static_cast<void>(clipboard_writer_(CleanTrackingParameters(link)));
+        }
+        return true;
+    }
     const Tab* tab = FindTabByBrowser(browser);
     if (tab == nullptr) {
         return false;
@@ -5298,6 +5359,10 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
     const NavigationSnapshot& nav = tab->navigation_state().snapshot();
     if (command_id == MENU_ID_USER_FIRST + kRouteMenuOffset) {
         return RunRoutingMenuCommand(kRouteMenuOffset, nav.url);
+    }
+    if (command_id == MENU_ID_USER_FIRST + kCopyCleanPageMenuOffset) {
+        static_cast<void>(clipboard_writer_(CleanTrackingParameters(nav.url)));
+        return true;
     }
     return RunAgentMenuCommand(command_id - MENU_ID_USER_FIRST,
                                {.title = nav.page_title,
@@ -6175,6 +6240,9 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
             return;
         case KeyAction::kCopyTabUrl:
             ExecuteCommand(BrowserCommand::kCopyTabUrl);
+            return;
+        case KeyAction::kCopyCleanTabUrl:
+            ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
             return;
         case KeyAction::kFindInPage:
             ExecuteCommand(BrowserCommand::kFindInPage);
@@ -8061,6 +8129,7 @@ void BrowserWindow::ShowSearchPalette() {
 void BrowserWindow::ShowCommandPalette() {
     CEF_REQUIRE_UI_THREAD();
     pending_space_delete_.reset();
+    pending_address_list_.reset();
     // The palette opens in its ordinary mode. A flag left over from the icon picker or the space
     // menu would make the next submit act on that old listing and drop a normal command.
     space_icon_picker_open_ = false;
@@ -8215,6 +8284,10 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                         .title = "Save as PDF\xE2\x80\xA6",
                         .icon = PaletteRowIcon::kGlobe,
                         .shortcut_action_id = "save_pdf"});
+    commands.push_back({.id = "copy_clean_url",
+                        .title = "Copy clean tab URL",
+                        .icon = PaletteRowIcon::kGlobe,
+                        .shortcut_action_id = "copy_clean_url"});
     commands.push_back(
         {.id = "open_history", .title = "Open History", .icon = PaletteRowIcon::kHistory});
     commands.push_back({.id = "rename_tab", .title = "Rename tab"});
@@ -8411,6 +8484,21 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
     if (closing_) {
         return;
     }
+    if (pending_address_list_.has_value()) {
+        const bool list_card_row =
+            selection.kind == PaletteEntryKind::kCommand &&
+            (selection.command.id == kAddressListOpenCommand ||
+             selection.command.id == kAddressListCancelCommand);
+        // Any other card or command replaces the list card, so the list is dropped.
+        const auto pending_list = std::exchange(pending_address_list_, std::nullopt);
+        if (list_card_row) {
+            if (selection.command.id == kAddressListOpenCommand && pending_list.has_value()) {
+                OpenAddressList(*pending_list);
+            }
+            FocusBrowserView();
+            return;
+        }
+    }
     if (const auto pending = std::exchange(pending_space_delete_, std::nullopt)) {
         if (selection.kind == PaletteEntryKind::kCommand &&
             selection.command.id == kConfirmDeleteSpaceCommand) {
@@ -8476,6 +8564,7 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
 void BrowserWindow::OnCommandPaletteDismissed() {
     CEF_REQUIRE_UI_THREAD();
     pending_space_delete_.reset();
+    pending_address_list_.reset();
     space_icon_picker_open_ = false;
     space_menu_open_ = false;
     // Escape restores focus to the invocation point, which is the browser view

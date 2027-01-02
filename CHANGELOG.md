@@ -20,6 +20,13 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   never opened from it.
 - Rename a tab: Tab > Rename Tab, or "Rename tab" in the command palette, then type in the
   sidebar row. An empty name brings the page's title back.
+- Copy a clean link: "Copy clean link" and "Copy clean page link" in the page menu, and the
+  "Copy clean tab URL" command (no shortcut by default). Known tracking parameters (`utm_*`,
+  `fbclid`, `gclid`, `dclid`, `msclkid`, `yclid`, `mc_eid`, `igshid`) are left out; every other
+  part of the address stays the same. The ordinary copy does not change. Copying works on macOS
+  only for now; Windows and Linux copy is tracked in #92.
+- Paste a list of addresses, one per line, into the address field and press Enter: each opens in
+  its own tab. More than five asks first, and more than 30 opens nothing and says why.
 
 ### Fixed
 

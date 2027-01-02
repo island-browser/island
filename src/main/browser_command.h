@@ -43,6 +43,8 @@ enum class BrowserCommand : std::uint8_t {
     kNextSpace,
     kPreviousSpace,
     kCopyTabUrl,
+    // Copies the active tab's URL without tracking parameters (clean_link.h).
+    kCopyCleanTabUrl,
     // Find in page: opens (or refocuses) the find bar; next/previous step through matches.
     kFindInPage,
     kFindNext,
@@ -73,6 +75,7 @@ enum class BrowserCommand : std::uint8_t {
         case BrowserCommand::kFindNext:
         case BrowserCommand::kFindPrevious:
         case BrowserCommand::kCopyTabUrl:
+        case BrowserCommand::kCopyCleanTabUrl:
             return true;
         default:
             return false;
