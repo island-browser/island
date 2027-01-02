@@ -1,5 +1,7 @@
 #include "session_store.h"
 
+#include "tab_name.h"
+
 #include <cctype>
 #include <charconv>
 #include <cstdint>
@@ -54,6 +56,10 @@ void WriteTabState(json::Writer& w, const TabState& tab) {
     if (!tab.group_label.empty()) {
         w.Key("group_label");
         w.StringValue(tab.group_label);
+    }
+    if (!tab.custom_title.empty()) {
+        w.Key("custom_title");
+        w.StringValue(tab.custom_title);
     }
     if (tab.opened_by_agent) {
         w.Key("opened_by_agent");
@@ -295,6 +301,10 @@ LoadResult ParseSessionState(const json::Value& root) {
                     return {SessionState::Default(), SessionError::kSchemaError};
                 }
                 tab_state.group_label = label->string_val;
+            }
+            if (const json::Value* name = tab_val.FindMember("custom_title");
+                name != nullptr && name->IsString()) {
+                tab_state.custom_title = SanitizeTabName(name->string_val);
             }
             if (const json::Value* opened = tab_val.FindMember("opened_by_agent")) {
                 if (opened->type != json::Type::kBool) {

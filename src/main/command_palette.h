@@ -29,6 +29,8 @@ struct PaletteTabEntry {
     TabId id;
     std::string title;
     std::string url;
+    // The page's title when the person renamed the tab, so a search finds either; else empty.
+    std::string page_title;
 
     bool operator==(const PaletteTabEntry&) const = default;
 };

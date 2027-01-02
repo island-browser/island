@@ -472,6 +472,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
                 tab.SetStartupUrl(address.url);
             }
             tab.SetPinned(tab_state.pinned && !stale_parents.contains(tab_state.id));
+            tab.SetCustomTitle(tab_state.custom_title);
             tab.SetOpenedByAgent(tab_state.opened_by_agent);
             tab.SetAsksAgain(tab_state.confirm_saved_access);
             if (tab_state.group_parent.has_value() &&
@@ -546,7 +547,7 @@ SessionState BrowserWindow::BuildSessionState() const {
             space_state.tabs.push_back(
                 TabState{tab.id(), std::move(url), tab.pinned(), group_parent,
                          group_parent.has_value() ? tab.group_label() : "", tab.opened_by_agent(),
-                         tab.asks_again()});
+                         tab.asks_again(), tab.custom_title()});
         }
         if (space_state.tabs.empty()) {
             continue;
@@ -725,6 +726,9 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             return;
         }
+        case BrowserCommand::kRenameTab:
+            BeginTabRenaming();
+            return;
         case BrowserCommand::kSelectLastTab: {
             const std::size_t count = active_space().tab_count();
             if (count > 0) {
@@ -1589,6 +1593,10 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
         if (const auto pattern = CurrentMatchedRoutePattern()) {
             static_cast<void>(StopRoutingHost(*pattern));
         }
+    } else if (id == "rename_tab") {
+        // After the palette has closed and handed focus back.
+        CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::BeginTabRenaming,
+                                                                CefRefPtr<BrowserWindow>(this))));
     } else if (id == "sleep_inactive_tabs") {
         static_cast<void>(SleepInactiveTabsNow());
     } else if (id == "agent_tasks") {
@@ -2141,8 +2149,13 @@ std::string BrowserWindow::TabOverviewStateJson() const {
                 Value::MakeObject()
                     .Set("id", Value::String(std::to_string(tab.id().value)))
                     .Set("index", Value::Int(static_cast<std::int64_t>(tab_index)))
-                    .Set("title", Value::String(nav.page_title.empty() ? std::string("New Tab")
-                                                                       : nav.page_title))
+                    .Set("title",
+                         Value::String(!tab.custom_title().empty() ? tab.custom_title()
+                                       : nav.page_title.empty()    ? std::string("New Tab")
+                                                                   : nav.page_title))
+                    .Set("page_title", Value::String(tab.custom_title().empty()
+                                                         ? std::string()
+                                                         : nav.page_title))
                     .Set("url",
                          Value::String(OverviewUrl(nav.url.empty() ? tab.startup_url() : nav.url)))
                     // The overview marks the persisted/tab-strip selection, even if a favorite
@@ -3403,6 +3416,9 @@ bool BrowserWindow::CanStopLoading() const {
 }
 
 bool BrowserWindow::CanStopLoadingWithEscape() const {
+    if (renaming_tab_.has_value()) {
+        return false;  // Escape cancels the name being typed.
+    }
     if (close_card_asking() || DialogBrowserToShow().has_value() || notice_ != nullptr ||
         downloads_card_open()) {
         return true;
@@ -6870,6 +6886,7 @@ bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
 void BrowserWindow::UpdateChromeCollections() {
     CEF_REQUIRE_UI_THREAD();
     CancelStaleConfirmations();
+    EndStaleTabRename();
     MarkSessionDirty();
     if (chrome_ == nullptr || closing_) {
         return;
@@ -7449,7 +7466,7 @@ SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
         const bool settings = IsSettingsPageUrl(EffectiveUrl(tab));
         const auto* group = space.workspace().ForTab(tab.id());
         snapshot.tabs.push_back(
-            {.title = settings ? "Settings" : tab.DisplayTitle(),
+            {.title = RowTitle(tab),
              .active = is_active,
              .pinned = tab.pinned(),
              .favicon = tab.favicon(),
@@ -7460,7 +7477,9 @@ SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
              // R15: the shown tab is the favorite, not this selected tab.
              .behind_favorite = is_active && favorite_shown,
              .collection = group ? group->name : "",
-             .folded = group && group->collapsed});
+             .folded = group && group->collapsed,
+             .page_title = tab.custom_title().empty() ? "" : tab.DisplayTitle(),
+             .renaming = renaming_tab_ == tab.id()});
     }
     if (const std::optional<BookmarkablePage> page = CurrentBookmarkablePage(); page.has_value()) {
         // The cheap http(s) check comes first, so internal pages never reach the validator. The
@@ -8065,9 +8084,12 @@ void BrowserWindow::ShowCommandPalette() {
     tab_visuals.reserve(active_space().tab_count());
     for (const Tab& tab : active_space().tabs()) {
         const NavigationSnapshot& nav = tab.navigation_state().snapshot();
+        const std::string page_title = nav.page_title.empty() ? "Island" : nav.page_title;
+        const bool renamed = !tab.custom_title().empty();
         tabs.push_back({.id = tab.id(),
-                        .title = nav.page_title.empty() ? "Island" : nav.page_title,
-                        .url = nav.url});
+                        .title = renamed ? tab.custom_title() : page_title,
+                        .url = nav.url,
+                        .page_title = renamed ? page_title : std::string()});
         tab_visuals.push_back({.id = tab.id(), .favicon = tab.favicon()});
     }
     std::vector<PaletteSpaceEntry> spaces;
@@ -8195,6 +8217,7 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                         .shortcut_action_id = "save_pdf"});
     commands.push_back(
         {.id = "open_history", .title = "Open History", .icon = PaletteRowIcon::kHistory});
+    commands.push_back({.id = "rename_tab", .title = "Rename tab"});
     commands.push_back({.id = "sleep_inactive_tabs",
                         .title = "Sleep inactive tabs now",
                         .icon = PaletteRowIcon::kMoon});
@@ -9203,7 +9226,7 @@ void BrowserWindow::BeginTransientSidebarExpand() {
 
 void BrowserWindow::ScheduleTransientSidebarCollapse() {
     constexpr int kTransientCollapseGraceMs = 200;
-    if (closing_ || !sidebar_state_.transient_expanded()) {
+    if (closing_ || !sidebar_state_.transient_expanded() || !ui_tasks_enabled_for_test_) {
         return;
     }
     CefPostDelayedTask(
@@ -9214,8 +9237,10 @@ void BrowserWindow::ScheduleTransientSidebarCollapse() {
 }
 
 void BrowserWindow::FinishTransientSidebarCollapse() {
-    // A new edit started inside the grace period keeps the sidebar open.
-    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting) {
+    // A new edit started inside the grace period keeps the sidebar open, and so does a tab
+    // rename, whose end then closes it.
+    if (address_bar_model_.snapshot().mode == AddressBarMode::kResting &&
+        !renaming_tab_.has_value()) {
         EndTransientSidebarExpand();
     }
 }
