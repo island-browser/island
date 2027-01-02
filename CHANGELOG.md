@@ -13,6 +13,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Fixed
+
+- The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools, and open permission cards close when the agent changes.
+
 ## [0.12.0] - 2027-01-02
 
 ### Added
@@ -74,7 +78,6 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
-- The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools, and open permission cards close when the agent changes.
 - Quit and closing the window work the first time while History, Bookmarks or All tabs is open (#326).
 - macOS and Linux: page text sent to the agent is treated as plain text.
 - macOS: the focused address field's ring has one width all the way round and follows its rounded
