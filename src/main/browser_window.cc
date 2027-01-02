@@ -1214,7 +1214,9 @@ agent::AcpMcpServer BrowserWindow::PanelMcpServer(const agent::AgentEndpoint& en
     return {.name = "island-browser",
             .url = endpoint.url(),
             .bearer_token = endpoint.panel_token(),
-            .bridge_command = std::move(bridge_command)};
+            .bridge_command = std::move(bridge_command),
+            .issue_token = [key = endpoint.panel_key()] { return key->Issue(); },
+            .revoke_token = [key = endpoint.panel_key()] { key->Revoke(); }};
 }
 
 std::string BrowserWindow::McpClientConfigJson(const agent::AgentEndpoint& endpoint) {
@@ -1296,6 +1298,7 @@ bool BrowserWindow::SetAgentProvider(std::string_view id) {
             AbandonInFlightTurn([this, &config] {
                 static_cast<void>(agent_session_->SwitchAgent(std::move(config)));
             });
+            CancelPendingConfirmations();
         }
     }
     RefreshAgentEntry();
@@ -3529,6 +3532,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
             SavePrefs();
         }
         static_cast<void>(agent_session_->Start(AgentConfig()));
+        CancelPendingConfirmations();  // they were the replaced agent's
     }
     ScheduleLocalPagesRender();
 }

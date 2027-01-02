@@ -50,7 +50,8 @@ std::string NegotiateVersion(std::string_view requested) {
 McpServer::McpServer(BrowserToolbox& toolbox, Dispatcher dispatcher)
     : toolbox_(toolbox), dispatcher_(std::move(dispatcher)) {}
 
-void McpServer::HandleMessage(std::string_view text, Reply reply, AgentCaller caller) {
+void McpServer::HandleMessage(std::string_view text, Reply reply, AgentCaller caller,
+                              std::function<bool()> admitted) {
     jsonrpc::Message message = jsonrpc::Classify(text);
     switch (message.kind) {
         case jsonrpc::MessageKind::kInvalid:
@@ -110,7 +111,12 @@ void McpServer::HandleMessage(std::string_view text, Reply reply, AgentCaller ca
             arguments = *args;
         }
         dispatcher_([this, id, caller, tool = std::string(name), arguments = std::move(arguments),
-                     reply = std::move(reply)]() mutable {
+                     reply = std::move(reply), admitted = std::move(admitted)]() mutable {
+            if (admitted && !admitted()) {
+                reply(jsonrpc::MakeError(id, jsonrpc::kInvalidRequest,
+                                         "The agent that made this call has been stopped"));
+                return;
+            }
             toolbox_.Call(
                 tool, arguments,
                 [id, reply = std::move(reply)](ToolResult result) {
