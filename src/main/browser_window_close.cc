@@ -35,6 +35,7 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
         const std::pair<int, std::uint32_t> key{browser->GetIdentifier(), download_item->GetId()};
         downloads_.Update(key.first, key.second, download_item->IsInProgress(),
                           download_item->GetTotalBytes());
+        RecordDownloadUpdate(key.first, *download_item);
         if (callback != nullptr && download_item->IsInProgress()) {
             download_callbacks_[key] = callback;
             if (downloads_.Stopped(key.first, key.second)) {
@@ -58,6 +59,7 @@ std::size_t BrowserWindow::DownloadsAtStake(const CloseQuestion& question) {
     for (const auto& [id, browser] : download_browsers_) {
         if (!browser->IsValid()) {
             downloads_.BrowserClosed(id);
+            ForgetDownloadPage(id);
         }
     }
     return downloads_.Running(question.space);
@@ -259,6 +261,7 @@ void BrowserWindow::BringForwardForCloseCard() {
 bool BrowserWindow::ShowCloseCard(std::size_t downloads) {
     // The question takes the notice's place until it is answered.
     notice_.reset();
+    CloseDownloadsCard(/*refocus_page=*/false);
     // The address list would lie over the card.
     static_cast<void>(CloseAddressSuggestions());
     // The question is about the browser, not the page: it needs the window back.

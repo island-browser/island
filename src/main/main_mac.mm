@@ -996,6 +996,7 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     run(view_menu, @"Show or Hide Sidebar", island::KeyAction::kHideSidebar);
     bound(view_menu, @"Toggle Agent", @selector(toggleAgentPanel:),
           island::KeyAction::kToggleAgentPanel);
+    run(view_menu, @"Downloads", island::KeyAction::kShowDownloads);
     AddSeparator(view_menu);
     bound(view_menu, @"Reload", @selector(reload:), island::KeyAction::kReload);
     run(view_menu, @"Reload Ignoring Cache", island::KeyAction::kReloadIgnoringCache);

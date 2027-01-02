@@ -84,6 +84,7 @@ enum class PaletteRowIcon : std::uint8_t {
     kMoon,
     kTable,
     kPalette,
+    kDownload,
 };
 
 // A palette command: an action of the browser rather than a destination. `id` is the stable
