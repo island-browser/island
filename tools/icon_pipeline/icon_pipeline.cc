@@ -30,7 +30,7 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr std::string_view kLockHash =
-    "e20b51d13987ff390a79a7a79ef0f0cea04cce62344e7e98330bc7fb86481660";
+    "3ab2224d4fce6208d2766af8139598c38ec818158b905b2a888765e2f2ee761e";
 constexpr std::array<int, 4> kDips = {13, 15, 16, 17};
 constexpr std::array<int, 2> kScales = {1, 2};
 
@@ -45,7 +45,7 @@ struct Tone {
     std::string_view hex;
 };
 
-constexpr std::array<Icon, 43> kIcons = {
+constexpr std::array<Icon, 46> kIcons = {
     {{"chevron-left", "chevron-left.svg",
       "83b0681aa38bf55e9d52a1e4b4cced624abe1fe7678ecafda133a574f1161d93"},
      {"chevron-right", "chevron-right.svg",
@@ -107,7 +107,13 @@ constexpr std::array<Icon, 43> kIcons = {
      {"rare-bottle", "rare-bottle.svg",
       "f2c58b441fd1097d1654a2b624cbab1a8a7ca89ce8fd52a1a68c31b356909d2b"},
      {"rare-octopus", "rare-octopus.svg",
-      "2691ec4e32be1a58c3bf9660d2ac6e8cbc03633fe55734d4d7cbb646f8c73efc"}}};
+      "2691ec4e32be1a58c3bf9660d2ac6e8cbc03633fe55734d4d7cbb646f8c73efc"},
+     {"download", "download.svg",
+      "724bbe9f8862ebf96b3df5aff41c68dca55075b0632863eaf09f7ad377838ae4"},
+     {"pause", "pause.svg",
+      "2cd368c498a7a2bd55c9ab6359d4d1da849582939f1bcc733f2a68147bda1f4a"},
+     {"play", "play.svg",
+      "852a58c760cc20f176acf03056bac96fa74f0776d0e4437231306c92dfdf39dd"}}};
 constexpr std::array<Tone, 3> kTones = {
     {{"text", "18303a"}, {"secondary", "687a7d"}, {"accent", "168c99"}}};
 

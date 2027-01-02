@@ -13,6 +13,12 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Added
+
+- A downloads list. A button appears with the first download and opens the list, from Cmd/Ctrl+Shift+J
+  too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
+  never opened from it.
+
 ### Fixed
 
 - The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools, and open permission cards close when the agent changes.

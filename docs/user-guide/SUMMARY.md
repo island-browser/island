@@ -37,6 +37,7 @@
 ## Reading and pages
 
 * [Reader view and find in page](reading/reader-and-find.md)
+* [Downloads](reading/downloads.md)
 * [Tab sleep and Peek](tabs/sleep-and-peek.md)
 
 ## Settings
