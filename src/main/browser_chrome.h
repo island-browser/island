@@ -40,6 +40,7 @@
 #include "sidebar_collection.h"
 #include "sidebar_state.h"
 #include "tab_id.h"
+#include "tab_sound.h"
 
 class CefBoxLayout;
 class CefView;
@@ -204,6 +205,8 @@ enum class ChromeViewId : int {
     // Site search in the address field: the chip for the chosen site and the "Tab" hint.
     kAddressSiteChip = 1104,
     kAddressSiteHint = 1105,
+    // A tab row's sound button, present only while the tab plays or is muted.
+    kTabStripEntrySound = 1106,
 };
 
 // What the Agent entry's status dot shows, from the agent state the window already tracks.
@@ -249,6 +252,7 @@ struct TabStripEntrySnapshot {
     // A sleeping tab (its browser released, see tab_sleep_policy.h) is drawn dimmed: faded
     // title and a reduced-alpha favicon, in the rows and in the icon rail.
     bool sleeping = false;
+    TabSoundIndicator sound = TabSoundIndicator::kNone;
     // A tab opened by research sits under its parent (the Plan tab) one level deep; the label
     // names the plan branch and is drawn as a kicker line above the first row of a run.
     std::optional<TabId> group_parent;
@@ -363,6 +367,8 @@ enum class CollectionButtonAction : std::uint8_t {
     kDismissBookmarkStatus,
     // The expanded "+ New tab" row and the collapsed rail's "+": both run kNewTab.
     kNewTab,
+    // A tab row's sound button.
+    kToggleTabSound,
 };
 
 // The accessible name of both New tab controls (the expanded row and the collapsed "+").
@@ -403,6 +409,7 @@ class BrowserChromeHost {
     virtual void SelectTab(std::size_t index) = 0;
     virtual void ToggleCollection(std::size_t) {}
     virtual void CloseTab(std::size_t index) = 0;
+    virtual void ToggleTabSoundMuted(std::size_t) {}
     virtual void SelectSpace(std::size_t index) = 0;
     // A click on the active space's segment (or rail icon) opens its menu (space_menu.h); a
     // click on any other space selects it through SelectSpace.
@@ -1168,10 +1175,15 @@ class BrowserChrome final : public NavigationObserver {
             if (native && NeedsGroupKicker(tabs, i)) {
                 children.push_back({ChromeViewId::kTabGroupKicker, {}});
             }
-            children.push_back({ChromeViewId::kTabStripEntry,
-                                {{ChromeViewId::kTabStripEntryFavicon, {}},
-                                 {ChromeViewId::kTabStripEntryTitle, {}},
-                                 {ChromeViewId::kTabStripEntryClose, {}}}});
+            ChromeViewTreeNode row{ChromeViewId::kTabStripEntry,
+                                   {{ChromeViewId::kTabStripEntryFavicon, {}},
+                                    {ChromeViewId::kTabStripEntryTitle, {}}}};
+            if (tabs[i].sound != TabSoundIndicator::kNone) {
+                row.children.push_back(
+                    {ChromeViewId::kTabStripEntrySound, {}, TabSoundAccessibleName(tabs[i])});
+            }
+            row.children.push_back({ChromeViewId::kTabStripEntryClose, {}});
+            children.push_back(std::move(row));
         }
         children.push_back({ChromeViewId::kTabsNewTabRow, {}, std::string(kNewTabAccessibleName)});
         return children;
@@ -1284,6 +1296,8 @@ class BrowserChrome final : public NavigationObserver {
     // matching the Phase 2 rail requirement for keyboard-focusable entries.
     [[nodiscard]] static std::string TabEntryAccessibleName(const TabStripEntrySnapshot& entry);
     [[nodiscard]] static std::string TabCloseAccessibleName(const TabStripEntrySnapshot& entry);
+    // The sound button's name says what it does.
+    [[nodiscard]] static std::string TabSoundAccessibleName(const TabStripEntrySnapshot& entry);
     // Inactive space pills show only an initial; the active one shows the name.
     [[nodiscard]] static std::string SpacePillLabel(const SpaceSwitcherEntrySnapshot& entry);
     // Typed text stays in the field and is not in the model, so while the person edits, the field
@@ -1685,6 +1699,9 @@ class BrowserChrome final : public NavigationObserver {
         CefRefPtr<CefPanel> inner;
         CefRefPtr<CefLabelButton> favicon;
         CefRefPtr<CefLabelButton> title;
+        // Null unless the tab plays or is muted.
+        CefRefPtr<CefLabelButton> sound;
+        CefRefPtr<CefImage> sound_source;
         CefRefPtr<CefLabelButton> close;
         // The glyph sources the row's edge-button images are re-rendered from (favicon or the
         // globe fallback, close or pin icon) and the live pointer state.

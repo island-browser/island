@@ -90,6 +90,7 @@ add_executable(island_tests
     remote_debugging_test.cpp
     icon_catalog_test.cpp
     tab_sleep_policy_test.cpp
+    tab_sound_test.cpp
     tab_test.cpp
     updater_test.cpp
     web_data_test.cpp

@@ -12,6 +12,7 @@
 #include "include/views/cef_browser_view.h"
 #include "navigation_state.h"
 #include "tab_id.h"
+#include "tab_sound.h"
 
 class CefBrowserView;
 class CefBrowser;
@@ -131,6 +132,8 @@ class Tab {
     // frame). Nothing says when it stops, so the tab stays awake until the main page navigates.
     void SetUnexplainedSound(bool heard) noexcept { unexplained_sound_ = heard; }
     [[nodiscard]] bool unexplained_sound() const noexcept { return unexplained_sound_; }
+    [[nodiscard]] TabSound& sound() noexcept { return sound_; }
+    [[nodiscard]] const TabSound& sound() const noexcept { return sound_; }
     void SetSleeping(bool sleeping) noexcept { sleeping_ = sleeping; }
     [[nodiscard]] bool sleeping() const noexcept { return sleeping_; }
     void SetSavedScroll(double x, double y) noexcept {
@@ -147,6 +150,7 @@ class Tab {
     TabId id_;
     bool sleeping_ = false;
     bool unexplained_sound_ = false;
+    TabSound sound_;
     bool has_saved_scroll_ = false;
     double saved_scroll_x_ = 0.0;
     double saved_scroll_y_ = 0.0;

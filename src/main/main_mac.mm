@@ -145,6 +145,8 @@
 - (void)toggleSidebar:(id)sender;
 - (void)toggleAgentPanel:(id)sender;
 - (void)togglePinTab:(id)sender;
+- (void)toggleTabMute:(id)sender;
+- (void)muteOtherTabs:(id)sender;
 - (void)openSettings:(id)sender;
 - (void)openBookmarks:(id)sender;
 - (void)openHistory:(id)sender;
@@ -344,6 +346,18 @@
 - (void)togglePinTab:(id)sender {
     if (app_ != nullptr) {
         app_->ExecuteCommand(island::BrowserCommand::kTogglePinTab);
+    }
+}
+
+- (void)toggleTabMute:(id)sender {
+    if (app_ != nullptr) {
+        app_->ExecuteCommand(island::BrowserCommand::kToggleTabMute);
+    }
+}
+
+- (void)muteOtherTabs:(id)sender {
+    if (app_ != nullptr) {
+        app_->ExecuteCommand(island::BrowserCommand::kMuteOtherTabs);
     }
 }
 
@@ -1048,6 +1062,8 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     AddSeparator(tab_menu);
     bound(tab_menu, @"Pin or Unpin Tab", @selector(togglePinTab:),
           island::KeyAction::kTogglePinTab);
+    item(tab_menu, @"Mute or Unmute Tab", @selector(toggleTabMute:), @"", 0);
+    item(tab_menu, @"Mute Other Tabs", @selector(muteOtherTabs:), @"", 0);
     item(tab_menu, @"Always Open This Site in Current Space", @selector(routeCurrentSite:), @"", 0);
     AddSeparator(tab_menu);
     bound(tab_menu, @"Split with Adjacent Tab", @selector(toggleSplit:),

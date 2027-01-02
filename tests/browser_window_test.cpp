@@ -3433,6 +3433,33 @@ TEST(BrowserWindowTest, GivenATabThatBecameAudibleWhenNoElementPlaysThenItStaysA
     EXPECT_TRUE(SleepInputFor(*window, second).playing_audio);
 }
 
+TEST(BrowserWindowTest, GivenAudibleAndMutedTabsThenMuteOthersAndCloseKeepTheStateRight) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    AppendTabs(*window, 3);
+    const auto id = [&](std::size_t index) { return window->SleepInputsForTest()[index].id; };
+    const auto indicator = [&](std::size_t index) {
+        return window->BuildSidebarCollection().tabs[index].sound;
+    };
+    window->SelectTab(0);
+    window->OnTabAudible(id(0));
+    window->OnTabAudible(id(1));
+    EXPECT_EQ(indicator(1), TabSoundIndicator::kPlaying);
+
+    window->ExecuteCommand(BrowserCommand::kMuteOtherTabs);
+    EXPECT_EQ(indicator(0), TabSoundIndicator::kPlaying);  // the tab on screen
+    EXPECT_EQ(indicator(1), TabSoundIndicator::kMuted);
+    EXPECT_EQ(indicator(2), TabSoundIndicator::kNone);  // silent tabs are left alone
+
+    window->ExecuteCommand(BrowserCommand::kToggleTabMute);
+    EXPECT_EQ(indicator(0), TabSoundIndicator::kMuted);
+    window->ToggleTabSoundMuted(0);
+    EXPECT_EQ(indicator(0), TabSoundIndicator::kPlaying);
+    EXPECT_EQ(window->SleepInputsForTest()[0].id, id(0));  // the button does not select or close
+
+    window->CloseTab(1);
+    EXPECT_EQ(indicator(1), TabSoundIndicator::kNone);
+}
+
 TEST(BrowserWindowTest, GivenAPeekWhenItsPageLoadsThenTheWindowsBlockerSeesTheRequests) {
     // The card has its own client; without this handler nothing in it is blocked.
     const CefRefPtr<BrowserWindow> window = MakeWindow();

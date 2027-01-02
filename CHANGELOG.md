@@ -15,6 +15,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- A tab that plays sound shows a speaker in the sidebar; click it to mute the tab without selecting
+  it. Mute Tab and Mute Other Tabs are in the Tab menu and the command palette. A muted tab stays
+  muted until it is closed.
 - Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
   command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
   `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups. A damaged

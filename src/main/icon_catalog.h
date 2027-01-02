@@ -31,6 +31,8 @@ enum class ChromeIcon {
     kClock,
     kMoon,
     kTable,
+    kSoundOn,
+    kSoundOff,
 };
 
 enum class ChromeIconTone {

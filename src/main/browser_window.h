@@ -904,6 +904,14 @@ class BrowserWindow : public CefClient,
     // Puts |id| to sleep unconditionally (exclusions are the caller's job): the model keeps
     // its URL, title and favicon, the browser and view are released. False when it cannot.
     bool SleepTab(TabId id, double scroll_x = 0.0, double scroll_y = 0.0);
+    // A tab became audible: its row shows it until the rounds stop finding a playing element.
+    void OnTabAudible(TabId id);
+    // Mutes a tab until it is closed or unmuted. The choice is never saved.
+    void SetTabMuted(TabId id, bool muted);
+    // Every other tab that is making a sound now, in all spaces.
+    void MuteOtherTabs();
+    // One round of asking the audible tabs whether anything still plays (posted; tests call it).
+    void RunSoundRound();
     // What the check after a tab became audible found: whether an audio or video element is
     // playing, or nothing when the page did not answer.
     void FinishSoundCheck(TabId id, std::optional<bool> element_playing);
@@ -1143,6 +1151,7 @@ class BrowserWindow : public CefClient,
     }
     void FocusBrowserView() override;
     void SetTabPinned(std::size_t index, bool pinned) override;
+    void ToggleTabSoundMuted(std::size_t index) override;
     // Bookmarks 0.9 sidebar collection (BrowserChromeHost). OpenMoreGlobalFavorites is a stub until
     // the Bookmarks page exists; it logs and does nothing.
     void ActivateFavoriteFromSidebar(FavoriteScope scope, std::uint64_t bookmark_id) override;
@@ -2049,6 +2058,16 @@ class BrowserWindow : public CefClient,
     std::unique_ptr<PeekOverlay> peek_;
     TabSleepPolicy sleep_policy_;
     std::unordered_map<std::string, SleepProbe> sleep_probes_;
+    // The running round of "is anything still playing": one token per audible tab.
+    struct SoundQuestion {
+        TabId tab;
+        int browser_id = 0;
+        bool playing = false;
+    };
+    std::unordered_map<std::string, SoundQuestion> sound_questions_;
+    bool sound_round_scheduled_ = false;
+    void ScheduleSoundRound();
+    void HandleSoundMessage(CefRefPtr<CefBrowser> browser, const std::string& text);
     // Identifiers of browsers given up on purpose: their OnBeforeClose is neither a tab teardown
     // nor, during shutdown, the window's final close.
     std::unordered_set<int> retired_browser_ids_;

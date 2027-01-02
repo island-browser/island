@@ -109,7 +109,7 @@ Template cache of rasterized space icons keyed by id, size and color (`SpaceIcon
   `tools/icon_pipeline/icon_pipeline.cc`, so update the constant with the lock; (2) add its entry to
   `kSpaceIconChoices` in `space_icon.h` (the array size changes with it); (3) run
   `tools/icon_pipeline/run.sh generate` to regenerate the PNGs and `run.sh verify` to check them; (4) update the PNG count in the root
-  `CMakeLists.txt` (`1032` now), `scripts/package_resources.py`, `resources/island/AGENTS.md` and `tools/icon_pipeline/AGENTS.md`.
+  `CMakeLists.txt` (`1080` now), `scripts/package_resources.py`, `resources/island/AGENTS.md` and `tools/icon_pipeline/AGENTS.md`.
   Icons Island draws itself and gives by chance are listed in `rare_space_icons.h` instead.
   The command palette's picker (`kSpaceIconCommandPrefix`, `space_icon_picker_open_`) and the
   switchers read that list, so they need no edit. Sessions store only the id; unknown ids load as
