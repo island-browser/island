@@ -13,6 +13,8 @@ enum class AddressError {
     kInvalidCharacter,
     kInvalidHost,
     kInvalidPort,
+    // A pasted list longer than the limit (address_list.h); never produced by the validator.
+    kTooManyAddresses,
 };
 
 struct ParsedAddressParts {

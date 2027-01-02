@@ -2,6 +2,7 @@
 // base classes define inline methods taking CefRefPtr<CefWindow> by value, and
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
+#include "address_list.h"
 #include "browser_window.h"
 #include "window_agent_host.h"
 
@@ -1902,6 +1903,118 @@ TEST(BrowserWindowTest, GivenAWebTabWhenCopyTabUrlRunsThenItsURLGoesToTheClipboa
     EXPECT_EQ(copied[0], "https://example.com/copy");
 }
 
+TEST(BrowserWindowTest, GivenAPastedListWhenSubmittedThenEachAddressGetsATab) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://example.com/one\nhttps://example.com/two\n");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before + 2U);
+}
+
+TEST(BrowserWindowTest, GivenThreeAddressesWhenSubmittedThenTheTabsKeepThePastedOrder) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft(
+        "https://example.com/c\nhttps://example.com/a\nhttps://example.com/b");
+    const auto& tabs = ActiveSpace(*window).tabs();
+    ASSERT_EQ(tabs.size(), before + 3U);
+    EXPECT_EQ(tabs[before].startup_url(), "https://example.com/c");
+    EXPECT_EQ(tabs[before + 1].startup_url(), "https://example.com/a");
+    EXPECT_EQ(tabs[before + 2].startup_url(), "https://example.com/b");
+}
+
+TEST(BrowserWindowTest, GivenASiteRuleWhenAListIsSubmittedThenEveryTabOpensWhereItWasPasted) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const SpaceId source = window->active_space_id();
+    ASSERT_TRUE(window->CreateSpace("Work"));
+    const SpaceId target = window->active_space_id();
+    ASSERT_TRUE(window->AlwaysOpenHostInActiveSpace("https://example.test/"));
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+    const std::size_t in_source = window->FindSpace(source)->tab_count();
+    const std::size_t in_target = window->FindSpace(target)->tab_count();
+
+    window->SubmitAddressDraft("https://example.test/one\nhttps://example.com/two");
+
+    EXPECT_EQ(window->active_space_id(), source);
+    EXPECT_EQ(window->FindSpace(source)->tab_count(), in_source + 2U);
+    EXPECT_EQ(window->FindSpace(target)->tab_count(), in_target);
+}
+
+TEST(BrowserWindowTest, GivenARefusedAddressInAListWhenSubmittedThenNoTabsOpen) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft(
+        "https://example.com/one\nhttp://192.168.1.1/\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenAnEditWhenAListIsSubmittedThenTheFieldRests) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    window->SubmitAddressDraft("https://example.com/one\nhttps://example.com/two");
+    EXPECT_EQ(window->address_bar_snapshot().mode, AddressBarMode::kResting);
+}
+
+TEST(BrowserWindowTest, GivenAnEditWhenTooManyAddressesAreSubmittedThenTheFieldSaysWhy) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    std::string list;
+    for (std::size_t index = 0; index < kMaxAddressListLength + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(window->address_bar_snapshot().validation_error, AddressError::kTooManyAddresses);
+}
+
+TEST(BrowserWindowTest, GivenMoreThanFiveAddressesWhenSubmittedThenNothingOpensYet) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    std::string list;
+    for (std::size_t index = 0; index < kAddressListConfirmAbove + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenMoreThanThirtyAddressesWhenSubmittedThenNothingOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    std::string list;
+    for (std::size_t index = 0; index < kMaxAddressListLength + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenTextAmongTheAddressesWhenSubmittedThenNoListOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://example.com/one\nnot an address\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenABareSchemeLineWhenSubmittedThenNoListOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenTrackingParametersWhenCleanCopyIsAskedThenTheyAreLeftOut) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    std::vector<std::string> copied;
+    window->SetClipboardWriterForTest([&copied](std::string_view text) {
+        copied.emplace_back(text);
+        return true;
+    });
+
+    ASSERT_TRUE(window->OpenNewTab("https://example.com/copy?utm_source=x&id=7"));
+    window->ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
+    ASSERT_EQ(copied.size(), 1U);
+    EXPECT_EQ(copied[0], "https://example.com/copy?id=7");
+}
+
 TEST(BrowserWindowTest, GivenNoLoadingPageWhenStopLoadingIsAskedThenItIsUnavailable) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     EXPECT_FALSE(window->CanStopLoading());
@@ -2441,7 +2554,7 @@ TEST(BrowserWindowTest, GivenBookmarkPaletteCommandsThenTheyIncludeLibraryAction
             command.id == "agent_tasks" || command.id == "summarize_page" ||
             command.id == "ask_about_page" || command.id == "collect_from_tabs" ||
             command.id == "print_page" || command.id == "save_pdf" || command.id == "rename_tab" ||
-            command.id == "downloads" ||
+            command.id == "downloads" || command.id == "copy_clean_url" ||
             command.id == std::string(kChangeSpaceIconCommandId)) {
             EXPECT_FALSE(command.bookmark_group) << command.id;
         } else {
@@ -3537,6 +3650,81 @@ TEST(BrowserWindowTest, GivenATabThatBecameAudibleWhenNoElementPlaysThenItStaysA
     window->FinishSoundCheck(second, std::nullopt);  // the page did not answer
     EXPECT_TRUE(SleepInputFor(*window, first).playing_audio);
     EXPECT_TRUE(SleepInputFor(*window, second).playing_audio);
+}
+
+TEST(BrowserWindowTest, GivenAudibleAndMutedTabsThenMuteOthersAndCloseKeepTheStateRight) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    AppendTabs(*window, 3);
+    const auto id = [&](std::size_t index) { return window->SleepInputsForTest()[index].id; };
+    const auto indicator = [&](std::size_t index) {
+        return window->BuildSidebarCollection().tabs[index].sound;
+    };
+    window->SelectTab(0);
+    window->OnTabAudible(id(0));
+    window->OnTabAudible(id(1));
+    EXPECT_EQ(indicator(1), TabSoundIndicator::kPlaying);
+
+    window->ExecuteCommand(BrowserCommand::kMuteOtherTabs);
+    EXPECT_EQ(indicator(0), TabSoundIndicator::kPlaying);  // the tab on screen
+    EXPECT_EQ(indicator(1), TabSoundIndicator::kMuted);
+    EXPECT_EQ(indicator(2), TabSoundIndicator::kNone);  // silent tabs are left alone
+
+    window->ExecuteCommand(BrowserCommand::kToggleTabMute);
+    EXPECT_EQ(indicator(0), TabSoundIndicator::kMuted);
+    window->ToggleTabSoundMuted(0);
+    EXPECT_EQ(indicator(0), TabSoundIndicator::kPlaying);
+    EXPECT_EQ(window->SleepInputsForTest()[0].id, id(0));  // the button does not select or close
+
+    window->CloseTab(1);
+    EXPECT_EQ(indicator(1), TabSoundIndicator::kNone);
+}
+
+TEST(BrowserWindowTest, GivenSoundRoundsThenOnlyAnsweredOnesDropTheIcon) {
+    const CefRefPtr<BrowserWindow> window = MakeWindow();
+    AppendTabs(*window, 2);
+    const TabId first = window->SleepInputsForTest()[0].id;
+    const auto indicator = [&] { return window->BuildSidebarCollection().tabs[0].sound; };
+
+    window->OnTabAudible(first);
+    window->OnSoundAnswer(first, true);
+    window->RunSoundRound();
+    window->RunSoundRound();  // no answer: a busy page
+    window->RunSoundRound();
+    EXPECT_EQ(indicator(), TabSoundIndicator::kPlaying);
+
+    for (int round = 0; round < kQuietRoundsBeforeSilent; ++round) {
+        window->OnSoundAnswer(first, false);
+        window->RunSoundRound();
+    }
+    EXPECT_EQ(indicator(), TabSoundIndicator::kNone);
+    window->OnSoundAnswer(first, true);  // late
+    EXPECT_EQ(indicator(), TabSoundIndicator::kPlaying);
+}
+
+TEST(BrowserWindowTest, GivenAMutedTabThenSleepNavigationAndAMoveKeepItMuted) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const SpaceId source = window->active_space_id();
+    ASSERT_TRUE(window->OpenNewTab("https://example.com/a"));
+    ASSERT_TRUE(window->OpenNewTab("https://example.com/b"));
+    const auto inputs = window->SleepInputsForTest();
+    const TabId muted = inputs[1].id;
+    window->SetTabMuted(muted, true);
+
+    ASSERT_TRUE(window->SleepTab(muted));
+    EXPECT_EQ(window->BuildSidebarCollection().tabs[1].sound, TabSoundIndicator::kMuted);
+    window->SelectTab(1);
+    ASSERT_TRUE(window->NavigateTab(std::nullopt, "https://example.com/c"));
+    EXPECT_EQ(window->BuildSidebarCollection().tabs[1].sound, TabSoundIndicator::kMuted);
+
+    ASSERT_TRUE(window->CreateSpace("Other"));
+    ASSERT_TRUE(window->MoveTabToSpace(0, 1, 1));
+    EXPECT_EQ(window->FindSpace(window->active_space_id())->tabs().back().sound().indicator(),
+              TabSoundIndicator::kMuted);
+
+    window->OnTabAudible(window->SleepInputsForTest()[0].id);  // in the space not on screen
+    ASSERT_NE(window->active_space_id(), source);
+    window->ExecuteCommand(BrowserCommand::kMuteOtherTabs);
+    EXPECT_EQ(window->FindSpace(source)->tabs()[0].sound().indicator(), TabSoundIndicator::kMuted);
 }
 
 TEST(BrowserWindowTest, GivenAPeekWhenItsPageLoadsThenTheWindowsBlockerSeesTheRequests) {

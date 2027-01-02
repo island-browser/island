@@ -23,6 +23,8 @@ add_executable(island_tests
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
+    address_list_test.cpp
+    clean_link_test.cpp
     address_suggestions_test.cpp
     address_policy_test.cpp
     local_page_test.cpp
@@ -92,6 +94,7 @@ add_executable(island_tests
     icon_catalog_test.cpp
     tab_archive_test.cpp
     tab_sleep_policy_test.cpp
+    tab_sound_test.cpp
     tab_test.cpp
     updater_test.cpp
     web_data_test.cpp
@@ -100,6 +103,8 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/address_bar_model.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_suggestions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_input.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/address_list.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/clean_link.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/agent_context.cc"
     "${CMAKE_SOURCE_DIR}/src/main/agent_navigation.cc"
@@ -118,6 +123,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_commands.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_print.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_sound.cc"
     "${CMAKE_SOURCE_DIR}/src/main/notice_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"

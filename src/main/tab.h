@@ -13,6 +13,7 @@
 #include "include/views/cef_browser_view.h"
 #include "navigation_state.h"
 #include "tab_id.h"
+#include "tab_sound.h"
 #include "tab_name.h"
 
 class CefBrowserView;
@@ -142,6 +143,8 @@ class Tab {
     // frame). Nothing says when it stops, so the tab stays awake until the main page navigates.
     void SetUnexplainedSound(bool heard) noexcept { unexplained_sound_ = heard; }
     [[nodiscard]] bool unexplained_sound() const noexcept { return unexplained_sound_; }
+    [[nodiscard]] TabSound& sound() noexcept { return sound_; }
+    [[nodiscard]] const TabSound& sound() const noexcept { return sound_; }
     // The page is using the camera or the microphone. Belongs to the browser, so SetBrowser
     // clears it.
     void SetCapturing(bool capturing) noexcept { capturing_ = capturing; }
@@ -167,6 +170,7 @@ class Tab {
     bool sleeping_ = false;
     std::int64_t shown_ms_ = 0;
     bool unexplained_sound_ = false;
+    TabSound sound_;
     bool capturing_ = false;
     bool has_saved_scroll_ = false;
     double saved_scroll_x_ = 0.0;

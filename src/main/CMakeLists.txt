@@ -6,6 +6,8 @@ add_library(island_browser_core STATIC
     address_bar_model.cc
     address_suggestions.cc
     address_input.cc
+    address_list.cc
+    clean_link.cc
     agent_context.cc
     agent_navigation.cc
     local_page.cc
@@ -26,6 +28,7 @@ add_library(island_browser_core STATIC
     browser_window_backup.cc
     browser_window_commands.cc
     browser_window_print.cc
+    browser_window_sound.cc
     notice_overlay.cc
     browser_window_web_data.cc
     browser_window_arc_import.cc

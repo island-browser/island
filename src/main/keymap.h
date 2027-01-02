@@ -49,6 +49,7 @@ enum class KeyAction : std::uint8_t {
     kNextSpace,
     kPreviousSpace,
     kCopyTabUrl,
+    kCopyCleanTabUrl,
     kNextTabAlternate,
     kPreviousTabAlternate,
     kFindInPage,
@@ -61,7 +62,7 @@ enum class KeyAction : std::uint8_t {
     kSaveAsPdf,
 };
 
-inline constexpr std::size_t kKeyActionCount = 41;
+inline constexpr std::size_t kKeyActionCount = 42;
 
 struct KeyBinding {
     // Windows virtual-key code (CEF's key_code convention).
