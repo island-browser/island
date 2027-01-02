@@ -1007,6 +1007,11 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::vector<TabSleepInput> SleepInputsForTest() const {
         return CollectSleepInputs();
     }
+    [[nodiscard]] const TabSleepPolicy& sleep_policy_for_test() const noexcept {
+        return sleep_policy_;
+    }
+    // The sleep sweep's choice at |now|, without closing anything.
+    [[nodiscard]] std::vector<TabId> ExpiredSleepTabs(TabSleepPolicy::Clock::time_point now);
     // The URL a tab recreates from (ordinary or virtual). Empty when the tab is unknown.
     [[nodiscard]] std::optional<std::string> TabStartupUrlForTest(TabId id) const;
     // Agent ownership: only an ordinary tab the agent opened belongs to the agent. A favorite's
@@ -1190,6 +1195,9 @@ class BrowserWindow : public CefClient,
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override;
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override;
     CefRefPtr<CefAudioHandler> GetAudioHandler() override { return this; }
+    // A page started or stopped using the camera or the microphone; such a tab does not sleep.
+    void OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool has_video_access,
+                             bool has_audio_access) override;
     // Used only as the sign that a tab became audible; it never captures.
     bool GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioParameters& params) override;
     void OnAudioStreamStarted(CefRefPtr<CefBrowser>, const CefAudioParameters&, int) override {}
@@ -1979,6 +1987,12 @@ class BrowserWindow : public CefClient,
     void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
+    // Tabs (by TabId value) the agent's current task has worked with; they do not sleep.
+    std::unordered_set<std::uint64_t> agent_task_tabs_;
+    [[nodiscard]] bool AgentTaskUses(TabId tab) const;
+    void NoteAgentTaskTab(TabId tab);
+    // The tabs each "Collect from tabs" prompt names.
+    std::map<std::string, std::vector<TabId>> collect_tabs_;
     // On from the moment a Research turn is sent until another kind of message goes to the agent,
     // so a call that arrives after the run ended or was stopped is still held to the rule.
     bool research_read_only_ = false;

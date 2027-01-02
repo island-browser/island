@@ -71,6 +71,7 @@ add_library(island_browser_core STATIC
     find_bar_model.cc
     page_fullscreen.cc
     browser_window_fullscreen.cc
+    browser_window_sleep.cc
     site_permissions.cc
     permission_prompts.cc
     permission_card_overlay.cc

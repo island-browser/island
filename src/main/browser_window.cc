@@ -1483,9 +1483,14 @@ bool BrowserWindow::CollectFromTabs(std::string_view what,
     }
     EnsureAgentSession();
     SetAgentPanelOpen(true);
-    const agent::AgentTask task =
-        agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, BuildCollectPrompt(asked, tabs),
-                             static_cast<std::int64_t>(UnixNowMs()));
+    const std::string prompt = BuildCollectPrompt(asked, tabs);
+    std::vector<TabId>& chosen = collect_tabs_[prompt];
+    chosen.clear();
+    for (const CollectTab& tab : tabs) {
+        chosen.push_back(space_tabs[tab.index].id());
+    }
+    const agent::AgentTask task = agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, prompt,
+                                                       static_cast<std::int64_t>(UnixNowMs()));
     ScheduleLocalPagesRender();
     return task.state != agent::TaskState::kFailed;
 }
@@ -3575,6 +3580,9 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
         // A grant ("allow for this task") never outlives the task that earned it.
         if (agent_host_ != nullptr) {
             agent_host_->toolbox().ResetTaskGrants();
+        }
+        if (!AgentTurnOpen()) {
+            agent_task_tabs_.clear();
         }
         if (!queue_fixture_ && AgentTurnOpen()) {
             // A turn runs outside the queue (plan continuation): the task is live and sent when
@@ -7718,6 +7726,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
             input.has_browser = tab.browser() != nullptr;
             input.web_page = !WebUrlOf(tab).empty();
             input.playing_audio = tab.unexplained_sound();
+            input.capturing = tab.capturing();
+            input.agent_busy = AgentTaskUses(tab.id());
             inputs.push_back(input);
         }
     }
@@ -7731,6 +7741,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
         input.has_browser = tab.browser() != nullptr;
         input.web_page = !WebUrlOf(tab).empty();
         input.playing_audio = tab.unexplained_sound();
+        input.capturing = tab.capturing();
+        input.agent_busy = AgentTaskUses(tab.id());
         inputs.push_back(input);
     }
     return inputs;
@@ -7805,7 +7817,7 @@ void BrowserWindow::RunSleepTick() {
     for (const auto& [key, tab] : virtual_tabs_) {
         sleep_policy_.Observe(tab.id(), now);
     }
-    for (const TabId id : sleep_policy_.Expired(CollectSleepInputs(), now)) {
+    for (const TabId id : ExpiredSleepTabs(now)) {
         if (Tab* tab = FindTabById(id)) {
             static_cast<void>(BeginSleepProbe(*tab));
         }
