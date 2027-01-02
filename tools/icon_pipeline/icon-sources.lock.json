@@ -56,6 +56,8 @@
     {"name": "rocket", "upstream_path": "icons/rocket.svg", "source": "resources/island/icons/source/rocket.svg", "sha256": "2b7887d9a5623f2e5e4a5d32716f93829d61b458e03b6eae33a6df648b9eb855"},
     {"name": "leaf", "upstream_path": "icons/leaf.svg", "source": "resources/island/icons/source/leaf.svg", "sha256": "a6cd15ecfaed579da29311eedc19302209e82515be83bfeca114183b0318a56f"},
     {"name": "folder", "upstream_path": "icons/folder.svg", "source": "resources/island/icons/source/folder.svg", "sha256": "f0d92b94b797a8ab7d4c4ae33c3236c47f64068351b4e14bdb5014ee42898a39"},
+    {"name": "sound-on", "upstream_path": "original", "source": "resources/island/icons/source/sound-on.svg", "sha256": "c63e94041c11c4c42afb0487f8e103c74653668ef82fe0f7796d34a850bde51c"},
+    {"name": "sound-off", "upstream_path": "original", "source": "resources/island/icons/source/sound-off.svg", "sha256": "0d1d73f089f07f14b2b73edbde8c3b5211f3b29bbc56b6f0e2697be4175172d1"},
     {"name": "rare-island", "upstream_path": "original", "source": "resources/island/icons/source/rare-island.svg", "sha256": "2bcc1ba8e78f9ebc60d50654ef7f862e9acfe34d88fb3153f9b11ed705be989d"},
     {"name": "rare-lighthouse", "upstream_path": "original", "source": "resources/island/icons/source/rare-lighthouse.svg", "sha256": "c542e9eb03f7e434a1516e667fbfe93c4a13cd8e4aacc9487790be8293ae9307"},
     {"name": "rare-whale", "upstream_path": "original", "source": "resources/island/icons/source/rare-whale.svg", "sha256": "6469343a2cc00db59cdef8569a61fca02819f928d7734eaf2b0dabad0932a501"},

@@ -30,6 +30,7 @@
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
+#include "hex_token.h"
 #include "design_tokens.h"
 #include "download_path.h"
 #include "favicon_policy.h"
@@ -151,17 +152,6 @@ constexpr int kSleepProbeTimeoutMs = 500;
 // and busy, and a missed answer keeps the tab awake, while sleep is minutes away.
 constexpr int kSoundCheckTimeoutMs = 10 * 1000;
 constexpr std::string_view kSleepProbePrefix = "\x01island-sleep:";
-
-std::string RandomHexToken() {
-    std::random_device device;
-    std::mt19937_64 engine((static_cast<std::uint64_t>(device()) << 32U) ^ device());
-    static constexpr char kHex[] = "0123456789abcdef";
-    std::string token;
-    for (int index = 0; index < 24; ++index) {
-        token += kHex[engine() & 0xFU];
-    }
-    return token;
-}
 
 // One script answers all three questions the sleep decision needs: where the page is scrolled,
 // whether an input holds text the user typed (or a contenteditable has focus with content), and
@@ -728,6 +718,14 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             }
             return;
         }
+        case BrowserCommand::kToggleTabMute:
+            if (const Tab* shown = ShownTab()) {
+                SetTabMuted(shown->id(), !shown->sound().muted());
+            }
+            return;
+        case BrowserCommand::kMuteOtherTabs:
+            MuteOtherTabs();
+            return;
         case BrowserCommand::kRenameTab:
             BeginTabRenaming();
             return;
@@ -1605,6 +1603,10 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
         if (const auto pattern = CurrentMatchedRoutePattern()) {
             static_cast<void>(StopRoutingHost(*pattern));
         }
+    } else if (id == "toggle_tab_mute") {
+        ExecuteCommand(BrowserCommand::kToggleTabMute);
+    } else if (id == "mute_other_tabs") {
+        ExecuteCommand(BrowserCommand::kMuteOtherTabs);
     } else if (id == "rename_tab") {
         // After the palette has closed and handed focus back.
         CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&BrowserWindow::BeginTabRenaming,
@@ -3321,6 +3323,7 @@ bool BrowserWindow::MoveTabToSpace(std::size_t from_space, std::size_t tab, std:
         moved.SetStartupUrl(address.url);
     }
     moved.SetPinned(pinned);
+    moved.sound().SetMuted(source.sound().muted());
     // The mark is not carried over: moving a tab is the person's act, so the tab is theirs now
     // and the agent must ask before it navigates or closes it.
     for (std::size_t index = 0; index < spaces_.size(); ++index) {
@@ -4249,6 +4252,9 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
     // logs as ordinary console output. (An ask_agent message from a site would otherwise be a
     // prompt-injection channel.)
     const std::string text = message.ToString();
+    if (!closing_ && HandleSoundMessage(browser, text)) {
+        return true;
+    }
     if (!closing_ && text.rfind(kSleepProbePrefix, 0) == 0) {
         // The pre-sleep probe's reply: accepted only with the right token from the probed
         // browser, and never routed to the start-page bridge below.
@@ -5498,6 +5504,9 @@ void BrowserWindow::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     }
     if (owner != nullptr) {
         owner->SetBrowser(browser);
+        if (owner->sound().muted()) {
+            browser->GetHost()->SetAudioMuted(true);  // woken from sleep, or moved
+        }
         owner->MarkBrowserCreated(ViewSwapNow());
         SchedulePendingViewSwap();
     }
@@ -5637,6 +5646,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     owner->ResetBlockedRequests();
     // The old page's sound ends with it, and so does any question about it.
     owner->SetUnexplainedSound(false);
+    StartSoundDocument(*owner);
     std::erase_if(sleep_probes_, [id = owner->id()](const auto& entry) {
         return entry.second.tab == id && entry.second.sound_check;
     });
@@ -7540,6 +7550,7 @@ SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
              .favicon = tab.favicon(),
              .fallback_icon = settings ? std::optional(ChromeIcon::kSettings) : std::nullopt,
              .sleeping = tab.sleeping(),
+             .sound = tab.sound().indicator(),
              .group_parent = tab.group_parent(),
              .group_label = tab.group_label(),
              // R15: the shown tab is the favorite, not this selected tab.
@@ -7930,6 +7941,9 @@ std::size_t BrowserWindow::SleepInactiveTabsNow() {
 bool BrowserWindow::GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioParameters&) {
     CEF_REQUIRE_UI_THREAD();
     Tab* tab = closing_ ? nullptr : FindTabByBrowser(browser);
+    if (tab != nullptr) {
+        OnTabAudible(tab->id());
+    }
     if (tab != nullptr && !tab->unexplained_sound() &&
         !BeginSleepProbe(*tab, /*sound_check=*/true)) {
         FinishSoundCheck(tab->id(), std::nullopt);
@@ -8054,6 +8068,8 @@ bool BrowserWindow::SleepTab(TabId id, double scroll_x, double scroll_y) {
     tab->SetStartupUrl(url);
     tab->SetSavedScroll(scroll_x, scroll_y);
     tab->SetSleeping(true);
+    tab->sound().Silence();
+    sound_questions_.erase(tab->id().value);
     // Order matters: OnBrowserDestroyed tears the chrome down for any browser it can still map
     // to a tab, so the tab forgets the browser and view before the close is requested.
     const CefRefPtr<CefBrowser> browser = tab->browser();
@@ -8176,6 +8192,13 @@ void BrowserWindow::ShowCommandPalette() {
                            .kind = report.kind});
     }
     std::vector<PaletteCommandEntry> commands = PaletteCommands(CurrentBookmarkCommandState(), CurrentRoutingCommandState());
+    const Tab* shown_tab = ShownTab();
+    const bool shown_muted = shown_tab != nullptr && shown_tab->sound().muted();
+    commands.push_back({.id = "toggle_tab_mute",
+                        .title = shown_muted ? "Unmute tab" : "Mute tab",
+                        .icon = PaletteRowIcon::kGlobe});
+    commands.push_back(
+        {.id = "mute_other_tabs", .title = "Mute other tabs", .icon = PaletteRowIcon::kGlobe});
     for (PaletteCommandEntry& command : commands) {
         const std::optional<KeyAction> action = KeyActionFromId(command.shortcut_action_id);
         const std::optional<KeyBinding> binding =

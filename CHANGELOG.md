@@ -27,6 +27,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   only for now; Windows and Linux copy is tracked in #92.
 - Paste a list of addresses, one per line, into the address field and press Enter: each opens in
   its own tab. More than five asks first, and more than 30 opens nothing and says why.
+- A tab that plays sound shows a speaker in the sidebar; click it to mute the tab without selecting
+  it. Mute Tab and Mute Other Tabs are in the Tab menu and the command palette. A muted tab stays
+  muted until it is closed.
 
 ### Fixed
 

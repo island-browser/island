@@ -319,6 +319,10 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
   neutral plate at the row radius (8 DIP) and the control height, centered with the icon buttons and
   spaced like them: `hover` on hover, `segment_selected` while the panel is open, the label `text`
   and the sparkle `text_2`, never an accent fill or label.
+  A tab that plays sound or is muted has a sound button between the title and the close button: a
+  speaker or a crossed-out speaker, 22 DIP wide, `text_2`, on the row's fill. It is absent
+  otherwise, so titles keep their width. The collapsed rail draws the same glyph in `text` on a
+  14 DIP disc of the row's fill over the favicon's bottom right corner.
   Favicons sit on a 22 DIP rounded plate (`plate`) so dark favicons such as GitHub's stay visible on
   a dark sidebar. Chrome text uses the interface font (Geist, the system font, or an installed
   family). CEF `cef_views` has no corner-radius API and clips button images to the button's insets,

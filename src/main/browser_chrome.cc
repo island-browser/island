@@ -283,6 +283,10 @@ CefRefPtr<CefImage> DimmedImage(const CefRefPtr<CefImage>& source, double alpha)
 }
 
 constexpr double kSleepingIconAlpha = 0.42;
+// Narrower than a favicon cell, so the title keeps its room.
+constexpr int kTabSoundButtonDip = 22;
+constexpr int kSoundBadgeDip = 14;
+constexpr int kSoundBadgeOverhangDip = 0;
 constexpr double kSleepingTitleMix = 0.55;
 
 // The title color of a sleeping row: faded toward the row fill.
@@ -494,6 +498,37 @@ CefRefPtr<CefImage> BuildRowImage(const RowImageSpec& spec) {
                                    (bitmap.width_px - glyph.width) / 2,
                                    (bitmap.height_px - glyph.height) / 2);
         }
+        image->AddBitmap(static_cast<float>(scale), bitmap.width_px, bitmap.height_px,
+                         CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bitmap.bgra.data(),
+                         bitmap.bgra.size());
+    }
+    return image;
+}
+
+// |base| (a favicon canvas) with |glyph| on a disc of |disc| over its bottom right corner: the
+// rail's sound mark. The canvas grows so the disc can hang over the favicon's edge.
+CefRefPtr<CefImage> BadgedImage(const CefRefPtr<CefImage>& base, const CefRefPtr<CefImage>& glyph,
+                                ArgbColor disc) {
+    CefRefPtr<CefImage> image = CefImage::CreateImage();
+    constexpr int kSizeDip = kFaviconCanvasDip + 2 * kSoundBadgeOverhangDip;
+    for (const int scale : {1, 2}) {
+        const ImagePixels under = PixelsAt(base, scale);
+        const ImagePixels over = PixelsAt(glyph, scale);
+        if (under.width <= 0 || over.width <= 0) {
+            return base;
+        }
+        RasterBitmap bitmap = NewRasterBitmap(kSizeDip, kSizeDip, scale);
+        CompositePremultiplied(bitmap, under.data.data(), under.width, under.height,
+                               (bitmap.width_px - under.width) / 2,
+                               (bitmap.height_px - under.height) / 2);
+        constexpr int kAt = kSizeDip - kSoundBadgeDip;
+        FillRoundedRect(bitmap, kAt, kAt, kSoundBadgeDip, kSoundBadgeDip,
+                        {kSoundBadgeDip / 2, kSoundBadgeDip / 2, kSoundBadgeDip / 2,
+                         kSoundBadgeDip / 2},
+                        disc);
+        CompositePremultiplied(bitmap, over.data.data(), over.width, over.height,
+                               kAt * scale + (kSoundBadgeDip * scale - over.width) / 2,
+                               kAt * scale + (kSoundBadgeDip * scale - over.height) / 2);
         image->AddBitmap(static_cast<float>(scale), bitmap.width_px, bitmap.height_px,
                          CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bitmap.bgra.data(),
                          bitmap.bgra.size());
@@ -2399,7 +2434,14 @@ std::string BrowserChrome::TruncateCollectionTitle(std::string title) {
 std::string BrowserChrome::TabEntryAccessibleName(const TabStripEntrySnapshot& entry) {
     return "Tab: " + (entry.group_label.empty() ? std::string() : entry.group_label + ", ") +
            entry.title + (entry.active ? ", active" : ", inactive") +
-           (entry.sleeping ? ", sleeping" : "");
+           (entry.sleeping ? ", sleeping" : "") +
+           (entry.sound == TabSoundIndicator::kMuted     ? ", muted"
+            : entry.sound == TabSoundIndicator::kPlaying ? ", playing sound"
+                                                         : "");
+}
+
+std::string BrowserChrome::TabSoundAccessibleName(const TabStripEntrySnapshot& entry) {
+    return (entry.sound == TabSoundIndicator::kMuted ? "Unmute tab: " : "Mute tab: ") + entry.title;
 }
 
 std::string BrowserChrome::TabCloseAccessibleName(const TabStripEntrySnapshot& entry) {
@@ -2432,6 +2474,12 @@ CollapsedRailTabLayout BrowserChrome::CollapsedRailLayout(
 }
 
 std::string BrowserChrome::CollapsedRailTabTooltip(const TabStripEntrySnapshot& entry) {
+    if (entry.sound == TabSoundIndicator::kMuted) {
+        return entry.title + " (muted)";
+    }
+    if (entry.sound == TabSoundIndicator::kPlaying) {
+        return entry.title + " (playing sound)";
+    }
     return entry.sleeping ? entry.title + " (sleeping)" : entry.title;
 }
 
@@ -3243,6 +3291,28 @@ void BrowserChrome::SetTabStripEntries(const std::vector<TabStripEntrySnapshot>&
         if (entry.renaming) {
             views.title->SetVisible(false);
             AddRenameField(entry, views.inner, row_layout, slot);
+        }
+
+        if (entry.sound != TabSoundIndicator::kNone) {
+            CefRefPtr<CollectionButtonDelegate> sound_delegate = new CollectionButtonDelegate(
+                this, CollectionButtonAction::kToggleTabSound, index);
+            tab_button_delegates_.push_back(sound_delegate);
+            views.sound = CefLabelButton::CreateLabelButton(sound_delegate, "");
+            views.sound->SetID(static_cast<int>(ChromeViewId::kTabStripEntrySound));
+            views.sound->SetAccessibleName(TabSoundAccessibleName(entry));
+            const bool muted = entry.sound == TabSoundIndicator::kMuted;
+            views.sound->SetTooltipText(muted ? "Unmute tab" : "Mute tab");
+            views.sound->SetFocusable(true);
+            views.sound->SetInkDropEnabled(false);
+            views.sound->SetInsets(CefInsets());
+            views.sound->SetMinimumSize(CefSize(kTabSoundButtonDip, slot));
+            const std::optional<CefRefPtr<CefImage>> glyph =
+                icon_catalog_.Load(muted ? ChromeIcon::kSoundOff : ChromeIcon::kSoundOn,
+                                   ChromeIconTone::kSecondary, ChromeIconSize::k15);
+            if (glyph.has_value()) {
+                views.sound_source = *glyph;
+            }
+            views.inner->AddChildView(views.sound);
         }
 
         // Regular tabs close; pinned tabs unpin (Arc keeps pinned tabs until
@@ -4442,6 +4512,9 @@ void BrowserChrome::DispatchCollectionAction(CollectionButtonAction action, std:
         case CollectionButtonAction::kNewTab:
             host_->ExecuteBrowserCommand(BrowserCommand::kNewTab);
             return;
+        case CollectionButtonAction::kToggleTabSound:
+            host_->ToggleTabSoundMuted(index);
+            return;
         case CollectionButtonAction::kUnpinTab:
             host_->SetTabPinned(index, false);
             return;
@@ -4903,6 +4976,12 @@ void BrowserChrome::ApplyTabRowVisual(std::size_t index) {
              : (entry.sleeping ? SleepingTitleColor(colors.title, bg) : colors.title))
             .argb);
     views.close->SetEnabledTextColors(colors.trailing.argb);
+    if (views.sound != nullptr) {
+        views.sound->SetBackgroundColor(bg.argb);
+        if (views.sound_source != nullptr) {
+            SetAllStateImages(views.sound, views.sound_source);
+        }
+    }
     if (views.favicon_source != nullptr) {
         CefRefPtr<CefImage> source = entry.sleeping
                                          ? DimmedImage(views.favicon_source, kSleepingIconAlpha)
@@ -4946,8 +5025,18 @@ void BrowserChrome::ApplyCollapsedTabVisual(std::size_t position) {
         CefRefPtr<CefImage> source = entry.sleeping
                                          ? DimmedImage(views.favicon_source, kSleepingIconAlpha)
                                          : views.favicon_source;
-        SetAllStateImages(views.button,
-                          BuildFaviconImage(source, views.favicon_is_page, tokens_.plate));
+        CefRefPtr<CefImage> image =
+            BuildFaviconImage(source, views.favicon_is_page, tokens_.plate);
+        if (entry.sound != TabSoundIndicator::kNone) {
+            const std::optional<CefRefPtr<CefImage>> glyph = icon_catalog_.Load(
+                entry.sound == TabSoundIndicator::kMuted ? ChromeIcon::kSoundOff
+                                                         : ChromeIcon::kSoundOn,
+                ChromeIconTone::kSecondary, ChromeIconSize::k13);
+            if (glyph.has_value()) {
+                image = BadgedImage(image, *glyph, bg);
+            }
+        }
+        SetAllStateImages(views.button, image);
     }
 }
 
@@ -5213,7 +5302,8 @@ void BrowserChrome::RefreshRowHover() {
     };
     for (std::size_t index = 0; index < tab_entry_views_.size(); ++index) {
         TabEntryViews& views = tab_entry_views_[index];
-        const bool hovered = over(views.favicon) || over(views.title) || over(views.close);
+        const bool hovered = over(views.favicon) || over(views.title) || over(views.close) ||
+                             (views.sound != nullptr && over(views.sound));
         if (hovered != views.hovered) {
             views.hovered = hovered;
             ApplyTabRowVisual(index);

@@ -93,6 +93,7 @@ add_executable(island_tests
     remote_debugging_test.cpp
     icon_catalog_test.cpp
     tab_sleep_policy_test.cpp
+    tab_sound_test.cpp
     tab_test.cpp
     updater_test.cpp
     web_data_test.cpp
@@ -121,6 +122,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_backup.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_commands.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_print.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_sound.cc"
     "${CMAKE_SOURCE_DIR}/src/main/notice_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
