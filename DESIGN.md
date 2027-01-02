@@ -375,6 +375,9 @@ between the groups; the active tab is the same soft `selected` fill as the selec
   There is no Open button. A long site is cut at its start, so the domain stays whole. The list
   and a Peek card are not shown together: opening the list closes Peek. It is in no collapsed rail or hidden sidebar in Arc and Graphite; the
   shortcut, menu and palette open it at the page's top right corner there.
+  Opened from the shortcut, menu or palette, the close button takes the focus and shows its ring.
+  Opened by pressing the toolbar or footer button, the card itself takes the keyboard, so Escape
+  and Tab work and no button is ringed.
 - **Command palette (native overlay):** Cmd/Ctrl+K opens a 640 DIP card over a 20% black scrim.
   Sentence-case group headers divide the results; each 36 DIP row has a 16 DIP favicon or a
   meaning-specific Lucide icon, a sentence-case kind label, and a shortcut keycap resolved from the

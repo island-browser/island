@@ -427,7 +427,7 @@ void DownloadsCardOverlay::Destroy() {
 }
 
 void DownloadsCardOverlay::Show(const std::vector<DownloadRow>& rows, const DipRect& anchor,
-                                const DipRect& area) {
+                                const DipRect& area, bool by_button) {
     CEF_REQUIRE_UI_THREAD();
     if (detached_ || window_ == nullptr || lifetime_.Show() != OverlayStep::kCreate) {
         return;
@@ -440,7 +440,13 @@ void DownloadsCardOverlay::Show(const std::vector<DownloadRow>& rows, const DipR
         static_cast<void>(lifetime_.Hide());
         return;
     }
-    if (visible()) {
+    if (!visible()) {
+        return;
+    }
+    if (by_button) {
+        panel_->SetFocusable(true);
+        panel_->RequestFocus();
+    } else {
         close_->RequestFocus();
     }
 }

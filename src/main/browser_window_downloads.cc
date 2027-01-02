@@ -125,7 +125,8 @@ void BrowserWindow::ToggleDownloadsCard() {
             *this, window_, ResolvedTokens(ResolvedChromeTheme()), icon_resource_root_);
     }
     download_list_.CheckFiles();
-    downloads_card_->Show(download_list_.rows(), DownloadsAnchorBounds(), DownloadsAreaBounds());
+    downloads_card_->Show(download_list_.rows(), DownloadsAnchorBounds(), DownloadsAreaBounds(),
+                          downloads_button_pressed_);
     RefreshDownloads();
 }
 

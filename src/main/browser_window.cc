@@ -4767,7 +4767,12 @@ void BrowserWindow::RequestClose() {
     }
 }
 
-void BrowserWindow::ExecuteBrowserCommand(BrowserCommand command) { ExecuteCommand(command); }
+// Only the chrome's own buttons come through here; keys, menus and the palette do not.
+void BrowserWindow::ExecuteBrowserCommand(BrowserCommand command) {
+    downloads_button_pressed_ = command == BrowserCommand::kShowDownloads;
+    ExecuteCommand(command);
+    downloads_button_pressed_ = false;
+}
 
 void BrowserWindow::BeginAddressEditing() {
     CEF_REQUIRE_UI_THREAD();

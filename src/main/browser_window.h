@@ -2295,6 +2295,8 @@ class BrowserWindow : public CefClient,
     // What the downloads card lists, until Island quits.
     DownloadList download_list_;
     std::unique_ptr<DownloadsCardOverlay> downloads_card_;
+    // Set while the toolbar's Downloads button is being handled.
+    bool downloads_button_pressed_ = false;
     // The pages that started downloads, to notice the ones that have since closed (Peek too).
     std::map<int, CefRefPtr<CefBrowser>> download_browsers_;
     // Destroys a page its tab no longer holds. With `keep_downloads`, a page with a running

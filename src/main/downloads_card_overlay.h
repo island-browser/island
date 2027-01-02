@@ -43,7 +43,10 @@ class DownloadsCardOverlay final {
     DownloadsCardOverlay& operator=(const DownloadsCardOverlay&) = delete;
 
     // `anchor` is the button the card hangs from and `area` the window, both in window DIP.
-    void Show(const std::vector<DownloadRow>& rows, const DipRect& anchor, const DipRect& area);
+    // `by_button` is a press on the toolbar's button: the keyboard still moves to the card, for
+    // Escape and Tab, but to the card itself, so no button in it wears a focus ring.
+    void Show(const std::vector<DownloadRow>& rows, const DipRect& anchor, const DipRect& area,
+              bool by_button);
     // New state for a shown card. The overlay stays, so focus and the scroll position do too.
     void Update(const std::vector<DownloadRow>& rows);
     void Hide();
