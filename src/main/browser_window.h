@@ -1631,7 +1631,7 @@ class BrowserWindow : public CefClient,
     // (and each open report page its report and theme).
     void RenderStartPages();
     void RenderStartShortcuts();
-    [[nodiscard]] bool RenderSettingsPages();
+    void RenderSettingsPages();
     [[nodiscard]] bool RenderSettingsFrame(Tab& tab, CefRefPtr<CefFrame> frame);
     [[nodiscard]] std::optional<std::string> SettingsRenderState(const Tab& tab) const;
     void RenderReportFrame(CefRefPtr<CefFrame> frame, std::string_view id) const;

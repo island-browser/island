@@ -80,6 +80,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- All tabs, History and Bookmarks no longer open empty or out of date while a Settings tab is open.
 - Quit and closing the window work the first time while History, Bookmarks or All tabs is open (#326).
 - macOS and Linux: page text sent to the agent is treated as plain text.
 - macOS: the focused address field's ring has one width all the way round and follows its rounded
