@@ -1477,9 +1477,14 @@ bool BrowserWindow::CollectFromTabs(std::string_view what,
     }
     EnsureAgentSession();
     SetAgentPanelOpen(true);
-    const agent::AgentTask task =
-        agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, BuildCollectPrompt(asked, tabs),
-                             static_cast<std::int64_t>(UnixNowMs()));
+    const std::string prompt = BuildCollectPrompt(asked, tabs);
+    std::vector<TabId>& chosen = collect_tabs_[prompt];
+    chosen.clear();
+    for (const CollectTab& tab : tabs) {
+        chosen.push_back(space_tabs[tab.index].id());
+    }
+    const agent::AgentTask task = agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, prompt,
+                                                       static_cast<std::int64_t>(UnixNowMs()));
     ScheduleLocalPagesRender();
     return task.state != agent::TaskState::kFailed;
 }
@@ -3576,6 +3581,9 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
         // A grant ("allow for this task") never outlives the task that earned it.
         if (agent_host_ != nullptr) {
             agent_host_->toolbox().ResetTaskGrants();
+        }
+        if (!AgentTurnOpen()) {
+            agent_task_tabs_.clear();
         }
         if (!queue_fixture_ && AgentTurnOpen()) {
             // A turn runs outside the queue (plan continuation): the task is live and sent when
@@ -6855,6 +6863,7 @@ bool BrowserWindow::EnsureTabBrowserView(Tab& tab) {
 void BrowserWindow::UpdateChromeCollections() {
     CEF_REQUIRE_UI_THREAD();
     CancelStaleConfirmations();
+    EndStaleTabRename();
     MarkSessionDirty();
     if (chrome_ == nullptr || closing_) {
         return;
@@ -7434,9 +7443,7 @@ SidebarCollectionSnapshot BrowserWindow::BuildSidebarCollection() const {
         const bool settings = IsSettingsPageUrl(EffectiveUrl(tab));
         const auto* group = space.workspace().ForTab(tab.id());
         snapshot.tabs.push_back(
-            {.title = !tab.custom_title().empty() ? tab.custom_title()
-                      : settings                  ? "Settings"
-                                                  : tab.DisplayTitle(),
+            {.title = RowTitle(tab),
              .active = is_active,
              .pinned = tab.pinned(),
              .favicon = tab.favicon(),
@@ -7708,6 +7715,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
             input.has_browser = tab.browser() != nullptr;
             input.web_page = !WebUrlOf(tab).empty();
             input.playing_audio = tab.unexplained_sound();
+            input.capturing = tab.capturing();
+            input.agent_busy = AgentTaskUses(tab.id());
             inputs.push_back(input);
         }
     }
@@ -7721,6 +7730,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
         input.has_browser = tab.browser() != nullptr;
         input.web_page = !WebUrlOf(tab).empty();
         input.playing_audio = tab.unexplained_sound();
+        input.capturing = tab.capturing();
+        input.agent_busy = AgentTaskUses(tab.id());
         inputs.push_back(input);
     }
     return inputs;
@@ -7795,7 +7806,7 @@ void BrowserWindow::RunSleepTick() {
     for (const auto& [key, tab] : virtual_tabs_) {
         sleep_policy_.Observe(tab.id(), now);
     }
-    for (const TabId id : sleep_policy_.Expired(CollectSleepInputs(), now)) {
+    for (const TabId id : ExpiredSleepTabs(now)) {
         if (Tab* tab = FindTabById(id)) {
             static_cast<void>(BeginSleepProbe(*tab));
         }
@@ -9023,42 +9034,6 @@ void BrowserWindow::SubmitPaletteUrl(std::string_view query, const ValidatedAddr
     CefRefPtr<CefFrame> main_frame = tab->browser()->GetMainFrame();
     if (main_frame != nullptr) {
         main_frame->LoadURL(*url);
-    }
-}
-
-void BrowserWindow::BeginTabRenaming() {
-    CEF_REQUIRE_UI_THREAD();
-    // A favorite on screen has no row in the tab list.
-    if (closing_ || spaces_.empty() || !active_space().has_active_tab() ||
-        displayed_tabs_.favorite().has_value()) {
-        return;
-    }
-    if (sidebar_state_.hidden()) {
-        SetSidebarHidden(false);
-    }
-    if (!sidebar_state_.expanded()) {
-        SetSidebarExpanded(true);
-    }
-    renaming_tab_ = active_space().active_tab_id();
-    UpdateChromeCollections();
-}
-
-void BrowserWindow::OnTabRenameFinished(std::optional<std::string> name, bool refocus_page) {
-    CEF_REQUIRE_UI_THREAD();
-    const std::optional<TabId> id = std::exchange(renaming_tab_, std::nullopt);
-    if (closing_ || !id.has_value()) {
-        return;
-    }
-    if (Tab* tab = FindTabById(*id); tab != nullptr && name.has_value()) {
-        // The page's own title, left as it was, is not a name: the tab keeps following the page.
-        if (!tab->custom_title().empty() || SanitizeTabName(*name) != tab->DisplayTitle()) {
-            tab->SetCustomTitle(*name);
-        }
-        MarkSessionDirty();
-    }
-    UpdateChromeCollections();
-    if (refocus_page) {
-        FocusBrowserView();
     }
 }
 

@@ -155,6 +155,8 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/find_bar_model.cc"
     "${CMAKE_SOURCE_DIR}/src/main/page_fullscreen.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_fullscreen.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_sleep.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_rename.cc"
     "${CMAKE_SOURCE_DIR}/src/main/site_permissions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/permission_prompts.cc"
     "${CMAKE_SOURCE_DIR}/src/main/permission_card_overlay.cc"

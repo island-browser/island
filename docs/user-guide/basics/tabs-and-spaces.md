@@ -15,7 +15,7 @@ Tabs hold pages. Spaces hold tabs. Use a space for each area of your life or wor
 
 1. Select the tab.
 2. On macOS, choose **Rename Tab…** from the Tab menu. On any system, run **Rename tab** from the command palette.
-3. Type the name in the sidebar row. Press Return to keep it or Esc to cancel. Clicking elsewhere keeps it too.
+3. Type the name in the sidebar row. Press Return to keep it or Esc to cancel. Clicking elsewhere, closing the tab or switching to another one ends the edit; what you typed is kept. A collapsed or hidden sidebar opens while you type.
 
 Your name shows in the sidebar, the command palette and All tabs. Point at the tab to see the page's own title; search finds both. The name stays until you close the tab, also after sleep, a restart or opening another page in it. History and bookmarks use the page's title. To go back to the page's title, clear the field and press Return. A name can be up to 80 characters.
 

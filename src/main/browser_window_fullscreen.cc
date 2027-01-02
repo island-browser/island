@@ -95,6 +95,7 @@ bool BrowserWindow::MayEnterPageFullscreen(TabId tab) const {
 }
 
 void BrowserWindow::NoteAgentPageCall(TabId tab) {
+    NoteAgentTaskTab(tab);
     agent_page_calls_[tab.value] = ConfirmationNow();
 }
 

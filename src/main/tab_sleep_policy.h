@@ -36,6 +36,8 @@ struct TabSleepInput {
     bool has_browser = false;
     bool playing_audio = false;
     bool unsaved_input = false;
+    bool capturing = false;   // the page is using the camera or the microphone
+    bool agent_busy = false;  // the agent's current task works with this tab
     // Local pages (Settings, All tabs, start page) hold no state worth waking.
     bool web_page = true;
 };
@@ -65,7 +67,8 @@ class TabSleepPolicy {
 
     [[nodiscard]] bool Eligible(const TabSleepInput& tab) const noexcept {
         return tab.has_browser && !tab.sleeping && tab.web_page && !tab.active && !tab.pinned &&
-               !tab.split_partner && !tab.playing_audio && !tab.unsaved_input;
+               !tab.split_partner && !tab.playing_audio && !tab.unsaved_input && !tab.capturing &&
+               !tab.agent_busy;
     }
 
     // Tabs idle for at least the timeout and not excluded; empty when sleep is off.

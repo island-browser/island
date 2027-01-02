@@ -1414,6 +1414,13 @@ class BrowserChrome::RenameFieldDelegate final : public CefTextfieldDelegate {
         return true;
     }
 
+    void OnAfterUserAction(CefRefPtr<CefTextfield>) override {
+        CEF_REQUIRE_UI_THREAD();
+        if (chrome_ != nullptr) {
+            chrome_->ReportTabRenameEdit();
+        }
+    }
+
     void OnBlur(CefRefPtr<CefView>) override {
         CEF_REQUIRE_UI_THREAD();
         if (chrome_ != nullptr) {
@@ -1441,6 +1448,12 @@ void BrowserChrome::AddRenameField(const TabStripEntrySnapshot& entry, CefRefPtr
     layout->SetFlexForView(rename_field_, 1);
 }
 
+void BrowserChrome::ReportTabRenameEdit() {
+    if (rename_field_ != nullptr && host_ != nullptr) {
+        host_->OnTabRenameEdited(rename_field_->GetText().ToString());
+    }
+}
+
 void BrowserChrome::FinishTabRename(bool commit, bool refocus_page) {
     CEF_REQUIRE_UI_THREAD();
     if (rename_field_ == nullptr) {
@@ -1458,7 +1471,7 @@ void BrowserChrome::FinishTabRename(bool commit, bool refocus_page) {
     CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
                             [](std::shared_ptr<BrowserChrome*> alive,
                                std::optional<std::string> name, bool refocus_page) {
-                                if (BrowserChrome* chrome = *alive) {
+                                if (BrowserChrome* chrome = *alive; chrome != nullptr && chrome->host_ != nullptr) {
                                     chrome->host_->OnTabRenameFinished(std::move(name),
                                                                        refocus_page);
                                 }

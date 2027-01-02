@@ -127,5 +127,22 @@ TEST(TabSleepPolicyTest, GivenAForgottenTabThenItIsNoLongerTracked) {
     EXPECT_TRUE(policy.Expired({Idle(1)}, kStart + minutes(60)).empty());
 }
 
+TEST(TabSleepPolicyTest, GivenCaptureOrAnAgentTaskThenTheTabStaysAwakeUntilTheyEnd) {
+    TabSleepPolicy policy(15);
+    TabSleepInput call = Idle(1);
+    call.capturing = true;
+    TabSleepInput task = Idle(2);
+    task.agent_busy = true;
+    policy.Touch(call.id, kStart);
+    policy.Touch(task.id, kStart);
+
+    EXPECT_TRUE(policy.Expired({call, task}, kStart + minutes(60)).empty());
+    EXPECT_TRUE(policy.AllEligible({call, task}).empty());
+
+    call.capturing = false;
+    task.agent_busy = false;
+    EXPECT_EQ(policy.Expired({call, task}, kStart + minutes(60)).size(), 2U);
+}
+
 }  // namespace
 }  // namespace island

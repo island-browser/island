@@ -2814,6 +2814,53 @@ TEST(BrowserWindowTest, GivenARenamedTabThenTheNameStaysUntilItIsCleared) {
     EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "");
 }
 
+TEST(BrowserWindowTest, GivenARenameWhenItsTabStopsBeingShownThenItEndsAndKeepsWhatWasTyped) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    AppendTabs(*window, 2);
+    const TabId renamed = window->active_tab_id();
+    const auto name_of = [&window](TabId id) {
+        for (const Tab& tab : ActiveSpace(*window).tabs()) {
+            if (tab.id() == id) return tab.custom_title();
+        }
+        return std::string("no such tab");
+    };
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->OnTabRenameEdited("Typed");
+    window->ExecuteCommand(BrowserCommand::kNextTab);
+    EXPECT_EQ(window->renaming_tab_for_test(), std::nullopt);
+    EXPECT_EQ(name_of(renamed), "Typed");
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->ExecuteCommand(BrowserCommand::kCloseTab);
+    EXPECT_EQ(window->renaming_tab_for_test(), std::nullopt);
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    ASSERT_TRUE(window->renaming_tab_for_test().has_value());
+    ASSERT_TRUE(window->CreateSpace("Other"));
+    EXPECT_EQ(window->renaming_tab_for_test(), std::nullopt);
+}
+
+TEST(BrowserWindowTest, GivenAnUntouchedNameFieldThenTheTabKeepsFollowingItsPage) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const auto title = [&window](const std::string& text) {
+        window->DisplayedNavigationForTest()->OnTitleChange(text);
+    };
+    const std::string long_title(100, 'a');
+    for (const std::string& start : {long_title, std::string("two  spaces")}) {
+        title(start);
+        window->ExecuteCommand(BrowserCommand::kRenameTab);
+        window->OnTabRenameFinished(start.substr(0, 80), /*refocus_page=*/false);
+        EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "") << start;
+    }
+
+    title("Inbox");
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    title("(1) Inbox");
+    window->OnTabRenameFinished("Inbox", /*refocus_page=*/false);
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "");
+}
+
 TEST(BrowserWindowTest, GivenASplitWhenAFavoriteIsShownThenItFillsOnlyTheFocusedPane) {
     const CefRefPtr<BrowserWindow> window = MakeWebWindow();
     AppendTabs(*window, 1);

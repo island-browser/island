@@ -419,6 +419,7 @@ class BrowserChromeHost {
     virtual void OnAddressTextEdited(std::string_view) {}
     // The tab row's name field closed; std::nullopt keeps the old name.
     virtual void OnTabRenameFinished(std::optional<std::string>, bool /*refocus_page*/) {}
+    virtual void OnTabRenameEdited(std::string_view) {}
     // Escape, or Backspace in an empty field. False when no site chip is set.
     virtual bool LeaveSiteSearch() { return false; }
     // Arrow keys in the address field. False when no suggestions are listed.
@@ -1439,6 +1440,7 @@ class BrowserChrome final : public NavigationObserver {
     void AddRenameField(const TabStripEntrySnapshot& entry, CefRefPtr<CefPanel> row,
                         CefRefPtr<CefBoxLayout> layout, int height);
     void FinishTabRename(bool commit, bool refocus_page);
+    void ReportTabRenameEdit();
 
   public:
     // Runs a collection-button action; posted from HandleCollectionButtonPressed so the
