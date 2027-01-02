@@ -119,7 +119,8 @@ bool BrowserWindow::ArchiveTab(TabId id, std::int64_t now_ms) {
         next.Add({.space_id = space.id().value,
                   .url = WebUrlOf(*tab),
                   .title = tab->DisplayTitle(),
-                  .archived_ms = now_ms});
+                  .archived_ms = now_ms,
+                  .custom_title = tab->custom_title()});
         // The tab goes only once its address is safely on disk.
         if (!next.Save(archive_path_)) {
             return false;
@@ -205,6 +206,10 @@ bool BrowserWindow::RestoreArchivedTab(std::string_view entry) {
     // One swap, straight to the restored tab.
     ClearInternalPage();
     AddTabInSpace(target, tab.url, TabPlacement::kEnd, false);
+    if (!tab.custom_title.empty() && !spaces_[target].tabs().empty()) {
+        spaces_[target].tabs().back().SetCustomTitle(tab.custom_title);
+        UpdateChromeCollections();
+    }
     // The entry goes only once the session holds the tab.
     if (!persist_session_ || SaveSession()) {
         tab_archive_.Remove(tab.id);

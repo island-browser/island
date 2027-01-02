@@ -4500,6 +4500,23 @@ TEST(TabArchiveWindowTest, ARenamedTabKeepsItsNameAndLastShowingThroughARestart)
     EXPECT_EQ(tab.shown_ms, kArchiveStart);
 }
 
+TEST(TabArchiveWindowTest, ARenamedTabComesBackWithItsName) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    const auto path = home.home() / "tab_archive.json";
+    window->SetTabArchiveFileForTest(path);
+    SessionState saved = ArchiveSession();
+    saved.spaces[0].tabs.back().custom_title = "Read later";
+    ASSERT_TRUE(window->RestoreSessionStateForTest(saved));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    static_cast<void>(SweepFor(*window, kArchiveStart, 25));
+    ASSERT_EQ(TabArchive::Load(path).tabs().size(), 1U);
+    EXPECT_EQ(TabArchive::Load(path).tabs()[0].custom_title, "Read later");
+    const std::string id = std::to_string(window->tab_archive().tabs()[0].id);
+    ASSERT_TRUE(window->RestoreArchivedTab(id));
+    EXPECT_EQ(SpaceAt(*window, 0).tabs().back().custom_title(), "Read later");
+}
+
 TEST(TabArchiveWindowTest, RestoreUsesTheCurrentSpaceWhenItsOwnIsGone) {
     const island::testing::ScopedDataHome home;
     const auto file = home.home() / "tab_archive.json";

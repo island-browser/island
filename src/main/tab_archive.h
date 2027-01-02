@@ -76,6 +76,7 @@ struct ArchivedTab {
     std::string url;
     std::string title;
     std::int64_t archived_ms = 0;
+    std::string custom_title;  // the name the person gave the tab, if any
 
     bool operator==(const ArchivedTab&) const = default;
 };

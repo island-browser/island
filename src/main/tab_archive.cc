@@ -52,7 +52,8 @@ TabArchive TabArchive::Load(const std::filesystem::path& path) {
                         .space_id = static_cast<std::uint64_t>(space->int_val),
                         .url = std::string(item.StringOr("url", "")),
                         .title = std::string(item.StringOr("title", "")),
-                        .archived_ms = at->int_val};
+                        .archived_ms = at->int_val,
+                        .custom_title = std::string(item.StringOr("custom_title", ""))};
         const bool web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
         if (web && archive.tabs_.size() < kMaxEntries) {
             archive.tabs_.push_back(std::move(tab));
@@ -73,7 +74,8 @@ bool TabArchive::Save(const std::filesystem::path& path) const {
                       .Set("space_id", Value::Int(static_cast<std::int64_t>(tab.space_id)))
                       .Set("url", Value::String(tab.url))
                       .Set("title", Value::String(tab.title))
-                      .Set("archived_ms", Value::Int(tab.archived_ms)));
+                      .Set("archived_ms", Value::Int(tab.archived_ms))
+                      .Set("custom_title", Value::String(tab.custom_title)));
     }
     std::filesystem::path partial = path;
     partial += ".tmp";
