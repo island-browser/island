@@ -81,6 +81,7 @@ add_executable(island_tests
     sidebar_state_test.cpp
     space_icon_cache_test.cpp
     space_menu_test.cpp
+    tab_folders_test.cpp
     space_routing_test.cpp
     space_test.cpp
     startup_options_test.cpp

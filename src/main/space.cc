@@ -1,5 +1,6 @@
 #include "space.h"
 
+#include <set>
 #include <algorithm>
 #include <utility>
 
@@ -97,6 +98,13 @@ TabId Space::AppendChildTab(TabId parent, Tab tab, bool activate) {
 }
 
 void Space::NormalizeGroups(std::optional<TabId> moved) {
+    std::set<TabId> pinned_ids;
+    for (const Tab& tab : tabs_) {
+        if (tab.pinned()) {
+            pinned_ids.insert(tab.id());
+        }
+    }
+    workspace_.KeepFolderMembers(pinned_ids);
     const std::size_t pinned = pinned_count();
     // A child is dropped when it cannot be one: its parent is gone, is itself a child, or it is
     // pinned. A tab the person moved by hand also leaves its group when it no longer follows
@@ -284,6 +292,9 @@ bool Space::SetTabPinned(TabId id, bool pinned) {
         return true;
     }
     tabs_[*index].SetPinned(pinned);
+    if (!pinned) {
+        static_cast<void>(workspace_.RemoveFromFolder(id));
+    }
     if (pinned) {
         tabs_[*index].SetGroupParent(std::nullopt);
     }
@@ -294,6 +305,15 @@ bool Space::SetTabPinned(TabId id, bool pinned) {
     const std::size_t target = pinned ? count - 1 : count;
     static_cast<void>(MoveTab(*index, target));
     return true;
+}
+
+bool Space::MoveTabToFolder(TabId id, std::string_view name) {
+    const TabCollection* target = workspace_.Find(name);
+    if (!IndexOfTab(id).has_value() || (target != nullptr && !target->folder) ||
+        !SetTabPinned(id, true)) {
+        return false;
+    }
+    return workspace_.MoveToFolder(id, name);
 }
 
 std::size_t Space::pinned_count() const noexcept {

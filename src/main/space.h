@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -115,6 +116,9 @@ class Space {
     // becomes the first regular tab. The active tab keeps its identity.
     // Unknown ids return false.
     bool SetTabPinned(TabId id, bool pinned);
+    // Puts a tab into a folder of pinned tabs, pinning it first. It leaves its group or project.
+    // False for an unknown tab or a name a group or project already has.
+    bool MoveTabToFolder(TabId id, std::string_view name);
     [[nodiscard]] std::size_t pinned_count() const noexcept;
 
     // A pairing is accepted only when both ids name different live tabs of this
