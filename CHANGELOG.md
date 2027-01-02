@@ -13,6 +13,29 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-02
+
+### Added
+
+- Downloads list: a button appears with the first download and opens the list, also with
+  Cmd/Ctrl+Shift+J: progress, pause, resume, cancel and show in folder. It lasts until Island quits.
+- A tab that plays sound shows a speaker in the sidebar; click it to mute the tab without selecting
+  it. Mute Tab and Mute Other Tabs are in the Tab menu and the command palette.
+- Rename a tab: Tab > Rename Tab, or "Rename tab" in the command palette. An empty name brings the
+  page's title back.
+- Copy a clean link, without tracking parameters. Copying works on macOS only for now.
+- Paste a list of addresses, one per line, into the address field and press Enter to open each in
+  its own tab.
+- Old tabs can move to an archive (Settings > Tabs, off by default) and be restored from All tabs
+  for 30 days.
+
+### Fixed
+
+- A tab that is using the camera or the microphone, or that the agent is working with, no longer
+  goes to sleep.
+- The window no longer freezes for a moment when an agent is stopped, and an agent that refuses to
+  start is no longer left running.
+
 ## [0.12.0] - 2027-01-02
 
 ### Added
@@ -895,7 +918,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/island-browser/island/releases/tag/v0.13.0
 [0.12.0]: https://github.com/island-browser/island/releases/tag/v0.12.0
 [0.11.2]: https://github.com/island-browser/island/releases/tag/v0.11.2
 [0.11.1]: https://github.com/island-browser/island/releases/tag/v0.11.1
