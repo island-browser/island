@@ -13,28 +13,31 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-02
+
 ### Added
 
-- Old tabs can move to an archive after a day, a week or a month without being shown (Settings > Tabs, off by default). The All tabs page lists them for 30 days, to search, restore or clear.
 - A downloads list. A button appears with the first download and opens the list, from Cmd/Ctrl+Shift+J
   too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
   never opened from it.
-- Rename a tab: Tab > Rename Tab, or "Rename tab" in the command palette, then type in the
+- A tab that plays sound shows a speaker in the sidebar; click it to mute the tab without selecting
+  it. Mute or Unmute Tab and Mute Other Tabs are in the command palette, and on macOS in the Tab
+  menu. A muted tab stays muted until it is closed.
+- Rename a tab: "Rename tab" in the command palette, or on macOS Tab > Rename Tab, then type in the
   sidebar row. An empty name brings the page's title back.
+- Old tabs can move to an archive after a day, a week or a month without being shown (Settings > Tabs, off by default). The All tabs page lists them for 30 days, to search, restore or clear.
 - Copy a clean link: "Copy clean link" and "Copy clean page link" in the page menu, and the
   "Copy clean tab URL" command (no shortcut by default). Known tracking parameters (`utm_*`,
   `fbclid`, `gclid`, `dclid`, `msclkid`, `yclid`, `mc_eid`, `igshid`) are left out; every other
   part of the address stays the same. The ordinary copy does not change. Copying works on macOS
   only for now; Windows and Linux copy is tracked in #92.
-- Paste a list of addresses, one per line, into the address field and press Enter: each opens in
-  its own tab. More than five asks first, and more than 30 opens nothing and says why.
-- A tab that plays sound shows a speaker in the sidebar; click it to mute the tab without selecting
-  it. Mute Tab and Mute Other Tabs are in the Tab menu and the command palette. A muted tab stays
-  muted until it is closed.
+- Paste a list of addresses, one per line, each starting with `http://` or `https://`, into the
+  address field and press Enter: each opens in its own tab. More than five asks first, and more
+  than 30 opens nothing and says why.
 
 ### Fixed
 
-- The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools, and open permission cards close when the agent changes.
+- macOS and Linux: the window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools, and open permission cards close when the agent changes.
 - All tabs, History and Bookmarks no longer open empty or out of date while a Settings tab is open.
 - A tab that is using the camera or the microphone, or that the agent is working with, no longer
   goes to sleep.
@@ -921,7 +924,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   Reload, popup rejection, and a clean shutdown through the CEF close lifecycle.
 - Pinned dependency vendoring (`scripts/setup_deps.sh`), packaging, and the product site.
 
-[Unreleased]: https://github.com/island-browser/island/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/island-browser/island/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/island-browser/island/releases/tag/v0.13.0
 [0.12.0]: https://github.com/island-browser/island/releases/tag/v0.12.0
 [0.11.2]: https://github.com/island-browser/island/releases/tag/v0.11.2
 [0.11.1]: https://github.com/island-browser/island/releases/tag/v0.11.1
