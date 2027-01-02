@@ -13,6 +13,11 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ## [Unreleased]
 
+### Fixed
+
+- A tab that is using the camera or the microphone, or that the agent is working with, no longer
+  goes to sleep.
+
 ## [0.12.0] - 2027-01-02
 
 ### Added
@@ -74,8 +79,6 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
-- A tab that is using the camera or the microphone, or that the agent is working with, no longer
-  goes to sleep.
 - Quit and closing the window work the first time while History, Bookmarks or All tabs is open (#326).
 - macOS and Linux: page text sent to the agent is treated as plain text.
 - macOS: the focused address field's ring has one width all the way round and follows its rounded
