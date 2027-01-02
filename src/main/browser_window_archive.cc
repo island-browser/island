@@ -46,8 +46,9 @@ bool BrowserWindow::ArchiveAllows(const Space& space, const Tab& tab) {
          .grouped = grouped,
          .playing = tab.unexplained_sound(),
          .downloading = browser != nullptr && downloads_.Downloading(browser->GetIdentifier()),
-         .agent_in_use =
-             agent_works && (tab.opened_by_agent() || agent_page_calls_.contains(id.value))});
+         .capturing = tab.capturing(),
+         .agent_in_use = AgentTaskUses(id) || (agent_works && (tab.opened_by_agent() ||
+                                                               agent_page_calls_.contains(id.value)))});
 }
 
 void BrowserWindow::SweepArchive(std::int64_t now_ms) {
@@ -55,14 +56,16 @@ void BrowserWindow::SweepArchive(std::int64_t now_ms) {
     if (closing_ || spaces_.empty()) {
         return;
     }
-    // Shown tabs are noted first, so the tab on screen is never counted as old.
+    // Shown tabs are noted first, so the tab on screen is never counted as old. A call or an
+    // agent task counts as use too: the days start when it ends.
     for (std::size_t n = 0; n < spaces_.size(); ++n) {
         Space& space = spaces_[n];
         for (Tab& tab : space.tabs()) {
             const bool selected = space.has_active_tab() && space.active_tab_id() == tab.id();
             const bool split = space.split().has_value() && (space.split()->first == tab.id() ||
                                                              space.split()->second == tab.id());
-            if (tab.shown_ms() == 0 || tab.shown_ms() > now_ms ||
+            if (tab.shown_ms() == 0 || tab.shown_ms() > now_ms || tab.capturing() ||
+                AgentTaskUses(tab.id()) ||
                 (n == active_space_index_ && (selected || split))) {
                 NoteShown(tab, now_ms);
             }

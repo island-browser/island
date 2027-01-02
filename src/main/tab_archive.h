@@ -60,12 +60,14 @@ struct ArchiveFacts {
     bool playing = false;
     bool unsaved_input = false;
     bool downloading = false;
+    bool capturing = false;  // camera or microphone
     bool agent_in_use = false;
 };
 
 [[nodiscard]] inline bool ArchiveKeeps(const ArchiveFacts& tab) noexcept {
     return !tab.web_page || tab.selected || tab.pinned || tab.split || tab.grouped || tab.playing ||
-           tab.unsaved_input || tab.downloading || tab.agent_in_use;
+           tab.unsaved_input || tab.downloading ||
+           tab.capturing || tab.agent_in_use;
 }
 
 struct ArchivedTab {

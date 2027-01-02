@@ -1218,7 +1218,9 @@ agent::AcpMcpServer BrowserWindow::PanelMcpServer(const agent::AgentEndpoint& en
     return {.name = "island-browser",
             .url = endpoint.url(),
             .bearer_token = endpoint.panel_token(),
-            .bridge_command = std::move(bridge_command)};
+            .bridge_command = std::move(bridge_command),
+            .issue_token = [key = endpoint.panel_key()] { return key->Issue(); },
+            .revoke_token = [key = endpoint.panel_key()] { key->Revoke(); }};
 }
 
 std::string BrowserWindow::McpClientConfigJson(const agent::AgentEndpoint& endpoint) {
@@ -1300,6 +1302,7 @@ bool BrowserWindow::SetAgentProvider(std::string_view id) {
             AbandonInFlightTurn([this, &config] {
                 static_cast<void>(agent_session_->SwitchAgent(std::move(config)));
             });
+            CancelPendingConfirmations();
         }
     }
     RefreshAgentEntry();
@@ -1484,9 +1487,14 @@ bool BrowserWindow::CollectFromTabs(std::string_view what,
     }
     EnsureAgentSession();
     SetAgentPanelOpen(true);
-    const agent::AgentTask task =
-        agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, BuildCollectPrompt(asked, tabs),
-                             static_cast<std::int64_t>(UnixNowMs()));
+    const std::string prompt = BuildCollectPrompt(asked, tabs);
+    std::vector<TabId>& chosen = collect_tabs_[prompt];
+    chosen.clear();
+    for (const CollectTab& tab : tabs) {
+        chosen.push_back(space_tabs[tab.index].id());
+    }
+    const agent::AgentTask task = agent_queue_.Enqueue(agent::TaskKind::kCollect, asked, prompt,
+                                                       static_cast<std::int64_t>(UnixNowMs()));
     ScheduleLocalPagesRender();
     return task.state != agent::TaskState::kFailed;
 }
@@ -3551,6 +3559,7 @@ void BrowserWindow::HandleAgentPageMessage(const json::Value& message) {
             SavePrefs();
         }
         static_cast<void>(agent_session_->Start(AgentConfig()));
+        CancelPendingConfirmations();  // they were the replaced agent's
     }
     ScheduleLocalPagesRender();
 }
@@ -3593,6 +3602,9 @@ void BrowserWindow::StartQueuedTask(const agent::AgentTask& task) {
         // A grant ("allow for this task") never outlives the task that earned it.
         if (agent_host_ != nullptr) {
             agent_host_->toolbox().ResetTaskGrants();
+        }
+        if (!AgentTurnOpen()) {
+            agent_task_tabs_.clear();
         }
         if (!queue_fixture_ && AgentTurnOpen()) {
             // A turn runs outside the queue (plan continuation): the task is live and sent when
@@ -7736,6 +7748,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
             input.has_browser = tab.browser() != nullptr;
             input.web_page = !WebUrlOf(tab).empty();
             input.playing_audio = tab.unexplained_sound();
+            input.capturing = tab.capturing();
+            input.agent_busy = AgentTaskUses(tab.id());
             inputs.push_back(input);
         }
     }
@@ -7749,6 +7763,8 @@ std::vector<TabSleepInput> BrowserWindow::CollectSleepInputs() const {
         input.has_browser = tab.browser() != nullptr;
         input.web_page = !WebUrlOf(tab).empty();
         input.playing_audio = tab.unexplained_sound();
+        input.capturing = tab.capturing();
+        input.agent_busy = AgentTaskUses(tab.id());
         inputs.push_back(input);
     }
     return inputs;
@@ -7838,7 +7854,7 @@ void BrowserWindow::RunSleepTick() {
     }
     // Before sleep: a tab due for both is asked once and archived.
     SweepArchive(static_cast<std::int64_t>(UnixNowMs()));
-    for (const TabId id : sleep_policy_.Expired(CollectSleepInputs(), now)) {
+    for (const TabId id : ExpiredSleepTabs(now)) {
         if (Tab* tab = FindTabById(id)) {
             static_cast<void>(BeginSleepProbe(*tab));
         }

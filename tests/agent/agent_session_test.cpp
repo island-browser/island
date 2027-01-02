@@ -1,13 +1,19 @@
 #include "agent_session.h"
 
 #include <gtest/gtest.h>
+#ifndef _WIN32
+#include <csignal>
+#include <unistd.h>
+#endif
 
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <fstream>
 #include <functional>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include "json_util.h"
 
@@ -188,7 +194,84 @@ TEST(AgentSessionTest, ARefusedStartShowsWhyAndDoesNotStayBusy) {
     ASSERT_TRUE(loop.PumpUntil([&] { return session.state() == AcpState::kFailed; }));
     EXPECT_NE(session.error().find("no licence"), std::string::npos) << session.error();
     EXPECT_FALSE(json::Parse(session.StateJson())->BoolOr("stopped_by_user", true));
+    EXPECT_FALSE(session.running());
     EXPECT_FALSE(session.busy());
+}
+
+// The process id the stand-in wrote, once it has started.
+int AgentPid(const std::filesystem::path& pidfile) {
+    for (int i = 0; i < 2000; ++i) {
+        int pid = 0;
+        if (std::ifstream(pidfile) >> pid) return pid;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return 0;
+}
+
+TEST(AgentSessionTest, StopDoesNotWaitForAStubbornAgentAndDestructionEndsIt) {
+    const std::filesystem::path pidfile =
+        std::filesystem::temp_directory_path() / ("island-stubborn-" + std::to_string(::getpid()));
+    std::filesystem::remove(pidfile);
+    int pid = 0;
+    {
+        TaskLoop loop;
+        AgentSession session(loop.dispatcher(), [] {});
+        AgentSessionConfig config = FakeAgentConfig();
+        config.command += " --silent --stubborn --pidfile " + pidfile.string();
+        ASSERT_TRUE(session.Start(config));
+        pid = AgentPid(pidfile);
+        ASSERT_GT(pid, 0);
+        const auto began = std::chrono::steady_clock::now();
+        session.StopConnecting();
+        EXPECT_LT(std::chrono::steady_clock::now() - began, std::chrono::milliseconds(500));
+        EXPECT_FALSE(session.running());
+    }
+    EXPECT_NE(::kill(pid, 0), 0);
+    std::filesystem::remove(pidfile);
+}
+
+TEST(AgentSessionTest, ANewAgentIsNotDisturbedByAStubbornOneStillEnding) {
+    const std::filesystem::path pidfile =
+        std::filesystem::temp_directory_path() / ("island-old-" + std::to_string(::getpid()));
+    std::filesystem::remove(pidfile);
+    TaskLoop loop;
+    AgentSession session(loop.dispatcher(), [] {});
+    AgentSessionConfig old = FakeAgentConfig();
+    old.command += " --silent --stubborn --pidfile " + pidfile.string();
+    ASSERT_TRUE(session.Start(old));
+    const int pid = AgentPid(pidfile);
+    ASSERT_GT(pid, 0);
+    session.StopConnecting();
+    ASSERT_TRUE(session.Start(FakeAgentConfig()));
+    ASSERT_TRUE(session.Send("hello"));
+    ASSERT_TRUE(loop.PumpUntil([&] { return OpenPermission(session) != nullptr; }));
+    EXPECT_EQ(::kill(pid, 0), 0);  // the old one is still being ended
+    // Past the SIGKILL, so that whatever it said has been delivered.
+    ASSERT_FALSE(loop.PumpUntil([] { return false; }, std::chrono::seconds(5)));
+    EXPECT_EQ(session.transcript().ToJson().find("from the old agent"), std::string::npos);
+    EXPECT_TRUE(session.error().empty()) << session.error();
+    std::filesystem::remove(pidfile);
+}
+
+TEST(AgentSessionTest, EachAgentStartGetsItsOwnKey) {
+    TaskLoop loop;
+    AgentSession session(loop.dispatcher(), [] {});
+    AgentSessionConfig config = FakeAgentConfig();
+    int issued = 0;
+    int revoked = 0;
+    config.mcp_servers[0].issue_token = [&] { return "key-" + std::to_string(++issued); };
+    config.mcp_servers[0].revoke_token = [&] { ++revoked; };
+    ASSERT_TRUE(session.Start(config));
+    EXPECT_EQ(issued, 1);
+    EXPECT_EQ(revoked, 0);
+    session.StopConnecting();
+    EXPECT_EQ(revoked, 1);  // at once, not when the process has ended
+    ASSERT_TRUE(session.Send("hello"));
+    EXPECT_EQ(issued, 2);
+    ASSERT_TRUE(loop.PumpUntil([&] { return OpenPermission(session) != nullptr; }));
+    session.NewChat();
+    EXPECT_EQ(revoked, 2);
+    EXPECT_EQ(issued, 3);
 }
 
 TEST(AgentSessionTest, NewChatClearsTheTranscriptAndBadCommandsReportErrors) {

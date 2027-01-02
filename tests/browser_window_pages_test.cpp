@@ -1761,6 +1761,57 @@ TEST(BrowserWindowPagesTest, StartingResearchOpensAPinnedPlanTabAndSendsTheResea
     EXPECT_TRUE(space.tabs()[0].pinned());
 }
 
+TEST(BrowserWindowPagesTest, TheAgentsPageStaysAwakeWhileItsTaskRuns) {
+    const ScopedAgentCommand command("true");  // pins the command; nothing is launched
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetAgentSendForTest([](std::string) { return true; });
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    const TabId used = window->SleepInputsForTest()[0].id;
+    window->TargetAgentPageForTest(window->active_space_index(), 0);
+    const auto busy = [&window, used] {
+        for (const TabSleepInput& input : window->SleepInputsForTest()) {
+            if (input.id == used) return input.agent_busy;
+        }
+        return false;
+    };
+    EXPECT_FALSE(busy());  // no task: the page may sleep
+
+    ASSERT_TRUE(window->SubmitAgentPromptForTest("read that page"));
+    EXPECT_TRUE(busy());
+
+    window->FinishAgentTurnForTest(true);
+    EXPECT_FALSE(busy());
+}
+
+TEST(BrowserWindowPagesTest, ATabTheAgentTouchedStaysAwakeUntilTheNextTaskAndThenIdlesAnew) {
+    const ScopedAgentCommand command("true");  // pins the command; nothing is launched
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetAgentSendForTest([](std::string) { return true; });
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    window->ExecuteCommand(BrowserCommand::kNewTab);
+    const TabId used = window->SleepInputsForTest()[0].id;
+    const auto busy = [&window, used] {
+        for (const TabSleepInput& input : window->SleepInputsForTest()) {
+            if (input.id == used) return input.agent_busy;
+        }
+        return false;
+    };
+
+    ASSERT_TRUE(window->SubmitAgentPromptForTest("read that page"));
+    EXPECT_FALSE(busy());
+    window->NoteAgentPageCall(used);
+    EXPECT_TRUE(busy());
+    // Headless tabs have no browser, so nothing expires here; the sweep still runs.
+    EXPECT_TRUE(window->ExpiredSleepTabs(TabSleepPolicy::Clock::now()).empty());
+    window->FinishAgentTurnForTest(true);
+    EXPECT_FALSE(busy());
+
+    ASSERT_TRUE(window->SubmitAgentPromptForTest("now something else"));
+    EXPECT_FALSE(busy());  // the next task starts with no tabs of its own
+    window->FinishAgentTurnForTest(true);
+}
+
 TEST(BrowserWindowPagesTest, TheReadOnlyRuleOutlastsAResearchUntilAnotherMessage) {
     const ScopedAgentCommand command("true");  // pins the command; nothing is launched
     CefRefPtr<BrowserWindow> window = MakeWindow();
@@ -3095,6 +3146,31 @@ TEST(BrowserWindowPagesTest, ConfirmationShowsInPanelStateAndMarksTheTabWaiting)
     EXPECT_EQ(answers.size(), 1U);
 }
 
+TEST(BrowserWindowPagesTest, ChoosingAnotherAgentWithdrawsOpenCards) {
+    const ScopedNoAgentEnv no_env;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    SendAgent(*window, R"({"type":"clear_context"})");  // makes the session, starts nothing
+    std::vector<agent::ConfirmationAnswer> answers;
+    window->ShowConfirmation(MakeConfirmation("c1"),
+                             [&](agent::ConfirmationAnswer a) { answers.push_back(a); });
+    ASSERT_TRUE(window->SetAgentProvider("codex"));
+    EXPECT_EQ(answers,
+              (std::vector<agent::ConfirmationAnswer>{agent::ConfirmationAnswer::kWithdrawn}));
+    EXPECT_TRUE(ListedConfirmationIds(*window).empty());
+}
+
+TEST(BrowserWindowPagesTest, StartingTheAgentAgainWithdrawsOpenCards) {
+    const ScopedNoAgentEnv no_env;
+    const ScopedAgentCommand command("\"unbalanced");  // Start fails without a process
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    std::vector<agent::ConfirmationAnswer> answers;
+    window->ShowConfirmation(MakeConfirmation("c1"),
+                             [&](agent::ConfirmationAnswer a) { answers.push_back(a); });
+    SendAgent(*window, R"({"type":"start"})");
+    EXPECT_EQ(answers,
+              (std::vector<agent::ConfirmationAnswer>{agent::ConfirmationAnswer::kWithdrawn}));
+}
+
 TEST(BrowserWindowPagesTest, AnsweringTrustAddsTheSiteAndAllows) {
     const ScopedNoAgentEnv no_env;
     CefRefPtr<BrowserWindow> window = MakeWindow();
@@ -4068,6 +4144,38 @@ TEST(BrowserWindowPagesTest, CollectTaskOpensACollectionReport) {
     EXPECT_EQ(space.tabs().back().startup_url(), std::string(kReportUrl) + "#" + report.id);
 }
 
+TEST(BrowserWindowPagesTest, TabsChosenForCollectStayBusyUntilTheTaskEndsAndThenIdleAnew) {
+    const ScopedNoAgentEnv no_env;
+    const ScopedAgentCommand command("true");
+    QueueWindow qw = MakeQueueWindow();
+    BrowserWindow& window = *qw.window;
+    ASSERT_TRUE(window.OpenNewTab("https://x.test/"));
+    ASSERT_TRUE(window.SetTabAddressForTest(0, 0, "https://a.test/one"));
+    const TabId chosen = window.SleepInputsForTest()[0].id;
+    const auto busy = [&window, chosen] {
+        for (const TabSleepInput& input : window.SleepInputsForTest()) {
+            if (input.id == chosen) return input.agent_busy;
+        }
+        return false;
+    };
+    ASSERT_TRUE(window.CollectFromTabs("price", {{0, "https://a.test/one"}}));
+    EXPECT_TRUE(busy());  // before the agent has read it
+
+    // A sweep an hour into the task starts the idle time again.
+    const auto later = TabSleepPolicy::Clock::now() + std::chrono::hours(1);
+    static_cast<void>(window.ExpiredSleepTabs(later));
+    window.FinishAgentTurnForTest(true);
+    EXPECT_FALSE(busy());
+
+    // Headless tabs have no browser: ask the window's policy about one that has.
+    TabSleepInput idle;
+    idle.id = chosen;
+    idle.has_browser = true;
+    const TabSleepPolicy& policy = window.sleep_policy_for_test();
+    EXPECT_TRUE(policy.Expired({idle}, later + policy.timeout() - std::chrono::minutes(1)).empty());
+    EXPECT_EQ(policy.Expired({idle}, later + policy.timeout()).size(), 1U);
+}
+
 TEST(BrowserWindowPagesTest, CollectTakesOnlyChoicesWhoseUrlIsStillThere) {
     const ScopedNoAgentEnv no_env;
     const ScopedAgentCommand command("true");
@@ -4347,6 +4455,32 @@ TEST(TabArchiveWindowTest, SplitSoundProjectAndAgentTabsStay) {
     static_cast<void>(SweepFor(*window, kArchiveStart, 25));
     ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
     EXPECT_EQ(window->tab_archive().tabs()[0].url, "https://40.test/");
+}
+
+TEST(TabArchiveWindowTest, ATabOnACallStaysAndCountsFromTheEndOfTheCall) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    const auto set_call = [&window](bool on) {
+        for (Tab& tab : const_cast<Space&>(SpaceAt(*window, 0)).tabs()) {
+            if (tab.id() == TabId{40}) tab.SetCapturing(on);
+        }
+    };
+    const auto archived = [&window] {
+        return std::ranges::any_of(window->tab_archive().tabs(), [](const auto& entry) {
+            return entry.url == "https://40.test/";
+        });
+    };
+    set_call(true);
+    const std::int64_t ended = SweepFor(*window, kArchiveStart, 30);
+    EXPECT_FALSE(archived());
+    set_call(false);
+    static_cast<void>(SweepFor(*window, ended, 23));
+    EXPECT_FALSE(archived());
+    static_cast<void>(SweepFor(*window, ended + 23 * kHourMs, 2));
+    EXPECT_TRUE(archived());
 }
 
 TEST(TabArchiveWindowTest, RestoreUsesTheCurrentSpaceWhenItsOwnIsGone) {

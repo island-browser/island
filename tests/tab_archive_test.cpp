@@ -76,6 +76,7 @@ TEST(TabArchiveTest, EveryExceptionKeepsATab) {
     EXPECT_TRUE(ArchiveKeeps({.playing = true}));
     EXPECT_TRUE(ArchiveKeeps({.unsaved_input = true}));
     EXPECT_TRUE(ArchiveKeeps({.downloading = true}));
+    EXPECT_TRUE(ArchiveKeeps({.capturing = true}));
     EXPECT_TRUE(ArchiveKeeps({.agent_in_use = true}));
 }
 

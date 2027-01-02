@@ -22,7 +22,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Fixed
 
+- The window no longer freezes for a moment when an agent is stopped ("Stop waiting", "New chat"), and an agent that refuses to start is no longer left running. Each agent start gets its own key to the browser tools, and open permission cards close when the agent changes.
 - All tabs, History and Bookmarks no longer open empty or out of date while a Settings tab is open.
+- A tab that is using the camera or the microphone, or that the agent is working with, no longer
+  goes to sleep.
 
 ## [0.12.0] - 2027-01-02
 

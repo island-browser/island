@@ -60,7 +60,10 @@ void Tab::SetBrowserView(CefRefPtr<CefBrowserView> browser_view) {
     settings_document_ready_ = false;
 }
 
-void Tab::SetBrowser(CefRefPtr<CefBrowser> browser) { browser_ = browser; }
+void Tab::SetBrowser(CefRefPtr<CefBrowser> browser) {
+    browser_ = browser;
+    capturing_ = false;
+}
 
 void Tab::MarkBrowserCreated(BrowserCreationTime created_at) noexcept {
     if (!browser_created_at_.has_value()) {

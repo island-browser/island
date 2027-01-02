@@ -158,6 +158,39 @@ TEST_F(LiveEndpointTest, TaskGrantsBelongToThePanelTokenOverHttp) {
     EXPECT_EQ(host_.confirmations.size(), 2U);
 }
 
+TEST_F(LiveEndpointTest, OnlyTheCurrentPanelKeyIsAccepted) {
+    const std::string old = endpoint_.panel_token();
+    endpoint_.panel_key()->Revoke();
+    EXPECT_EQ(Post(kRemoveFavorite, old)->status, 401);
+    EXPECT_EQ(Post(kRemoveFavorite, "")->status, 401);
+    const std::string next = endpoint_.panel_key()->Issue();
+    EXPECT_NE(next, old);
+    EXPECT_EQ(Post(kRemoveFavorite, old)->status, 401);
+    EXPECT_EQ(Post(R"({"jsonrpc":"2.0","id":1,"method":"ping"})", next)->status, 200);
+}
+
+TEST(AgentEndpointTest, APanelCallStillWaitingWhenItsKeyIsGivenUpDoesNotRun) {
+    testing::FakeBrowserHost host;
+    BrowserToolbox toolbox{host};
+    std::shared_ptr<PanelKey> key;
+    // Gives the key up between accepting the request and running it.
+    AgentEndpoint endpoint{toolbox, [&key](std::function<void()> task) {
+                               key->Revoke();
+                               task();
+                           }};
+    key = endpoint.panel_key();
+    std::string error;
+    ASSERT_TRUE(endpoint.Start(0, &error)) << error;
+    const auto response = LoopbackHttpRequest(
+        endpoint.port(), "POST", "/mcp",
+        {{"Content-Type", "application/json"},
+         {"Authorization", "Bearer " + endpoint.panel_token()}},
+        kRemoveFavorite);
+    ASSERT_TRUE(response.has_value());
+    EXPECT_NE(response->body.find("has been stopped"), std::string::npos) << response->body;
+    EXPECT_TRUE(host.confirmations.empty());
+}
+
 TEST_F(LiveEndpointTest, HandlesConcurrentClients) {
     std::vector<std::thread> clients;
     std::atomic<int> ok{0};
