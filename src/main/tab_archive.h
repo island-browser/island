@@ -1,0 +1,86 @@
+#ifndef ISLAND_MAIN_TAB_ARCHIVE_H_
+#define ISLAND_MAIN_TAB_ARCHIVE_H_
+
+// Tabs the optional cleanup took off the sidebar, and when it may run. CEF-free; the file is
+// tab_archive.json in the support directory and never leaves the computer.
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace island {
+
+inline constexpr std::int64_t kDayMs = 24LL * 60 * 60 * 1000;
+
+// The Settings choices, in days; 0 means never, the default.
+[[nodiscard]] inline bool IsValidTabArchiveDays(int days) noexcept {
+    return days == 0 || days == 1 || days == 7 || days == 30;
+}
+
+// Whether a tab last shown at |shown_ms| has been unused for |days|.
+[[nodiscard]] inline bool TabArchiveDue(std::int64_t shown_ms, std::int64_t now_ms,
+                                        int days) noexcept {
+    return days > 0 && shown_ms > 0 && now_ms - shown_ms >= days * kDayMs;
+}
+
+// No cleanup in the first hour after a start, and none for an hour after the clock jumped (the
+// computer slept, or its time was changed).
+class TabArchiveHold {
+  public:
+    static constexpr std::int64_t kHoldMs = 60LL * 60 * 1000;
+
+    // Called on every tick; true when cleanup may run.
+    bool Tick(std::int64_t now_ms) {
+        if (!last_ms_ || now_ms - *last_ms_ > kHoldMs || now_ms < *last_ms_ - 60 * 1000) {
+            until_ms_ = now_ms + kHoldMs;
+        }
+        last_ms_ = now_ms;
+        return now_ms >= until_ms_;
+    }
+
+  private:
+    std::optional<std::int64_t> last_ms_;
+    std::int64_t until_ms_ = 0;
+};
+
+struct ArchivedTab {
+    std::uint64_t id = 0;
+    std::uint64_t space_id = 0;
+    std::string url;
+    std::string title;
+    std::int64_t archived_ms = 0;
+
+    bool operator==(const ArchivedTab&) const = default;
+};
+
+class TabArchive {
+  public:
+    static constexpr std::size_t kMaxEntries = 1000;
+    static constexpr std::int64_t kKeepMs = 30 * kDayMs;
+
+    // A missing or damaged file loads as an empty archive.
+    static TabArchive Load(const std::filesystem::path& path);
+    [[nodiscard]] bool Save(const std::filesystem::path& path) const;
+
+    // Puts |tab| first and gives it an id of its own.
+    void Add(ArchivedTab tab);
+    [[nodiscard]] const ArchivedTab* Find(std::uint64_t id) const;
+    bool Remove(std::uint64_t id);
+    bool RemoveSpace(std::uint64_t space_id);
+    // Drops entries older than kKeepMs. True when something went.
+    bool Prune(std::int64_t now_ms);
+    void Clear() { tabs_.clear(); }
+
+    [[nodiscard]] const std::vector<ArchivedTab>& tabs() const noexcept { return tabs_; }
+
+  private:
+    std::vector<ArchivedTab> tabs_;  // newest first
+};
+
+}  // namespace island
+
+#endif  // ISLAND_MAIN_TAB_ARCHIVE_H_

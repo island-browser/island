@@ -1,0 +1,77 @@
+#include "tab_archive.h"
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+
+
+namespace island {
+namespace {
+
+constexpr std::int64_t kNow = 1'800'000'000'000;
+constexpr std::int64_t kHour = 60LL * 60 * 1000;
+
+std::filesystem::path TempFile(const char* name) {
+    const auto dir = std::filesystem::temp_directory_path() / "island_tab_archive_test";
+    std::filesystem::create_directories(dir);
+    std::filesystem::remove(dir / name);
+    return dir / name;
+}
+
+ArchivedTab Entry(std::uint64_t space, std::int64_t at) {
+    return {.space_id = space, .url = "https://a.test/", .title = "A", .archived_ms = at};
+}
+
+TEST(TabArchiveTest, DueCountsFromTheLastShowing) {
+    EXPECT_FALSE(TabArchiveDue(kNow - kDayMs + 1, kNow, 1));
+    EXPECT_TRUE(TabArchiveDue(kNow - kDayMs, kNow, 1));
+    EXPECT_FALSE(TabArchiveDue(kNow - 30 * kDayMs, kNow, 0));  // never
+    EXPECT_FALSE(TabArchiveDue(0, kNow, 1));                   // not known yet
+    EXPECT_FALSE(TabArchiveDue(kNow + kDayMs, kNow, 1));       // clock set back
+}
+
+TEST(TabArchiveTest, HoldsAfterAStartAGapAndAClockChange) {
+    TabArchiveHold hold;
+    std::int64_t now = kNow;
+    EXPECT_FALSE(hold.Tick(now));
+    for (int i = 0; i < 119; ++i) EXPECT_FALSE(hold.Tick(now += 30'000));
+    EXPECT_TRUE(hold.Tick(now += 30'000));
+    EXPECT_FALSE(hold.Tick(now += 5 * kHour));  // the computer slept
+    for (int i = 0; i < 120; ++i) static_cast<void>(hold.Tick(now += 30'000));
+    EXPECT_TRUE(hold.Tick(now += 30'000));
+    EXPECT_FALSE(hold.Tick(now -= kDayMs));  // the clock was set back
+}
+
+TEST(TabArchiveTest, SavesLoadsAndForgets) {
+    const auto path = TempFile("round.json");
+    TabArchive archive;
+    archive.Add(Entry(1, kNow - 31 * kDayMs));
+    archive.Add(Entry(2, kNow));
+    archive.Add(Entry(1, kNow));
+    ASSERT_TRUE(archive.Save(path));
+    TabArchive loaded = TabArchive::Load(path);
+    EXPECT_EQ(loaded.tabs(), archive.tabs());
+    EXPECT_TRUE(loaded.Prune(kNow));
+    EXPECT_EQ(loaded.tabs().size(), 2U);
+    EXPECT_TRUE(loaded.RemoveSpace(1));
+    ASSERT_EQ(loaded.tabs().size(), 1U);
+    EXPECT_TRUE(loaded.Remove(loaded.tabs()[0].id));
+    EXPECT_TRUE(loaded.tabs().empty());
+}
+
+TEST(TabArchiveTest, ADamagedFileLoadsEmptyAndBadEntriesAreSkipped) {
+    const auto path = TempFile("bad.json");
+    for (const char* text : {"", "not json", "[]", R"({"tabs":5})"}) {
+        std::ofstream(path, std::ios::trunc) << text;
+        EXPECT_TRUE(TabArchive::Load(path).tabs().empty()) << text;
+    }
+    std::ofstream(path, std::ios::trunc)
+        << R"({"tabs":[1,{"id":"x"},{"id":1,"space_id":1,"archived_ms":1,"url":"file:///x"},)"
+        << R"({"id":2,"space_id":1,"archived_ms":1,"url":"https://ok.test/"}]})";
+    ASSERT_EQ(TabArchive::Load(path).tabs().size(), 1U);
+    EXPECT_EQ(TabArchive::Load(path).tabs()[0].url, "https://ok.test/");
+}
+
+}  // namespace
+}  // namespace island

@@ -29,6 +29,7 @@ add_library(island_browser_core STATIC
     notice_overlay.cc
     browser_window_web_data.cc
     browser_window_arc_import.cc
+    browser_window_archive.cc
     browser_window_routing.cc
     browser_window_suggest.cc
     browser_window_research.cc
@@ -82,6 +83,7 @@ add_library(island_browser_core STATIC
     collect_prompt.cc
     data_paths.cc
     report_store.cc
+    tab_archive.cc
     research_prompt.cc
     table_export.cc
     search_palette.cc

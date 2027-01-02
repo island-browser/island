@@ -48,3 +48,12 @@ Some sound does not come from an audio or video player in the page: a script mak
 ### Sleeping favorites
 
 A favorite you open from the sidebar has its own tab. When you switch to another tab, that favorite's tab follows the same sleep timer as any other tab. While the favorite is on screen it never sleeps, and neither does the tab you had selected before it. When you open the favorite again, it wakes at the page where you left it.
+
+## Tab archive
+
+Island can put tabs you no longer use out of the way. It is off until you choose a time in [Tabs settings](../settings/tabs.md). A tab that has not been on screen for that long leaves the sidebar and goes to **Archive** at the bottom of the All tabs page. There you can search it, **Restore** it to the same space, or **Clear archive**.
+
+These tabs stay: the selected tab of each space, pinned tabs, favorites, split view, groups and projects, tabs that are playing, tabs with unsaved form input or a running download, and tabs the agent uses for its current task.
+
+Island checks only while it runs, and not during the first hour after it starts or wakes. The archive keeps the address, title, space and time on this computer for 30 days. It is not part of a backup. Clearing browsing history empties it, and deleting a space removes that space's entries.
+

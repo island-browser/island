@@ -89,6 +89,7 @@ add_executable(island_tests
     relaunch_args_test.cpp
     remote_debugging_test.cpp
     icon_catalog_test.cpp
+    tab_archive_test.cpp
     tab_sleep_policy_test.cpp
     tab_test.cpp
     updater_test.cpp
@@ -119,6 +120,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/notice_overlay.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_web_data.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_arc_import.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/browser_window_archive.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_routing.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_suggest.cc"
     "${CMAKE_SOURCE_DIR}/src/main/browser_window_research.cc"
@@ -171,6 +173,7 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/app_icon.cc"
     "${CMAKE_SOURCE_DIR}/src/main/collect_prompt.cc"
     "${CMAKE_SOURCE_DIR}/src/main/report_store.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/tab_archive.cc"
     "${CMAKE_SOURCE_DIR}/src/main/research_prompt.cc"
     "${CMAKE_SOURCE_DIR}/src/main/table_export.cc"
     "${CMAKE_SOURCE_DIR}/src/main/search_palette.cc"

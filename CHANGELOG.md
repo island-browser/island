@@ -15,6 +15,7 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Old tabs can move to an archive after a day, a week or a month without being shown (Settings > Tabs, off by default). The All tabs page lists them for 30 days, to search, restore or clear.
 - Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
   command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
   `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups. A damaged

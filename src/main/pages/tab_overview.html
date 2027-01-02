@@ -141,6 +141,9 @@ dialog [hidden], #problem:empty { display: none; }
 #memory small, #history { color: var(--text-2); }
 #history { max-height: 16vh; overflow: auto; }
 #memory summary { cursor: pointer; }
+.archived { display: flex; align-items: center; gap: 12px; padding: 8px 2px; border-top: 1px solid var(--border); }
+.archived .what { flex: 1; min-width: 0; }
+.archived .name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -840,9 +843,44 @@ dialog [hidden], #problem:empty { display: none; }
     });
     document.getElementById("count").textContent = needle ? shown + " of " + total : total + (total === 1 ? " tab" : " tabs");
     if (!shown) container.appendChild(el("div", "empty", needle ? "No tabs match \u201c" + query.value.trim() + "\u201d." : "No tabs yet."));
+    if (!project) drawArchive(needle);
     // Keep the selection on the same tab when possible, else the first match.
     var keep = selected && visible.filter(function (v) { return v.space === selected.space && v.tab === selected.tab; })[0];
     select(keep || visible[0] || null, false);
+  }
+
+  var clearArmed = false;
+  function drawArchive(needle) {
+    var all = state.archive || [];
+    var rows = all.filter(function (entry) { return matches(entry, needle); });
+    if (!rows.length) return;
+    var section = el("section", "space archive");
+    var head = el("div", "space-head");
+    head.appendChild(el("h2", "", "Archive"));
+    head.appendChild(el("span", "meta", "kept for 30 days"));
+    head.appendChild(el("span", "spacer"));
+    var clear = el("button", "add", clearArmed ? "Confirm clear" : "Clear archive");
+    clear.onclick = function () {
+      if (!clearArmed) { clearArmed = true; render(); return; }
+      clearArmed = false;
+      post({ type: "archive_clear" });
+    };
+    head.appendChild(clear);
+    section.appendChild(head);
+    rows.forEach(function (entry) {
+      var line = el("div", "archived");
+      var text = el("div", "what");
+      text.appendChild(el("div", "name", entry.title || host(entry.url)));
+      text.appendChild(el("div", "host", [host(entry.url), entry.space,
+        new Date(entry.archived_ms).toLocaleDateString()].filter(Boolean).join(" \u00b7 ")));
+      line.appendChild(text);
+      var restore = el("button", "add", "Restore");
+      restore.setAttribute("aria-label", "Restore " + (entry.title || entry.url));
+      restore.onclick = function () { post({ type: "archive_restore", id: entry.id }); };
+      line.appendChild(restore);
+      section.appendChild(line);
+    });
+    container.appendChild(section);
   }
 
   function select(entry, scroll) {

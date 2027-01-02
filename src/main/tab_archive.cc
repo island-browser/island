@@ -1,0 +1,106 @@
+#include "tab_archive.h"
+
+#include <algorithm>
+#include <fstream>
+#include <iterator>
+#include <system_error>
+
+#include "json_util.h"
+
+namespace island {
+
+TabArchive TabArchive::Load(const std::filesystem::path& path) {
+    TabArchive archive;
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) {
+        return archive;
+    }
+    const std::string content{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const std::optional<json::Value> root = json::Parse(content);
+    const json::Value* tabs = root ? root->FindMember("tabs") : nullptr;
+    if (tabs == nullptr || !tabs->IsArray()) {
+        return archive;
+    }
+    for (const json::Value& item : tabs->array_val) {
+        const json::Value* id = item.IsObject() ? item.FindMember("id") : nullptr;
+        const json::Value* space = item.IsObject() ? item.FindMember("space_id") : nullptr;
+        const json::Value* at = item.IsObject() ? item.FindMember("archived_ms") : nullptr;
+        if (id == nullptr || !id->IsInt() || space == nullptr || !space->IsInt() || at == nullptr ||
+            !at->IsInt()) {
+            continue;
+        }
+        ArchivedTab tab{.id = static_cast<std::uint64_t>(id->int_val),
+                        .space_id = static_cast<std::uint64_t>(space->int_val),
+                        .url = std::string(item.StringOr("url", "")),
+                        .title = std::string(item.StringOr("title", "")),
+                        .archived_ms = at->int_val};
+        const bool web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
+        if (web && archive.tabs_.size() < kMaxEntries) {
+            archive.tabs_.push_back(std::move(tab));
+        }
+    }
+    return archive;
+}
+
+bool TabArchive::Save(const std::filesystem::path& path) const {
+    using json::Value;
+    Value tabs = Value::MakeArray();
+    for (const ArchivedTab& tab : tabs_) {
+        tabs.Push(Value::MakeObject()
+                      .Set("id", Value::Int(static_cast<std::int64_t>(tab.id)))
+                      .Set("space_id", Value::Int(static_cast<std::int64_t>(tab.space_id)))
+                      .Set("url", Value::String(tab.url))
+                      .Set("title", Value::String(tab.title))
+                      .Set("archived_ms", Value::Int(tab.archived_ms)));
+    }
+    std::filesystem::path partial = path;
+    partial += ".tmp";
+    std::error_code error;
+    std::filesystem::create_directories(path.parent_path(), error);
+    {
+        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        out << json::Serialize(
+            Value::MakeObject().Set("version", Value::Int(1)).Set("tabs", std::move(tabs)));
+        out.flush();
+        if (!out) {
+            return false;
+        }
+    }
+    std::filesystem::rename(partial, path, error);
+    return !error;
+}
+
+void TabArchive::Add(ArchivedTab tab) {
+    std::uint64_t last = 0;
+    for (const ArchivedTab& entry : tabs_) {
+        last = std::max(last, entry.id);
+    }
+    tab.id = last + 1;
+    tabs_.insert(tabs_.begin(), std::move(tab));
+    if (tabs_.size() > kMaxEntries) {
+        tabs_.resize(kMaxEntries);
+    }
+}
+
+const ArchivedTab* TabArchive::Find(std::uint64_t id) const {
+    const auto found = std::ranges::find(tabs_, id, &ArchivedTab::id);
+    return found == tabs_.end() ? nullptr : &*found;
+}
+
+bool TabArchive::Remove(std::uint64_t id) {
+    return std::erase_if(tabs_, [id](const ArchivedTab& tab) { return tab.id == id; }) > 0;
+}
+
+bool TabArchive::RemoveSpace(std::uint64_t space_id) {
+    return std::erase_if(tabs_, [space_id](const ArchivedTab& tab) {
+               return tab.space_id == space_id;
+           }) > 0;
+}
+
+bool TabArchive::Prune(std::int64_t now_ms) {
+    return std::erase_if(tabs_, [now_ms](const ArchivedTab& tab) {
+               return now_ms - tab.archived_ms > kKeepMs;
+           }) > 0;
+}
+
+}  // namespace island

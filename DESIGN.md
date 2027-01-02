@@ -613,6 +613,10 @@ accent color. The art is light or dark by the system appearance, not by Island's
 - Drawn by `macos/fullscreen_hint_mac.mm`. Windows and Linux have no hint yet, so there a page in
   full screen stays inside its card.
 
+### All tabs: Archive
+
+The archive is a plain list under the spaces, not cards: archived tabs are not open tabs. Each row has the title, then host, space and date in the mono caption style, and one **Restore** button; rows are split by a hairline. **Clear archive** asks a second time in the same button. The section is absent when the archive is empty or a project is shown.
+
 ## 6. Motion & Interaction
 
 - `--motion-fast: 160ms`; `--motion-enter: 480ms`; `--motion-reveal: 700ms`; `--ease-out:

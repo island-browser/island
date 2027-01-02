@@ -59,6 +59,10 @@ void WriteTabState(json::Writer& w, const TabState& tab) {
         w.Key("opened_by_agent");
         w.BoolValue(true);
     }
+    if (tab.shown_ms > 0) {
+        w.Key("shown_ms");
+        w.IntValue(tab.shown_ms);
+    }
     if (tab.confirm_saved_access) {
         w.Key("confirm_saved_access");
         w.BoolValue(true);
@@ -307,6 +311,11 @@ LoadResult ParseSessionState(const json::Value& root) {
                     return {SessionState::Default(), SessionError::kSchemaError};
                 }
                 tab_state.confirm_saved_access = confirm->bool_val;
+            }
+            // A value of another type is ignored: it only delays the cleanup.
+            if (const json::Value* shown = tab_val.FindMember("shown_ms");
+                shown != nullptr && shown->IsInt() && shown->int_val > 0) {
+                tab_state.shown_ms = shown->int_val;
             }
             space_state.tabs.push_back(std::move(tab_state));
         }

@@ -125,6 +125,9 @@ void BrowserWindow::CompleteDeleteSpace(SpaceId id) {
         if (spaces_[index].id() == id) {
             StopDownloads(id.value);
             Space removed = RemoveSpaceAtIndex(index);
+            if (tab_archive_.RemoveSpace(id.value) && !archive_path_.empty()) {
+                static_cast<void>(tab_archive_.Save(archive_path_));
+            }
             AttachActiveTabObservers();
             CloseSpaceBrowsers(removed);
             return;

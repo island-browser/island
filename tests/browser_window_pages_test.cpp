@@ -4179,5 +4179,123 @@ TEST(BrowserWindowPagesTest, OpeningHistoryAgainAsksForTheListAgain) {
     EXPECT_GT(second->FindMember("opened")->int_val, first->FindMember("opened")->int_val);
 }
 
+constexpr std::int64_t kArchiveStart = 1'800'000'000'000;
+constexpr std::int64_t kHourMs = 60LL * 60 * 1000;
+
+// Hourly ticks, so the sweep is past its hold and sees no gap. Returns the last time.
+std::int64_t SweepFor(BrowserWindow& window, std::int64_t from, int hours) {
+    for (int hour = 0; hour <= hours; ++hour) {
+        window.SweepArchive(from + hour * kHourMs);
+    }
+    return from + hours * kHourMs;
+}
+
+// A space with one tab of every kind the cleanup must leave alone, and one plain old tab (40).
+SessionState ArchiveSession() {
+    SessionState saved;
+    saved.active_space_id = SpaceId{20};
+    SpaceState& space = saved.spaces.emplace_back();
+    space.id = SpaceId{20};
+    space.name = "Work";
+    space.color_argb = 0xFF0090FFU;
+    const auto tab = [](std::uint64_t id) {
+        return TabState{.id = TabId{id},
+                        .url = "https://" + std::to_string(id) + ".test/",
+                        .shown_ms = kArchiveStart};
+    };
+    space.tabs = {tab(30), tab(31), tab(32), tab(33), tab(34), tab(40)};
+    space.tabs[0].pinned = true;
+    space.tabs[2].group_parent = TabId{31};  // 31 and 32: a research group
+    space.tabs[2].group_label = "Branch A";
+    space.tabs[3].url.clear();  // the start page
+    space.active_tab_id = TabId{34};
+    return saved;
+}
+
+TEST(TabArchiveWindowTest, ArchivesOnlyThePlainOldTabAndBringsItBack) {
+    const island::testing::ScopedDataHome home;
+    const auto file = home.home() / "tab_archive.json";
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(file);
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    EXPECT_FALSE(window->SetTabArchiveDays(2));
+
+    std::int64_t now = SweepFor(*window, kArchiveStart, 48);
+    EXPECT_TRUE(window->tab_archive().tabs().empty()) << "off by default";
+
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    window->SweepArchive(now + kHourMs);
+    ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
+    EXPECT_EQ(window->tab_archive().tabs()[0].url, "https://40.test/");
+    EXPECT_EQ(SpaceAt(*window, 0).tab_count(), 5U);
+    EXPECT_EQ(TabArchive::Load(file).tabs().size(), 1U);
+    EXPECT_NE(window->TabOverviewStateForTest().find("https://40.test/"), std::string::npos);
+
+    const std::string entry = std::to_string(window->tab_archive().tabs()[0].id);
+    EXPECT_FALSE(window->RestoreArchivedTab("999"));
+    ASSERT_TRUE(window->RestoreArchivedTab(entry));
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+    EXPECT_TRUE(TabArchive::Load(file).tabs().empty());
+    EXPECT_EQ(SpaceAt(*window, 0).tab_count(), 6U);
+    EXPECT_EQ(SpaceAt(*window, 0).tabs().back().startup_url(), "https://40.test/");
+}
+
+TEST(TabArchiveWindowTest, NothingGoesInTheFirstHourOrRightAfterTheComputerSlept) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    // A start long after the tab was shown.
+    window->SweepArchive(kArchiveStart + 100 * kHourMs);
+    window->SweepArchive(kArchiveStart + 100 * kHourMs + 30'000);
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+    window->SweepArchive(kArchiveStart + 200 * kHourMs);
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+    window->SweepArchive(kArchiveStart + 201 * kHourMs);
+    EXPECT_EQ(window->tab_archive().tabs().size(), 1U);
+}
+
+TEST(TabArchiveWindowTest, AClockSetBackStartsTheCountAgain) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    static_cast<void>(SweepFor(*window, kArchiveStart - 100 * kHourMs, 3));
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
+    EXPECT_EQ(SpaceAt(*window, 0).tabs().back().shown_ms(), kArchiveStart - 100 * kHourMs);
+}
+
+TEST(TabArchiveWindowTest, ClearingHistoryAndDeletingTheSpaceEmptyTheArchive) {
+    const island::testing::ScopedDataHome home;
+    const auto file = home.home() / "tab_archive.json";
+    for (const bool delete_space : {false, true}) {
+        CefRefPtr<BrowserWindow> window = MakeWindow();
+        window->SetTabArchiveFileForTest(file);
+        window->SetDeleteSpaceConfirmationForTest([](std::string_view) { return true; });
+        ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+        ASSERT_TRUE(window->SetTabArchiveDays(1));
+        static_cast<void>(SweepFor(*window, kArchiveStart, 25));
+        ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
+        if (delete_space) {
+            window->ExecuteCommand(BrowserCommand::kCloseSpace);
+        } else {
+            window->HandleSettingsMessageForTest(
+                Value::MakeObject().Set("type", Value::String("clear_history")));
+        }
+        EXPECT_TRUE(window->tab_archive().tabs().empty()) << delete_space;
+        EXPECT_TRUE(TabArchive::Load(file).tabs().empty()) << delete_space;
+    }
+}
+
+TEST(TabArchiveWindowTest, TheLastShowingSurvivesARestart) {
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    const SessionState saved = window->BuildSessionState();
+    ASSERT_FALSE(saved.spaces.empty());
+    EXPECT_EQ(saved.spaces[0].tabs.back().shown_ms, kArchiveStart);
+}
+
 }  // namespace
 }  // namespace island

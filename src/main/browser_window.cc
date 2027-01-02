@@ -28,6 +28,7 @@
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
+#include "data_paths.h"
 #include "design_tokens.h"
 #include "download_path.h"
 #include "favicon_policy.h"
@@ -339,6 +340,8 @@ BrowserWindow::BrowserWindow(std::string initial_url, bool persist_session,
         history_ = std::make_unique<HistoryRecorder>(std::move(history_options));
         reports_path_ = ReportStore::DefaultReportsFilePath();
         reports_ = ReportStore::Load(reports_path_).state;
+        archive_path_ = IslandDataDirectory() / "tab_archive.json";
+        tab_archive_ = TabArchive::Load(archive_path_);
         LoadAgentCommandsFrom(DefaultAgentCommandsFilePath());
     }
     keymap_ = Keymap::WithOverrides(prefs_.keybindings);
@@ -473,6 +476,7 @@ bool BrowserWindow::RestoreSessionState(const SessionState& state) {
             }
             tab.SetPinned(tab_state.pinned && !stale_parents.contains(tab_state.id));
             tab.SetOpenedByAgent(tab_state.opened_by_agent);
+            tab.SetShownMs(tab_state.shown_ms);
             tab.SetAsksAgain(tab_state.confirm_saved_access);
             if (tab_state.group_parent.has_value() &&
                 restored_ids.contains(*tab_state.group_parent) &&
@@ -546,7 +550,7 @@ SessionState BrowserWindow::BuildSessionState() const {
             space_state.tabs.push_back(
                 TabState{tab.id(), std::move(url), tab.pinned(), group_parent,
                          group_parent.has_value() ? tab.group_label() : "", tab.opened_by_agent(),
-                         tab.asks_again()});
+                         tab.asks_again(), tab.shown_ms()});
         }
         if (space_state.tabs.empty()) {
             continue;
@@ -2030,6 +2034,7 @@ std::string BrowserWindow::SettingsStateJson() const {
             .Set("tabs",
                  Value::MakeObject()
                      .Set("sleep_minutes", Value::Int(prefs_.tab_sleep_minutes))
+                     .Set("archive_days", Value::Int(prefs_.tab_archive_days))
                      .Set("site_routes", SiteRoutingJson()))
             .Set("site_permissions", SitePermissionsJson())
             .Set("reader", Value::MakeObject()
@@ -2155,6 +2160,7 @@ std::string BrowserWindow::TabOverviewStateJson() const {
                                  .Set("project", Value::String(overview_project_))
                                  .Set("spaces", std::move(spaces))
                                  .Set("reports", ReportsListJson())
+                                 .Set("archive", TabArchiveJson())
                                  .Set("providers", std::move(providers))
                                  .Set("run", project_runs_.Details())
                                  .Set("tasks", std::move(tasks))));
@@ -2598,6 +2604,11 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
             SavePrefs();
             RenderStartPages();
         }
+    } else if (type == "set_tab_archive") {
+        const json::Value* days = message.FindMember("days");
+        if (days != nullptr && days->IsInt()) {
+            static_cast<void>(SetTabArchiveDays(static_cast<int>(days->int_val)));
+        }
     } else if (type == "set_remember_history") {
         const json::Value* remember = message.FindMember("value");
         if (remember != nullptr && remember->IsBool()) {
@@ -2605,6 +2616,7 @@ void BrowserWindow::HandleSettingsMessage(const json::Value& message) {
             SavePrefs();
         }
     } else if (type == "clear_history") {
+        ClearTabArchive();
         if (history_ != nullptr) {
             history_->ClearAsync([window = CefRefPtr<BrowserWindow>(this)](bool cleared) {
                 CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
@@ -3043,6 +3055,16 @@ void BrowserWindow::HandleOverviewMessage(const json::Value& message) {
     }
     if (type == "open_url") {
         static_cast<void>(OpenNewTab(message.StringOr("url", ""), /*route=*/false));
+        return;
+    }
+    if (type == "archive_restore") {
+        if (!RestoreArchivedTab(message.StringOr("id", ""))) {
+            ScheduleLocalPagesRender();
+        }
+        return;
+    }
+    if (type == "archive_clear") {
+        ClearTabArchive();
         return;
     }
     if (type == "all_projects") {
@@ -7775,6 +7797,8 @@ void BrowserWindow::RunSleepTick() {
     for (const auto& [key, tab] : virtual_tabs_) {
         sleep_policy_.Observe(tab.id(), now);
     }
+    // Before sleep: a tab due for both is asked once and archived.
+    SweepArchive(static_cast<std::int64_t>(UnixNowMs()));
     for (const TabId id : sleep_policy_.Expired(CollectSleepInputs(), now)) {
         if (Tab* tab = FindTabById(id)) {
             static_cast<void>(BeginSleepProbe(*tab));
@@ -7817,7 +7841,7 @@ void BrowserWindow::FinishSoundCheck(TabId id, std::optional<bool> element_playi
     }
 }
 
-bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check) {
+bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check, bool archive) {
     const CefRefPtr<CefBrowser> browser = tab.browser();
     const CefRefPtr<CefFrame> frame = browser != nullptr ? browser->GetMainFrame() : nullptr;
     if (frame == nullptr) {
@@ -7830,7 +7854,10 @@ bool BrowserWindow::BeginSleepProbe(Tab& tab, bool sound_check) {
     }
     const std::string token = RandomHexToken();
     sleep_probes_[token] = {
-        .tab = tab.id(), .browser_id = browser->GetIdentifier(), .sound_check = sound_check};
+        .tab = tab.id(),
+        .browser_id = browser->GetIdentifier(),
+        .sound_check = sound_check,
+        .archive = archive};
     frame->ExecuteJavaScript(SleepProbeScript(token), frame->GetURL(), 0);
     CefPostDelayedTask(TID_UI,
                        CefCreateClosureTask(base::BindOnce(&BrowserWindow::ExpireSleepProbe,
@@ -7890,6 +7917,10 @@ bool BrowserWindow::HandleSleepProbeMessage(CefRefPtr<CefBrowser> browser,
     }
     if (fields[2] != 0.0 || fields[3] != 0.0) {
         return true;  // unsaved input or playing media: skip this round
+    }
+    if (probe.archive) {
+        static_cast<void>(ArchiveTab(probe.tab, static_cast<std::int64_t>(UnixNowMs())));
+        return true;
     }
     // The tab may have been selected, split or closed while the probe was in flight.
     for (const TabSleepInput& input : CollectSleepInputs()) {
