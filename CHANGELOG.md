@@ -21,9 +21,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   too: progress, pause, resume, cancel and show in folder. It lasts until Island quits. Files are
   never opened from it.
 - A tab that plays sound shows a speaker in the sidebar; click it to mute the tab without selecting
-  it. Mute Tab and Mute Other Tabs are in the Tab menu and the command palette. A muted tab stays
-  muted until it is closed.
-- Rename a tab: Tab > Rename Tab, or "Rename tab" in the command palette, then type in the
+  it. Mute or Unmute Tab and Mute Other Tabs are in the command palette, and on macOS in the Tab
+  menu. A muted tab stays muted until it is closed.
+- Rename a tab: "Rename tab" in the command palette, or on macOS Tab > Rename Tab, then type in the
   sidebar row. An empty name brings the page's title back.
 - Old tabs can move to an archive after a day, a week or a month without being shown (Settings > Tabs, off by default). The All tabs page lists them for 30 days, to search, restore or clear.
 - Copy a clean link: "Copy clean link" and "Copy clean page link" in the page menu, and the
@@ -31,8 +31,9 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   `fbclid`, `gclid`, `dclid`, `msclkid`, `yclid`, `mc_eid`, `igshid`) are left out; every other
   part of the address stays the same. The ordinary copy does not change. Copying works on macOS
   only for now; Windows and Linux copy is tracked in #92.
-- Paste a list of addresses, one per line, into the address field and press Enter: each opens in
-  its own tab. More than five asks first, and more than 30 opens nothing and says why.
+- Paste a list of addresses, one per line, each starting with `http://` or `https://`, into the
+  address field and press Enter: each opens in its own tab. More than five asks first, and more
+  than 30 opens nothing and says why.
 
 ### Fixed
 
