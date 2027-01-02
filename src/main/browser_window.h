@@ -1004,6 +1004,9 @@ class BrowserWindow : public CefClient,
     [[nodiscard]] std::vector<TabSleepInput> SleepInputsForTest() const {
         return CollectSleepInputs();
     }
+    [[nodiscard]] const TabSleepPolicy& sleep_policy_for_test() const noexcept {
+        return sleep_policy_;
+    }
     // The sleep sweep's choice at |now|, without closing anything.
     [[nodiscard]] std::vector<TabId> ExpiredSleepTabs(TabSleepPolicy::Clock::time_point now);
     // The URL a tab recreates from (ordinary or virtual). Empty when the tab is unknown.

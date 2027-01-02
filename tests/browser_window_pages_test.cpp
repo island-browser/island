@@ -4119,6 +4119,38 @@ TEST(BrowserWindowPagesTest, CollectTaskOpensACollectionReport) {
     EXPECT_EQ(space.tabs().back().startup_url(), std::string(kReportUrl) + "#" + report.id);
 }
 
+TEST(BrowserWindowPagesTest, TabsChosenForCollectStayBusyUntilTheTaskEndsAndThenIdleAnew) {
+    const ScopedNoAgentEnv no_env;
+    const ScopedAgentCommand command("true");
+    QueueWindow qw = MakeQueueWindow();
+    BrowserWindow& window = *qw.window;
+    ASSERT_TRUE(window.OpenNewTab("https://x.test/"));
+    ASSERT_TRUE(window.SetTabAddressForTest(0, 0, "https://a.test/one"));
+    const TabId chosen = window.SleepInputsForTest()[0].id;
+    const auto busy = [&window, chosen] {
+        for (const TabSleepInput& input : window.SleepInputsForTest()) {
+            if (input.id == chosen) return input.agent_busy;
+        }
+        return false;
+    };
+    ASSERT_TRUE(window.CollectFromTabs("price", {{0, "https://a.test/one"}}));
+    EXPECT_TRUE(busy());  // before the agent has read it
+
+    // A sweep an hour into the task starts the idle time again.
+    const auto later = TabSleepPolicy::Clock::now() + std::chrono::hours(1);
+    static_cast<void>(window.ExpiredSleepTabs(later));
+    window.FinishAgentTurnForTest(true);
+    EXPECT_FALSE(busy());
+
+    // Headless tabs have no browser: ask the window's policy about one that has.
+    TabSleepInput idle;
+    idle.id = chosen;
+    idle.has_browser = true;
+    const TabSleepPolicy& policy = window.sleep_policy_for_test();
+    EXPECT_TRUE(policy.Expired({idle}, later + policy.timeout() - std::chrono::minutes(1)).empty());
+    EXPECT_EQ(policy.Expired({idle}, later + policy.timeout()).size(), 1U);
+}
+
 TEST(BrowserWindowPagesTest, CollectTakesOnlyChoicesWhoseUrlIsStillThere) {
     const ScopedNoAgentEnv no_env;
     const ScopedAgentCommand command("true");
