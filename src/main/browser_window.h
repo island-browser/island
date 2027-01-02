@@ -905,6 +905,9 @@ class BrowserWindow : public CefClient,
     void ClearTabArchive();
     [[nodiscard]] const TabArchive& tab_archive() const noexcept { return tab_archive_; }
     void SetTabArchiveFileForTest(std::filesystem::path path);
+    void HandleOverviewMessageForTest(const json::Value& message) {
+        HandleOverviewMessage(message);
+    }
     [[nodiscard]] std::string TabOverviewStateForTest() const { return TabOverviewStateJson(); }
 
     // Tab sleep (see tab_sleep_policy.h). SleepInactiveTabsNow probes every tab the policy

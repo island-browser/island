@@ -8,17 +8,36 @@
 #include "json_util.h"
 
 namespace island {
+namespace {
+
+bool KeepDamaged(const std::filesystem::path& path) {
+    std::error_code error;
+    for (int number = 1; number <= 100; ++number) {
+        std::filesystem::path kept = path.parent_path() / path.stem();
+        kept += ".damaged-" + std::to_string(number) + path.extension().string();
+        if (std::filesystem::exists(kept, error) || error) continue;
+        std::filesystem::rename(path, kept, error);
+        return !error;
+    }
+    return false;
+}
+
+}  // namespace
 
 TabArchive TabArchive::Load(const std::filesystem::path& path) {
     TabArchive archive;
     std::ifstream in(path, std::ios::binary);
     if (!in.is_open()) {
+        std::error_code error;
+        archive.writable_ = !std::filesystem::exists(path, error) && !error;
         return archive;
     }
     const std::string content{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     const std::optional<json::Value> root = json::Parse(content);
     const json::Value* tabs = root ? root->FindMember("tabs") : nullptr;
     if (tabs == nullptr || !tabs->IsArray()) {
+        in.close();
+        archive.writable_ = KeepDamaged(path);
         return archive;
     }
     for (const json::Value& item : tabs->array_val) {
@@ -44,6 +63,9 @@ TabArchive TabArchive::Load(const std::filesystem::path& path) {
 
 bool TabArchive::Save(const std::filesystem::path& path) const {
     using json::Value;
+    if (!writable_) {
+        return false;
+    }
     Value tabs = Value::MakeArray();
     for (const ArchivedTab& tab : tabs_) {
         tabs.Push(Value::MakeObject()
@@ -71,15 +93,15 @@ bool TabArchive::Save(const std::filesystem::path& path) const {
 }
 
 void TabArchive::Add(ArchivedTab tab) {
+    if (full()) {
+        return;
+    }
     std::uint64_t last = 0;
     for (const ArchivedTab& entry : tabs_) {
         last = std::max(last, entry.id);
     }
     tab.id = last + 1;
     tabs_.insert(tabs_.begin(), std::move(tab));
-    if (tabs_.size() > kMaxEntries) {
-        tabs_.resize(kMaxEntries);
-    }
 }
 
 const ArchivedTab* TabArchive::Find(std::uint64_t id) const {

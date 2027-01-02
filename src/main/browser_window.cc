@@ -7733,6 +7733,19 @@ void BrowserWindow::TouchActiveTabs() {
         return;
     }
     const TabSleepPolicy::Clock::time_point now = TabSleepPolicy::Clock::now();
+    // The archive counts from the last showing, so selecting and leaving a tab are both noted.
+    const auto unix_now = static_cast<std::int64_t>(UnixNowMs());
+    Space& shown_space = active_space();
+    for (Tab& tab : shown_space.tabs()) {
+        const bool selected =
+            shown_space.has_active_tab() && shown_space.active_tab_id() == tab.id();
+        const bool split = shown_space.split().has_value() &&
+                           (shown_space.split()->first == tab.id() ||
+                            shown_space.split()->second == tab.id());
+        if (selected || split) {
+            NoteShown(tab, unix_now);
+        }
+    }
     const Space& space = active_space();
     if (space.has_active_tab()) {
         sleep_policy_.Touch(space.active_tab_id(), now);

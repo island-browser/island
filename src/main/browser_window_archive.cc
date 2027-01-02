@@ -27,29 +27,27 @@ void BrowserWindow::NoteShown(Tab& tab, std::int64_t now_ms) {
 
 bool BrowserWindow::ArchiveAllows(const Space& space, const Tab& tab) {
     const TabId id = tab.id();
-    if (WebUrlOf(tab).empty() || tab.pinned() || tab.unexplained_sound() ||
-        tab.group_parent().has_value() || !tab.group_label().empty() ||
-        space.workspace().ForTab(id) != nullptr) {
-        return false;
-    }
-    // Every space keeps its selected tab, so switching to it never lands somewhere else.
-    if (space.has_active_tab() && space.active_tab_id() == id) {
-        return false;
-    }
-    if (space.split().has_value() && (space.split()->first == id || space.split()->second == id)) {
-        return false;
-    }
+    const bool split =
+        space.split().has_value() && (space.split()->first == id || space.split()->second == id);
+    bool grouped = tab.group_parent().has_value() || !tab.group_label().empty() ||
+                   space.workspace().ForTab(id) != nullptr;
     for (const Tab& other : space.tabs()) {
-        if (other.group_parent() == id) {
-            return false;
-        }
+        grouped = grouped || other.group_parent() == id;
     }
-    if (const CefRefPtr<CefBrowser> browser = tab.browser();
-        browser != nullptr && downloads_.Downloading(browser->GetIdentifier())) {
-        return false;
-    }
+    const CefRefPtr<CefBrowser> browser = tab.browser();
     const bool agent_works = agent_queue_.current() != nullptr || AgentTurnOpen();
-    return !agent_works || (!tab.opened_by_agent() && !agent_page_calls_.contains(id.value));
+    // Unsaved input is the page's own answer, asked in SweepArchive. Every space keeps its
+    // selected tab, so switching to it never lands somewhere else.
+    return !ArchiveKeeps(
+        {.web_page = !WebUrlOf(tab).empty(),
+         .selected = space.has_active_tab() && space.active_tab_id() == id,
+         .pinned = tab.pinned(),
+         .split = split,
+         .grouped = grouped,
+         .playing = tab.unexplained_sound(),
+         .downloading = browser != nullptr && downloads_.Downloading(browser->GetIdentifier()),
+         .agent_in_use =
+             agent_works && (tab.opened_by_agent() || agent_page_calls_.contains(id.value))});
 }
 
 void BrowserWindow::SweepArchive(std::int64_t now_ms) {
@@ -105,14 +103,13 @@ bool BrowserWindow::ArchiveTab(TabId id, std::int64_t now_ms) {
     if (closing_ || archive_path_.empty()) {
         return false;
     }
-    for (std::size_t n = 0; n < spaces_.size(); ++n) {
-        Space& space = spaces_[n];
+    for (Space& space : spaces_) {
         const Tab* tab = space.FindTab(id);
         if (tab == nullptr) {
             continue;
         }
         if (!TabArchiveDue(tab->shown_ms(), now_ms, prefs_.tab_archive_days) ||
-            !ArchiveAllows(space, *tab)) {
+            !ArchiveAllows(space, *tab) || tab_archive_.full()) {
             return false;
         }
         TabArchive next = tab_archive_;
@@ -125,15 +122,9 @@ bool BrowserWindow::ArchiveTab(TabId id, std::int64_t now_ms) {
             return false;
         }
         tab_archive_ = std::move(next);
-        const bool shown_space = n == active_space_index_;
-        if (shown_space) {
-            DetachActiveTabObservers();
-        }
+        // Never a selected tab, so what is on screen is left as it is: no detach and attach.
         std::optional<Tab> removed = space.RemoveTab(id);
         sleep_policy_.Forget(id);
-        if (shown_space) {
-            AttachActiveTabObservers();
-        }
         if (removed.has_value()) {
             RetirePage(removed->browser(), removed->browser_view(), /*keep_downloads=*/true);
         }
@@ -200,18 +191,23 @@ bool BrowserWindow::RestoreArchivedTab(std::string_view entry) {
         return false;
     }
     const ArchivedTab tab = *found;
+    // Space ids can differ after a restored backup: then the current space takes the tab.
+    std::size_t target = active_space_index_;
     for (std::size_t n = 0; n < spaces_.size(); ++n) {
-        if (spaces_[n].id().value != tab.space_id) {
-            continue;
+        if (spaces_[n].id().value == tab.space_id) {
+            target = n;
         }
+    }
+    // One swap, straight to the restored tab.
+    ClearInternalPage();
+    AddTabInSpace(target, tab.url, TabPlacement::kEnd, false);
+    // The entry goes only once the session holds the tab.
+    if (!persist_session_ || SaveSession()) {
         tab_archive_.Remove(tab.id);
         static_cast<void>(tab_archive_.Save(archive_path_));
-        // One swap, straight to the restored tab.
-        ClearInternalPage();
-        AddTabInSpace(n, tab.url, TabPlacement::kEnd, false);
-        return true;
     }
-    return false;
+    ScheduleLocalPagesRender();
+    return true;
 }
 
 void BrowserWindow::ClearTabArchive() {
@@ -226,6 +222,10 @@ void BrowserWindow::ClearTabArchive() {
 bool BrowserWindow::SetTabArchiveDays(int days) {
     if (!IsValidTabArchiveDays(days)) {
         return false;
+    }
+    if (days != prefs_.tab_archive_days) {
+        // An hour to take back a wrong click.
+        archive_hold_.Restart();
     }
     prefs_.tab_archive_days = days;
     SavePrefs();

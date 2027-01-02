@@ -4179,7 +4179,7 @@ TEST(BrowserWindowPagesTest, OpeningHistoryAgainAsksForTheListAgain) {
     EXPECT_GT(second->FindMember("opened")->int_val, first->FindMember("opened")->int_val);
 }
 
-constexpr std::int64_t kArchiveStart = 1'800'000'000'000;
+constexpr std::int64_t kArchiveStart = 1'700'000'000'000;  // in the past
 constexpr std::int64_t kHourMs = 60LL * 60 * 1000;
 
 // Hourly ticks, so the sweep is past its hold and sees no gap. Returns the last time.
@@ -4225,6 +4225,8 @@ TEST(TabArchiveWindowTest, ArchivesOnlyThePlainOldTabAndBringsItBack) {
 
     ASSERT_TRUE(window->SetTabArchiveDays(1));
     window->SweepArchive(now + kHourMs);
+    EXPECT_TRUE(window->tab_archive().tabs().empty()) << "an hour to change one's mind";
+    window->SweepArchive(now + 2 * kHourMs);
     ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
     EXPECT_EQ(window->tab_archive().tabs()[0].url, "https://40.test/");
     EXPECT_EQ(SpaceAt(*window, 0).tab_count(), 5U);
@@ -4287,6 +4289,78 @@ TEST(TabArchiveWindowTest, ClearingHistoryAndDeletingTheSpaceEmptyTheArchive) {
         EXPECT_TRUE(window->tab_archive().tabs().empty()) << delete_space;
         EXPECT_TRUE(TabArchive::Load(file).tabs().empty()) << delete_space;
     }
+}
+
+TEST(TabArchiveWindowTest, ATabLookedAtBrieflyCountsAsShown) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    // Tab 40 is selected and left again at once, with no tick in between.
+    ASSERT_TRUE(window->ActivateTabAt(0, 5));
+    ASSERT_TRUE(window->ActivateTabAt(0, 4));
+    EXPECT_GT(SpaceAt(*window, 0).tabs()[5].shown_ms(), kArchiveStart + 24 * kHourMs);
+}
+
+TEST(TabArchiveWindowTest, AFavoriteOnScreenStaysWhileATabIsArchived) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    ASSERT_TRUE(window->RestoreSessionStateForTest(ArchiveSession()));
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    const BookmarkResult docs =
+        window->AddFavoriteByUrl(std::nullopt, "Docs", "https://docs.test/");
+    ASSERT_TRUE(docs.ok());
+    ASSERT_TRUE(window->ActivateFavorite(std::nullopt, docs.id));
+    const std::size_t attaches = window->AttachCountForTest();
+    static_cast<void>(SweepFor(*window, kArchiveStart, 25));
+    ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
+    EXPECT_TRUE(window->displayed_favorite().has_value());
+    EXPECT_EQ(window->AttachCountForTest(), attaches);
+}
+
+TEST(TabArchiveWindowTest, SplitSoundProjectAndAgentTabsStay) {
+    const island::testing::ScopedDataHome home;
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(home.home() / "tab_archive.json");
+    SessionState saved = ArchiveSession();
+    SpaceState& space = saved.spaces[0];
+    for (const std::uint64_t id : {41U, 42U, 43U, 44U, 45U}) {
+        space.tabs.push_back({.id = TabId{id},
+                              .url = "https://" + std::to_string(id) + ".test/",
+                              .shown_ms = kArchiveStart});
+    }
+    space.tabs.back().opened_by_agent = true;  // 45
+    // A split is on screen only while one of its two is selected.
+    space.split = SplitState{TabId{41}, TabId{42}};
+    space.active_tab_id = TabId{41};
+    space.tabs[4].pinned = true;  // 34, selected in the other tests
+    ASSERT_TRUE(window->RestoreSessionStateForTest(saved));
+    window->HandleOverviewMessageForTest(*json::Parse(
+        R"({"type":"workspace","action":"save","space_id":"20","original":"","name":"P",)"
+        R"("project":true,"notes":"","members":["43"],"reports":[]})"));
+    ASSERT_NE(SpaceAt(*window, 0).workspace().ForTab(TabId{43}), nullptr);
+    for (Tab& tab : const_cast<Space&>(SpaceAt(*window, 0)).tabs()) {
+        if (tab.id() == TabId{44}) tab.SetUnexplainedSound(true);
+    }
+    window->ShowQueueFixtureForDev();  // an agent task is running
+    ASSERT_TRUE(window->SetTabArchiveDays(1));
+    static_cast<void>(SweepFor(*window, kArchiveStart, 25));
+    ASSERT_EQ(window->tab_archive().tabs().size(), 1U);
+    EXPECT_EQ(window->tab_archive().tabs()[0].url, "https://40.test/");
+}
+
+TEST(TabArchiveWindowTest, RestoreUsesTheCurrentSpaceWhenItsOwnIsGone) {
+    const island::testing::ScopedDataHome home;
+    const auto file = home.home() / "tab_archive.json";
+    TabArchive before;
+    before.Add({.space_id = 999, .url = "https://gone.test/", .title = "Gone", .archived_ms = 1});
+    ASSERT_TRUE(before.Save(file));
+    CefRefPtr<BrowserWindow> window = MakeWindow();
+    window->SetTabArchiveFileForTest(file);
+    ASSERT_TRUE(window->RestoreArchivedTab("1"));
+    EXPECT_EQ(window->spaces()[window->active_space_index()].tabs().back().startup_url(),
+              "https://gone.test/");
+    EXPECT_TRUE(window->tab_archive().tabs().empty());
 }
 
 TEST(TabArchiveWindowTest, TheLastShowingSurvivesARestart) {

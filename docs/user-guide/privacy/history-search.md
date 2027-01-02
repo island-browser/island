@@ -41,7 +41,7 @@ Open **Settings > General** and click **Clear browsing history**. This removes t
 
 ## Archived tabs
 
-If you turn on the [tab archive](../tabs/sleep-and-peek.md#tab-archive), Island keeps the address and title of each archived tab in a file in its data folder for 30 days. **Clear browsing history** empties it too.
+If you turn on the [tab archive](../tabs/sleep-and-peek.md#tab-archive), Island keeps the address and title of each archived tab in a file in its data folder for 30 days, even when **Remember history** is off. **Clear browsing history** empties it too.
 
 ## Related
 

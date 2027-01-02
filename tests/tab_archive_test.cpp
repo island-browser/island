@@ -43,6 +43,29 @@ TEST(TabArchiveTest, HoldsAfterAStartAGapAndAClockChange) {
     EXPECT_FALSE(hold.Tick(now -= kDayMs));  // the clock was set back
 }
 
+TEST(TabArchiveTest, EveryExceptionKeepsATab) {
+    EXPECT_FALSE(ArchiveKeeps({}));
+    EXPECT_TRUE(ArchiveKeeps({.web_page = false}));
+    EXPECT_TRUE(ArchiveKeeps({.selected = true}));
+    EXPECT_TRUE(ArchiveKeeps({.pinned = true}));
+    EXPECT_TRUE(ArchiveKeeps({.split = true}));
+    EXPECT_TRUE(ArchiveKeeps({.grouped = true}));
+    EXPECT_TRUE(ArchiveKeeps({.playing = true}));
+    EXPECT_TRUE(ArchiveKeeps({.unsaved_input = true}));
+    EXPECT_TRUE(ArchiveKeeps({.downloading = true}));
+    EXPECT_TRUE(ArchiveKeeps({.agent_in_use = true}));
+}
+
+TEST(TabArchiveTest, AFullArchiveTakesNoMore) {
+    TabArchive archive;
+    for (std::size_t i = 0; i < TabArchive::kMaxEntries; ++i) archive.Add(Entry(1, kNow));
+    ASSERT_TRUE(archive.full());
+    const auto first = archive.tabs().back();
+    archive.Add(Entry(2, kNow));
+    EXPECT_EQ(archive.tabs().size(), TabArchive::kMaxEntries);
+    EXPECT_EQ(archive.tabs().back(), first);
+}
+
 TEST(TabArchiveTest, SavesLoadsAndForgets) {
     const auto path = TempFile("round.json");
     TabArchive archive;
@@ -62,9 +85,17 @@ TEST(TabArchiveTest, SavesLoadsAndForgets) {
 
 TEST(TabArchiveTest, ADamagedFileLoadsEmptyAndBadEntriesAreSkipped) {
     const auto path = TempFile("bad.json");
+    auto kept = path;
+    kept.replace_filename("bad.damaged-1.json");
     for (const char* text : {"", "not json", "[]", R"({"tabs":5})"}) {
+        std::filesystem::remove(kept);
         std::ofstream(path, std::ios::trunc) << text;
-        EXPECT_TRUE(TabArchive::Load(path).tabs().empty()) << text;
+        TabArchive archive = TabArchive::Load(path);
+        EXPECT_TRUE(archive.tabs().empty()) << text;
+        EXPECT_TRUE(std::filesystem::exists(kept)) << text;
+        archive.Add(Entry(1, kNow));
+        EXPECT_TRUE(archive.Save(path));
+        EXPECT_TRUE(std::filesystem::exists(kept)) << text;
     }
     std::ofstream(path, std::ios::trunc)
         << R"({"tabs":[1,{"id":"x"},{"id":1,"space_id":1,"archived_ms":1,"url":"file:///x"},)"
