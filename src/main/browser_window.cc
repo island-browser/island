@@ -1548,6 +1548,8 @@ void BrowserWindow::RunPaletteCommand(std::string_view id) {
         ExecuteCommand(BrowserCommand::kPrintPage);
     } else if (id == "save_pdf") {
         ExecuteCommand(BrowserCommand::kSaveAsPdf);
+    } else if (id == "copy_clean_url") {
+        ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
     } else if (id == "open_history") {
         OpenHistoryPage();
     } else if (id == "open_bookmarks" || id == "import_bookmarks") {
@@ -4868,11 +4870,23 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
     if (!site_search_.has_value()) {
         const AddressList list = ParseAddressList(draft);
         if (list.kind == AddressListKind::kTooLong) {
-            return;  // the field keeps the text; nothing opens
+            address_bar_model_.SetEditText(std::string(draft));
+            static_cast<void>(address_bar_model_.Submit(
+                ValidatedAddress{.url = {}, .error = AddressError::kTooManyAddresses}));
+            if (chrome_ != nullptr) {
+                chrome_->OnAddressChanged(address_bar_model_.snapshot());
+            }
+            return;  // the field keeps the text and says why nothing opened
         }
         if (list.kind == AddressListKind::kList) {
             DropSiteSearch();
             RequestOpenAddressList(list.urls);
+            // The list has been taken: clear the field and leave editing.
+            address_bar_model_.SetEditText("");
+            if (chrome_ != nullptr) {
+                chrome_->OnAddressChanged(address_bar_model_.snapshot());
+            }
+            FocusBrowserView();
             return;
         }
     }
@@ -8183,6 +8197,9 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                         .title = "Save as PDF\xE2\x80\xA6",
                         .icon = PaletteRowIcon::kGlobe,
                         .shortcut_action_id = "save_pdf"});
+    commands.push_back({.id = "copy_clean_url",
+                        .title = "Copy clean tab URL",
+                        .icon = PaletteRowIcon::kGlobe});
     commands.push_back(
         {.id = "open_history", .title = "Open History", .icon = PaletteRowIcon::kHistory});
     commands.push_back({.id = "sleep_inactive_tabs",
@@ -8378,13 +8395,20 @@ void BrowserWindow::OnCommandPaletteSubmitted(const PaletteSelection& selection,
     if (closing_) {
         return;
     }
-    if (const auto pending_list = std::exchange(pending_address_list_, std::nullopt)) {
-        if (selection.kind == PaletteEntryKind::kCommand &&
-            selection.command.id == kAddressListOpenCommand) {
-            OpenAddressList(*pending_list);
+    if (pending_address_list_.has_value()) {
+        const bool list_card_row =
+            selection.kind == PaletteEntryKind::kCommand &&
+            (selection.command.id == kAddressListOpenCommand ||
+             selection.command.id == kAddressListCancelCommand);
+        // Any other card or command replaces the list card, so the list is dropped.
+        const auto pending_list = std::exchange(pending_address_list_, std::nullopt);
+        if (list_card_row) {
+            if (selection.command.id == kAddressListOpenCommand && pending_list.has_value()) {
+                OpenAddressList(*pending_list);
+            }
+            FocusBrowserView();
+            return;
         }
-        FocusBrowserView();
-        return;
     }
     if (const auto pending = std::exchange(pending_space_delete_, std::nullopt)) {
         if (selection.kind == PaletteEntryKind::kCommand &&

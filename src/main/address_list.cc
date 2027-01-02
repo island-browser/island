@@ -34,9 +34,18 @@ bool StartsWithIgnoreCase(std::string_view input, std::string_view prefix) {
            });
 }
 
+// An http or https address with something after "://", so a bare scheme is not one.
 bool IsHttpAddressLine(std::string_view line) {
-    return (StartsWithIgnoreCase(line, "http://") || StartsWithIgnoreCase(line, "https://")) &&
-           !HasWhitespaceOrControl(line);
+    if (HasWhitespaceOrControl(line)) {
+        return false;
+    }
+    const std::size_t scheme_length = line.find("://");
+    if (scheme_length == std::string_view::npos || scheme_length + 3 >= line.size()) {
+        return false;
+    }
+    const std::string_view scheme = line.substr(0, scheme_length);
+    return StartsWithIgnoreCase(scheme, "http") &&
+           (scheme.size() == 4 || (scheme.size() == 5 && StartsWithIgnoreCase(scheme, "https")));
 }
 
 }  // namespace

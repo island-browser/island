@@ -2,6 +2,7 @@
 // base classes define inline methods taking CefRefPtr<CefWindow> by value, and
 // the window itself holds CefRefPtr<CefPanel>/CefRefPtr<CefOverlayController>
 // members whose scoped_refptr operations need the full definitions.
+#include "address_list.h"
 #include "browser_window.h"
 #include "window_agent_host.h"
 
@@ -1900,6 +1901,24 @@ TEST(BrowserWindowTest, GivenAWebTabWhenCopyTabUrlRunsThenItsURLGoesToTheClipboa
     window->ExecuteCommand(BrowserCommand::kCopyTabUrl);
     ASSERT_EQ(copied.size(), 1U);
     EXPECT_EQ(copied[0], "https://example.com/copy");
+}
+
+TEST(BrowserWindowTest, GivenAPastedListWhenSubmittedThenEachAddressGetsATab) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://example.com/one\nhttps://example.com/two\n");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before + 2U);
+}
+
+TEST(BrowserWindowTest, GivenMoreThanFiveAddressesWhenSubmittedThenNothingOpensYet) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    std::string list;
+    for (std::size_t index = 0; index < kAddressListConfirmAbove + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
 }
 
 TEST(BrowserWindowTest, GivenTrackingParametersWhenCleanCopyIsAskedThenTheyAreLeftOut) {

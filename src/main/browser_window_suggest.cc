@@ -325,7 +325,8 @@ void BrowserWindow::OpenAddressList(const std::vector<std::string>& urls) {
     CEF_REQUIRE_UI_THREAD();
     // Each address goes through the same validation as a typed one; an invalid one is skipped.
     for (const std::string& url : urls) {
-        static_cast<void>(OpenNewTab(url));
+        // Not routed by site rules: the whole list opens in the space the person is in.
+        static_cast<void>(OpenNewTab(url, /*route=*/false));
     }
 }
 
