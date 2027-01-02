@@ -5915,10 +5915,9 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         return false;
     }
 
-    const DisplayedShutdownPlan shutdown = displayed_tabs_.shutdown_plan();
-    const auto closes_gracefully = [&shutdown](TabId id) {
-        return std::find(shutdown.graceful_tabs.begin(), shutdown.graceful_tabs.end(), id) !=
-               shutdown.graceful_tabs.end();
+    const std::vector<TabId> graceful = displayed_tabs_.attached_graceful_tabs();
+    const auto closes_gracefully = [&graceful](TabId id) {
+        return std::find(graceful.begin(), graceful.end(), id) != graceful.end();
     };
     if (!closing_) {
         // The window close begins here (CanClose is re-entered as each browser
@@ -5969,7 +5968,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow>) {
         }
     }
     bool can_close = true;
-    for (const TabId id : shutdown.graceful_tabs) {
+    for (const TabId id : graceful) {
         const Tab* tab = FindTabById(id);
         if (tab != nullptr && tab->browser() != nullptr) {
             can_close = tab->browser()->GetHost()->TryCloseBrowser() && can_close;

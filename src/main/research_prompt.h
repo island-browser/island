@@ -27,6 +27,9 @@ inline constexpr std::size_t kMaxResearchQuestionBytes = 2000;
 // about 40 bytes on a UTF-8 boundary ("..." marks a clip). Never empty.
 [[nodiscard]] std::string ResearchSpaceName(std::string_view question);
 
+// The turn that hands a saved report back to the agent for follow-up questions.
+[[nodiscard]] std::string BuildReportFollowUp(std::string_view question, std::string_view markdown);
+
 // The full instruction sent to the agent for `question`.
 [[nodiscard]] std::string BuildResearchPrompt(std::string_view question);
 
