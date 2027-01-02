@@ -11,7 +11,7 @@ Tabs hold pages. Spaces hold tabs. Use a space for each area of your life or wor
 * To jump to a tab by position, press ⌘1 to ⌘8. ⌘9 always selects the last tab.
 * To copy the page address of the current tab, press ⇧⌘C (Ctrl+Shift+C).
 * To copy the page address without tracking parameters such as `utm_*` or `fbclid`, choose **Copy clean page link** from the page menu, or **Copy clean link** on a link. macOS only for now.
-* To open several pages at once, paste a list of addresses into the address field, one per line, and press Enter. Each opens in its own tab. Island asks first when there are more than five, and a list of more than 30 addresses opens nothing.
+* To open several pages at once, paste a list of addresses into the address field, one per line, and press Enter. Each opens in its own tab. Island asks first when there are more than five, and a list of more than 30 addresses opens nothing. Pasted addresses open in the current space and do not follow site rules, the same as an address typed in the field.
 
 ## Groups and projects
 

@@ -43,6 +43,10 @@ bool IsHttpAddressLine(std::string_view line) {
     if (scheme_length == std::string_view::npos || scheme_length + 3 >= line.size()) {
         return false;
     }
+    const char host_start = line[scheme_length + 3];
+    if (host_start == '/' || host_start == '?' || host_start == '#') {
+        return false;  // no host after the scheme
+    }
     const std::string_view scheme = line.substr(0, scheme_length);
     return StartsWithIgnoreCase(scheme, "http") &&
            (scheme.size() == 4 || (scheme.size() == 5 && StartsWithIgnoreCase(scheme, "https")));

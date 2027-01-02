@@ -37,7 +37,9 @@ TEST(AddressListTest, GivenTextAmongTheAddressesWhenParsedThenItIsNotAList) {
 
 TEST(AddressListTest, GivenBareSchemesWhenParsedThenTheyAreNotAddresses) {
     EXPECT_EQ(ParseAddressList("https://\nhttp://a.test/").kind, AddressListKind::kNotAList);
-    EXPECT_EQ(ParseAddressList("https:///\nhttp://a.test/").kind, AddressListKind::kList);
+    EXPECT_EQ(ParseAddressList("https:///\nhttp://a.test/").kind, AddressListKind::kNotAList);
+    EXPECT_EQ(ParseAddressList("https://?x\nhttp://a.test/").kind, AddressListKind::kNotAList);
+    EXPECT_EQ(ParseAddressList("https://a\nhttp://a.test/").kind, AddressListKind::kList);
     EXPECT_EQ(ParseAddressList("httpx://a.test/\nhttp://a.test/").kind, AddressListKind::kNotAList);
 }
 

@@ -4880,13 +4880,18 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
         }
         if (list.kind == AddressListKind::kList) {
             DropSiteSearch();
+            const bool opens_now = !AddressListNeedsConfirmation(list.urls.size());
             RequestOpenAddressList(list.urls);
-            // The list has been taken: clear the field and leave editing.
-            address_bar_model_.SetEditText("");
+            // The list has been taken: leave editing, so the field shows its committed text.
+            address_bar_model_.Blur();
             if (chrome_ != nullptr) {
                 chrome_->OnAddressChanged(address_bar_model_.snapshot());
             }
-            FocusBrowserView();
+            // With a card up, the palette keeps the keyboard; focusing the page here would cut
+            // it off.
+            if (opens_now) {
+                FocusBrowserView();
+            }
             return;
         }
     }

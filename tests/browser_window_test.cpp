@@ -1921,6 +1921,31 @@ TEST(BrowserWindowTest, GivenMoreThanFiveAddressesWhenSubmittedThenNothingOpensY
     EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
 }
 
+TEST(BrowserWindowTest, GivenMoreThanThirtyAddressesWhenSubmittedThenNothingOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    std::string list;
+    for (std::size_t index = 0; index < kMaxAddressListLength + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenTextAmongTheAddressesWhenSubmittedThenNoListOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://example.com/one\nnot an address\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenABareSchemeLineWhenSubmittedThenNoListOpens) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft("https://\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
 TEST(BrowserWindowTest, GivenTrackingParametersWhenCleanCopyIsAskedThenTheyAreLeftOut) {
     CefRefPtr<BrowserWindow> window = MakeWebWindow();
     std::vector<std::string> copied;
