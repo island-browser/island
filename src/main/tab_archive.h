@@ -96,7 +96,9 @@ class TabArchive {
     bool RemoveSpace(std::uint64_t space_id);
     // Drops entries older than kKeepMs. True when something went.
     bool Prune(std::int64_t now_ms);
-    void Clear() { tabs_.clear(); }
+    // Empties the archive and removes its file, the partial one and every damaged copy. A file
+    // that could not be kept aside can be written again once it is gone.
+    void Clear(const std::filesystem::path& path);
 
     [[nodiscard]] const std::vector<ArchivedTab>& tabs() const noexcept { return tabs_; }
 

@@ -43,6 +43,29 @@ TEST(TabArchiveTest, HoldsAfterAStartAGapAndAClockChange) {
     EXPECT_FALSE(hold.Tick(now -= kDayMs));  // the clock was set back
 }
 
+TEST(TabArchiveTest, ClearingRemovesTheDamagedCopiesToo) {
+    const auto path = TempFile("clear.json");
+    auto kept = path;
+    kept.replace_filename("clear.damaged-1.json");
+    std::filesystem::remove(kept);
+    std::ofstream(path, std::ios::trunc) << R"({"tabs": "https://old.test/)";
+    TabArchive archive = TabArchive::Load(path);
+    ASSERT_TRUE(std::filesystem::exists(kept));
+    archive.Add(Entry(1, kNow));
+    ASSERT_TRUE(archive.Save(path));
+    std::ofstream(std::filesystem::path(path) += ".tmp") << "partial";
+
+    archive.Clear(path);
+
+    EXPECT_TRUE(archive.tabs().empty());
+    EXPECT_FALSE(std::filesystem::exists(path));
+    EXPECT_FALSE(std::filesystem::exists(kept));
+    EXPECT_FALSE(std::filesystem::exists(std::filesystem::path(path) += ".tmp"));
+    archive.Add(Entry(1, kNow));
+    EXPECT_TRUE(archive.Save(path));
+    EXPECT_EQ(TabArchive::Load(path).tabs().size(), 1U);
+}
+
 TEST(TabArchiveTest, EveryExceptionKeepsATab) {
     EXPECT_FALSE(ArchiveKeeps({}));
     EXPECT_TRUE(ArchiveKeeps({.web_page = false}));

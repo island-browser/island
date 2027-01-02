@@ -125,4 +125,24 @@ bool TabArchive::Prune(std::int64_t now_ms) {
            }) > 0;
 }
 
+void TabArchive::Clear(const std::filesystem::path& path) {
+    tabs_.clear();
+    std::error_code error;
+    const std::string damaged = path.stem().string() + ".damaged-";
+    std::vector<std::filesystem::path> files{path, std::filesystem::path(path) += ".tmp"};
+    for (std::filesystem::directory_iterator entry(path.parent_path(), error), end;
+         !error && entry != end; entry.increment(error)) {
+        if (entry->path().filename().string().starts_with(damaged) &&
+            entry->path().extension() == path.extension()) {
+            files.push_back(entry->path());
+        }
+    }
+    bool gone = !error;
+    for (const std::filesystem::path& file : files) {
+        std::filesystem::remove(file, error);
+        gone = gone && !error;
+    }
+    writable_ = gone;
+}
+
 }  // namespace island

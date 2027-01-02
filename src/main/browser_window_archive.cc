@@ -212,10 +212,9 @@ bool BrowserWindow::RestoreArchivedTab(std::string_view entry) {
 }
 
 void BrowserWindow::ClearTabArchive() {
-    tab_archive_.Clear();
     archived_for_notice_ = 0;
     if (!archive_path_.empty()) {
-        static_cast<void>(tab_archive_.Save(archive_path_));
+        tab_archive_.Clear(archive_path_);
     }
     ScheduleLocalPagesRender();
 }
