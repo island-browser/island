@@ -340,6 +340,10 @@ comfortable, 26 compact. Full bleed removes inset, radius and shadow.
     width. In compact density the step is 12 DIP and the title drops its own side padding, so it is
     as wide as outside a group. Research branches step the same way outside a
     group, and one step more inside one. Named groups come before the ungrouped tabs.
+- **Renaming a tab:** the row's title becomes a single-line field on the address well fill, in the
+  13 px regular row font, with the whole name selected; the favicon and the trailing control stay.
+  Return or leaving the field keeps the name, Escape cancels, an empty name restores the page's
+  title. A renamed row's tooltip is the page's title.
 - **Collapsed rail, Arc and Graphite:** the rail shows only tabs and spaces (no Back, Forward or
   address controls). This is the intended toolbar-less rail for those looks, not a defect.
 - **Collapsed icon rail (native):** Cmd/Ctrl+B swaps the 286 DIP sidebar for a 52 DIP rail on the

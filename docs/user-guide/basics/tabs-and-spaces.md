@@ -11,6 +11,14 @@ Tabs hold pages. Spaces hold tabs. Use a space for each area of your life or wor
 * To jump to a tab by position, press ⌘1 to ⌘8. ⌘9 always selects the last tab.
 * To copy the page address of the current tab, press ⇧⌘C (Ctrl+Shift+C).
 
+## Rename a tab
+
+1. Select the tab.
+2. On macOS, choose **Rename Tab…** from the Tab menu. On any system, run **Rename tab** from the command palette.
+3. Type the name in the sidebar row. Press Return to keep it or Esc to cancel. Clicking elsewhere keeps it too.
+
+Your name shows in the sidebar, the command palette and All tabs. Point at the tab to see the page's own title; search finds both. The name stays until you close the tab, also after sleep, a restart or opening another page in it. History and bookmarks use the page's title. To go back to the page's title, clear the field and press Return. A name can be up to 80 characters.
+
 ## Groups and projects
 
 1. Open **All tabs** with ⇧⌘A (Ctrl+Shift+A).

@@ -2440,7 +2440,7 @@ TEST(BrowserWindowTest, GivenBookmarkPaletteCommandsThenTheyIncludeLibraryAction
         if (command.id == "open_history" || command.id == "sleep_inactive_tabs" ||
             command.id == "agent_tasks" || command.id == "summarize_page" ||
             command.id == "ask_about_page" || command.id == "collect_from_tabs" ||
-            command.id == "print_page" || command.id == "save_pdf" ||
+            command.id == "print_page" || command.id == "save_pdf" || command.id == "rename_tab" ||
             command.id == std::string(kChangeSpaceIconCommandId)) {
             EXPECT_FALSE(command.bookmark_group) << command.id;
         } else {
@@ -2786,6 +2786,32 @@ TabSleepInput SleepInputFor(const BrowserWindow& window, TabId id) {
     }
     ADD_FAILURE() << "no sleep input for tab " << id.value;
     return {};
+}
+
+TEST(BrowserWindowTest, GivenARenamedTabThenTheNameStaysUntilItIsCleared) {
+    const CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const TabId id = window->active_tab_id();
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    ASSERT_EQ(window->renaming_tab_for_test(), id);
+    EXPECT_FALSE(window->CanStopLoadingWithEscape());  // Escape belongs to the name field
+    window->OnTabRenameFinished("  Standup\nnotes ", /*refocus_page=*/false);
+    EXPECT_EQ(window->renaming_tab_for_test(), std::nullopt);
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].ShownName(), "Standup notes");
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->OnTabRenameFinished(std::nullopt, /*refocus_page=*/false);  // Escape
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "Standup notes");
+
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->OnTabRenameFinished("", /*refocus_page=*/false);
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "");
+
+    // Leaving the page's own title as it is does not freeze it.
+    window->ExecuteCommand(BrowserCommand::kRenameTab);
+    window->OnTabRenameFinished(ActiveSpace(*window).tabs()[0].DisplayTitle(),
+                                /*refocus_page=*/false);
+    EXPECT_EQ(ActiveSpace(*window).tabs()[0].custom_title(), "");
 }
 
 TEST(BrowserWindowTest, GivenASplitWhenAFavoriteIsShownThenItFillsOnlyTheFocusedPane) {

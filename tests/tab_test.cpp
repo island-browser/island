@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -112,6 +113,34 @@ TEST(TabTest, OpenedByAgentDefaultsFalse) {
     EXPECT_TRUE(tab.opened_by_agent());
     Tab moved(std::move(tab));
     EXPECT_TRUE(moved.opened_by_agent());
+}
+
+TEST(TabName, LineBreaksAndControlCharactersBecomeSpacesAndTheEndsAreTrimmed) {
+    EXPECT_EQ(SanitizeTabName("  one\ntwo\tthree\r "), "one two three");
+    EXPECT_EQ(SanitizeTabName("a\xE2\x80\xA8" "b"), "a b");
+    EXPECT_EQ(SanitizeTabName(" \n "), "");
+}
+
+TEST(TabName, IsCutAtEightyCodePointsWithoutSplittingOne) {
+    std::string long_name;
+    for (int i = 0; i < 100; ++i) long_name += "я";
+    const std::string kept = SanitizeTabName(long_name);
+    EXPECT_EQ(kept.size(), 160U);
+    EXPECT_EQ(kept, long_name.substr(0, 160));
+}
+
+TEST(TabName, TheShownNameIsTheOwnNameAndSurvivesNavigation) {
+    Tab tab{NextTabId()};
+    tab.SetStartupUrl("https://example.com/");
+    const std::string page = tab.ShownName();
+    tab.SetCustomTitle("Notes");
+    EXPECT_EQ(tab.ShownName(), "Notes");
+    tab.SetStartupUrl("https://other.test/");
+    tab.SetSleeping(true);
+    EXPECT_EQ(tab.ShownName(), "Notes");
+    tab.SetCustomTitle("");
+    EXPECT_EQ(tab.ShownName(), "other.test");
+    EXPECT_NE(page, "Notes");
 }
 
 }  // namespace

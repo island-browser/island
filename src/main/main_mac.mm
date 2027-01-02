@@ -162,6 +162,7 @@
 - (void)closeSpace:(id)sender;
 - (void)routeCurrentSite:(id)sender;
 - (void)beginSpaceRenaming:(id)sender;
+- (void)beginTabRenaming:(id)sender;
 - (void)openSpaceMenu:(id)sender;
 - (void)setActiveSpaceIcon:(id)sender;
 - (void)moveSpaceLeft:(id)sender;
@@ -221,6 +222,12 @@
 - (void)openCommandPalette:(id)sender {
     if (app_ != nullptr) {
         app_->ShowCommandPalette();
+    }
+}
+
+- (void)beginTabRenaming:(id)sender {
+    if (app_ != nullptr) {
+        app_->ExecuteCommand(island::BrowserCommand::kRenameTab);
     }
 }
 
@@ -1048,6 +1055,7 @@ void InstallMainMenu(IslandMenuActions* menu_actions) {
     AddSeparator(tab_menu);
     bound(tab_menu, @"Pin or Unpin Tab", @selector(togglePinTab:),
           island::KeyAction::kTogglePinTab);
+    item(tab_menu, @"Rename Tab…", @selector(beginTabRenaming:), @"", 0);
     item(tab_menu, @"Always Open This Site in Current Space", @selector(routeCurrentSite:), @"", 0);
     AddSeparator(tab_menu);
     bound(tab_menu, @"Split with Adjacent Tab", @selector(toggleSplit:),

@@ -15,6 +15,8 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
 
 ### Added
 
+- Rename a tab: Tab > Rename Tab, or "Rename tab" in the command palette, then type in the
+  sidebar row. An empty name brings the page's title back.
 - Your own agent commands. Type `/` in the agent panel to run one, save any sent message as a
   command, and edit them in Settings > Agent & tools. Three come ready: `/summarize`,
   `/compare-tabs` and `/fact-check`. They stay on your device and are part of backups. A damaged

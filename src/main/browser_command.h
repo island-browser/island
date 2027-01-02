@@ -32,6 +32,7 @@ enum class BrowserCommand : std::uint8_t {
     // Keyboard shortcut commands appended in Phase 4: the last tab, reopening
     // the most recently closed tab, page zoom, stop and hard reload, space
     // cycling, and copying the active tab's URL.
+    kRenameTab,
     kSelectLastTab,
     kReopenClosedTab,
     kZoomIn,

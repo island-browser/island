@@ -1047,6 +1047,13 @@ class BrowserWindow : public CefClient,
     // Opens the rename overlay for the active space. Menu-driven on macOS (no
     // key equivalent); F2 is the cross-platform accelerator.
     void BeginSpaceRenaming();
+    // Turns the active tab's sidebar row into a name field.
+    void BeginTabRenaming();
+    // std::nullopt keeps the old name.
+    void OnTabRenameFinished(std::optional<std::string> name, bool refocus_page) override;
+    [[nodiscard]] std::optional<TabId> renaming_tab_for_test() const noexcept {
+        return renaming_tab_;
+    }
     // Opens the active space's menu (space_menu.h) as a palette listing: rename, change icon,
     // colour presets, new space, delete space. Shown only while open, like the icon picker. A
     // click on the active space's segment reaches it through ShowSpaceMenu; the dev action
@@ -1957,6 +1964,7 @@ class BrowserWindow : public CefClient,
     void ShowPageFullscreenHint();
     // The agent's most recent page during a research (runtime only; never persisted).
     std::optional<TabId> agent_tab_id_;
+    std::optional<TabId> renaming_tab_;
     // On from the moment a Research turn is sent until another kind of message goes to the agent,
     // so a call that arrives after the run ended or was stopped is still held to the rule.
     bool research_read_only_ = false;
