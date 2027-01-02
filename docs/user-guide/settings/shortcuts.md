@@ -62,6 +62,7 @@ On Windows and Linux, Ctrl is the main modifier. The same list is on [Keyboard s
 | Next space | ⌥⌘↓ | Ctrl+Alt+Down |
 | Previous space | ⌥⌘↑ | Ctrl+Alt+Up |
 | Copy tab URL | ⇧⌘C | Ctrl+Shift+C |
+| Copy clean tab URL | none by default | none by default |
 | Next tab (alternate) | ⌃Tab | Ctrl+Tab |
 | Previous tab (alternate) | ⌃⇧Tab | Ctrl+Shift+Tab |
 | Find in page | ⌘F | Ctrl+F |

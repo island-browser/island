@@ -23,6 +23,10 @@ version bump to `main` tags the commit `vX.Y.Z` automatically. Versions before
   headed with the site that asks, with a way to stop a page that keeps asking.
 - A site with an invalid certificate shows a page that says why. There is no way past it.
 - A site protected by an HTTP password now asks for the name and password in a card. `mailto:` and `tel:` links open in the other program, after Island asks each time.
+- Copy a clean link: "Copy clean link" and "Copy clean page link" in the page menu, and the
+  "Copy clean tab URL" command (no shortcut by default). Known tracking parameters (`utm_*`,
+  `fbclid`, `gclid`, `dclid`, `msclkid`, `yclid`, `mc_eid`, `igshid`) are left out; every other
+  part of the address stays the same. The ordinary copy does not change.
 - macOS: search a site from the address field: type its name (`youtube`, `yt`, `github`, `wiki` and seven
   more), press Tab, then type the query and press Return.
 - Suggestions under the address field while you type: open tabs, favorites, bookmarks and history

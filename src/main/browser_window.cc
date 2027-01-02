@@ -25,6 +25,7 @@
 #include "cef_address_parser.h"
 #include "cef_update_fetcher.h"
 #include "cert_error_page.h"
+#include "clean_link.h"
 #include "clipboard.h"
 #include "collect_prompt.h"
 #include "content_blocker_policy.h"
@@ -838,6 +839,14 @@ void BrowserWindow::ExecuteCommand(BrowserCommand command) {
             const std::string url = tab != nullptr ? WebUrlOf(*tab) : std::string();
             if (!url.empty()) {
                 static_cast<void>(clipboard_writer_(url));
+            }
+            return;
+        }
+        case BrowserCommand::kCopyCleanTabUrl: {
+            const Tab* tab = ShownTab();
+            const std::string url = tab != nullptr ? WebUrlOf(*tab) : std::string();
+            if (!url.empty()) {
+                static_cast<void>(clipboard_writer_(CleanTrackingParameters(url)));
             }
             return;
         }
@@ -5216,6 +5225,7 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
     const bool has_link = IsWebUrl(params->GetLinkUrl().ToString());
     if (has_link) {
         model->AddItem(MENU_ID_USER_FIRST, "Open in peek");
+        model->AddItem(MENU_ID_USER_FIRST + kCopyCleanLinkMenuOffset, "Copy clean link");
     }
     const Tab* tab = FindTabByBrowser(browser);
     const bool on_web_page = tab != nullptr && IsWebUrl(tab->navigation_state().snapshot().url);
@@ -5224,6 +5234,7 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
         if (!label.empty()) {
             model->AddItem(MENU_ID_USER_FIRST + kRouteMenuOffset, label);
         }
+        model->AddItem(MENU_ID_USER_FIRST + kCopyCleanPageMenuOffset, "Copy clean page link");
     }
     const bool has_selection =
         on_web_page && !TrimmedCopy(params->GetSelectionText().ToString()).empty();
@@ -5250,6 +5261,13 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
         DeferPeek(params->GetLinkUrl().ToString());
         return true;
     }
+    if (command_id == MENU_ID_USER_FIRST + kCopyCleanLinkMenuOffset) {
+        const std::string link = params->GetLinkUrl().ToString();
+        if (IsWebUrl(link)) {
+            static_cast<void>(clipboard_writer_(CleanTrackingParameters(link)));
+        }
+        return true;
+    }
     const Tab* tab = FindTabByBrowser(browser);
     if (tab == nullptr) {
         return false;
@@ -5257,6 +5275,10 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
     const NavigationSnapshot& nav = tab->navigation_state().snapshot();
     if (command_id == MENU_ID_USER_FIRST + kRouteMenuOffset) {
         return RunRoutingMenuCommand(kRouteMenuOffset, nav.url);
+    }
+    if (command_id == MENU_ID_USER_FIRST + kCopyCleanPageMenuOffset) {
+        static_cast<void>(clipboard_writer_(CleanTrackingParameters(nav.url)));
+        return true;
     }
     return RunAgentMenuCommand(command_id - MENU_ID_USER_FIRST,
                                {.title = nav.page_title,
@@ -6131,6 +6153,9 @@ void BrowserWindow::RunKeyAction(KeyAction action) {
             return;
         case KeyAction::kCopyTabUrl:
             ExecuteCommand(BrowserCommand::kCopyTabUrl);
+            return;
+        case KeyAction::kCopyCleanTabUrl:
+            ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
             return;
         case KeyAction::kFindInPage:
             ExecuteCommand(BrowserCommand::kFindInPage);

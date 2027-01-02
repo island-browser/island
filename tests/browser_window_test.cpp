@@ -1902,6 +1902,20 @@ TEST(BrowserWindowTest, GivenAWebTabWhenCopyTabUrlRunsThenItsURLGoesToTheClipboa
     EXPECT_EQ(copied[0], "https://example.com/copy");
 }
 
+TEST(BrowserWindowTest, GivenTrackingParametersWhenCleanCopyIsAskedThenTheyAreLeftOut) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    std::vector<std::string> copied;
+    window->SetClipboardWriterForTest([&copied](std::string_view text) {
+        copied.emplace_back(text);
+        return true;
+    });
+
+    ASSERT_TRUE(window->OpenNewTab("https://example.com/copy?utm_source=x&id=7"));
+    window->ExecuteCommand(BrowserCommand::kCopyCleanTabUrl);
+    ASSERT_EQ(copied.size(), 1U);
+    EXPECT_EQ(copied[0], "https://example.com/copy?id=7");
+}
+
 TEST(BrowserWindowTest, GivenNoLoadingPageWhenStopLoadingIsAskedThenItIsUnavailable) {
     CefRefPtr<BrowserWindow> window = MakeWindow();
     EXPECT_FALSE(window->CanStopLoading());

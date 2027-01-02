@@ -23,6 +23,8 @@ add_executable(island_tests
     address_bar_model_test.cpp
     address_indicators_test.cpp
     address_input_test.cpp
+    address_list_test.cpp
+    clean_link_test.cpp
     address_suggestions_test.cpp
     address_policy_test.cpp
     local_page_test.cpp
@@ -98,6 +100,8 @@ add_executable(island_tests
     "${CMAKE_SOURCE_DIR}/src/main/address_bar_model.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_suggestions.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_input.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/address_list.cc"
+    "${CMAKE_SOURCE_DIR}/src/main/clean_link.cc"
     "${CMAKE_SOURCE_DIR}/src/main/address_policy.cc"
     "${CMAKE_SOURCE_DIR}/src/main/agent_context.cc"
     "${CMAKE_SOURCE_DIR}/src/main/agent_navigation.cc"
