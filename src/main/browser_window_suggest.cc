@@ -305,6 +305,7 @@ void BrowserWindow::RequestOpenAddressList(const std::vector<std::string>& urls)
             *this, window_, ResolvedTokens(ResolvedChromeTheme()), &ParseAndValidate,
             icon_resource_root_);
     }
+    pending_space_delete_.reset();
     space_icon_picker_open_ = false;
     space_menu_open_ = false;
     pending_address_list_ = urls;

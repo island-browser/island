@@ -4868,7 +4868,15 @@ void BrowserWindow::SubmitAddressDraft(std::string_view draft) {
 
     static_cast<void>(CloseAddressSuggestions());
     if (!site_search_.has_value()) {
-        const AddressList list = ParseAddressList(draft);
+        AddressList list = ParseAddressList(draft);
+        // A line that is not accepted as it stands makes the text not a list: OpenNewTab would
+        // turn it into a search for the address, and say nothing.
+        if (list.kind == AddressListKind::kList &&
+            !std::ranges::all_of(list.urls, [this](const std::string& url) {
+                return address_validator_(url).is_valid();
+            })) {
+            list.kind = AddressListKind::kNotAList;
+        }
         if (list.kind == AddressListKind::kTooLong) {
             address_bar_model_.SetEditText(std::string(draft));
             static_cast<void>(address_bar_model_.Submit(
@@ -5256,7 +5264,9 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
     const bool has_link = IsWebUrl(params->GetLinkUrl().ToString());
     if (has_link) {
         model->AddItem(MENU_ID_USER_FIRST, "Open in peek");
+#if defined(OS_MAC)  // copying does nothing elsewhere yet (#92)
         model->AddItem(MENU_ID_USER_FIRST + kCopyCleanLinkMenuOffset, "Copy clean link");
+#endif
     }
     const Tab* tab = FindTabByBrowser(browser);
     const bool on_web_page = tab != nullptr && IsWebUrl(tab->navigation_state().snapshot().url);
@@ -5265,7 +5275,9 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
         if (!label.empty()) {
             model->AddItem(MENU_ID_USER_FIRST + kRouteMenuOffset, label);
         }
+#if defined(OS_MAC)
         model->AddItem(MENU_ID_USER_FIRST + kCopyCleanPageMenuOffset, "Copy clean page link");
+#endif
     }
     const bool has_selection =
         on_web_page && !TrimmedCopy(params->GetSelectionText().ToString()).empty();
@@ -8204,7 +8216,8 @@ std::vector<PaletteCommandEntry> BrowserWindow::PaletteCommands(
                         .shortcut_action_id = "save_pdf"});
     commands.push_back({.id = "copy_clean_url",
                         .title = "Copy clean tab URL",
-                        .icon = PaletteRowIcon::kGlobe});
+                        .icon = PaletteRowIcon::kGlobe,
+                        .shortcut_action_id = "copy_clean_url"});
     commands.push_back(
         {.id = "open_history", .title = "Open History", .icon = PaletteRowIcon::kHistory});
     commands.push_back({.id = "sleep_inactive_tabs",

@@ -1910,6 +1910,61 @@ TEST(BrowserWindowTest, GivenAPastedListWhenSubmittedThenEachAddressGetsATab) {
     EXPECT_EQ(ActiveSpace(*window).tab_count(), before + 2U);
 }
 
+TEST(BrowserWindowTest, GivenThreeAddressesWhenSubmittedThenTheTabsKeepThePastedOrder) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft(
+        "https://example.com/c\nhttps://example.com/a\nhttps://example.com/b");
+    const auto& tabs = ActiveSpace(*window).tabs();
+    ASSERT_EQ(tabs.size(), before + 3U);
+    EXPECT_EQ(tabs[before].startup_url(), "https://example.com/c");
+    EXPECT_EQ(tabs[before + 1].startup_url(), "https://example.com/a");
+    EXPECT_EQ(tabs[before + 2].startup_url(), "https://example.com/b");
+}
+
+TEST(BrowserWindowTest, GivenASiteRuleWhenAListIsSubmittedThenEveryTabOpensWhereItWasPasted) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const SpaceId source = window->active_space_id();
+    ASSERT_TRUE(window->CreateSpace("Work"));
+    const SpaceId target = window->active_space_id();
+    ASSERT_TRUE(window->AlwaysOpenHostInActiveSpace("https://example.test/"));
+    ASSERT_TRUE(window->SelectSpaceIndex(0));
+    const std::size_t in_source = window->FindSpace(source)->tab_count();
+    const std::size_t in_target = window->FindSpace(target)->tab_count();
+
+    window->SubmitAddressDraft("https://example.test/one\nhttps://example.com/two");
+
+    EXPECT_EQ(window->active_space_id(), source);
+    EXPECT_EQ(window->FindSpace(source)->tab_count(), in_source + 2U);
+    EXPECT_EQ(window->FindSpace(target)->tab_count(), in_target);
+}
+
+TEST(BrowserWindowTest, GivenARefusedAddressInAListWhenSubmittedThenNoTabsOpen) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    const std::size_t before = ActiveSpace(*window).tab_count();
+    window->SubmitAddressDraft(
+        "https://example.com/one\nhttp://192.168.1.1/\nhttps://example.com/two");
+    EXPECT_EQ(ActiveSpace(*window).tab_count(), before);
+}
+
+TEST(BrowserWindowTest, GivenAnEditWhenAListIsSubmittedThenTheFieldRests) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    window->SubmitAddressDraft("https://example.com/one\nhttps://example.com/two");
+    EXPECT_EQ(window->address_bar_snapshot().mode, AddressBarMode::kResting);
+}
+
+TEST(BrowserWindowTest, GivenAnEditWhenTooManyAddressesAreSubmittedThenTheFieldSaysWhy) {
+    CefRefPtr<BrowserWindow> window = MakeWebWindow();
+    window->BeginAddressEditing();
+    std::string list;
+    for (std::size_t index = 0; index < kMaxAddressListLength + 1; ++index) {
+        list += "https://example.com/" + std::to_string(index) + "\n";
+    }
+    window->SubmitAddressDraft(list);
+    EXPECT_EQ(window->address_bar_snapshot().validation_error, AddressError::kTooManyAddresses);
+}
+
 TEST(BrowserWindowTest, GivenMoreThanFiveAddressesWhenSubmittedThenNothingOpensYet) {
     CefRefPtr<BrowserWindow> window = MakeWebWindow();
     const std::size_t before = ActiveSpace(*window).tab_count();
@@ -2499,6 +2554,7 @@ TEST(BrowserWindowTest, GivenBookmarkPaletteCommandsThenTheyIncludeLibraryAction
             command.id == "agent_tasks" || command.id == "summarize_page" ||
             command.id == "ask_about_page" || command.id == "collect_from_tabs" ||
             command.id == "print_page" || command.id == "save_pdf" ||
+            command.id == "copy_clean_url" ||
             command.id == std::string(kChangeSpaceIconCommandId)) {
             EXPECT_FALSE(command.bookmark_group) << command.id;
         } else {
