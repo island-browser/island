@@ -66,8 +66,7 @@ struct ArchiveFacts {
 
 [[nodiscard]] inline bool ArchiveKeeps(const ArchiveFacts& tab) noexcept {
     return !tab.web_page || tab.selected || tab.pinned || tab.split || tab.grouped || tab.playing ||
-           tab.unsaved_input || tab.downloading ||
-           tab.capturing || tab.agent_in_use;
+           tab.unsaved_input || tab.downloading || tab.capturing || tab.agent_in_use;
 }
 
 struct ArchivedTab {

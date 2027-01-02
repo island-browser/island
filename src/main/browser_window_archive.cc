@@ -47,8 +47,9 @@ bool BrowserWindow::ArchiveAllows(const Space& space, const Tab& tab) {
          .playing = tab.unexplained_sound(),
          .downloading = browser != nullptr && downloads_.Downloading(browser->GetIdentifier()),
          .capturing = tab.capturing(),
-         .agent_in_use = AgentTaskUses(id) || (agent_works && (tab.opened_by_agent() ||
-                                                               agent_page_calls_.contains(id.value)))});
+         .agent_in_use =
+             AgentTaskUses(id) ||
+             (agent_works && (tab.opened_by_agent() || agent_page_calls_.contains(id.value)))});
 }
 
 void BrowserWindow::SweepArchive(std::int64_t now_ms) {
@@ -65,8 +66,7 @@ void BrowserWindow::SweepArchive(std::int64_t now_ms) {
             const bool split = space.split().has_value() && (space.split()->first == tab.id() ||
                                                              space.split()->second == tab.id());
             if (tab.shown_ms() == 0 || tab.shown_ms() > now_ms || tab.capturing() ||
-                AgentTaskUses(tab.id()) ||
-                (n == active_space_index_ && (selected || split))) {
+                AgentTaskUses(tab.id()) || (n == active_space_index_ && (selected || split))) {
                 NoteShown(tab, now_ms);
             }
         }
@@ -159,9 +159,9 @@ void BrowserWindow::ShowArchiveNotice() {
         return;
     }
     const std::string count = std::to_string(archived_for_notice_);
-    ShowNotice(count + (archived_for_notice_ == 1 ? " old tab was archived"
-                                                  : " old tabs were archived"),
-               "Find them under Archive on the All tabs page.");
+    ShowNotice(
+        count + (archived_for_notice_ == 1 ? " old tab was archived" : " old tabs were archived"),
+        "Find them under Archive on the All tabs page.");
     prefs_.tab_archive_notice_shown = true;
     SavePrefs();
 }
@@ -178,7 +178,10 @@ json::Value BrowserWindow::TabArchiveJson() const {
         }
         list.Push(Value::MakeObject()
                       .Set("id", Value::String(std::to_string(tab.id)))
-                      .Set("title", Value::String(tab.title))
+                      .Set("title",
+                           Value::String(tab.custom_title.empty() ? tab.title : tab.custom_title))
+                      .Set("page_title",
+                           Value::String(tab.custom_title.empty() ? std::string() : tab.title))
                       .Set("url", Value::String(tab.url))
                       .Set("space", Value::String(space_name))
                       .Set("archived_ms", Value::Int(tab.archived_ms)));

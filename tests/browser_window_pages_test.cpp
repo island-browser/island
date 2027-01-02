@@ -792,8 +792,8 @@ TEST(BrowserWindowPagesTest, ArcFileImportMergesAndPreservesRenamedSpaces) {
     const auto window = MakeWindow();
     const auto fixture = std::filesystem::path(ISLAND_ARC_FIXTURE_DIR) / "synthetic-folders.json";
     window->SetArcFileChooserForTest([fixture] { return std::optional(fixture); });
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("import_arc_file")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("import_arc_file")));
     ASSERT_GT(window->space_count(), 1U);
     const auto first = window->BuildSessionState();
     const auto bookmark_count = window->bookmarks().state().bookmarks.size();
@@ -801,8 +801,8 @@ TEST(BrowserWindowPagesTest, ArcFileImportMergesAndPreservesRenamedSpaces) {
     ASSERT_GT(bookmark_count, 0U);
     ASSERT_GT(favorite_count, 0U);
     ASSERT_TRUE(window->RenameSpace(1, "My Work"));
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("import_arc_file")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("import_arc_file")));
     EXPECT_EQ(window->space_count(), first.spaces.size());
     EXPECT_EQ(window->spaces()[1].name(), "My Work");
     EXPECT_EQ(window->spaces()[1].tab_count(), first.spaces[1].tabs.size());
@@ -821,15 +821,15 @@ TEST(BrowserWindowPagesTest, ArcFileImportMergesAndPreservesRenamedSpaces) {
 
 TEST(BrowserWindowPagesTest, ArcImportDisabledWhileRestorePending) {
     const island::testing::ScopedDataHome home;
-    std::filesystem::create_directories(
-        SessionStore::DefaultSessionFilePath().parent_path() / "restore-pending");
+    std::filesystem::create_directories(SessionStore::DefaultSessionFilePath().parent_path() /
+                                        "restore-pending");
     const auto window = MakeWindow();
     window->SetArcFileChooserForTest([] {
         ADD_FAILURE() << "Import must wait for the pending restore";
         return std::optional<std::filesystem::path>{};
     });
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("import_arc_file")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("import_arc_file")));
     EXPECT_EQ(window->space_count(), 1U);
     EXPECT_NE(window->SettingsStateJson().find("Finish restoring"), std::string::npos);
 }
@@ -846,8 +846,8 @@ TEST(BrowserWindowPagesTest, BackupSetsDateAndRestoreDefaultsToCurrentAgentSetti
     auto window = BrowserWindow::CreatePersistingForTest("data:text/html,Island", session_path);
     ASSERT_TRUE(window->RenameSpace(0, "Work"));
     window->SetBackupPathChooserForTest([file] { return std::optional(file); });
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("backup_now")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("backup_now")));
     ASSERT_TRUE(std::filesystem::exists(file));
     EXPECT_TRUE(PrefsStore::Load(data / "prefs.json").state.last_backup_at.has_value());
 
@@ -856,12 +856,12 @@ TEST(BrowserWindowPagesTest, BackupSetsDateAndRestoreDefaultsToCurrentAgentSetti
     ASSERT_EQ(PrefsStore::Save(data / "prefs.json", source), PrefsError::kNone);
     ASSERT_TRUE(window->RenameSpace(0, "Scratch"));
     window->SetRestorePathChooserForTest([file] { return std::optional(file); });
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("restore_choose")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("restore_choose")));
     EXPECT_NE(window->SettingsStateJson().find("backup agent"), std::string::npos);
     EXPECT_NE(window->SettingsStateJson().find("backup.test"), std::string::npos);
-    window->HandleSettingsMessageForTest(json::Value::MakeObject()
-                                             .Set("type", json::Value::String("restore_confirm")));
+    window->HandleSettingsMessageForTest(
+        json::Value::MakeObject().Set("type", json::Value::String("restore_confirm")));
     ASSERT_TRUE(RestorePending(data));
     EXPECT_EQ(window->spaces()[0].name(), "Scratch");
     window = nullptr;
@@ -4512,6 +4512,10 @@ TEST(TabArchiveWindowTest, ARenamedTabComesBackWithItsName) {
     static_cast<void>(SweepFor(*window, kArchiveStart, 25));
     ASSERT_EQ(TabArchive::Load(path).tabs().size(), 1U);
     EXPECT_EQ(TabArchive::Load(path).tabs()[0].custom_title, "Read later");
+    EXPECT_NE(window->TabOverviewStateForTest().find("\"title\":\"Read later\""),
+              std::string::npos);
+    EXPECT_NE(window->TabOverviewStateForTest().find("\"page_title\":\"40.test\""),
+              std::string::npos);
     const std::string id = std::to_string(window->tab_archive().tabs()[0].id);
     ASSERT_TRUE(window->RestoreArchivedTab(id));
     EXPECT_EQ(SpaceAt(*window, 0).tabs().back().custom_title(), "Read later");

@@ -872,7 +872,9 @@ dialog [hidden], #problem:empty { display: none; }
     rows.forEach(function (entry) {
       var line = el("div", "archived");
       var text = el("div", "what");
-      text.appendChild(el("div", "name", entry.title || host(entry.url)));
+      var name = el("div", "name", entry.title || host(entry.url));
+      if (entry.page_title) name.title = entry.page_title;
+      text.appendChild(name);
       text.appendChild(el("div", "host", [host(entry.url), entry.space,
         new Date(entry.archived_ms).toLocaleDateString()].filter(Boolean).join(" \u00b7 ")));
       line.appendChild(text);
